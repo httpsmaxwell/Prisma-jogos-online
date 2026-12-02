@@ -51,9 +51,6 @@ h1{margin:0;font-size:2rem;letter-spacing:-.03em}
 .foot{text-align:center;color:var(--muted);font-size:.76rem;margin:28px 0 0;opacity:.75}
 .soon-note{margin:14px 0 0;padding:10px 14px;border:1px dashed var(--line);border-radius:14px;background:var(--card);color:var(--muted);font-size:.82rem;text-align:center}
 .cover{display:block;margin:-20px -20px 0;width:calc(100% + 40px);aspect-ratio:16/9;object-fit:cover;border-radius:20px 20px 0 0;background:var(--bg)}
-.cover-blackjack{display:grid;place-content:center;grid-template-columns:repeat(2,max-content);align-items:center;gap:clamp(4px,2vw,14px);background:#183d31;overflow:hidden}
-.cover-blackjack span{display:grid;place-items:center;width:clamp(34px,10vw,78px);aspect-ratio:5/7;border-radius:8px;background:#fff9ec;color:#222b25;font-size:clamp(.9rem,3vw,1.85rem);font-weight:750;transform:rotate(-12deg)}
-.cover-blackjack span+span{color:#972930;transform:rotate(12deg)}
 main{position:relative}
 @media (max-width:600px){
   header{margin-bottom:20px}
@@ -161,7 +158,8 @@ const GAMES = [
     nome: 'Blackjack (21)',
     desc: 'Chegue mais perto de 21 sem passar.',
     url: 'blackjack/index.html',
-    cor: 'var(--p4)',
+    cor: 'var(--p1)',
+    capa: 'blackjack/img/capa.jpg',
     modos: ['Online', 'Contra o computador', '1v1 local'],
     icone: '<span aria-hidden="true">♠</span>'
   }
@@ -170,7 +168,7 @@ const GAMES = [
 const wrap = document.getElementById('games');
 wrap.innerHTML = GAMES.map(g => `
   <a class="game" href="${g.url}" style="--accent:${g.cor}">
-    ${g.capa ? `<img class="cover" src="${g.capa}" alt="" loading="lazy">` : '<div class="cover cover-blackjack" aria-hidden="true"><span>A♠</span><span>K♥</span></div>'}
+    <img class="cover" src="${g.capa}" alt="" loading="lazy">
     <div class="ico">${g.icone}</div>
     <h2>${g.nome}</h2>
     <p>${g.desc}</p>

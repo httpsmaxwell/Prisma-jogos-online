@@ -2,12 +2,25 @@
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#faf8f3" id="meta-theme">
   <meta name="description" content="Jogue Blackjack no Prisma contra o dealer, com um amigo no mesmo aparelho ou online.">
+  <meta property="og:title" content="Blackjack (21) · Prisma">
+  <meta property="og:description" content="Jogue contra o dealer ou convide um amigo para a mesa.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Prisma">
+  <meta property="og:locale" content="pt_BR">
+  <meta property="og:url" content="https://prisma-io.netlify.app/blackjack/index.html">
+  <meta property="og:image" content="https://prisma-io.netlify.app/blackjack/img/capa.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="960">
+  <meta property="og:image:height" content="720">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://prisma-io.netlify.app/blackjack/img/capa.jpg">
   <title>Blackjack (21) · Prisma</title>
-  <link rel="icon" href="../img/icon.jpg">
-  <link rel="stylesheet" href="../tabuleiro/prisma.css">
+  <link rel="icon" type="image/jpeg" href="../img/icon.jpg">
+  <link rel="apple-touch-icon" href="../img/apple-touch-icon.jpg">
+  <link rel="stylesheet" href="./prisma.css">
   <link rel="stylesheet" href="./style.css">
   <script>
     try {
@@ -21,52 +34,83 @@
 </head>
 <body>
 <main>
-  <header class="nav-row">
-    <a class="back" href="../index.html">← Prisma</a>
-    <button id="theme" class="sec theme-toggle" type="button" aria-label="Alternar tema">◐</button>
-  </header>
   <section id="menu" class="card">
+    <a class="back" href="../index.html">← Prisma</a>
     <div class="brand"><span aria-hidden="true">♠</span><h1>Blackjack (21)</h1></div>
-    <p class="sub">Chegue o mais perto de 21 sem passar.</p>
+    <p class="sub">Chegue o mais perto de 21 sem passar</p>
     <div class="modes">
-      <button class="mc" type="button" id="solo"><span class="mi" aria-hidden="true">♠</span><span class="mc-txt"><strong>Contra o computador</strong><span class="d">Sua mão contra a do dealer</span></span><span class="chev" aria-hidden="true">›</span></button>
-      <button class="mc" type="button" id="local"><span class="mi" aria-hidden="true">♥</span><span class="mc-txt"><strong>1v1 local</strong><span class="d">Duas pessoas no mesmo aparelho</span></span><span class="chev" aria-hidden="true">›</span></button>
-      <button class="mc" type="button" id="online"><span class="mi" aria-hidden="true">♣</span><span class="mc-txt"><strong>Online</strong><span class="d">Convide um amigo por link ou código</span></span><span class="chev" aria-hidden="true">›</span></button>
+      <button class="mc" type="button" id="online"><span class="mi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></span><span class="mc-txt"><strong>Online</strong><span class="d">Com amigo via link ou código</span></span><span class="chev" aria-hidden="true">›</span></button>
+      <button class="mc" type="button" id="solo"><span class="mi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="12" rx="3"/><path d="M12 2v6"/><circle cx="12" cy="2" r="1"/><circle cx="9" cy="14" r="1"/><circle cx="15" cy="14" r="1"/></svg></span><span class="mc-txt"><strong>Contra o computador</strong><span class="d">Sua mão contra a do dealer</span></span><span class="chev" aria-hidden="true">›</span></button>
+      <button class="mc" type="button" id="local"><span class="mi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/><circle cx="9" cy="7" r="4"/></svg></span><span class="mc-txt"><strong>1v1 local</strong><span class="d">Localmente no mesmo aparelho</span></span><span class="chev" aria-hidden="true">›</span></button>
     </div>
+    <button class="lk" id="show-join" type="button">Tenho um código de sala</button>
+  </section>
+  <section id="setup" class="card hide" aria-labelledby="setup-title">
+    <div class="nav-row"><button class="ghost back-menu" type="button">← Voltar</button></div>
+    <h1 id="setup-title" class="setup-title">Contra o computador</h1>
+    <form id="offline-form">
+      <div class="r2 players-setup">
+        <div><label class="fld" for="first-name"><span class="dot-tag p1" aria-hidden="true"></span><span id="first-label">Seu nome</span></label><input id="first-name" maxlength="14" autocomplete="nickname" placeholder="Ex: Max"></div>
+        <div id="second-player" hidden><label class="fld" for="second-name"><span class="dot-tag p2" aria-hidden="true"></span>Jogador 2</label><input id="second-name" maxlength="14" placeholder="Ex: Jogador 2"></div>
+      </div>
+      <button class="full" type="submit">Jogar</button>
+    </form>
   </section>
   <section id="lobby" class="card hide" aria-labelledby="lobby-title">
-    <h2 id="lobby-title">Partida online</h2>
-    <form id="online-form" class="stack">
-      <label for="player-name">Seu nome</label>
-      <input id="player-name" maxlength="20" autocomplete="nickname" placeholder="Como quer ser chamado?">
+    <div class="nav-row">
+      <button id="lobby-back" class="ghost back-menu" type="button">← Voltar</button>
+      <span id="join-badge" class="badge" hidden></span>
+      <span id="room-badge" class="badge" hidden><span class="pulse" aria-hidden="true"></span>Sala pronta</span>
+    </div>
+    <h1 id="lobby-title" class="setup-title">Entrar na sala</h1>
+    <form id="online-form">
       <div id="code-field">
-        <label for="join-code">Código da sala</label>
+        <label class="fld" for="join-code">Código da sala</label>
         <input id="join-code" maxlength="17" placeholder="blackjack-xxxxxxx" autocomplete="off" autocapitalize="none" spellcheck="false">
       </div>
-      <div class="table-actions">
-        <button type="button" id="create-room" class="sec">Criar sala</button>
-        <button type="submit" id="join-room">Entrar</button>
-      </div>
+      <label class="fld" for="player-name">Seu nome</label>
+      <input id="player-name" maxlength="14" autocomplete="nickname" placeholder="Como quer ser chamado?">
+      <button class="full" type="submit" id="room-action">Entrar</button>
     </form>
-    <div id="waiting-room" class="stack" hidden>
-      <button id="copy-code" class="room" type="button"><strong id="room-code"></strong><small>Toque para copiar o código</small></button>
-      <button id="copy-link" class="sec" type="button">Copiar link do convite</button>
-      <input id="copy-fallback" aria-label="Texto do convite para copiar" readonly hidden>
+    <div id="waiting-room" hidden>
+      <p class="sub" id="lobby-info"></p>
+      <button id="copy-code" class="room" type="button"><strong id="room-code"></strong><small id="room-label">Toque para copiar o código</small></button>
+      <div class="stack">
+        <button id="share-link" class="wa" type="button">Enviar no WhatsApp</button>
+        <button id="copy-link" class="sec" type="button">Copiar link</button>
+        <input id="copy-fallback" aria-label="Texto do convite para copiar" readonly hidden>
+      </div>
+      <p class="hint">Mantenha esta tela aberta até seu amigo entrar.</p>
     </div>
     <p id="network-status" class="hint" role="status"></p>
-    <button class="lk back-menu" type="button">Voltar ao menu</button>
   </section>
-  <section id="game" class="card hide" aria-labelledby="table-title">
-    <div class="table-heading"><h2 id="table-title" tabindex="-1">Mesa de 21</h2><span class="badge" id="mode-label"></span></div>
-    <div class="felt" id="hands"></div>
+  <section id="game" class="hide" aria-labelledby="table-title">
+    <div class="top">
+      <button id="exit-game" class="sec" type="button">← Sair</button>
+      <span class="meta" id="mode-label"></span>
+      <div class="g">
+        <button id="sound" class="sec" type="button" title="Som" aria-label="Alternar som">🔊</button>
+        <button class="sec theme-toggle" type="button" title="Alternar tema" aria-label="Alternar tema">🌓</button>
+      </div>
+    </div>
+    <h1 id="table-title" class="sr-only" tabindex="-1">Mesa de 21</h1>
+    <div class="score">
+      <div class="pl p1" id="s1"><span id="l1"></span><b id="v1">0</b></div>
+      <div class="pl p2" id="s2"><span id="l2"></span><b id="v2">0</b></div>
+    </div>
     <p id="table-status" role="status"></p>
+    <div class="felt" id="hands"></div>
+    <div id="banner" aria-hidden="true" hidden></div>
     <div class="table-actions" id="play-actions">
       <button id="hit" type="button">Pedir carta</button>
       <button id="stand" type="button" class="sec">Parar</button>
     </div>
-    <button id="again" type="button" class="full" hidden>Jogar de novo</button>
-    <button class="lk back-menu" type="button">Voltar ao menu</button>
+    <div class="end" id="end-bar" hidden>
+      <button id="again" type="button">Jogar novamente</button>
+      <button class="sec back-menu" type="button">Menu inicial</button>
+    </div>
   </section>
+  <footer>Developed by Max :)</footer>
 </main>
 </body>
 </html>

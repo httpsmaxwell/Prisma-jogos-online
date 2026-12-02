@@ -1,4 +1,4 @@
-import {PEER_CONFIG} from '../tabuleiro/peer-config.mjs';
+import {PEER_CONFIG} from './peer-config.mjs';
 
 export const roomCode = value => /^blackjack-[a-z0-9]{7}$/.test(value) ? value : '';
 const PROTOCOL = 'prisma-blackjack-1';
@@ -79,14 +79,14 @@ export function connectTable({Peer, code, onStatus, onRoom, onOpen, onMessage, o
     current.on('open', () => {
       if (!active() || started) return;
       if (opened) {
-        onStatus(channel ? 'Conectando à sala…' : 'Sala pronta.');
+        onStatus(channel ? 'Conectando à sala…' : '');
         return;
       }
       opened = true;
       clearTimeout(timer);
       if (hosting) {
         onRoom(id);
-        onStatus('Sala pronta. Aguardando seu amigo.');
+        onStatus('');
       } else {
         join();
       }

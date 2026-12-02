@@ -1,13 +1,18 @@
 import {createMatch, handValue, SUITS} from './game.mjs';
 import {connectTable, roomCode} from './room.mjs';
+import {play, buzz, confetti, stopConfetti, soundOn, toggleSound, calm} from './fx.mjs';
 
 const $ = id => document.getElementById(id);
 const suitGlyph = {S:'♠', H:'♥', D:'♦', C:'♣'};
 const rankLabel = {A:'ás',J:'valete',Q:'dama',K:'rei'};
 const outcomes = {win:'Ganhou do dealer',loss:'Perdeu para o dealer',tie:'Empatou com o dealer'};
 const labels = {solo:'Computador',local:'1v1 local',online:'Online'};
-const screens = ['menu','lobby','game'];
+const screens = ['menu','setup','lobby','game'];
 let mode, match, state, table, seat, code, awaiting = false, connectionLost = false;
+let offlineMode = 'solo', joining = false;
+let wins = [0,0], counted = -1, exitTimer;
+let reveal = null, revealTimer, bannerTimer;
+const shown = new Map(); // cartas que já estão na mesa, para animar só as novas
 
 function show(screen) {
   screens.forEach(id => $(id).classList.toggle('hide', id !== screen));
@@ -20,8 +25,12 @@ function el(tag, className, text = '') {
   return node;
 }
 
-function cardView(card) {
+function cardView(card, motion) {
   const item = el('li','playing-card');
+  if (motion) {
+    item.classList.add(motion.type);
+    item.style.animationDelay = `${motion.delay}ms`;
+  }
   if (card === null) {
     item.classList.add('back-face');
     item.setAttribute('aria-label','Carta virada');
@@ -36,27 +45,142 @@ function cardView(card) {
   return item;
 }
 
-function handView(name, cards, active, result) {
-  const hand = el('section',active ? 'hand active' : 'hand');
+function handView(name, cards, active, result, color = '', motions = []) {
+  const hand = el('section',['hand',color,active ? 'active' : ''].join(' ').trim());
   const heading = el('div','hand-heading');
   const visible = cards.filter(card => card !== null);
   const total = handValue(visible);
   const points = cards.includes(null) ? `${total} à vista` : total > 21 ? `${total} · Estourou` : String(total);
   heading.append(el('h3','',name),el('span','total',points));
   const list = el('ul','playing-cards');
-  list.append(...cards.map(cardView));
+  list.append(...cards.map((card,i) => cardView(card,motions[i])));
+  if (total > 21) hand.classList.add('bust');
+  if (result) hand.classList.add(result);
   hand.append(heading,list);
   if (result) hand.append(el('p','hand-result',outcomes[result]));
   return hand;
 }
 
+// Decide quais cartas entram voando ou virando e toca o som de cada uma.
+function motionsFor(key, cards, queue) {
+  return cards.map((card,i) => {
+    const id = `${key}-${i}`;
+    const before = shown.get(id);
+    if (shown.has(id) && before === card) return null;
+    const type = before === null ? 'flip' : 'deal';
+    const delay = queue.count++ * 140;
+    shown.set(id,card);
+    play(type === 'flip' ? 'flip' : 'deal',delay / 1000);
+    return {type,delay};
+  });
+}
+
+function stopEffects() {
+  clearTimeout(revealTimer);
+  clearTimeout(bannerTimer);
+  reveal = null;
+  $('banner').hidden = true;
+  stopConfetti();
+}
+
+function banner(text, tone) {
+  const node = $('banner');
+  node.hidden = true;
+  node.className = tone;
+  node.textContent = text;
+  void node.offsetWidth; // reinicia a animação
+  node.hidden = false;
+  clearTimeout(bannerTimer);
+  bannerTimer = setTimeout(() => { node.hidden = true; },1500);
+}
+
+// Fim da rodada: placar, faixa, som e confete.
+function celebrate() {
+  const {players,duelWinner} = state;
+  const winner = mode === 'solo' ? (players[0].result === 'win' ? 0 : null) : duelWinner;
+  const tone = mode === 'solo' ? players[0].result
+    : duelWinner === null ? 'tie' : mode === 'local' || duelWinner === seat ? 'win' : 'loss';
+  const natural = winner !== null && players[winner].cards.length === 2 && handValue(players[winner].cards) === 21;
+  const text = natural && tone === 'win' ? 'Blackjack!'
+    : tone === 'tie' ? 'Empate'
+    : mode === 'local' ? `${players[duelWinner].name} venceu!`
+    : tone === 'win' ? 'Você venceu!' : 'Você perdeu';
+  banner(text,tone);
+  play(natural && tone === 'win' ? 'blackjack' : tone);
+  if (tone === 'win') {
+    confetti(natural ? 160 : 90);
+    buzz(natural ? [30,40,30,40,80] : [25,40,25]);
+  } else if (tone === 'loss') buzz(120);
+  if (winner !== null) $(`v${winner+1}`).classList.add('bump');
+  else if (mode === 'solo' && tone === 'loss') $('v2').classList.add('bump');
+}
+
+function settle() {
+  clearTimeout(revealTimer);
+  reveal = null;
+  countRound(state);
+  render();
+}
+
+// O dealer vira e compra uma carta por vez. É só a exibição: o resultado já está decidido.
+function revealNext(delay) {
+  revealTimer = setTimeout(() => {
+    if (reveal < state.dealer.length) {
+      reveal = reveal < 2 ? 2 : reveal + 1;
+      render();
+      revealNext(650);
+    } else {
+      settle();
+      celebrate();
+    }
+  },delay);
+}
+
+// Placar da série: contra o computador, você x dealer; com 2 jogadores, o duelo.
+function countRound(snapshot) {
+  if (!snapshot.done || snapshot.version === counted) return;
+  counted = snapshot.version;
+  const result = snapshot.players[0].result;
+  const winner = mode === 'solo' ? {win:0,loss:1,tie:null}[result] : snapshot.duelWinner;
+  if (winner !== null) wins[winner]++;
+}
+
+function renderScore() {
+  const names = state.players.map(player => player.name);
+  if (mode === 'solo') names.push('Dealer');
+  const playing = !state.done && !connectionLost;
+  for (const id of ['v1','v2']) $(id).classList.remove('bump');
+  names.forEach((name,i) => {
+    $(`l${i+1}`).textContent = mode === 'online' && i === seat ? `${name} (você)` : name;
+    $(`v${i+1}`).textContent = wins[i];
+    $(`s${i+1}`).classList.toggle('on',playing && state.turn === i);
+  });
+}
+
 function render() {
   $('mode-label').textContent = labels[mode];
+  const revealing = reveal !== null && !connectionLost;
+  const queue = {count:0};
+  const dealer = !revealing ? state.dealer
+    : reveal < 2 ? [state.dealer[0],null] : state.dealer.slice(0,reveal);
   const hands = state.players.map(({name,cards,result},i) =>
-    handView(i === seat && mode === 'online' ? `${name} (você)` : name,cards,state.turn === i,result));
-  $('hands').replaceChildren(handView('Dealer',state.dealer,false,null),...hands);
+{
+    const motions = motionsFor(`p${i}`,cards,queue);
+    const view = handView(i === seat && mode === 'online' ? `${name} (você)` : name,cards,state.turn === i,
+      revealing ? null : result,`p${i+1}`,motions);
+    if (handValue(cards) > 21 && motions.at(-1)) {
+      view.classList.add('shake');
+      play('bust',.18);
+      buzz([60,40,60]);
+    }
+    return view;
+  });
+  renderScore();
+  const dealerView = handView('Dealer',dealer,revealing,null,'',motionsFor('d',dealer,queue));
+  $('hands').replaceChildren(dealerView,...hands);
   let message;
   if (connectionLost) message = 'A conexão com o outro jogador foi encerrada.';
+  else if (revealing) message = 'Vez do dealer…';
   else if (state.done && mode === 'solo') {
     message = {win:'Você ganhou!',loss:'O dealer ganhou.',tie:'Empate.'}[state.players[0].result];
   } else if (state.done) {
@@ -65,9 +189,11 @@ function render() {
   else if (mode === 'solo' || (mode === 'online' && state.turn === seat)) message = 'Sua vez. Peça uma carta ou pare.';
   else message = `Vez de ${state.players[state.turn].name}.`;
   $('table-status').textContent = message;
+  if (state.done || connectionLost) resetExit();
   $('play-actions').hidden = state.done || connectionLost;
   const canPlay = !awaiting && (mode !== 'online' || state.turn === seat);
   $('hit').disabled = $('stand').disabled = !canPlay;
+  $('end-bar').hidden = (!state.done || revealing) && !connectionLost;
   $('again').hidden = !state.done || connectionLost;
   $('again').disabled = awaiting;
 }
@@ -75,10 +201,28 @@ function render() {
 function showState(snapshot) {
   if (mode === 'online' && seat === 1 && state && snapshot.version < state.version) return;
   const entering = !state;
+  const changed = entering || snapshot.version !== state.version;
+  const newRound = changed && (entering || state.done);
+  const ended = changed && snapshot.done && (newRound || !state.done);
+  const myTurnNow = changed && !snapshot.done && mode !== 'solo' && state?.turn !== snapshot.turn &&
+    (mode === 'local' || snapshot.turn === seat);
+  if (changed && reveal !== null) settle(); // chegou uma jogada nova durante a revelação
+  if (newRound) {
+    shown.clear();
+    stopEffects();
+  }
   state = snapshot;
   awaiting = false;
+  if (ended) {
+    if (calm()) countRound(state);
+    else reveal = 1;
+  }
   show('game');
   render();
+  if (ended) {
+    if (calm()) celebrate();
+    else revealNext(newRound ? 1100 : 600);
+  } else if (myTurnNow) play('turn',newRound ? .6 : .2);
   if (entering) $('table-title').focus();
 }
 
@@ -90,6 +234,8 @@ function pushState() {
 
 function action(actionName) {
   if (awaiting || connectionLost) return;
+  if (reveal !== null) return;
+  if (actionName === 'stand') play('stand');
   const move = {action:actionName,version:state.version};
   if (mode === 'online' && seat === 1) {
     awaiting = true;
@@ -104,6 +250,25 @@ function closeTable() {
   table?.close();
   table = match = state = null;
   awaiting = connectionLost = false;
+  wins = [0,0];
+  counted = -1;
+  shown.clear();
+  stopEffects();
+  resetExit();
+}
+
+function showConnectionLost() {
+  connectionLost = true;
+  awaiting = false;
+  stopEffects();
+  countRound(state);
+  render();
+}
+
+function resetExit() {
+  clearTimeout(exitTimer);
+  $('exit-game').textContent = '← Sair';
+  $('exit-game').classList.remove('confirming');
 }
 
 function offline(selected, names) {
@@ -114,17 +279,37 @@ function offline(selected, names) {
   pushState();
 }
 
-function resetLobby(fromInvite = '') {
+function configureOffline(selected) {
+  offlineMode = selected;
+  $('setup-title').textContent = selected === 'local' ? '1v1 local' : 'Contra o computador';
+  $('second-player').hidden = selected !== 'local';
+  $('first-label').textContent = selected === 'local' ? 'Jogador 1' : 'Seu nome';
+  show('setup');
+  $('first-name').focus();
+}
+
+function setWaiting(waiting) {
+  $('lobby').classList.toggle('waiting',waiting);
+  $('waiting-room').hidden = $('room-badge').hidden = !waiting;
+  $('online-form').hidden = waiting;
+  $('lobby-title').textContent = waiting ? 'Aguardando amigo' : joining ? 'Entrar na sala' : 'Partida online';
+  $('lobby-back').textContent = waiting ? '← Cancelar' : '← Voltar';
+}
+
+function resetLobby(join = false, fromInvite = '') {
   closeTable();
-  $('online-form').hidden = false;
-  $('waiting-room').hidden = $('copy-fallback').hidden = true;
+  joining = join;
+  setWaiting(false);
+  $('copy-fallback').hidden = true;
   $('network-status').textContent = '';
-  $('lobby-title').textContent = fromInvite ? 'Entrar na sala' : 'Partida online';
-  $('create-room').hidden = $('code-field').hidden = Boolean(fromInvite);
+  $('code-field').hidden = !join || Boolean(fromInvite);
+  $('join-badge').hidden = !fromInvite;
+  $('join-badge').textContent = fromInvite;
   $('join-code').value = fromInvite;
-  $('create-room').disabled = $('join-room').disabled = false;
+  $('room-action').textContent = join ? 'Entrar' : 'Criar sala';
+  $('room-action').disabled = false;
   show('lobby');
-  $('player-name').focus();
+  $(join && !fromInvite ? 'join-code' : 'player-name').focus();
 }
 
 function connect(asHost) {
@@ -143,11 +328,10 @@ function connect(asHost) {
   mode = 'online';
   seat = asHost ? 0 : 1;
   const name = $('player-name').value.trim() || (asHost ? 'Anfitrião' : 'Convidado');
-  $('create-room').disabled = $('join-room').disabled = true;
+  $('room-action').disabled = true;
   function failure(text) {
-    $('online-form').hidden = false;
-    $('waiting-room').hidden = true;
-    $('create-room').disabled = $('join-room').disabled = false;
+    setWaiting(false);
+    $('room-action').disabled = false;
     status(text);
   }
   table = connectTable({
@@ -155,8 +339,8 @@ function connect(asHost) {
     onRoom(id) {
       code = id;
       $('room-code').textContent = id;
-      $('waiting-room').hidden = false;
-      $('online-form').hidden = true;
+      $('lobby-info').textContent = name;
+      setWaiting(true);
       $('copy-code').focus();
     },
     onOpen() {
@@ -173,9 +357,7 @@ function connect(asHost) {
         match.act(1,message.move);
         pushState();
       } else if (!asHost && message.type === 'state' && validSnapshot(message.snapshot)) {
-        const starting = !state;
         showState(message.snapshot);
-        if (starting) $('table-title').focus();
       }
     },
     onFailure:failure,
@@ -184,9 +366,7 @@ function connect(asHost) {
         failure('A conexão foi encerrada antes de começar. Tente novamente.');
         return;
       }
-      connectionLost = true;
-      awaiting = false;
-      render();
+      showConnectionLost();
     },
   });
 }
@@ -206,10 +386,12 @@ function validSnapshot(snapshot) {
       : snapshot.dealer.length === 2 && validCard(snapshot.dealer[0]) && snapshot.dealer[1] === null);
 }
 
-async function copy(text) {
+async function copy(text, label, done) {
+  const original = label.textContent;
   try {
     await navigator.clipboard.writeText(text);
-    $('network-status').textContent = 'Copiado!';
+    label.textContent = done;
+    setTimeout(() => { label.textContent = original === done ? label.textContent : original; },2000);
   } catch {
     const field = $('copy-fallback');
     field.value = text;
@@ -220,29 +402,58 @@ async function copy(text) {
   }
 }
 
-$('solo').onclick = () => offline('solo',['Você']);
-$('local').onclick = () => offline('local',['Jogador 1','Jogador 2']);
+const inviteLink = () => `${location.origin}${location.pathname}#${code}`;
+$('solo').onclick = () => configureOffline('solo');
+$('local').onclick = () => configureOffline('local');
+$('offline-form').onsubmit = event => {
+  event.preventDefault();
+  const first = $('first-name').value.trim();
+  offline(offlineMode,offlineMode === 'local'
+    ? [first || 'Jogador 1', $('second-name').value.trim() || 'Jogador 2']
+    : [first || 'Você']);
+};
 $('online').onclick = () => resetLobby();
-$('create-room').onclick = () => connect(true);
-$('online-form').onsubmit = event => { event.preventDefault(); connect(false); };
+$('show-join').onclick = () => resetLobby(true);
+$('online-form').onsubmit = event => { event.preventDefault(); connect(!joining); };
 $('hit').onclick = () => action('hit');
 $('stand').onclick = () => action('stand');
 $('again').onclick = () => action('again');
-$('copy-code').onclick = () => copy(code);
-$('copy-link').onclick = () => copy(`${location.origin}${location.pathname}#${code}`);
-document.querySelectorAll('.back-menu').forEach(button => button.onclick = () => {
+$('copy-code').onclick = () => copy(code,$('room-label'),'Copiado!');
+$('copy-link').onclick = () => copy(inviteLink(),$('copy-link'),'Link copiado!');
+$('share-link').onclick = async () => {
+  if (navigator.share) {
+    try { await navigator.share({title:'Blackjack (21)',text:'Vamos jogar 21 no Prisma?',url:inviteLink()}); return; }
+    catch (error) { if (error?.name === 'AbortError') return; }
+  }
+  window.open('https://api.whatsapp.com/send?text='+encodeURIComponent('Vamos jogar 21 no Prisma? '+inviteLink()),'_blank','noopener');
+};
+function goMenu() {
   closeTable();
   history.replaceState(null,'',location.pathname+location.search);
   show('menu');
-  $('solo').focus();
-});
-$('theme').onclick = () => {
+  $('online').focus();
+}
+document.querySelectorAll('.back-menu').forEach(button => button.onclick = goMenu);
+$('exit-game').onclick = () => {
+  const button = $('exit-game');
+  if (state?.done || connectionLost || button.classList.contains('confirming')) { goMenu(); return; }
+  button.textContent = 'Sair mesmo?';
+  button.classList.add('confirming');
+  exitTimer = setTimeout(resetExit,3000);
+};
+$('sound').textContent = soundOn() ? '🔊' : '🔇';
+$('sound').onclick = () => {
+  $('sound').textContent = toggleSound() ? '🔊' : '🔇';
+  play('click');
+};
+function toggleTheme() {
   const root = document.documentElement;
   const current = root.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
   root.dataset.theme = current === 'dark' ? 'light' : 'dark';
   try { localStorage.setItem('prisma_theme',root.dataset.theme); } catch {}
   syncTheme();
-};
+}
+document.querySelectorAll('.theme-toggle').forEach(button => button.onclick = toggleTheme);
 const preferredTheme = matchMedia('(prefers-color-scheme: dark)');
 function syncTheme() {
   const dark = (document.documentElement.dataset.theme || (preferredTheme.matches ? 'dark' : 'light')) === 'dark';
@@ -255,14 +466,12 @@ window.addEventListener('pagehide', () => {
   table.close();
   table = null;
   if (state) {
-    connectionLost = true;
-    awaiting = false;
-    render();
+    showConnectionLost();
   } else {
-    resetLobby(roomCode(location.hash.slice(1).toLowerCase()));
+    resetLobby(joining,roomCode(location.hash.slice(1).toLowerCase()));
     $('network-status').textContent = 'A conexão foi encerrada. Tente novamente.';
   }
 });
 const invited = roomCode(location.hash.slice(1).toLowerCase());
-if (invited) resetLobby(invited);
+if (invited) resetLobby(true,invited);
 document.documentElement.classList.remove('invite-link');
