@@ -8,6 +8,10 @@ const create = chess ? createXadrez : createDamas;
 const names = {p:'peão',n:'cavalo',b:'bispo',r:'torre',q:'dama',k:'rei'};
 const glyphs = {p:'♟',n:'♞',b:'♝',r:'♜',q:'♛',k:'♚'};
 const label = side => chess ? (side === 1 ? 'Brancas' : 'Pretas') : (side === 1 ? 'Vermelhas' : 'Pretas');
+const SIGNAL_TIMEOUT = 9000;
+const CONNECTION_TIMEOUT = 8000;
+const MAX_JOIN_ATTEMPTS = 3;
+const MAX_ROOM_RETRIES = 4;
 const PEER_CONFIG = {
   debug: 0,
   config: {
@@ -28,7 +32,7 @@ const store = {
 let rules, mode, own, from, path, options, finished, lost, ply, timer, peer, conn, room, pending;
 let wantMine = false, wantTheirs = false, lastMove = null;
 let level = store.get(family+'_level') || 'mid', score = [0,0], sound = store.get(family+'_sound') !== '0', roundActive = false;
-let onlineNames = {1:'Anfitrião', '-1':'Convidado(a)'};
+let onlineNames = {mine:'', theirs:''};
 const buttons = [];
 const square = i => 'abcdefgh'[i % 8] + (8 - (i >> 3));
 const show = id => ['menu','setup','lobby','game'].forEach(key => $(key).classList.toggle('hide',key !== id));
@@ -151,12 +155,12 @@ function apply(move) {
 function renderScore() {
   $('score').innerHTML = `<span>Você <strong>${mode === 'online' && own === -1 ? score[1] : score[0]}</strong></span><span>×</span><span>Adversário <strong>${mode === 'online' && own === -1 ? score[0] : score[1]}</strong></span>`;
   const labels = $('score').querySelectorAll('span');
-  labels[0].firstChild.textContent = (mode === 'online' ? onlineNames[own] : $('local-name').value.trim() || label(1))+' ';
+  labels[0].firstChild.textContent = (mode === 'online' ? onlineNames.mine : $('local-name').value.trim() || label(1))+' ';
   const firstSide = mode === 'online' ? own : 1;
   labels[0].classList.toggle('active',finished === null && !lost && rules.turn() === firstSide);
   labels[2].classList.toggle('active',finished === null && !lost && rules.turn() !== firstSide);
   labels[0].setAttribute('aria-label',label(firstSide)+': '+labels[0].textContent+' vitórias');
-  labels[2].firstChild.textContent = (mode === 'local' ? $('second-name').value.trim() || label(-1) : mode === 'ai' ? 'Computador' : onlineNames[-own])+' ';
+  labels[2].firstChild.textContent = (mode === 'local' ? $('second-name').value.trim() || label(-1) : mode === 'ai' ? 'Computador' : onlineNames.theirs)+' ';
 }
 
 function toggleTheme() {
@@ -209,18 +213,28 @@ function cleanup() {
   old?.destroy();
 }
 
-function wire(connection, side) {
+function wire(connection, side, onFailed) {
   conn = connection;
+  let started = false;
+  function end() {
+    if (conn !== connection) return;
+    conn = null;
+    clearTimeout(pending);
+    connection.close();
+    if (started) disconnected();
+    else onFailed();
+  }
   connection.on('open',() => {
     if (conn !== connection) return;
     clearTimeout(pending);
+    started = true;
     start('online',side);
-    connection.send({type:'hello',name:onlineNames[side]});
+    connection.send({type:'hello',name:onlineNames.mine});
   });
   connection.on('data',msg => {
     if (msg?.type === 'hello' && conn === connection) {
-      onlineNames[-side] = String(msg.name || 'Adversário').trim().slice(0,14) || 'Adversário';
-      if (mode === 'online' && rules) renderScore();
+      onlineNames.theirs = String(msg.name || 'Adversário').trim().slice(0,14) || 'Adversário';
+      if (started) renderScore();
       return;
     }
     if (msg?.type === 'rematch' && conn === connection && mode === 'online' && finished !== null && !lost) {
@@ -234,9 +248,8 @@ function wire(connection, side) {
       m.path.length === msg.path.length && m.path.every((step,i) => step === msg.path[i]));
     if (move) apply(move);
   });
-  for (const event of ['close','error']) connection.on(event,() => {
-    if (conn === connection) { conn = null; disconnected(); }
-  });
+  for (const event of ['close','error']) connection.on(event,end);
+  pending = setTimeout(end,CONNECTION_TIMEOUT);
 }
 
 function waitingRoom(waiting) {
@@ -261,19 +274,21 @@ function lobby(join, fromInvite = false) {
   if (join) (fromInvite ? $('join-name') : $('code')).focus();
 }
 
-function connect(host) {
+function connect(host, roomRetry = 0) {
   cleanup();
   if (!window.Peer) { status('PeerJS indisponível. Recarregue a página.'); return; }
   if (host) room = family+'-'+crypto.randomUUID().replaceAll('-','').slice(0,7);
   else room = $('code').value.trim().toLowerCase();
   if (!new RegExp('^'+family+'-[a-z0-9]{7}$').test(room)) { status('Confira o código da sala.'); return; }
   onlineNames = host
-    ? {1:$('player-name').value.trim().slice(0,14) || 'Anfitrião', '-1':'Convidado(a)'}
-    : {1:'Anfitrião', '-1':$('join-name').value.trim().slice(0,14) || 'Convidado(a)'};
+    ? {mine:$('player-name').value.trim().slice(0,14) || 'Anfitrião', theirs:'Convidado(a)'}
+    : {mine:$('join-name').value.trim().slice(0,14) || 'Convidado(a)', theirs:'Anfitrião'};
   $('join-button').disabled = $('create').disabled = true;
   waitingRoom(false);
-  status('Conectando...');
+  status(host ? (roomRetry ? `Novo código de sala (${roomRetry}/${MAX_ROOM_RETRIES})…` : 'Registrando sala…') : 'Conectando ao servidor de salas…');
   const current = peer = host ? new Peer(room,PEER_CONFIG) : new Peer(PEER_CONFIG);
+  const inGame = () => !$('game').classList.contains('hide');
+  let attempt = 0;
   const fail = text => {
     if (peer !== current) return;
     cleanup();
@@ -282,28 +297,71 @@ function connect(host) {
     $('online-setup').classList.toggle('hide',!host);
     status(text);
   };
-  pending = setTimeout(() => fail('Tempo esgotado. Tente novamente.'),15000);
+  function joinStatus() {
+    status(attempt === 1 ? 'Conectando à sala…' : `Tentando novamente (${attempt}/${MAX_JOIN_ATTEMPTS})…`);
+  }
+  function attemptJoin() {
+    if (peer !== current || current.destroyed) return;
+    if (attempt >= MAX_JOIN_ATTEMPTS) {
+      fail('Não foi possível entrar. Confira se a sala continua aberta.');
+      return;
+    }
+    attempt++;
+    joinStatus();
+    const connection = current.connect(room,{reliable:true});
+    if (connection) wire(connection,-1,attemptJoin);
+    else fail('Conexão com o servidor perdida. Tente entrar novamente.');
+  }
+  pending = setTimeout(() => fail('Tempo esgotado ao conectar ao servidor. Verifique sua internet.'),SIGNAL_TIMEOUT);
   current.on('open',() => {
-    if (peer !== current) return;
-    if (!host) { wire(current.connect(room,{reliable:true}),-1); return; }
-    clearTimeout(pending);
+    if (peer !== current || inGame()) return;
+    if (!host) {
+      if (conn) joinStatus();
+      else {
+        clearTimeout(pending);
+        attemptJoin();
+      }
+      return;
+    }
+    if (!conn) clearTimeout(pending);
     waitingRoom(true);
     status('');
     $('online-setup').classList.add('hide');
-    $('lobby-info').textContent = onlineNames[1];
+    $('lobby-info').textContent = onlineNames.mine;
     $('room-code').textContent = room;
-    $('lobby-status').textContent = 'Sala pronta';
+    $('lobby-status').textContent = conn ? 'Conectando…' : 'Sala pronta';
   });
   current.on('connection',connection => {
-    if (host && peer === current && !conn && $('game').classList.contains('hide')) wire(connection,1);
-    else connection.close();
+    if (!host || peer !== current || inGame() || (conn && conn.peer !== connection.peer)) {
+      connection.close();
+      return;
+    }
+    const previous = conn;
+    conn = null;
+    clearTimeout(pending);
+    previous?.close();
+    $('lobby-status').textContent = 'Conectando…';
+    status('');
+    wire(connection,1,() => {
+      $('lobby-status').textContent = 'Sala pronta';
+      status('A conexão com o convidado não abriu. A sala continua disponível.');
+    });
   });
-  current.on('error',() => {
-    if (peer !== current) return;
-    if ($('game').classList.contains('hide')) fail('Não foi possível conectar. Confira a sala e tente novamente.');
+  current.on('error',error => {
+    if (peer !== current || inGame()) return;
+    if (host && error.type === 'unavailable-id' && roomRetry < MAX_ROOM_RETRIES) {
+      connect(true,roomRetry+1);
+      return;
+    }
+    fail(!host && error.type === 'peer-unavailable'
+      ? 'Sala não encontrada ou encerrada.'
+      : 'Não foi possível conectar ao servidor de salas. Tente novamente.');
   });
   current.on('disconnected',() => {
-    if (peer === current && !current.destroyed) current.reconnect();
+    if (peer !== current || current.destroyed) return;
+    if (!inGame()) status('Reconectando ao servidor de salas…');
+    try { current.reconnect(); }
+    catch { if (!inGame()) fail('Conexão com o servidor perdida. Tente novamente.'); }
   });
 }
 
