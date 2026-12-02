@@ -1,5 +1,6 @@
 import {createDamas} from './damas.mjs';
 import {createXadrez} from './xadrez.mjs';
+import {PEER_CONFIG} from './peer-config.mjs';
 
 const $ = id => document.getElementById(id);
 const family = document.querySelector('main').dataset.game;
@@ -12,18 +13,6 @@ const SIGNAL_TIMEOUT = 9000;
 const CONNECTION_TIMEOUT = 8000;
 const MAX_JOIN_ATTEMPTS = 3;
 const MAX_ROOM_RETRIES = 4;
-const PEER_CONFIG = {
-  debug: 0,
-  config: {
-    iceServers: [
-      {urls: 'stun:stun.l.google.com:19302'},
-      {urls: 'stun:stun1.l.google.com:19302'},
-      {urls: 'stun:stun.cloudflare.com:3478'},
-      {urls: ['turn:openrelay.metered.ca:80','turn:openrelay.metered.ca:443','turn:openrelay.metered.ca:443?transport=tcp','turns:openrelay.metered.ca:443?transport=tcp'], username: 'openrelayproject', credential: 'openrelayproject'},
-    ],
-    iceCandidatePoolSize: 4,
-  },
-};
 const store = {
   get(key) { try { return localStorage.getItem(key) || ''; } catch { return ''; } },
   set(key,value) { try { localStorage.setItem(key,value); } catch {} },

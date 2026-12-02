@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#faf8f3" id="meta-theme">
+  <meta name="description" content="Jogue Blackjack no Prisma contra o dealer, com um amigo no mesmo aparelho ou online.">
+  <title>Blackjack (21) · Prisma</title>
+  <link rel="icon" href="../img/icon.jpg">
+  <link rel="stylesheet" href="../tabuleiro/prisma.css">
+  <link rel="stylesheet" href="./style.css">
+  <script>
+    try {
+      const theme = localStorage.getItem('prisma_theme');
+      if (theme === 'dark' || theme === 'light') document.documentElement.dataset.theme = theme;
+    } catch {}
+    if (/^#blackjack-[a-z0-9]{7}$/i.test(location.hash)) document.documentElement.classList.add('invite-link');
+  </script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.5/peerjs.min.js" async></script>
+  <script type="module" src="./ui.mjs"></script>
+</head>
+<body>
+<main>
+  <header class="nav-row">
+    <a class="back" href="../index.html">← Prisma</a>
+    <button id="theme" class="sec theme-toggle" type="button" aria-label="Alternar tema">◐</button>
+  </header>
+  <section id="menu" class="card">
+    <div class="brand"><span aria-hidden="true">♠</span><h1>Blackjack (21)</h1></div>
+    <p class="sub">Chegue o mais perto de 21 sem passar.</p>
+    <div class="modes">
+      <button class="mc" type="button" id="solo"><span class="mi" aria-hidden="true">♠</span><span class="mc-txt"><strong>Contra o computador</strong><span class="d">Sua mão contra a do dealer</span></span><span class="chev" aria-hidden="true">›</span></button>
+      <button class="mc" type="button" id="local"><span class="mi" aria-hidden="true">♥</span><span class="mc-txt"><strong>1v1 local</strong><span class="d">Duas pessoas no mesmo aparelho</span></span><span class="chev" aria-hidden="true">›</span></button>
+      <button class="mc" type="button" id="online"><span class="mi" aria-hidden="true">♣</span><span class="mc-txt"><strong>Online</strong><span class="d">Convide um amigo por link ou código</span></span><span class="chev" aria-hidden="true">›</span></button>
+    </div>
+  </section>
+  <section id="lobby" class="card hide" aria-labelledby="lobby-title">
+    <h2 id="lobby-title">Partida online</h2>
+    <form id="online-form" class="stack">
+      <label for="player-name">Seu nome</label>
+      <input id="player-name" maxlength="20" autocomplete="nickname" placeholder="Como quer ser chamado?">
+      <div id="code-field">
+        <label for="join-code">Código da sala</label>
+        <input id="join-code" maxlength="17" placeholder="blackjack-xxxxxxx" autocomplete="off" autocapitalize="none" spellcheck="false">
+      </div>
+      <div class="table-actions">
+        <button type="button" id="create-room" class="sec">Criar sala</button>
+        <button type="submit" id="join-room">Entrar</button>
+      </div>
+    </form>
+    <div id="waiting-room" class="stack" hidden>
+      <button id="copy-code" class="room" type="button"><strong id="room-code"></strong><small>Toque para copiar o código</small></button>
+      <button id="copy-link" class="sec" type="button">Copiar link do convite</button>
+      <input id="copy-fallback" aria-label="Texto do convite para copiar" readonly hidden>
+    </div>
+    <p id="network-status" class="hint" role="status"></p>
+    <button class="lk back-menu" type="button">Voltar ao menu</button>
+  </section>
+  <section id="game" class="card hide" aria-labelledby="table-title">
+    <div class="table-heading"><h2 id="table-title" tabindex="-1">Mesa de 21</h2><span class="badge" id="mode-label"></span></div>
+    <div class="felt" id="hands"></div>
+    <p id="table-status" role="status"></p>
+    <div class="table-actions" id="play-actions">
+      <button id="hit" type="button">Pedir carta</button>
+      <button id="stand" type="button" class="sec">Parar</button>
+    </div>
+    <button id="again" type="button" class="full" hidden>Jogar de novo</button>
+    <button class="lk back-menu" type="button">Voltar ao menu</button>
+  </section>
+</main>
+</body>
+</html>

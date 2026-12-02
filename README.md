@@ -14,6 +14,9 @@ Hub de jogos online para jogar com amigos ou contra o computador, direto no nave
 | **Jogo da Memória** | Encontre os pares antes do adversário e lembre onde cada carta estava. | Online (P2P), contra o computador e 2 jogadores locais |
 | **Damas** | Capture peças em sequência e promova suas peças a damas. | Online (P2P), contra o computador e 2 jogadores locais |
 | **Xadrez** | Proteja seu rei e dê xeque-mate. | Online (P2P), contra o computador e 2 jogadores locais |
+| **Blackjack (21)** | Peça cartas ou pare para chegar perto de 21, sem apostas. | Online (P2P), contra o dealer e 1v1 local |
+
+No Blackjack com dois jogadores, as mãos enfrentam o mesmo dealer. O duelo compara as duas mãos, com vantagem para o 21 nas duas primeiras cartas. O dealer compra até chegar a 17 e para com qualquer 17, inclusive com ás valendo 11.
 
 ## Como jogar online
 
@@ -48,10 +51,12 @@ prisma/
 │   ├── index.html
 │   ├── img/
 │   └── vendor/             # chess.js incluído localmente
+├── blackjack/             # Mesa de 21, regras e conexão online
 ├── tabuleiro/              # Base compartilhada de Damas e Xadrez
 │   ├── damas.mjs
 │   ├── xadrez.mjs
 │   ├── ui.mjs
+│   ├── peer-config.mjs
 │   └── prisma.css
 └── MELHORIAS.md            # Histórico de melhorias e observações técnicas
 ```
