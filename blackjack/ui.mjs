@@ -6,10 +6,16 @@ const $ = id => document.getElementById(id);
 const suitGlyph = {S:'♠', H:'♥', D:'♦', C:'♣'};
 const rankLabel = {A:'ás',J:'valete',Q:'dama',K:'rei'};
 const outcomes = {win:'Ganhou do dealer',loss:'Perdeu para o dealer',tie:'Empatou com o dealer'};
+const duelOutcomes = {win:'Venceu o duelo',loss:'Perdeu o duelo',tie:'Empate no duelo'};
 const labels = {solo:'Computador',local:'1v1 local',online:'Online'};
+const hostRoomKey = 'prisma_blackjack_host_room';
+const readHostRoom = () => { try { return JSON.parse(sessionStorage.getItem(hostRoomKey) || 'null'); } catch { return null; } };
+const saveHostRoom = value => { try { sessionStorage.setItem(hostRoomKey,JSON.stringify(value)); } catch {} };
+const clearHostRoom = () => { try { sessionStorage.removeItem(hostRoomKey); } catch {} };
 const screens = ['menu','setup','lobby','game'];
 let mode, match, state, table, seat, code, awaiting = false, connectionLost = false;
 let offlineMode = 'solo', joining = false;
+let savedOnline = null;
 let wins = [0,0], counted = -1, exitTimer;
 let reveal = null, revealTimer, bannerTimer;
 const shown = new Map(); // cartas que já estão na mesa, para animar só as novas
@@ -45,7 +51,7 @@ function cardView(card, motion) {
   return item;
 }
 
-function handView(name, cards, active, result, color = '', motions = []) {
+function handView(name, cards, active, result, color = '', motions = [], resultLabels = outcomes) {
   const hand = el('section',['hand',color,active ? 'active' : ''].join(' ').trim());
   const heading = el('div','hand-heading');
   const visible = cards.filter(card => card !== null);
@@ -57,7 +63,7 @@ function handView(name, cards, active, result, color = '', motions = []) {
   if (total > 21) hand.classList.add('bust');
   if (result) hand.classList.add(result);
   hand.append(heading,list);
-  if (result) hand.append(el('p','hand-result',outcomes[result]));
+  if (result) hand.append(el('p','hand-result',resultLabels[result]));
   return hand;
 }
 
@@ -136,7 +142,7 @@ function revealNext(delay) {
   },delay);
 }
 
-// Placar da série: contra o computador, você x dealer; com 2 jogadores, o duelo.
+// Placar da série: solo pontua contra o dealer; modos de dois jogadores pontuam o duelo.
 function countRound(snapshot) {
   if (!snapshot.done || snapshot.version === counted) return;
   counted = snapshot.version;
@@ -167,7 +173,7 @@ function render() {
 {
     const motions = motionsFor(`p${i}`,cards,queue);
     const view = handView(i === seat && mode === 'online' ? `${name} (você)` : name,cards,state.turn === i,
-      revealing ? null : result,`p${i+1}`,motions);
+      revealing ? null : result,`p${i+1}`,motions,mode === 'online' ? duelOutcomes : outcomes);
     if (handValue(cards) > 21 && motions.at(-1)) {
       view.classList.add('shake');
       play('bust',.18);
@@ -176,8 +182,9 @@ function render() {
     return view;
   });
   renderScore();
-  const dealerView = handView('Dealer',dealer,revealing,null,'',motionsFor('d',dealer,queue));
-  $('hands').replaceChildren(dealerView,...hands);
+  const dealerView = state.againstDealer
+    ? handView('Dealer',dealer,revealing,null,'',motionsFor('d',dealer,queue)) : null;
+  $('hands').replaceChildren(...(dealerView ? [dealerView,...hands] : hands));
   let message;
   if (connectionLost) message = 'A conexão com o outro jogador foi encerrada.';
   else if (revealing) message = 'Vez do dealer…';
@@ -214,13 +221,13 @@ function showState(snapshot) {
   state = snapshot;
   awaiting = false;
   if (ended) {
-    if (calm()) countRound(state);
+    if (calm() || !snapshot.againstDealer) countRound(state);
     else reveal = 1;
   }
   show('game');
   render();
   if (ended) {
-    if (calm()) celebrate();
+    if (calm() || !state.againstDealer) celebrate();
     else revealNext(newRound ? 1100 : 600);
   } else if (myTurnNow) play('turn',newRound ? .6 : .2);
   if (entering) $('table-title').focus();
@@ -229,7 +236,13 @@ function showState(snapshot) {
 function pushState() {
   const snapshot = match.state();
   showState(snapshot);
-  if (mode === 'online') table?.send({type:'state',snapshot});
+  if (mode === 'online') {
+    savedOnline.checkpoint = match.checkpoint();
+    savedOnline.wins = wins.slice();
+    savedOnline.counted = counted;
+    saveHostRoom(savedOnline);
+    table?.send({type:'state',snapshot,wins});
+  }
 }
 
 function action(actionName) {
@@ -312,8 +325,8 @@ function resetLobby(join = false, fromInvite = '') {
   $(join && !fromInvite ? 'join-code' : 'player-name').focus();
 }
 
-function connect(asHost) {
-  const target = asHost ? '' : roomCode($('join-code').value.trim().toLowerCase());
+function connect(asHost, restore = null) {
+  const target = asHost ? '' : roomCode(restore?.code || $('join-code').value.trim().toLowerCase());
   const status = text => { $('network-status').textContent = text; };
   if (!asHost && !target) {
     status('Confira o código da sala.');
@@ -328,6 +341,16 @@ function connect(asHost) {
   mode = 'online';
   seat = asHost ? 0 : 1;
   const name = $('player-name').value.trim() || (asHost ? 'Anfitrião' : 'Convidado');
+  const guestKey = asHost ? null : restore?.guestKey || crypto.randomUUID();
+  savedOnline = restore || {code:target,name,guestKey,guest:!asHost};
+  let connectingKey;
+  if (!asHost) saveHostRoom(savedOnline);
+  if (asHost && restore?.checkpoint) {
+    const players = restore.checkpoint.round.players.map(player => player.name);
+    match = createMatch(players,undefined,{againstDealer:false,saved:restore.checkpoint});
+    wins = restore.wins.slice();
+    counted = restore.counted;
+  }
   $('room-action').disabled = true;
   function failure(text) {
     setWaiting(false);
@@ -335,29 +358,47 @@ function connect(asHost) {
     status(text);
   }
   table = connectTable({
-    Peer:window.Peer, code:target, onStatus:status,
+    Peer:window.Peer, code:target, roomId:asHost ? restore?.code : '', guestKey, onStatus:status,
+    acceptGuest(key) {
+      if (typeof key !== 'string' || !/^[a-f0-9-]{36}$/.test(key)) return false;
+      if (savedOnline.guestKey && savedOnline.guestKey !== key) return false;
+      connectingKey = key;
+      return true;
+    },
     onRoom(id) {
       code = id;
       $('room-code').textContent = id;
       $('lobby-info').textContent = name;
+      savedOnline.code = id;
+      saveHostRoom(savedOnline);
       setWaiting(true);
       $('copy-code').focus();
     },
     onOpen() {
       status('Conectado. Preparando a mesa…');
       if (!asHost) table.send({type:'hello',name});
-      else if (match) pushState();
+      else if (match) {
+        connectionLost = false;
+        pushState();
+      }
     },
     onMessage(message) {
       if (asHost && message.type === 'hello' && !match) {
+        savedOnline.guestKey = connectingKey;
         const guestName = typeof message.name === 'string' ? message.name.trim().slice(0,20) : '';
-        match = createMatch([name,guestName || 'Convidado']);
+        match = createMatch([name,guestName || 'Convidado'],undefined,{againstDealer:false});
         pushState();
       } else if (asHost && message.type === 'move' && match && message.move && !connectionLost) {
         match.act(1,message.move);
         pushState();
       } else if (!asHost && message.type === 'state' && validSnapshot(message.snapshot)) {
+        connectionLost = false;
         showState(message.snapshot);
+        if (Array.isArray(message.wins) && message.wins.length === 2 &&
+            message.wins.every(value => Number.isSafeInteger(value) && value >= 0)) {
+          wins = message.wins.slice();
+          renderScore();
+        }
       }
     },
     onFailure:failure,
@@ -374,6 +415,7 @@ function connect(asHost) {
 function validSnapshot(snapshot) {
   const validCard = card => /^(A|[2-9]|10|[JQK])[SHDC]$/.test(card) && typeof card === 'string';
   return Number.isSafeInteger(snapshot?.version) && snapshot.version >= 0 &&
+    snapshot.againstDealer === false &&
     typeof snapshot.done === 'boolean' &&
     (snapshot.done ? snapshot.turn === -1 : [0,1].includes(snapshot.turn)) &&
     [null,0,1].includes(snapshot.duelWinner) &&
@@ -381,9 +423,7 @@ function validSnapshot(snapshot) {
     snapshot.players.every(player => typeof player?.name === 'string' && player.name.length <= 20 &&
       Array.isArray(player.cards) && player.cards.length >= 2 && player.cards.length <= 22 &&
       player.cards.every(validCard) && [null,'win','loss','tie'].includes(player.result)) &&
-    Array.isArray(snapshot.dealer) && snapshot.dealer.length >= 2 && snapshot.dealer.length <= 22 &&
-    (snapshot.done ? snapshot.dealer.every(validCard)
-      : snapshot.dealer.length === 2 && validCard(snapshot.dealer[0]) && snapshot.dealer[1] === null);
+    Array.isArray(snapshot.dealer) && snapshot.dealer.length === 0;
 }
 
 async function copy(text, label, done) {
@@ -429,6 +469,7 @@ $('share-link').onclick = async () => {
 };
 function goMenu() {
   closeTable();
+  clearHostRoom();
   history.replaceState(null,'',location.pathname+location.search);
   show('menu');
   $('online').focus();
@@ -461,17 +502,11 @@ function syncTheme() {
 }
 preferredTheme.addEventListener('change',syncTheme);
 syncTheme();
-window.addEventListener('pagehide', () => {
-  if (mode !== 'online' || !table) return;
-  table.close();
-  table = null;
-  if (state) {
-    showConnectionLost();
-  } else {
-    resetLobby(joining,roomCode(location.hash.slice(1).toLowerCase()));
-    $('network-status').textContent = 'A conexão foi encerrada. Tente novamente.';
-  }
-});
 const invited = roomCode(location.hash.slice(1).toLowerCase());
-if (invited) resetLobby(true,invited);
+const saved = readHostRoom();
+if (roomCode(saved?.code) && typeof saved?.name === 'string' && (!invited || invited === saved.code)) {
+  resetLobby(Boolean(saved.guest), saved.guest ? saved.code : '');
+  $('player-name').value = saved.name;
+  connect(!saved.guest,saved);
+} else if (invited) resetLobby(true,invited);
 document.documentElement.classList.remove('invite-link');

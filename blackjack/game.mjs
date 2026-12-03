@@ -28,25 +28,33 @@ function rankHand(cards) {
   return isBlackjack(cards) ? 22 : total;
 }
 
-export function createRound(playerNames, deck = shuffledDeck()) {
-  const players = playerNames.map(name => ({name,cards:[],result:null}));
-  const dealer = [];
-  const remaining = deck.slice();
+export function createRound(playerNames, deck = shuffledDeck(), againstDealer = true, saved = null) {
+  const players = saved ? structuredClone(saved.players) : playerNames.map(name => ({name,cards:[],result:null}));
+  const dealer = saved ? saved.dealer.slice() : [];
+  const remaining = (saved ? saved.remaining : deck).slice();
   const draw = cards => cards.push(remaining.pop());
-  for (let pass = 0; pass < 2; pass++) {
+  for (let pass = 0; !saved && pass < 2; pass++) {
     players.forEach(({cards}) => draw(cards));
-    draw(dealer);
+    if (againstDealer) draw(dealer);
   }
-  let turn = -1, done = false, duelWinner = null;
+  let {turn, done, duelWinner} = saved ?? {turn:-1, done:false, duelWinner:null};
   function finish() {
-    if (players.some(({cards}) => rankHand(cards) > 0 && !isBlackjack(cards))) {
-      while (handValue(dealer) < 17) draw(dealer);
+    if (againstDealer) {
+      if (players.some(({cards}) => rankHand(cards) > 0 && !isBlackjack(cards))) {
+        while (handValue(dealer) < 17) draw(dealer);
+      }
+      const house = rankHand(dealer);
+      players.forEach(player => {
+        const rank = rankHand(player.cards);
+        player.result = !rank || rank < house ? 'loss' : rank === house ? 'tie' : 'win';
+      });
+    } else {
+      const [left,right] = players.map(({cards}) => rankHand(cards));
+      duelWinner = left === right ? null : left > right ? 0 : 1;
+      players.forEach((player,index) => {
+        player.result = duelWinner === null ? 'tie' : duelWinner === index ? 'win' : 'loss';
+      });
     }
-    const house = rankHand(dealer);
-    players.forEach(player => {
-      const rank = rankHand(player.cards);
-      player.result = !rank || rank < house ? 'loss' : rank === house ? 'tie' : 'win';
-    });
     if (players.length === 2) {
       const [left,right] = players.map(({cards}) => rankHand(cards));
       if (left !== right) duelWinner = left > right ? 0 : 1;
@@ -63,10 +71,14 @@ export function createRound(playerNames, deck = shuffledDeck()) {
     }
     finish();
   }
-  if (isBlackjack(dealer)) finish();
-  else advance();
+  if (!saved) {
+    if (againstDealer && isBlackjack(dealer)) finish();
+    else advance();
+  }
 
   return {
+    // Estado privado do anfitrião. Nunca enviar ao convidado.
+    checkpoint: () => structuredClone({players,dealer,remaining,turn,done,duelWinner}),
     play(seat, action) {
       if (done || seat !== turn || !['hit','stand'].includes(action)) return false;
       const {cards} = players[seat];
@@ -78,20 +90,22 @@ export function createRound(playerNames, deck = shuffledDeck()) {
       return {
         turn, done, duelWinner,
         players:players.map(player => ({...player,cards:player.cards.slice()})),
-        dealer:done ? dealer.slice() : [dealer[0],null],
+        againstDealer,
+        dealer:!againstDealer ? [] : done ? dealer.slice() : [dealer[0],null],
       };
     },
   };
 }
 
-export function createMatch(names, deal = shuffledDeck) {
-  let round = createRound(names,deal());
-  let version = 0;
+export function createMatch(names, deal = shuffledDeck, {againstDealer = true, saved = null} = {}) {
+  let round = createRound(names,saved ? [] : deal(),againstDealer,saved?.round);
+  let version = saved?.version ?? 0;
   return {
+    checkpoint: () => ({version,round:round.checkpoint()}),
     state: () => ({...round.snapshot(),version}),
     act(seat, {action,version:expected}) {
       if (expected !== version) return false;
-      if (action === 'again' && round.snapshot().done) round = createRound(names,deal());
+      if (action === 'again' && round.snapshot().done) round = createRound(names,deal(),againstDealer);
       else if (!round.play(seat,action)) return false;
       version++;
       return true;

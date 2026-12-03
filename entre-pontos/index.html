@@ -40,6 +40,7 @@
 <meta name="twitter:image:alt" content="Grade de pontos conectados formando a letra M">
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.5/peerjs.min.js"></script>
+<script src="../host-room.js"></script>
 <style>
 :root{--bg:#faf8f3;--fg:#1f1f1e;--muted:#6b6860;--line:#ded8ca;--card:#fff;--p1:#2563eb;--p2:#dc2626;--dot:#2b2b29;--ac:#1f1f1e;--acf:#faf8f3;--ok:#16a34a;--wa:#15803d}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#181817;--fg:#f2f0eb;--muted:#9e9a90;--line:#363532;--card:#232321;--p1:#60a5fa;--p2:#f87171;--dot:#e5e2dc;--ac:#f2f0eb;--acf:#181817;--ok:#4ade80;--wa:#22c55e}}
@@ -677,6 +678,8 @@ function blank() {
   resetTurnTimer();
 }
 function cleanupNetwork() {
+  activeRoom = null;
+  hostRoom.clear();
   stopAutoFill();
   clearTimeout(connTimer); connTimer = null;
   clearTimeout(openTimer); openTimer = null;
@@ -952,11 +955,20 @@ function loadState(d) {
   if (!prev || prevTurn !== turn || prevMoves !== movesCount || over) resetTurnTimer();
   resize();
 }
-function pushState() { if (conn && conn.open) conn.send({type:'sync', state:{...ser(), nm0:names[0], nm1:names[1]}}); }
+function pushState() {
+  if (online && me === 0 && activeRoom) {
+    activeRoom.position = {board:ser(),names,starter,wins};
+    hostRoom.save(activeRoom);
+  }
+  if (conn?.open) conn.send({type:'sync', state:{...ser(), nm0:names[0], nm1:names[1]}});
+}
 
 function setupConnection(c, isHost) {
+  let connected = false;
   conn = c;
   c.on('open', () => {
+    if (conn !== c) return;
+    connected = true;
     clearTimeout(connTimer); connTimer = null;
     if (!isHost) {
       me = 1; room = {p1:true};
@@ -966,8 +978,10 @@ function setupConnection(c, isHost) {
     }
   });
   c.on('data', msg => {
-    if (!msg || typeof msg !== 'object') return;
+    if (conn !== c || !msg || typeof msg !== 'object') return;
     if (msg.type === 'hello' && isHost) {
+        if (activeRoom.position) { room = {p1:true}; resetTurnTimer(); showScreen('game'); pushState(); ui(); draw(); return; }
+        activeRoom.key = c.metadata.resume;
       room = {p1:true};
       const hostName = $('n1').value.trim() || 'Anfitrião';
       const guestName = String(msg.name || 'Convidado(a)').slice(0, 14);
@@ -1007,6 +1021,11 @@ function setupConnection(c, isHost) {
     }
   });
   c.on('close', () => {
+    if (conn !== c) return;
+    if (connected && !isHost && activeRoom?.guest) {
+      const current = peer;
+      setTimeout(() => { if (peer === current && !conn) attemptGuestConnect(activeRoom.code,1); },1500);
+    }
     stopAutoFill();
     if (conn === c) conn = null;
     room = null;
@@ -1030,21 +1049,26 @@ function setupConnection(c, isHost) {
   });
 }
 
-function createOnlineRoom(retry = 0) {
+function createOnlineRoom(retry = 0, restoring = null) {
   if (typeof Peer === 'undefined') { alert('A biblioteca de conexão não carregou. Verifique a internet e recarregue.'); return; }
   cleanupNetwork(); online = true; vsPC = false; n = +$('size').value;
+  activeRoom = restoring;
+  if (restoring) hostRoom.save(restoring);
   turnLimit = $('turn-timer-chk').checked ? 30 : 0;
   starter = 0; blank(); wins = [0,0];
   const hn = $('n1').value.trim() || 'Jogador 1'; saveName(hn);
-  const id = 'pontinhos-' + Math.random().toString(36).slice(2, 9);
+  const id = restoring?.code || 'pontinhos-' + Math.random().toString(36).slice(2, 9);
   code = id;
   $('lobby-code').textContent = id;
   $('lobby-info').textContent = `${n}×${n}${turnLimit ? ' · 30s/jogada' : ''} · ${hn}`;
-  $('lobby-status').textContent = retry ? `Novo código (${retry}/4)...` : 'Registrando sala...';
+  $('lobby-status').textContent = restoring ? 'Restaurando sua sala...' : retry ? `Novo código (${retry}/4)...` : 'Registrando sala...';
   $('copy-link').disabled = $('share-wa').disabled = true;
   showScreen('lobby');
+  if (restoring?.position) { loadState(restoring.position.board); names = restoring.position.names; starter = restoring.position.starter; wins = restoring.position.wins; }
   peer = new Peer(id, PEER_CONFIG);
   peer.on('open', pid => {
+    activeRoom ??= {code:pid,name:hn,size:n,timed:Boolean(turnLimit)};
+    hostRoom.save(activeRoom);
     me = 0; room = {p1:false}; code = pid;
     $('lobby-status').textContent = 'Sala pronta';
     $('copy-link').disabled = $('share-wa').disabled = false;
@@ -1056,13 +1080,30 @@ function createOnlineRoom(retry = 0) {
     try { peer.reconnect(); } catch (e) { $('lobby-status').textContent = 'Conexão com o servidor perdida. Tente novamente.'; }
   });
   peer.on('connection', c => {
-    if (conn && conn.open) { c.close(); return; }
+    const key = c.metadata?.resume;
+    if (typeof key !== 'string' || !/^[a-f0-9-]{36}$/.test(key) ||
+        (activeRoom?.key && activeRoom.key !== key) ||
+        (conn && conn.metadata?.resume !== key)) { c.close(); return; }
+    const previous = conn;
+    conn = null;
+    clearTimeout(connTimer);
+    previous?.close();
+    connTimer = setTimeout(() => {
+      if (conn === c && !c.open) c.close();
+    },10000);
     $('lobby-status').textContent = 'Conectando...';
     setupConnection(c, true);
   });
   peer.on('error', err => {
-    if (err && err.type === 'unavailable-id' && retry < 4) {
-      createOnlineRoom(retry + 1);
+    if (err?.type === 'unavailable-id' && retry < 4) {
+      const failedPeer = peer;
+      if (restoring) {
+        setTimeout(() => {
+          if (peer === failedPeer && !$('screen-lobby').classList.contains('hide')) createOnlineRoom(retry + 1, restoring);
+        }, 1500);
+      } else {
+        createOnlineRoom(retry + 1);
+      }
       return;
     }
     $('lobby-status').textContent = err && err.type ? 'Erro de conexão (' + err.type + '). Tente criar outra sala.' : 'Falha ao criar sala. Tente novamente.';
@@ -1085,7 +1126,7 @@ function attemptGuestConnect(cd, attempt) {
   if (!peer || peer.destroyed) return;
   if (conn) { try { conn.close(); } catch (e) {} conn = null; }
   $('invite-status').textContent = attempt === 1 ? 'Conectando à sala...' : `Tentando novamente (${attempt}/3)...`;
-  setupConnection(peer.connect(cd, {reliable:true}), false);
+  setupConnection(peer.connect(cd, {reliable:true,metadata:{resume:activeRoom?.key}}), false);
   connTimer = setTimeout(() => {
     if (conn && conn.open) return;
     if (attempt < 3) attemptGuestConnect(cd, attempt + 1);
@@ -1093,7 +1134,7 @@ function attemptGuestConnect(cd, attempt) {
   }, 8000);
 }
 
-function joinOnlineRoom() {
+function joinOnlineRoom(restoring = null) {
   const raw = $('invite-code-wrap').classList.contains('hide') ? code : $('invite-code').value;
   const cd = raw.trim().toLowerCase().replace(/[^a-z0-9-]/g, '');
   const gn = $('invite-name').value.trim();
@@ -1101,6 +1142,8 @@ function joinOnlineRoom() {
   if (!gn) { $('invite-status').textContent = 'Digite seu nome.'; $('invite-name').focus(); return; }
   if (typeof Peer === 'undefined') { $('invite-status').textContent = 'Sem conexão com o servidor.'; return; }
   saveName(gn); cleanupNetwork(); online = true; vsPC = false; code = cd; wins = [0,0];
+  activeRoom = restoring?.guest ? restoring : {code:cd,name:gn,guest:true,key:crypto.randomUUID()};
+  hostRoom.save(activeRoom);
   $('join-btn').disabled = true; $('invite-status').textContent = 'Conectando...';
   peer = new Peer(PEER_CONFIG);
   openTimer = setTimeout(() => {
@@ -1116,6 +1159,7 @@ function joinOnlineRoom() {
     attemptGuestConnect(cd, 1);
   });
   peer.on('error', err => {
+    if (err?.type === 'peer-unavailable' && connTimer) return;
     clearTimeout(openTimer); openTimer = null;
     clearTimeout(connTimer); $('join-btn').disabled = false;
     $('invite-status').textContent = err.type === 'peer-unavailable' ? 'Sala não encontrada ou encerrada.' : 'Erro ao conectar (' + err.type + ').';
@@ -1543,8 +1587,21 @@ $('theme-top-btn').onclick = toggleTheme;
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change', syncThemeMeta);
 syncThemeMeta(); paintTap(); paintAutoFill(); paintSound();
 
+const hostRoom = prismaHostRoom('pontinhos');
+let activeRoom = null;
 const h0 = location.hash.slice(1).toLowerCase();
-if (/^pontinhos-[a-z0-9]+$/.test(h0)) openInviteScreen(h0); else showScreen('home');
+const savedRoom = hostRoom.read(h0);
+if (savedRoom?.guest) {
+  openInviteScreen(savedRoom.code);
+  $('invite-name').value = savedRoom.name;
+  joinOnlineRoom(savedRoom);
+} else if (savedRoom) {
+  $('n1').value = savedRoom.name;
+  $('size').value = String(savedRoom.size);
+  $('turn-timer-chk').checked = savedRoom.timed === true;
+  createOnlineRoom(0, savedRoom);
+}
+else if (/^pontinhos-[a-z0-9]+$/.test(h0)) openInviteScreen(h0); else showScreen('home');
 </script>
 </body>
 </html>

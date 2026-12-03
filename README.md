@@ -14,15 +14,17 @@ Hub de jogos online para jogar com amigos ou contra o computador, direto no nave
 | **Jogo da Memória** | Encontre os pares antes do adversário e lembre onde cada carta estava. | Online (P2P), contra o computador e 2 jogadores locais |
 | **Damas** | Capture peças em sequência e promova suas peças a damas. | Online (P2P), contra o computador e 2 jogadores locais |
 | **Xadrez** | Proteja seu rei e dê xeque-mate. | Online (P2P), contra o computador e 2 jogadores locais |
-| **Blackjack (21)** | Peça cartas ou pare para chegar perto de 21, sem apostas. | Online (P2P), contra o dealer e 1v1 local |
+| **Blackjack (21)** | Peça cartas ou pare para chegar perto de 21, sem apostas. | Online (duelo direto), contra o dealer e 1v1 local |
 
-No Blackjack com dois jogadores, as mãos enfrentam o mesmo dealer. O duelo compara as duas mãos, com vantagem para o 21 nas duas primeiras cartas. O dealer compra até chegar a 17 e para com qualquer 17, inclusive com ás valendo 11.
+No Blackjack online, cada pessoa joga uma mão e enfrenta diretamente a outra: vence quem chegar mais perto de 21 sem estourar; o dealer não participa. No 1v1 local, as duas mãos enfrentam o dealer e também são comparadas entre si. Contra o computador, você joga contra o dealer. Nos modos com dealer, ele compra até chegar a 17 e para com qualquer 17, inclusive com ás valendo 11.
 
 ## Como jogar online
 
 1. Escolha um jogo na página inicial.
 2. Crie uma sala e compartilhe o código com seu amigo.
 3. Seu amigo entra com o código e a partida começa.
+
+Se a página recarregar durante a partida, volte pela mesma aba para recuperar a sessão e reconectar. O convite mantém o mesmo código. A retomada depende dos dados guardados na aba e de os dois navegadores conseguirem se conectar novamente. Nos jogos com cronômetro, o turno atual recebe um novo prazo ao reconectar.
 
 A conexão é direta entre os navegadores (P2P), via [PeerJS](https://peerjs.com/). O desempenho depende da rede, de firewall e de NAT. Em redes muito restritas, a conexão pode falhar. Detalhes das melhorias e limitações estão em [MELHORIAS.md](MELHORIAS.md).
 

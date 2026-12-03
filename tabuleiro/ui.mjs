@@ -1,26 +1,28 @@
 import {createDamas} from './damas.mjs';
 import {createXadrez} from './xadrez.mjs';
 import {PEER_CONFIG} from './peer-config.mjs';
+import {connectTable} from '../blackjack/room.mjs';
 
 const $ = id => document.getElementById(id);
 const family = document.querySelector('main').dataset.game;
+const hostRoomKey = `prisma_${family}_host_room`;
+const readHostRoom = () => { try { return JSON.parse(sessionStorage.getItem(hostRoomKey) || 'null'); } catch { return null; } };
+const saveHostRoom = value => { try { sessionStorage.setItem(hostRoomKey,JSON.stringify(value)); } catch {} };
+const clearHostRoom = () => { try { sessionStorage.removeItem(hostRoomKey); } catch {} };
 const chess = family === 'xadrez';
 const create = chess ? createXadrez : createDamas;
 const names = {p:'peão',n:'cavalo',b:'bispo',r:'torre',q:'dama',k:'rei'};
 const glyphs = {p:'♟',n:'♞',b:'♝',r:'♜',q:'♛',k:'♚'};
 const label = side => chess ? (side === 1 ? 'Brancas' : 'Pretas') : (side === 1 ? 'Vermelhas' : 'Pretas');
-const SIGNAL_TIMEOUT = 9000;
-const CONNECTION_TIMEOUT = 8000;
-const MAX_JOIN_ATTEMPTS = 3;
-const MAX_ROOM_RETRIES = 4;
 const store = {
   get(key) { try { return localStorage.getItem(key) || ''; } catch { return ''; } },
   set(key,value) { try { localStorage.setItem(key,value); } catch {} },
 };
 
-let rules, mode, own, from, path, options, finished, lost, ply, timer, peer, conn, room, pending;
+let rules, mode, own, from, path, options, finished, lost, ply, timer, conn, room;
 let wantMine = false, wantTheirs = false, lastMove = null;
 let level = store.get(family+'_level') || 'mid', score = [0,0], sound = store.get(family+'_sound') !== '0', roundActive = false;
+let onlineSession, moves = [], roundId = 0;
 let onlineNames = {mine:'', theirs:''};
 const buttons = [];
 const square = i => 'abcdefgh'[i % 8] + (8 - (i >> 3));
@@ -39,6 +41,7 @@ for (let i = 0; i < 64; i++) {
 
 function start(nextMode, side = 1) {
   clearTimeout(timer);
+  moves = [];
   mode = nextMode;
   own = side;
   rules = create();
@@ -128,6 +131,7 @@ function select(i) {
 
 function apply(move) {
   rules.play(move);
+  moves.push({from:move.from,path:move.path,promotion:move.promotion ?? null});
   ply++;
   lastMove = [move.from, move.path.at(-1)];
   resetSelection();
@@ -163,10 +167,16 @@ function toggleTheme() {
 
 function submit(move) {
   if (mode === 'online') {
-    if (!conn?.open) return disconnected();
-    conn.send({type:'move',ply,from:move.from,path:move.path,promotion:move.promotion ?? null});
+    if (lost || !conn) return;
+    if (!onlineSession.host) {
+      conn.send({type:'move',roundId,ply,from:move.from,path:move.path,promotion:move.promotion ?? null});
+      return;
+    }
+    apply(move);
+    publishPosition();
+  } else {
+    apply(move);
   }
-  apply(move);
   if (sound) { try { const audio = new AudioContext(); const tone = audio.createOscillator(); tone.connect(audio.destination); tone.frequency.value = move.captured || move.victims.length ? 260 : 420; tone.start(); tone.stop(audio.currentTime + .07); tone.onended = () => audio.close(); if (navigator.vibrate) navigator.vibrate(move.captured || move.victims.length ? [25,40,25] : 12); } catch {} }
   if (mode === 'ai' && finished === null) timer = setTimeout(ai,300);
 }
@@ -195,52 +205,55 @@ function disconnected() {
 
 function cleanup() {
   clearTimeout(timer);
-  clearTimeout(pending);
-  const old = peer;
-  peer = null;
+  conn?.close();
   conn = null;
-  old?.destroy();
 }
 
-function wire(connection, side, onFailed) {
-  conn = connection;
-  let started = false;
-  function end() {
-    if (conn !== connection) return;
-    conn = null;
-    clearTimeout(pending);
-    connection.close();
-    if (started) disconnected();
-    else onFailed();
+function findMove(engine, message) {
+  if (!Array.isArray(message?.path)) return;
+  return engine.moves().find(move => move.from === message.from &&
+    (move.promotion ?? null) === (message.promotion ?? null) &&
+    move.path.length === message.path.length && move.path.every((step,i) => step === message.path[i]));
+}
+
+function publishPosition() {
+  const position = {moves,roundId,hostSide:own,score,hostName:onlineNames.mine,guestName:onlineNames.theirs};
+  onlineSession.position = position;
+  saveHostRoom(onlineSession);
+  conn?.send({type:'position',position});
+}
+
+function restorePosition(position, host) {
+  if (!position || !Array.isArray(position.moves) || ![1,-1].includes(position.hostSide) ||
+      !Number.isSafeInteger(position.roundId) || !Array.isArray(position.score) ||
+      position.score.length !== 2 || !position.score.every(n => Number.isSafeInteger(n) && n >= 0) ||
+      typeof position.hostName !== 'string' || typeof position.guestName !== 'string') return false;
+  const engine = create();
+  for (const entry of position.moves) {
+    const move = findMove(engine,entry);
+    if (!move) return false;
+    engine.play(move);
   }
-  connection.on('open',() => {
-    if (conn !== connection) return;
-    clearTimeout(pending);
-    started = true;
-    start('online',side);
-    connection.send({type:'hello',name:onlineNames.mine});
-  });
-  connection.on('data',msg => {
-    if (msg?.type === 'hello' && conn === connection) {
-      onlineNames.theirs = String(msg.name || 'Adversário').trim().slice(0,14) || 'Adversário';
-      if (started) renderScore();
-      return;
-    }
-    if (msg?.type === 'rematch' && conn === connection && mode === 'online' && finished !== null && !lost) {
-      wantTheirs = true;
-      if (wantMine) rematch(); else $('message').textContent = 'O adversário quer revanche.';
-      return;
-    }
-    if (conn !== connection || !rules || mode !== 'online' || lost || finished !== null || rules.turn() === own ||
-        msg?.type !== 'move' || msg.ply !== ply || !Array.isArray(msg.path)) return;
-    const move = rules.moves().find(m => m.from === msg.from && (m.promotion ?? null) === (msg.promotion ?? null) &&
-      m.path.length === msg.path.length && m.path.every((step,i) => step === msg.path[i]));
-    if (move) apply(move);
-  });
-  for (const event of ['close','error']) connection.on(event,end);
-  pending = setTimeout(end,CONNECTION_TIMEOUT);
+  mode = 'online';
+  own = position.hostSide * (host ? 1 : -1);
+  onlineNames = {mine:host ? position.hostName : position.guestName,theirs:host ? position.guestName : position.hostName};
+  rules = engine;
+  moves = position.moves.slice();
+  ply = moves.length;
+  roundId = position.roundId;
+  score = position.score.slice();
+  finished = rules.result();
+  roundActive = finished === null;
+  const last = moves.at(-1);
+  lastMove = last ? [last.from,last.path.at(-1)] : null;
+  lost = false;
+  wantMine = wantTheirs = false;
+  resetSelection();
+  $('mode').textContent = 'Online · ' + label(own);
+  show('game');
+  render();
+  return true;
 }
-
 function waitingRoom(waiting) {
   $('lobby').classList.toggle('waiting',waiting);
   $('room-badge').classList.toggle('hide',!waiting);
@@ -263,97 +276,77 @@ function lobby(join, fromInvite = false) {
   if (join) (fromInvite ? $('join-name') : $('code')).focus();
 }
 
-function connect(host, roomRetry = 0) {
+function connect(host, saved = null) {
   cleanup();
   if (!window.Peer) { status('PeerJS indisponível. Recarregue a página.'); return; }
-  if (host) room = family+'-'+crypto.randomUUID().replaceAll('-','').slice(0,7);
-  else room = $('code').value.trim().toLowerCase();
-  if (!new RegExp('^'+family+'-[a-z0-9]{7}$').test(room)) { status('Confira o código da sala.'); return; }
-  onlineNames = host
-    ? {mine:$('player-name').value.trim().slice(0,14) || 'Anfitrião', theirs:'Convidado(a)'}
-    : {mine:$('join-name').value.trim().slice(0,14) || 'Convidado(a)', theirs:'Anfitrião'};
+  const target = host ? '' : saved?.room || $('code').value.trim().toLowerCase();
+  if (!host && !validRoom(target)) { status('Confira o código da sala.'); return; }
+  const name = saved?.name || $(host ? 'player-name' : 'join-name').value.trim().slice(0,14) ||
+    (host ? 'Anfitrião' : 'Convidado(a)');
+  onlineSession = saved || {host,room:target,name,key:host ? null : crypto.randomUUID()};
+  if (!host) saveHostRoom(onlineSession);
   $('join-button').disabled = $('create').disabled = true;
-  waitingRoom(false);
-  status(host ? (roomRetry ? `Novo código de sala (${roomRetry}/${MAX_ROOM_RETRIES})…` : 'Registrando sala…') : 'Conectando ao servidor de salas…');
-  const current = peer = host ? new Peer(room,PEER_CONFIG) : new Peer(PEER_CONFIG);
-  const inGame = () => !$('game').classList.contains('hide');
-  let attempt = 0;
-  const fail = text => {
-    if (peer !== current) return;
-    cleanup();
-    $('join-button').disabled = $('create').disabled = false;
-    waitingRoom(false);
-    $('online-setup').classList.toggle('hide',!host);
-    status(text);
-  };
-  function joinStatus() {
-    status(attempt === 1 ? 'Conectando à sala…' : `Tentando novamente (${attempt}/${MAX_JOIN_ATTEMPTS})…`);
-  }
-  function attemptJoin() {
-    if (peer !== current || current.destroyed) return;
-    if (attempt >= MAX_JOIN_ATTEMPTS) {
-      fail('Não foi possível entrar. Confira se a sala continua aberta.');
-      return;
-    }
-    attempt++;
-    joinStatus();
-    const connection = current.connect(room,{reliable:true});
-    if (connection) wire(connection,-1,attemptJoin);
-    else fail('Conexão com o servidor perdida. Tente entrar novamente.');
-  }
-  pending = setTimeout(() => fail('Tempo esgotado ao conectar ao servidor. Verifique sua internet.'),SIGNAL_TIMEOUT);
-  current.on('open',() => {
-    if (peer !== current || inGame()) return;
-    if (!host) {
-      if (conn) joinStatus();
+  let incomingKey;
+  conn = connectTable({
+    Peer:window.Peer, code:target, roomId:host ? saved?.room : '', prefix:family,
+    protocol:family+'-resume-1',config:PEER_CONFIG,guestKey:onlineSession.key,
+    acceptGuest(key) {
+      if (typeof key !== 'string' || !/^[a-f0-9-]{36}$/.test(key) ||
+          (onlineSession.key && key !== onlineSession.key)) return false;
+      incomingKey = key;
+      return true;
+    },
+    onStatus:status,
+    onRoom(id) {
+      room = onlineSession.room = id;
+      saveHostRoom(onlineSession);
+      waitingRoom(true);
+      $('online-setup').classList.add('hide');
+      $('room-code').textContent = id;
+      $('lobby-info').textContent = name;
+    },
+    onOpen() {
+      if (!host) conn.send({type:'hello',name});
+      else if (onlineSession.position && restorePosition(onlineSession.position,true)) publishPosition();
+    },
+    onDisconnect:disconnected,
+    onFailure(message) {
+      if (!$('game').classList.contains('hide')) disconnected();
       else {
-        clearTimeout(pending);
-        attemptJoin();
+        waitingRoom(false);
+        $('online-setup').classList.toggle('hide',!host);
+        $('join-button').disabled = $('create').disabled = false;
+        status(message);
       }
-      return;
+    },
+    onMessage(message) {
+      if (!host && message.type === 'position') {
+        restorePosition(message.position,false);
+      } else if (host && message.type === 'hello' && !onlineSession.position) {
+        onlineSession.key = incomingKey;
+        onlineNames = {mine:name,theirs:String(message.name || 'Adversário').trim().slice(0,14) || 'Adversário'};
+        roundActive = false;
+        roundId = 0;
+        start('online',1);
+        publishPosition();
+      } else if (host && onlineSession.position && !lost) {
+        if (message.type === 'move' && finished === null && rules.turn() !== own &&
+            message.roundId === roundId && message.ply === ply) {
+          const move = findMove(rules,message);
+          if (move) { apply(move); publishPosition(); }
+        } else if (message.type === 'rematch' && finished !== null) {
+          wantTheirs = true;
+          if (wantMine) rematch();
+          else $('message').textContent = 'O adversário quer revanche.';
+        }
+      } else if (!host && message.type === 'rematch' && finished !== null && !lost) {
+        $('message').textContent = 'O adversário quer revanche.';
+      }
     }
-    if (!conn) clearTimeout(pending);
-    waitingRoom(true);
-    status('');
-    $('online-setup').classList.add('hide');
-    $('lobby-info').textContent = onlineNames.mine;
-    $('room-code').textContent = room;
-    $('lobby-status').textContent = conn ? 'Conectando…' : 'Sala pronta';
-  });
-  current.on('connection',connection => {
-    if (!host || peer !== current || inGame() || (conn && conn.peer !== connection.peer)) {
-      connection.close();
-      return;
-    }
-    const previous = conn;
-    conn = null;
-    clearTimeout(pending);
-    previous?.close();
-    $('lobby-status').textContent = 'Conectando…';
-    status('');
-    wire(connection,1,() => {
-      $('lobby-status').textContent = 'Sala pronta';
-      status('A conexão com o convidado não abriu. A sala continua disponível.');
-    });
-  });
-  current.on('error',error => {
-    if (peer !== current || inGame()) return;
-    if (host && error.type === 'unavailable-id' && roomRetry < MAX_ROOM_RETRIES) {
-      connect(true,roomRetry+1);
-      return;
-    }
-    fail(!host && error.type === 'peer-unavailable'
-      ? 'Sala não encontrada ou encerrada.'
-      : 'Não foi possível conectar ao servidor de salas. Tente novamente.');
-  });
-  current.on('disconnected',() => {
-    if (peer !== current || current.destroyed) return;
-    if (!inGame()) status('Reconectando ao servidor de salas…');
-    try { current.reconnect(); }
-    catch { if (!inGame()) fail('Conexão com o servidor perdida. Tente novamente.'); }
   });
 }
 
+const validRoom = value => new RegExp('^'+family+'-[a-z0-9]{7}$').test(value);
 async function copy(text) {
   try {
     if (!navigator.clipboard?.writeText) throw new Error('Clipboard indisponível');
@@ -373,13 +366,13 @@ function configure(next) {
 $('local').onclick = () => configure('local');
 $('computer').onclick = () => configure('ai');
 $('start-ai').onclick = () => start(setupMode);
-function rematch() { roundActive = true; score.reverse(); start('online',-own); }
+function rematch() { roundActive = true; score.reverse(); roundId++; start('online',-own); publishPosition(); }
 $('again').onclick = () => {
   if (mode !== 'online') { roundActive = true; start(mode); return; }
-  if (!conn?.open) return disconnected();
+  if (!conn || lost) return disconnected();
   wantMine = true;
   conn.send({type:'rematch'});
-  if (wantTheirs) rematch(); else render();
+  if (onlineSession.host && wantTheirs) rematch(); else render();
 };
 $('sound').textContent = sound ? '🔊' : '🔇';
 $('sound').onclick = () => { sound = !sound; store.set(family+'_sound',sound ? '1' : '0'); $('sound').textContent = sound ? '🔊' : '🔇'; };
@@ -407,6 +400,7 @@ $('copy-link').onclick = () => copy(location.origin+location.pathname+'#'+room);
 document.querySelectorAll('.back-menu').forEach(button => {
   button.onclick = () => {
     cleanup();
+    clearHostRoom();
     roundActive = false;
     $('score').replaceChildren();
     $('setup').classList.add('hide');
@@ -415,9 +409,18 @@ document.querySelectorAll('.back-menu').forEach(button => {
     show('menu');
   };
 });
-window.addEventListener('pagehide',cleanup);
-if (new RegExp('^'+family+'-[a-z0-9]{7}$').test(location.hash.slice(1))) {
-  $('code').value = location.hash.slice(1);
+const invited = location.hash.slice(1);
+const saved = readHostRoom();
+if (validRoom(saved?.room) && typeof saved?.name === 'string' && (!invited || invited === saved.room)) {
+  if (saved.host === false) {
+    $('code').value = saved.room;
+    lobby(true,true);
+  } else {
+    lobby(false);
+  }
+  connect(saved.host !== false,saved);
+} else if (validRoom(invited)) {
+  $('code').value = invited;
   lobby(true,true);
-  document.documentElement.classList.remove('invite-link');
 }
+document.documentElement.classList.remove('invite-link');

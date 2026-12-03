@@ -24,6 +24,7 @@
 <meta name="twitter:description" content="Bora jogar? Encontre e afunde a frota adversária!">
 <meta name="twitter:image" content="https://prisma-io.netlify.app/batalha-naval/img/og.jpg">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.5/peerjs.min.js"></script>
+<script src="../host-room.js"></script>
 <style>
 :root{
   --bg:#faf8f3;--fg:#1f1f1e;--muted:#6b6860;--line:#ded8ca;--card:#fff;
@@ -1049,6 +1050,11 @@ function randomizeFleet(playerIdx) {
 }
 
 function openPlacement(playerIdx) {
+  pendingShot = lastReply = null;
+  if (activeRoom?.position) {
+    delete activeRoom.position;
+    hostRoom.save(activeRoom);
+  }
   setupPlayer = playerIdx;
   ownGrid[playerIdx] = makeGrid(-1);
   ownShips[playerIdx] = [];
@@ -1368,7 +1374,9 @@ function handleAttack(r, c) {
   if (mode === 'on') {
     if (enemyViewShots[me][r][c] !== 0 || !conn || !conn.open) return;
     awaitingFire = true;
-    conn.send({ type: 'fire', r, c });
+    pendingShot = {type:'fire',r,c,id:crypto.randomUUID()};
+    saveBattle();
+    conn.send(pendingShot);
     renderGame();
     return;
   }
@@ -1569,6 +1577,7 @@ function renderMeta() {
 }
 
 function renderGame() {
+  saveBattle();
   const p = activePlayerIndex();
 
   $('fn1').textContent = names[0];
@@ -1683,6 +1692,8 @@ $('peek-btn').onclick = () => {
 
 /* ---------- Multiplayer P2P (PeerJS) ---------- */
 function cleanupNetwork() {
+  activeRoom = pendingShot = lastReply = null;
+  hostRoom.clear();
   clearTimeout(openTimer); openTimer = null;
   clearTimeout(connTimer); connTimer = null;
   awaitingFire = false;
@@ -1726,7 +1737,30 @@ function startOnlineBattleFromHost() {
   renderGame();
 }
 
+function saveBattle() {
+  if (mode !== 'on' || !activeRoom || $('screen-game').classList.contains('hide')) return;
+  activeRoom.position = {turn,winner,over,turnLimit,names,ownGrid,ownShips,incomingShots,
+    enemyViewShots,enemySunk,lastShotText,lastHighlight,fleetReady,pendingShot,lastReply};
+  hostRoom.save(activeRoom);
+}
+
+function resumeBattle() {
+  ({turn,winner,over,turnLimit,names,ownGrid,ownShips,incomingShots,enemyViewShots,enemySunk,
+    lastShotText,lastHighlight,fleetReady,pendingShot,lastReply} = activeRoom.position);
+  awaitingFire = Boolean(pendingShot);
+  timerPaused = false;
+  manualPeek = false;
+  updateAutoFocus();
+  resetTurnTimer();
+  showScreen('game');
+  $('rematch-btn').disabled = false;
+  renderGame();
+  if (pendingShot) conn.send(pendingShot);
+}
+
 function onFire(msg) {
+  if (typeof msg.id !== 'string') return;
+  if (lastReply?.id === msg.id) { conn.send(lastReply); return; }
   const r = msg.r, c = msg.c;
   if (over || turn === me || !Number.isInteger(r) || !Number.isInteger(c) || r < 0 || r >= N || c < 0 || c >= N) return;
   const outcome = applyShotLocally(me, r, c);
@@ -1736,7 +1770,9 @@ function onFire(msg) {
   lastHighlight = { view: 'own', r, c };
   feedbackShot(outcome.result);
   if (outcome.allSunk) { over = true; winner = other; turnDeadline = 0; } else { turn = me; }
-  conn.send({ type: 'shot-result', outcome, turn, over, winner, lastShotText });
+  lastReply = {type:'shot-result',id:msg.id,outcome,turn,over,winner,lastShotText};
+  saveBattle();
+  conn.send(lastReply);
   renderGame();
   spawnImpactFx(outcome.result, r, c, outcome.sunkShip?.cells);
   if (over) return;
@@ -1746,7 +1782,8 @@ function onFire(msg) {
 
 function onShotResult(msg) {
   const o = msg.outcome;
-  if (!o || over || turn !== me) return;
+  if (!o || over || turn !== me || pendingShot?.id !== msg.id) return;
+  pendingShot = null;
   awaitingFire = false;
   recordAttackOnEnemyView(me, o);
   if (o.result === 'sunk') enemySunk++;
@@ -1764,8 +1801,11 @@ function onShotResult(msg) {
 }
 
 function attachPeerEvents(c, isHost) {
+  let connected = false;
   conn = c;
   c.on('open', () => {
+    if (conn !== c) return;
+    connected = true;
     clearTimeout(connTimer); connTimer = null;
     peerConnected = true;
     if (!isHost) {
@@ -1778,15 +1818,23 @@ function attachPeerEvents(c, isHost) {
   });
 
   c.on('data', msg => {
-    if (!msg || typeof msg !== 'object') return;
+    if (conn !== c || !msg || typeof msg !== 'object') return;
 
     if (msg.type === 'hello' && isHost) {
+      if (activeRoom.position) {
+        c.send({type:'resume-battle'});
+        resumeBattle();
+        return;
+      }
+      activeRoom.key = c.metadata.resume;
       const hostName = $('n1').value.trim() || 'Anfitrião';
       const guestName = String(msg.name || 'Convidado(a)').slice(0, 14);
       names = [hostName, guestName];
       fleetReady = [false, false];
       c.send({ type: 'welcome', names, turnLimit });
       openPlacement(0);
+    } else if (msg.type === 'resume-battle' && !isHost) {
+      if (activeRoom.position) resumeBattle();
     } else if (msg.type === 'welcome' && !isHost) {
       names = Array.isArray(msg.names) ? msg.names : ['Anfitrião', names[1]];
       turnLimit = msg.turnLimit || 0;
@@ -1831,6 +1879,11 @@ function attachPeerEvents(c, isHost) {
   });
 
   c.on('close', () => {
+    if (conn !== c) return;
+    if (connected && !isHost && activeRoom?.guest) {
+      const current = peer;
+      setTimeout(() => { if (peer === current && !conn) attemptGuestJoin(activeRoom.code,1); },1500);
+    }
     clearTimeout(connTimer); connTimer = null;
     if (conn === c) conn = null;
     peerConnected = false;
@@ -1859,28 +1912,32 @@ function attachPeerEvents(c, isHost) {
   });
 }
 
-function createOnlineRoom(retry = 0) {
+function createOnlineRoom(retry = 0, restoring = null) {
   if (typeof Peer === 'undefined') {
     alert('Não foi possível carregar o PeerJS. Verifique sua conexão com a internet.');
     return;
   }
   cleanupNetwork();
+  activeRoom = restoring;
+  if (restoring) hostRoom.save(restoring);
   mode = 'on';
   turnLimit = $('turn-timer-chk').checked ? 30 : 0;
   const hostName = $('n1').value.trim() || 'Jogador 1';
   saveName(hostName);
   names = [hostName, 'Convidado(a)'];
 
-  const roomCode = 'naval-' + Math.random().toString(36).slice(2, 9);
+  const roomCode = restoring?.code || 'naval-' + Math.random().toString(36).slice(2, 9);
   code = roomCode;
   $('lobby-code').textContent = roomCode;
   $('lobby-info').textContent = `10×10${turnLimit ? ' · 30s/jogada' : ''} · ${hostName}`;
-  $('lobby-status').textContent = retry ? `Tentando (${retry}/4)...` : 'Registrando sala...';
+  $('lobby-status').textContent = restoring ? 'Restaurando sua sala...' : retry ? `Tentando (${retry}/4)...` : 'Registrando sala...';
   $('copy-link').disabled = $('share-wa').disabled = true;
   showScreen('lobby');
 
   peer = new Peer(roomCode, PEER_CONFIG);
   peer.on('open', pid => {
+    activeRoom ??= {code:pid,name:hostName,timed:Boolean(turnLimit)};
+    hostRoom.save(activeRoom);
     me = 0;
     code = pid;
     $('lobby-status').textContent = 'Sala pronta';
@@ -1888,7 +1945,17 @@ function createOnlineRoom(retry = 0) {
     try { history.replaceState(null, '', '#' + pid); } catch (e) {}
   });
   peer.on('connection', c => {
-    if (conn && conn.open) { c.close(); return; }
+    const key = c.metadata?.resume;
+    if (typeof key !== 'string' || !/^[a-f0-9-]{36}$/.test(key) ||
+        (activeRoom?.key && activeRoom.key !== key) ||
+        (conn && conn.metadata?.resume !== key)) { c.close(); return; }
+    const previous = conn;
+    conn = null;
+    clearTimeout(connTimer);
+    previous?.close();
+    connTimer = setTimeout(() => {
+      if (conn === c && !c.open) c.close();
+    },10000);
     $('lobby-status').textContent = 'Conectando...';
     attachPeerEvents(c, true);
   });
@@ -1898,8 +1965,15 @@ function createOnlineRoom(retry = 0) {
     try { peer.reconnect(); } catch (e) { $('lobby-status').textContent = 'Conexão com servidor perdida. Crie outra sala.'; }
   });
   peer.on('error', err => {
-    if (err && err.type === 'unavailable-id' && retry < 4) {
-      createOnlineRoom(retry + 1);
+    if (err?.type === 'unavailable-id' && retry < 4) {
+      const failedPeer = peer;
+      if (restoring) {
+        setTimeout(() => {
+          if (peer === failedPeer && !$('screen-lobby').classList.contains('hide')) createOnlineRoom(retry + 1, restoring);
+        }, 1500);
+      } else {
+        createOnlineRoom(retry + 1);
+      }
       return;
     }
     $('lobby-status').textContent = err && err.type ? `Erro de conexão (${err.type}). Tente criar outra sala.` : 'Falha ao criar sala. Tente novamente.';
@@ -1924,7 +1998,7 @@ function attemptGuestJoin(targetCode, attempt) {
   if (!peer || peer.destroyed) return;
   if (conn) { try { conn.close(); } catch (e) {} conn = null; }
   $('invite-status').textContent = attempt === 1 ? 'Conectando à sala...' : `Tentando novamente (${attempt}/3)...`;
-  const c = peer.connect(targetCode, { reliable: true });
+  const c = peer.connect(targetCode, {reliable:true,metadata:{resume:activeRoom?.key}});
   attachPeerEvents(c, false);
 
   connTimer = setTimeout(() => {
@@ -1937,7 +2011,7 @@ function attemptGuestJoin(targetCode, attempt) {
   }, 8000);
 }
 
-function joinOnlineRoom() {
+function joinOnlineRoom(restoring = null) {
   const raw = $('invite-code-wrap').classList.contains('hide') ? code : $('invite-code').value;
   const cleanCode = raw.trim().toLowerCase().replace(/[^a-z0-9-]/g, '');
   const guestName = $('invite-name').value.trim();
@@ -1960,6 +2034,8 @@ function joinOnlineRoom() {
   mode = 'on';
   code = cleanCode;
   names = ['Anfitrião', guestName];
+  activeRoom = restoring?.guest ? restoring : {code:cleanCode,name:guestName,guest:true,key:crypto.randomUUID()};
+  hostRoom.save(activeRoom);
   $('join-btn').disabled = true;
   $('invite-status').textContent = 'Iniciando conexão...';
 
@@ -1984,6 +2060,7 @@ function joinOnlineRoom() {
   });
 
   peer.on('error', err => {
+    if (err?.type === 'peer-unavailable' && connTimer) return;
     clearTimeout(openTimer); openTimer = null;
     clearTimeout(connTimer);
     $('join-btn').disabled = false;
@@ -2119,8 +2196,20 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && (!$('screen-lobby').classList.contains('hide') || (mode === 'on' && !$('screen-game').classList.contains('hide')))) lockOn();
 });
 
+const hostRoom = prismaHostRoom('naval');
+let activeRoom = null, pendingShot = null, lastReply = null;
 const initialHash = location.hash.slice(1).toLowerCase();
-if (/^naval-[a-z0-9]+$/.test(initialHash)) {
+const savedRoom = hostRoom.read(initialHash);
+if (savedRoom?.guest) {
+  openInviteScreen(savedRoom.code);
+  $('invite-name').value = savedRoom.name;
+  joinOnlineRoom(savedRoom);
+} else if (savedRoom) {
+  $('n1').value = savedRoom.name;
+  $('turn-timer-chk').checked = savedRoom.timed === true;
+  createOnlineRoom(0, savedRoom);
+}
+else if (/^naval-[a-z0-9]+$/.test(initialHash)) {
   openInviteScreen(initialHash);
 } else {
   showScreen('home');
