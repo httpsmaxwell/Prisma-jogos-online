@@ -1,0 +1,14 @@
+[
+  {
+    "target": {
+      "namespace": "android_app",
+      "sha256_cert_fingerprints": [
+        "6F:66:79:A0:46:35:47:48:F4:EF:B9:7A:85:3E:84:7D:FA:BB:6C:E2:59:AC:8E:2E:AD:4D:32:3F:28:93:2A:FD"
+      ],
+      "package_name": "app.prisma.jogos"
+    },
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ]
+  }
+]
