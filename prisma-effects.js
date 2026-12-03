@@ -6,20 +6,24 @@
   let activeBursts = 0;
 
   const tones = {
-    place: [[240, 95, 0, .13, .18, 'triangle'], [510, 255, .018, .08, .06, 'sine']],
-    slide: [[390, 245, 0, .11, .09, 'sine']],
-    capture: [[170, 65, 0, .19, .23, 'triangle'], [720, 360, .025, .12, .10, 'triangle']],
-    reveal: [[420, 640, 0, .11, .10, 'sine']],
-    match: [[523, 523, 0, .23, .12, 'sine'], [784, 784, .075, .29, .11, 'triangle']],
-    miss: [[325, 205, 0, .20, .10, 'sine']],
-    hit: [[120, 42, 0, .30, .34, 'triangle'], [330, 90, .015, .14, .13, 'triangle']],
-    water: [[300, 105, 0, .25, .17, 'sine'], [540, 310, .055, .12, .07, 'sine']],
-    win: [[392, 392, 0, .34, .10, 'triangle'], [523, 523, .078, .35, .10, 'sine'], [659, 659, .16, .42, .13, 'triangle'], [784, 784, .245, .48, .14, 'sine']],
-    draw: [[392, 392, 0, .25, .11, 'sine'], [330, 330, .12, .28, .11, 'sine']],
-    turn: [[480, 540, 0, .12, .08, 'sine'], [680, 715, .08, .15, .07, 'sine']],
-    click: [[480, 310, 0, .073, .07, 'sine']],
+    place: [[230, 176, 0, .092, .16, 'sine']],
+    slide: [],
+    capture: [[215, 136, 0, .13, .18, 'sine']],
+    reveal: [],
+    match: [[330, 330, 0, .16, .11, 'sine'], [440, 440, .035, .19, .08, 'sine']],
+    miss: [],
+    hit: [[178, 103, 0, .17, .19, 'sine']],
+    water: [[275, 180, 0, .10, .055, 'sine']],
+    win: [[330, 330, 0, .25, .12, 'sine'], [416, 416, .045, .27, .10, 'sine'], [494, 494, .09, .29, .09, 'sine']],
+    draw: [[294, 294, 0, .19, .09, 'sine']],
+    turn: [[370, 370, 0, .11, .075, 'sine']],
+    click: [],
   };
-  const textures = {slide:[1800,.075,.11], reveal:[3100,.090,.18], hit:[420,.24,.28], water:[1150,.21,.22], capture:[1800,.12,.13]};
+  const textures = {
+    place:[1000,.047,.16], slide:[1250,.065,.15], capture:[920,.085,.21],
+    reveal:[2100,.074,.20], miss:[720,.052,.105], hit:[410,.13,.21],
+    water:[1450,.13,.16], click:[1350,.035,.12],
+  };
 
   function envelope(audio, start, length, peak) {
     const gain = audio.createGain();
@@ -29,18 +33,19 @@
     return gain;
   }
 
-  function sound(name) {
+  function sound(name, delay = 0) {
     const notes = tones[name];
     const Audio = window.AudioContext || window.webkitAudioContext;
     if (!notes || !Audio || navigator.userActivation?.hasBeenActive === false) return;
     try {
       context ||= new Audio();
       if (!output) {
-        output = context.createDynamicsCompressor();
+        output = context.createGain();
+        output.gain.value = .44;
         output.connect(context.destination);
       }
       if (context.state === 'suspended') context.resume().catch(() => {});
-      const at = context.currentTime + .008;
+      const at = context.currentTime + .008 + delay;
       for (const [from, to, delay, length, peak, type] of notes) {
         const start = at + delay;
         const voice = context.createOscillator();
@@ -74,11 +79,10 @@
     } catch {}
   }
 
-  const bursts = {
-    soft:[4,24,260], spark:[8,48,420], reveal:[10,55,500], impact:[13,66,540], win:[20,115,920],
-  };
+  const bursts = {spark:[4,27,260], reveal:[4,25,260], impact:[5,37,300], win:[10,73,610]};
 
   function hit(element, {color = 'var(--p1, #5472e8)', kind = 'spark'} = {}) {
+    if (kind === 'soft') return;
     if (!element?.isConnected || motion.matches || activeBursts >= 6 || !Element.prototype.animate) return;
     const rect = element.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
@@ -90,16 +94,9 @@
     burst.style.setProperty('--burst-color', color);
     document.body.append(burst);
     activeBursts++;
-    const ring = document.createElement('i');
-    ring.className = 'prisma-burst-ring';
-    burst.append(ring);
-    ring.animate([
-      {transform:'translate(-50%,-50%) scale(.35)',opacity:.85},
-      {transform:'translate(-50%,-50%) scale(3.4)',opacity:0},
-    ], {duration: duration * .72, easing:'cubic-bezier(.16,.76,.34,1)'});
     for (let i = 0; i < count; i++) {
       const mote = document.createElement('i');
-      mote.className = i % 3 === 0 ? 'prisma-mote prism' : 'prisma-mote';
+      mote.className = 'prisma-mote';
       const angle = (i + Math.random() * .6) * Math.PI * 2 / count;
       const distance = reach * (.45 + Math.random() * .55);
       const x = Math.cos(angle) * distance;
@@ -119,7 +116,7 @@
     if (!element?.animate || motion.matches) return;
     entrances.get(element)?.cancel();
     const animation = element.animate([
-      {opacity:.25, transform:'perspective(1000px) translateY(9px) rotateX(-1.8deg) scale(.992)'},
+        {opacity:.85, transform:'translateY(6px)'},
       {opacity:1, transform:'none'},
     ], {duration:310, easing:'cubic-bezier(.19,.76,.28,1)'});
     entrances.set(element, animation);

@@ -1237,11 +1237,11 @@ function boom(r, c, owner) {
   pop[r + ',' + c] = performance.now();
   const x = px(c) + S / 2, y = px(r) + S / 2;
   const color = css(owner ? '--p2' : '--p1');
-  for (let i = 0; i < 10; i++) {
-    const direction = i / 10 * Math.PI * 2;
+  for (let i = 0; i < 6; i++) {
+    const direction = i / 6 * Math.PI * 2;
     const speed = 1.1 + Math.random() * 2;
     parts.push({x, y, vx: Math.cos(direction) * speed, vy: Math.sin(direction) * speed,
-      life: 1, c: color, r: 1.6 + Math.random() * 2, sq: i % 2 === 0});
+      life: 1, c: color, r: 1.6 + Math.random() * 2});
   }
   kick();
 }
@@ -1275,16 +1275,11 @@ function drawTakenEdge(e, ownerVal, colors, outline, progress = 1) {
   ctx.lineWidth = width * .72;
   ctx.strokeStyle = colors[ownerVal - 1] || outline;
   seg(e, progress);
-  ctx.globalAlpha = .48;
-  ctx.strokeStyle = '#fff';
-  ctx.lineWidth = width * .2;
-  seg(e, progress);
-  ctx.globalAlpha = 1;
 }
 function draw() {
   const theme = getComputedStyle(document.documentElement);
   const col = ['--p1', '--p2'].map(color => theme.getPropertyValue(color).trim());
-  const ink = theme.getPropertyValue('--fg').trim(), paper = theme.getPropertyValue('--card').trim();
+  const ink = theme.getPropertyValue('--fg').trim();
   const dot = theme.getPropertyValue('--dot').trim();
   ctx.clearRect(0, 0, W, W);
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -1299,13 +1294,10 @@ function draw() {
     const sc = .84 + .16 * (1 - Math.pow(1 - elapsed, 3));
     ctx.save(); ctx.translate(px(c) + S/2, px(r) + S/2); ctx.scale(sc, sc);
     const inset = Math.max(3, S * .09), face = S - inset * 2;
-    const shade = ctx.createLinearGradient(0, -S / 2, 0, S / 2);
-    shade.addColorStop(0, col[o]);
-    shade.addColorStop(1, paper);
-    ctx.globalAlpha = .26;
-    ctx.fillStyle = shade;
+    ctx.globalAlpha = .28;
+    ctx.fillStyle = col[o];
     ctx.fillRect(-face / 2, -face / 2, face, face);
-    ctx.globalAlpha = .48;
+    ctx.globalAlpha = 1;
     ctx.strokeStyle = col[o];
     ctx.lineWidth = 1;
     ctx.strokeRect(-face / 2, -face / 2, face, face);
@@ -1333,10 +1325,12 @@ function draw() {
     const x = px(c), y = px(r);
     ctx.fillStyle = dot;
     ctx.beginPath(); ctx.arc(x, y, dotRadius, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#ffffffa8';
-    ctx.beginPath(); ctx.arc(x - dotRadius * .24, y - dotRadius * .3, dotRadius * .29, 0, Math.PI * 2); ctx.fill();
   }
-  for (const p of parts) { ctx.globalAlpha = Math.max(0, Math.min(1, p.life)); ctx.fillStyle = p.c; if (p.sq) ctx.fillRect(p.x, p.y, p.r * 1.6, p.r); else { ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill(); } }
+  for (const p of parts) {
+    ctx.globalAlpha = Math.max(0, Math.min(1, p.life));
+    ctx.fillStyle = p.c;
+    ctx.fillRect(p.x, p.y, p.r * 1.6, p.r);
+  }
   ctx.globalAlpha = 1;
 }
 function edgeMid(e) {

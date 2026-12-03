@@ -1,7 +1,6 @@
 // Sons (sintetizados, sem arquivos) e efeitos visuais da mesa.
 export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-let audio, noise;
 let enabled = true;
 try { enabled = localStorage.getItem('blackjack_sound') !== '0'; } catch {}
 
@@ -12,71 +11,13 @@ export function toggleSound() {
   return enabled;
 }
 
-function context() {
-  audio ||= new AudioContext();
-  if (audio.state === 'suspended') audio.resume().catch(() => {});
-  return audio;
-}
-
-function envelope(ac, at, length, peak) {
-  const gain = ac.createGain();
-  gain.gain.setValueAtTime(.0001,at);
-  gain.gain.exponentialRampToValueAtTime(peak,at + .008);
-  gain.gain.exponentialRampToValueAtTime(.0001,at + length);
-  gain.connect(ac.destination);
-  return gain;
-}
-
-function note(frequency, delay = 0, length = .14, type = 'triangle', peak = .12) {
-  const ac = context(), at = ac.currentTime + delay;
-  const tone = ac.createOscillator();
-  tone.type = type;
-  tone.frequency.value = frequency;
-  tone.connect(envelope(ac,at,length,peak));
-  tone.start(at);
-  tone.stop(at + length);
-}
-
-// Ruído filtrado, parecido com uma carta deslizando no feltro.
-function swish(delay = 0, frequency = 2600, length = .09) {
-  const ac = context(), at = ac.currentTime + delay;
-  if (!noise) {
-    noise = ac.createBuffer(1,ac.sampleRate / 4,ac.sampleRate);
-    const data = noise.getChannelData(0);
-    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-  }
-  const source = ac.createBufferSource(), filter = ac.createBiquadFilter();
-  source.buffer = noise;
-  filter.type = 'bandpass';
-  filter.frequency.value = frequency;
-  source.connect(filter).connect(envelope(ac,at,length,.22));
-  source.start(at);
-  source.stop(at + length);
-}
-
-const SOUNDS = {
-  deal: delay => {
-    swish(delay,3100,.085);
-    note(185,delay + .052,.075,'triangle',.065);
-  },
-  flip: delay => {
-    swish(delay,1650,.12);
-    note(430,delay + .044,.09,'triangle',.065);
-    note(645,delay + .062,.11,'sine',.04);
-  },
-  stand: () => { note(310,0,.09,'triangle',.07); note(232,.055,.13,'sine',.08); },
-  turn: delay => { note(660,delay,.09,'sine',.08); note(880,delay + .09,.12,'sine',.08); },
-  bust: delay => { note(164,delay,.14,'triangle',.09); note(110,delay + .09,.24,'triangle',.07); },
-  win: () => [523,659,784,1047].forEach((f,i) => note(f,i * .09,.22)),
-  blackjack: () => [523,659,784,1047,1319,1568].forEach((f,i) => note(f,i * .075,.28)),
-  loss: () => [392,330,262].forEach((f,i) => note(f,i * .15,.26,'sine')),
-  tie: () => { note(440,0,.16,'sine'); note(440,.18,.2,'sine'); },
-  click: () => note(520,0,.08,'sine'),
+const cues = {
+  deal:'slide', flip:'reveal', stand:'click', turn:'turn', bust:'miss',
+  win:'win', blackjack:'win', loss:'miss', tie:'draw', click:'click',
 };
 
 export function play(name, delay = 0) {
-  if (!enabled || navigator.userActivation?.hasBeenActive === false) return;
-  try { SOUNDS[name](delay); } catch {}
+  if (enabled && cues[name]) window.PrismaFX?.sound(cues[name], delay);
 }
 
 export function buzz(pattern) {

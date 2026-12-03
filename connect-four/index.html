@@ -102,19 +102,18 @@ label.fld{display:flex;align-items:center;gap:6px;font-size:.8rem;font-weight:60
 .preview{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:var(--board-gap);padding:0 calc(var(--board-gap) + 1px);height:34px;margin-bottom:6px}
 .pcell{display:flex;align-items:center;justify-content:center}
 .pdisc{width:62%;aspect-ratio:1;border-radius:50%;opacity:0;transform:translateY(4px);transition:opacity .15s,transform .15s}
-.pcell.active .pdisc{opacity:.6;transform:translateY(0)}
+.pcell.active .pdisc{opacity:1;transform:translateY(0)}
 .board{background:linear-gradient(156deg,#3c4249,var(--board) 37%);border:1px solid #56606a;border-radius:18px;padding:var(--board-gap);display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:var(--board-gap);box-shadow:0 5px 0 #101318,0 16px 26px var(--glow),inset 0 1px 0 #ffffff34}
 .column,.column:hover{display:flex;flex-direction:column;gap:var(--board-gap);padding:0;min-height:0;border-radius:9px;background:none;position:relative;touch-action:manipulation}
 .column:active{transform:none}
 .column:focus-visible{z-index:1;outline-offset:2px}
-.slot{width:100%;aspect-ratio:1;background:radial-gradient(circle at 57% 66%,var(--slot) 56%,#0008 100%);border-radius:50%;position:relative;box-shadow:inset 0 3px 6px #0008,0 1px 0 #ffffff42}
-.disc{position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle at 31% 19%,#fff8,transparent 38%),radial-gradient(circle at 51% 45%,transparent 48%,#0005 52%,#fff5 56%,transparent 61%),var(--disc-color);box-shadow:inset 0 -4px 5px #0005,inset 0 1px 2px #fffb,0 2px 2px #0007}
-.p1{--disc-color:var(--p1);background-color:var(--p1)}
-.p2{--disc-color:var(--p2);background-color:var(--p2)}
+.slot{width:100%;aspect-ratio:1;background:var(--slot);border-radius:50%;position:relative;box-shadow:inset 0 3px 6px #0008}
+.disc{position:absolute;inset:0;border-radius:50%;background:var(--disc-color);box-shadow:inset 0 -4px #0003,inset 0 0 0 2px #0003,0 2px 2px #0007}
+.p1{--disc-color:#1962f2;background-color:var(--disc-color)}
+.p2{--disc-color:#ea253d;background-color:var(--disc-color)}
 .disc.new{animation:precision-drop 340ms linear both;z-index:2}
-.disc.win{outline:2px solid #ffecab;outline-offset:-3px;box-shadow:inset 0 -4px 5px #0005,inset 0 1px 2px #fffb,0 0 12px var(--disc-color)}
-.disc.win::after{content:"";position:absolute;inset:6%;border-radius:50%;border:2px solid #fff9;animation:win-rim 620ms ease-out var(--win-delay,0ms) both}
-.board.over .disc:not(.win){opacity:.48}
+.disc.win{outline:2px solid #ffdf72;outline-offset:-3px}
+.board.over .disc:not(.win){opacity:.82}
 @keyframes precision-drop{
   0%{transform:perspective(300px) translateY(var(--drop-from,-125%)) rotateX(-28deg) scale(.88);opacity:0;animation-timing-function:cubic-bezier(.55,.01,.94,.6)}
   25%{opacity:1}
@@ -122,10 +121,9 @@ label.fld{display:flex;align-items:center;gap:6px;font-size:.8rem;font-weight:60
   88%{transform:translateY(-10%) scale(.98,1.02);animation-timing-function:ease-in}
   100%{transform:translateY(0) scale(1);opacity:1}
 }
-@keyframes win-rim{0%{opacity:0;transform:scale(.65)}48%{opacity:1}100%{opacity:.6;transform:scale(1)}}
 @media (max-width:380px){.board{border-radius:13px}.top{flex-wrap:wrap}}
 .end{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
-@media (prefers-reduced-motion:reduce){.disc.new,.disc.win::after{animation:none}}
+@media (prefers-reduced-motion:reduce){.disc.new{animation:none}}
 </style>
 <link rel="stylesheet" href="../prisma-accessibility.css">
 <link rel="stylesheet" href="../prisma-effects.css">
@@ -537,9 +535,7 @@ function renderBoard() {
         disc.className = 'disc p' + player;
         slot.replaceChildren(disc);
       }
-      const winIndex = st.win?.findIndex(([row, column]) => row === r && column === c) ?? -1;
-      disc.classList.toggle('win', winIndex >= 0);
-      if (winIndex >= 0) disc.style.setProperty('--win-delay', (winIndex * 60) + 'ms');
+      disc.classList.toggle('win', Boolean(st.win?.some(([row, column]) => row === r && column === c)));
     }
   }
 }

@@ -183,25 +183,23 @@ button.cell:not(:disabled):hover{background:var(--water-hover);border-color:var(
 .cell.preview-bad{background:rgba(220,38,38,.25);border-color:var(--p2)}
 .cell.hit{background:var(--hit);border-color:var(--hit);color:#fff;font-weight:900;font-size:clamp(12px,3.6vw,18px)}
 .cell.sunk{background:var(--sunk);border-color:var(--sunk);color:#fff;font-weight:900;font-size:clamp(12px,3.6vw,18px)}
-.cell.miss::after{content:"";width:8px;height:8px;border-radius:50%;background:var(--miss);opacity:.78}
+.cell.miss{background:#0d69a5;border-color:#095384}
+.cell.miss::after{content:"";width:45%;height:2px;border-radius:1px;background:#fff}
 .cell.last-shot{box-shadow:inset 0 0 0 2px var(--fg)}
 .cell:disabled{cursor:default}
 
 /* Profundidade no radar e relevo nos módulos da frota. */
 .grid{background:radial-gradient(ellipse at 50% 38%,color-mix(in srgb,var(--p1) 23%,var(--water)),var(--water));border-radius:8px;box-shadow:0 0 0 1px color-mix(in srgb,var(--p1) 25%,var(--line)),0 8px 16px rgba(0,0,0,.17)}
-.cell{background:linear-gradient(155deg,color-mix(in srgb,var(--p1) 10%,var(--water)),var(--water));box-shadow:inset 0 1px color-mix(in srgb,white 12%,transparent)}
-.cell.ship{background:linear-gradient(155deg,color-mix(in srgb,var(--ship) 72%,#9fb2c8),var(--ship) 70%);box-shadow:inset 0 1px rgba(255,255,255,.19),inset 0 -2px rgba(0,0,0,.28)}
-.cell.hit{animation:none;background:radial-gradient(circle at 38% 28%,#bc4630,var(--hit) 78%)}
-.cell.sunk{animation:none;background:linear-gradient(155deg,#8b3630,var(--sunk) 70%)}
-.cell.miss::after{animation:none}
+.cell{background:var(--water)}
+.cell.ship{background:var(--ship);box-shadow:inset 0 -2px rgba(0,0,0,.2)}
+.cell.hit{animation:none;background:#c92432;border-color:#ab1b28}
+.cell.sunk{animation:none;background:#97152d;border-color:#790f23}
 .naval-reactor{animation:naval-reactor .43s cubic-bezier(.2,.65,.32,1)}
 .naval-impact{z-index:1;animation:naval-impact .39s cubic-bezier(.2,.65,.32,1)}
-.naval-ripple::before{content:'';position:absolute;inset:0;border:1px solid #60a5fa;border-radius:50%;pointer-events:none;animation:naval-ripple .66s ease-out both}
 .grid button.cell:not(:disabled):focus-visible{z-index:2;outline-offset:1px}
-@media (hover:hover){#game-grid .cell:not(:disabled):hover{z-index:1;box-shadow:inset 0 0 0 1px var(--p1),0 0 10px color-mix(in srgb,var(--p1) 40%,transparent)}}
+@media (hover:hover){#game-grid .cell:not(:disabled):hover{z-index:1;box-shadow:inset 0 0 0 2px var(--p1)}}
 @keyframes naval-reactor{0%{transform:rotateX(0)}24%{transform:rotateX(3deg) translateY(1px)}100%{transform:rotateX(0)}}
-@keyframes naval-impact{0%{transform:translateZ(0)}30%{transform:translateZ(24px) scale(1.12);filter:brightness(1.38)}100%{transform:translateZ(0)}}
-@keyframes naval-ripple{from{opacity:.85;transform:scale(.4)}to{opacity:0;transform:scale(1.75)}}
+@keyframes naval-impact{35%{transform:scale(.91)}}
 @media (max-width:380px){.stage-card{padding:9px}.grid{gap:2px}.cell{border-radius:4px}.board-shell{padding-left:15px}.cols-axis{left:15px}.rows-axis{width:13px}}
 
 .stage-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;min-height:36px}
@@ -552,20 +550,16 @@ let awaitingFire = false;
 let wakeLock = null;
 
 // Os disparos continuam sendo resolvidos pelo jogo. Aqui só animamos o resultado já visível.
-const pendingEffects = new Set();
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 function clearFx() {
-  for (const timer of pendingEffects) clearTimeout(timer);
-  pendingEffects.clear();
   $('stage-card').classList.remove('naval-reactor');
 }
 
 function spawnImpactFx(kind, r, c, sunkCells = null) {
-  if (reducedMotion.matches) return;
+  if (reducedMotion.matches || kind === 'miss') return;
   if (lastHighlight?.view !== activeBoardView) return;
   const grid = $('game-grid');
   const stage = $('stage-card');
-  const water = kind === 'miss';
   const sunk = kind === 'sunk';
   if (sunk) {
     stage.classList.remove('naval-reactor');
@@ -573,16 +567,9 @@ function spawnImpactFx(kind, r, c, sunkCells = null) {
     stage.classList.add('naval-reactor');
   }
   const targets = sunk && sunkCells?.length ? sunkCells : [[r, c]];
-  targets.forEach(([row, col], index) => {
+  targets.forEach(([row, col]) => {
     const cell = grid.children[row * N + col];
-    if (!cell) return;
-    const timer = setTimeout(() => {
-      pendingEffects.delete(timer);
-      if (!cell.isConnected || $('screen-game').classList.contains('hide')) return;
-      cell.classList.add(water ? 'naval-ripple' : 'naval-impact');
-      fx?.hit(cell, {color: water ? '#60a5fa' : sunk ? '#f97316' : '#fb4c38', kind: water ? 'soft' : 'impact'});
-    }, index * 75);
-    pendingEffects.add(timer);
+    cell?.classList.add('naval-impact');
   });
 }
 

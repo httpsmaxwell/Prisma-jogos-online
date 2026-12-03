@@ -121,7 +121,7 @@ function celebrate() {
   play(natural && tone === 'win' ? 'blackjack' : tone);
   if (tone === 'win') {
     window.PrismaFX?.hit($('banner'), {color:'#e6bc65', kind:'win'});
-    if (natural) confetti(54);
+    if (natural) confetti(24);
     buzz(natural ? [30,40,30,40,80] : [25,40,25]);
   } else if (tone === 'loss') buzz(120);
   if (winner !== null) $(`v${winner+1}`).classList.add('bump');
