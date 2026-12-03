@@ -13,7 +13,7 @@
 <!-- Favicon quadrado em SVG e ícones de tela inicial -->
 <link rel="icon" type="image/jpeg" href="../img/icon.jpg">
 <link rel="apple-touch-icon" href="../img/apple-touch-icon.jpg">
-<link rel="manifest" id="pwa-manifest">
+<link rel="manifest" href="/prisma.webmanifest">
 <link rel="image_src" href="https://prisma-io.netlify.app/entre-pontos/img/og.jpg">
 <meta name="thumbnail" content="https://prisma-io.netlify.app/entre-pontos/img/og.jpg">
 <meta itemprop="image" content="https://prisma-io.netlify.app/entre-pontos/img/og.jpg">
@@ -365,31 +365,6 @@ const store = {
   get(k){ try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } },
   set(k,v){ try { localStorage.setItem(k,v); } catch (e) {} }
 };
-
-/* ---------- PWA Manifesto e Cache ---------- */
-(function initPWA() {
-  try {
-    const iconSvg = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='28' fill='%23faf8f3'/%3E%3Cpath d='M30 100V28l34 36 34-36v72' fill='none' stroke='%232563eb' stroke-width='11' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cg fill='%232b2b29'%3E%3Ccircle cx='30' cy='28' r='8'/%3E%3Ccircle cx='64' cy='28' r='8'/%3E%3Ccircle cx='98' cy='28' r='8'/%3E%3Ccircle cx='30' cy='64' r='8'/%3E%3Ccircle cx='64' cy='64' r='8'/%3E%3Ccircle cx='98' cy='64' r='8'/%3E%3Ccircle cx='30' cy='100' r='8'/%3E%3Ccircle cx='64' cy='100' r='8'/%3E%3Ccircle cx='98' cy='100' r='8'/%3E%3C/g%3E%3Ccircle cx='64' cy='64' r='3.5' fill='%23dc2626'/%3E%3C/svg%3E";
-    const startUrl = location.origin + location.pathname;
-    const manifest = {
-      name: 'Entre Pontos',
-      short_name: 'Entre Pontos',
-      description: 'Ligue os pontos e feche mais quadrados que seu oponente',
-      start_url: startUrl,
-      scope: startUrl,
-      display: 'standalone',
-      background_color: '#faf8f3',
-      theme_color: '#faf8f3',
-      icons: [{src: iconSvg, sizes: '128x128 512x512', type: 'image/svg+xml', purpose: 'any maskable'}]
-    };
-    const blob = new Blob([JSON.stringify(manifest)], {type: 'application/manifest+json'});
-    const el = $('pwa-manifest');
-    if (el) el.href = URL.createObjectURL(blob);
-    if ('caches' in window) {
-      caches.open('entre-pontos-v1').then(c => c.addAll(['./', 'og.jpg', 'https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.5/peerjs.min.js']).catch(() => {})).catch(() => {});
-    }
-  } catch (e) {}
-})();
 
 /* ---------- Histórico local contra IA ---------- */
 function getAiStats() {

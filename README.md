@@ -18,6 +18,10 @@ Hub de jogos online para jogar com amigos ou contra o computador, direto no nave
 
 No Blackjack online, cada pessoa joga uma mão e enfrenta diretamente a outra: vence quem chegar mais perto de 21 sem estourar; o dealer não participa. No 1v1 local, as duas mãos enfrentam o dealer e também são comparadas entre si. Contra o computador, você joga contra o dealer. Nos modos com dealer, ele compra até chegar a 17 e para com qualquer 17, inclusive com ás valendo 11.
 
+## Instalar no Android
+
+No Android, abra o Prisma no Chrome e use **Instalar Prisma** quando o botão aparecer, ou abra o menu do Chrome e escolha **Instalar app** (em algumas versões, dentro de **Adicionar à tela inicial**). O ícone abre o catálogo em janela própria. Convites continuam acessíveis pelo navegador e o jogo online precisa de conexão.
+
 ## Como jogar online
 
 1. Escolha um jogo na página inicial.
