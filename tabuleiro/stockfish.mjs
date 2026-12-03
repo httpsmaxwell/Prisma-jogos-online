@@ -2,7 +2,8 @@ const presets = {
   easy: {skill:0, time:180, depth:4},
   mid: {skill:6, time:400, depth:9},
   hard: {skill:15, time:1100},
-  master: {skill:20, time:3500},
+  master: {skill:18, time:3000},
+  rafael: {skill:20, time:6000},
 };
 
 export function createChessEngine() {
