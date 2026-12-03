@@ -69,10 +69,11 @@ footer{text-align:center;color:var(--muted);font-size:.75rem;margin-top:18px}
 .difficulty{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .chess-difficulty{grid-template-columns:repeat(2,minmax(0,1fr))}
 .difficulty.chess-difficulty button{
-  display:grid;place-items:center;min-height:48px;
+  display:grid;justify-items:center;align-content:start;gap:5px;min-height:68px;
   padding:12px;text-align:center;line-height:1.25;
 }
 .chess-difficulty strong{font-size:.95rem;font-weight:750;overflow-wrap:anywhere}
+.chess-difficulty small{font-size:.78rem;font-weight:400;color:var(--muted)}
 .chess-difficulty button:last-child{grid-column:1/-1}
 .difficulty button{min-height:40px;background:var(--bg);color:var(--muted);border:1px solid var(--line)}
 .difficulty button.active{border-color:var(--p1);color:var(--p1);background:var(--card)}
