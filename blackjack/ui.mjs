@@ -237,6 +237,7 @@ function showState(snapshot) {
 }
 
 function viewFor(snapshot, playerSeat) {
+  if (snapshot.done) return snapshot;
   return {...snapshot,players:snapshot.players.map((player,index) => index === playerSeat
     ? player : {...player,cards:player.cards.map(() => null)})};
 }
@@ -444,7 +445,7 @@ function validSnapshot(snapshot) {
     Array.isArray(snapshot.players) && snapshot.players.length === 2 &&
     snapshot.players.every((player,index) => typeof player?.name === 'string' && player.name.length <= 20 &&
       Array.isArray(player.cards) && player.cards.length >= 2 && player.cards.length <= 22 &&
-      player.cards.every(index === 0 ? card => card === null : validCard) &&
+      player.cards.every(index === 0 && !snapshot.done ? card => card === null : validCard) &&
       [null,'win','loss','tie'].includes(player.result)) &&
     Array.isArray(snapshot.dealer) && snapshot.dealer.length === 0;
 }

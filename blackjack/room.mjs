@@ -1,7 +1,7 @@
 import {PEER_CONFIG} from './peer-config.mjs';
 
 export const roomCode = value => /^blackjack-[a-z0-9]{7}$/.test(value) ? value : '';
-const PROTOCOL = 'prisma-blackjack-4';
+const PROTOCOL = 'prisma-blackjack-5';
 const ATTEMPTS = 3;
 
 export function connectTable({Peer, code, roomId = '', prefix = 'blackjack', protocol = PROTOCOL, config = PEER_CONFIG, guestKey, acceptGuest, onStatus, onRoom, onOpen, onMessage, onFailure, onDisconnect}) {
