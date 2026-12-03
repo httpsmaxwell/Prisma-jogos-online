@@ -41,18 +41,55 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(-
 .end{display:grid;grid-template-columns:1fr 1fr;margin-top:12px}
 .end button{min-width:0}
 .end:has(#again[hidden]){grid-template-columns:1fr}
-main>section:not(.hide){animation:in .28s ease}
-@keyframes in{from{opacity:0;transform:translateY(6px)}}
-.playing-card.deal{animation:deal .36s cubic-bezier(.2,.8,.3,1.15) both}
-@keyframes deal{from{opacity:0;transform:translate(130px,-90px) rotate(24deg) scale(1.15)}}
-.playing-card.flip{animation:flip .42s ease both}
-@keyframes flip{from{transform:rotateY(90deg) scale(1.12)}}
+#hands {
+  padding: clamp(8px, 2.5vw, 14px);
+  border: 1px solid #4d756b;
+  border-radius: 21px;
+  background:
+    repeating-linear-gradient(45deg, #ffffff05 0 1px, transparent 1px 4px),
+    radial-gradient(ellipse at top, #28584c, #102d27 78%);
+  box-shadow: inset 0 0 28px #0b1a1688, 0 8px 20px -10px #101f20a0;
+}
+.hand {
+  background: linear-gradient(155deg, #314943, #1a332c);
+  border-color: #537268;
+  color: #fff9eb;
+}
+.hand.p1 h3 { color: #b6d8ff; }
+.hand.p2 h3 { color: #ffbdba; }
+.hand-result { color: #e1e6dc; }
+.hand.win .hand-result { color: #a7efb8; }
+.hand.bust .total { color: #ffb2a7; }
+.hand.active { --turn: #b6d8ff; }
+.hand.p2.active { --turn: #ffbdba; }
+.playing-cards { perspective: 580px; }
+.playing-card {
+  position: relative;
+  background: linear-gradient(145deg, #fffdfa, #eee5cd);
+  box-shadow: 0 2px #cbbd9b, 0 5px 7px #07181180;
+  transform-origin: center;
+}
+.playing-card.back-face {
+  background: repeating-conic-gradient(#204772 0% 25%, #183657 0% 50%) 50% / 7px 7px;
+  outline: 1px solid #e0c78a;
+  outline-offset: -5px;
+}
+.playing-card.deal { animation: deal .48s cubic-bezier(.19,.72,.28,1) both; }
+@keyframes deal {
+  from { opacity: 0; transform: translate(32px,-23px) rotateZ(14deg) rotateX(34deg) scale(.85); }
+  72% { opacity: 1; transform: translateY(2px) rotateZ(-2deg); }
+  to { opacity: 1; transform: none; }
+}
+.playing-card.flip { animation: flip .44s cubic-bezier(.24,.68,.3,1) both; }
+@keyframes flip {
+  from { opacity: 0; transform: rotateY(-90deg) translateZ(20px); }
+  50% { opacity: 1; transform: rotateY(15deg) translateZ(16px); }
+  to { transform: none; }
+}
 .hand{transition:border-color .2s,box-shadow .2s}
-.hand.active{animation:glow 1.6s ease-in-out infinite}
-@keyframes glow{50%{box-shadow:inset 3px 0 var(--turn,var(--p1)),0 0 16px -4px var(--turn,var(--p1))}}
-.hand.win{border-color:var(--ok)}
-.hand.win .hand-result{color:var(--ok);font-weight:700}
-.hand.bust .total{color:var(--p2)}
+.hand.active{box-shadow:inset 3px 0 var(--turn),0 0 15px -7px var(--turn)}
+.hand.win{border-color:#a7efb8}
+.hand.win .hand-result{font-weight:700}
 .hand.shake{animation:shake .45s ease .18s}
 @keyframes shake{20%,60%{transform:translateX(-7px)}40%,80%{transform:translateX(7px)}}
 .pl b.bump{animation:bump .6s ease}

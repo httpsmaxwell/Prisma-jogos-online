@@ -20,6 +20,8 @@ function stopChessEngine() {
   thinking = false;
 }
 const create = chess ? createXadrez : createDamas;
+const effects = window.PrismaFX;
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const names = {p:'peão',n:'cavalo',b:'bispo',r:'torre',q:'dama',k:'rei'};
 const glyphs = {p:'♟',n:'♞',b:'♝',r:'♜',q:'♛',k:'♚'};
 const label = side => chess ? (side === 1 ? 'Brancas' : 'Pretas') : (side === 1 ? 'Vermelhas' : 'Pretas');
@@ -31,13 +33,17 @@ const store = {
 let rules, mode, own, from, path, options, finished, lost, ply, timer, conn, room;
 let wantMine = false, wantTheirs = false, lastMove = null;
 let level = store.get(family+'_level') || 'mid', score = [0,0], sound = store.get(family+'_sound') !== '0', roundActive = false;
-const allowedLevels = chess ? ['easy','mid','hard','master'] : ['easy','mid','hard'];
+const allowedLevels = chess ? ['easy','mid','hard','master','rafael'] : ['easy','mid','hard'];
 if (!allowedLevels.includes(level)) level = 'mid';
 let onlineSession, moves = [], roundId = 0;
 let onlineNames = {mine:'', theirs:''};
 const buttons = [];
 const square = i => 'abcdefgh'[i % 8] + (8 - (i >> 3));
-const show = id => ['menu','setup','lobby','game'].forEach(key => $(key).classList.toggle('hide',key !== id));
+function show(id) {
+  const entering = $(id).classList.contains('hide');
+  for (const key of ['menu','setup','lobby','game']) $(key).classList.toggle('hide', key !== id);
+  if (entering) effects?.enter($(id));
+}
 const canPlay = () => finished === null && !lost && (mode === 'local' || rules.turn() === own);
 const status = text => { $('lobby-status-join').textContent = text; };
 
@@ -81,6 +87,7 @@ function resetSelection() {
 function render() {
   const targets = new Set(options.map(m => m.path[path.length]));
   const board = rules.board();
+  const checked = rules.check?.() ? rules.turn() : 0;
   if (path.length) {
     board[path.at(-1)] = board[from];
     board[from] = null;
@@ -92,6 +99,7 @@ function render() {
     cell.classList.toggle('selected',active);
     cell.classList.toggle('target',targets.has(i));
     cell.classList.toggle('last',lastMove?.includes(i));
+    cell.classList.toggle('checked',piece?.kind === 'k' && piece.side === checked);
     cell.setAttribute('aria-pressed',String(active));
     cell.setAttribute('aria-label',square(i)+(piece ? ', '+(names[piece.kind] || piece.kind)+' · '+label(piece.side) : '')+(targets.has(i) ? ', destino válido' : ''));
     cell.replaceChildren();
@@ -111,6 +119,8 @@ function render() {
   renderScore();
   $('end-bar').classList.toggle('hide',finished === null && !lost);
   $('message').classList.toggle('result',finished !== null || lost);
+  $('message').dataset.result = lost ? 'connection' : finished === 0 ? 'draw'
+    : finished === null ? '' : mode === 'local' || finished === own ? 'win' : 'loss';
   $('again').classList.toggle('hide',finished === null || lost);
   $('again').textContent = mode === 'online' ? (wantMine ? 'Aguardando adversário...' : 'Pedir revanche') : 'Jogar novamente';
   $('again').disabled = wantMine;
@@ -122,7 +132,15 @@ function select(i) {
   if (matches.length) {
     path.push(i);
     const complete = matches.filter(m => m.path.length === path.length);
-    if (!complete.length) { options = matches; render(); return; }
+    if (!complete.length) {
+      const origin = path.at(-2) ?? from;
+      const victim = matches[0].victims[path.length - 1];
+      options = matches;
+      render();
+      animatePiece([origin, i], {jump: true});
+      moveFeedback({path:[i], victims:[victim]}, {preview:true});
+      return;
+    }
     if (complete.length === 1) { submit(complete[0]); return; }
     $('promotion').replaceChildren(...complete.map(move => {
       const button = document.createElement('button');
@@ -142,37 +160,72 @@ function select(i) {
   render();
 }
 
-function animateChessMove(move) {
-  if (!chess || !move || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const to = move.path[0];
-  function slide(from, destination, knight = false) {
-    const piece = buttons[destination].firstElementChild;
-    if (!piece?.animate) return;
-    const origin = buttons[from].getBoundingClientRect();
-    const finish = buttons[destination].getBoundingClientRect();
-    const dx = origin.left - finish.left, dy = origin.top - finish.top;
-    const frames = [{transform:`translate(${dx}px, ${dy}px)`}];
-    if (knight) {
-      const bend = Math.abs(dx) > Math.abs(dy) ? [0,dy] : [dx,0];
-      frames.push({transform:`translate(${bend[0]}px, ${bend[1]}px)`,offset:0.66});
-    }
-    frames.push({transform:'translate(0, 0)'});
-    piece.classList.add('in-motion');
-    const animation = piece.animate(frames,{duration:knight ? 300 : 220,easing:'ease-in-out'});
-    animation.finished.then(
-      () => piece.classList.remove('in-motion'),
-      () => piece.classList.remove('in-motion')
-    );
+function animatePiece(route, {knight = false, jump = false} = {}) {
+  if (reducedMotion.matches) return;
+  const destination = buttons[route.at(-1)];
+  const piece = destination.firstElementChild;
+  if (!piece?.animate) return;
+  const finish = destination.getBoundingClientRect();
+  const points = route.map(index => {
+    const cell = buttons[index].getBoundingClientRect();
+    return [cell.left - finish.left, cell.top - finish.top];
+  });
+  const frames = [];
+  const add = ([x, y], offset, scale = 1) => {
+    frames.push({transform:`translate(${x}px, ${y}px) scale(${scale})`,offset});
+  };
+  add(points[0], 0);
+  const legs = points.length - 1;
+  for (let i = 1; i <= legs; i++) {
+    const [x,y] = points[i - 1];
+    const [nextX,nextY] = points[i];
+    if (knight) add(Math.abs(x) > Math.abs(y) ? [nextX,y] : [x,nextY], .62, 1.13);
+    else add([(x + nextX) / 2, (y + nextY) / 2 - (jump ? 5 : 1)], (i - .5) / legs, jump ? 1.18 : 1.05);
+    add(points[i], i / legs);
   }
+  piece.classList.add('in-motion');
+  const duration = knight ? 300 : Math.min(560, legs * (jump ? 200 : 190));
+  const animation = piece.animate(frames, {duration, easing:'cubic-bezier(.2,.75,.2,1)'});
+  const finishMotion = () => piece.classList.remove('in-motion');
+  animation.finished.then(finishMotion, finishMotion);
+}
+
+function animateMove(move, completedLegs = 0) {
+  const route = [move.from, ...move.path].slice(completedLegs);
+  if (!chess) {
+    animatePiece(route, {jump: Boolean(move.victims.length)});
+    return;
+  }
+  const to = move.path[0];
   const kind = rules.board()[to]?.kind;
-  slide(move.from,to,kind === 'n' && !move.promotion);
+  animatePiece(route, {knight:kind === 'n' && !move.promotion});
   if (kind === 'k' && Math.abs(to - move.from) === 2) {
     const right = to > move.from;
-    slide(right ? move.from + 3 : move.from - 4,right ? to - 1 : to + 1);
+    animatePiece(right ? [move.from + 3, to - 1] : [move.from - 4, to + 1]);
+  }
+}
+
+function moveFeedback(move, {preview = false, completedLegs = 0} = {}) {
+  const capture = Boolean(move.captured || move.victims.length);
+  const destination = buttons[move.path.at(-1)];
+  const color = chess ? '#f8c379' : '#fb9087';
+  if (capture) {
+    for (const victim of move.victims.slice(completedLegs)) effects?.hit(buttons[victim], {color, kind:'impact'});
+  } else {
+    effects?.hit(destination, {color, kind:'soft'});
+  }
+  const outcome = preview ? null : finished;
+  if (outcome !== null) {
+    const won = outcome !== 0 && (mode === 'local' || outcome === own);
+    effects?.hit($('message'), {color:won ? color : '#a4b8d8', kind:won ? 'win' : 'spark'});
+    if (sound) effects?.sound(outcome === 0 ? 'draw' : won ? 'win' : capture ? 'capture' : 'slide');
+  } else if (sound) {
+    effects?.sound(capture ? 'capture' : (!preview && rules.check?.()) ? 'turn' : 'slide');
   }
 }
 
 function apply(move) {
+  const completedLegs = from === move.from && path.length > 1 ? path.length - 1 : 0;
   rules.play(move);
   moves.push({from:move.from,path:move.path,promotion:move.promotion ?? null});
   ply++;
@@ -185,8 +238,8 @@ function apply(move) {
     roundActive = false;
   }
   render();
-  animateChessMove(move);
-  renderScore();
+  animateMove(move, completedLegs);
+  moveFeedback(move, {completedLegs});
 }
 
 function renderScore() {
@@ -221,7 +274,7 @@ function submit(move) {
   } else {
     apply(move);
   }
-  if (sound) { try { const audio = new AudioContext(); const tone = audio.createOscillator(); tone.connect(audio.destination); tone.frequency.value = move.captured || move.victims.length ? 260 : 420; tone.start(); tone.stop(audio.currentTime + .07); tone.onended = () => audio.close(); if (navigator.vibrate) navigator.vibrate(move.captured || move.victims.length ? [25,40,25] : 12); } catch {} }
+  if (sound && !reducedMotion.matches) navigator.vibrate?.(move.captured || move.victims.length ? [25,40,25] : 12);
   if (mode === 'ai' && finished === null) timer = setTimeout(ai,300);
 }
 
@@ -300,10 +353,13 @@ function restorePosition(position, host) {
       typeof position.hostName !== 'string' || typeof position.guestName !== 'string') return false;
   const animateLast = !host && mode === 'online' && !lost &&
     position.roundId === roundId && position.moves.length === ply + 1;
+  const completedLegs = animateLast && from === position.moves.at(-1)?.from && path.length > 1 ? path.length - 1 : 0;
   const engine = create();
+  let replayedMove;
   for (const entry of position.moves) {
     const move = findMove(engine,entry);
     if (!move) return false;
+    replayedMove = move;
     engine.play(move);
   }
   mode = 'online';
@@ -324,7 +380,10 @@ function restorePosition(position, host) {
   $('mode').textContent = 'Online · ' + label(own);
   show('game');
   render();
-  if (animateLast) animateChessMove(last);
+  if (animateLast && replayedMove) {
+    animateMove(replayedMove, completedLegs);
+    moveFeedback(replayedMove, {completedLegs});
+  }
   return true;
 }
 function waitingRoom(waiting) {

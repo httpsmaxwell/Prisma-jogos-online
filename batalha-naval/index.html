@@ -157,9 +157,9 @@ button.lk:hover{color:var(--fg);text-decoration:underline}
 .fbox.on{border-color:currentColor}
 .fbox.p1{color:var(--p1)}.fbox.p2{color:var(--p2)}
 
-#msg{text-align:center;height:1.5em;line-height:1.5em;margin:6px 0 8px;font-weight:700;font-size:1rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#msg{text-align:center;min-height:1.5em;line-height:1.4;margin:6px 0 8px;font-weight:700;font-size:1rem;overflow-wrap:anywhere}
 
-.stage-card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px}
+.stage-card{background:radial-gradient(ellipse at 22% 0%,color-mix(in srgb,var(--p1) 12%,var(--card)),var(--card) 75%);border:1px solid var(--line);border-radius:18px;padding:12px;box-shadow:inset 0 1px color-mix(in srgb,white 22%,transparent),0 13px 29px rgba(0,0,0,.13);perspective:780px}
 .stage-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;font-size:.84rem;min-height:24px}
 .stage-head b{display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pill{font-size:.74rem;font-weight:600;padding:3px 9px;border-radius:999px;background:var(--bg);border:1px solid var(--line);color:var(--muted);flex-shrink:0}
@@ -175,31 +175,34 @@ button.lk:hover{color:var(--fg);text-decoration:underline}
   border:1px solid var(--line);background:var(--water);border-radius:6px;
   padding:0;min-width:0;min-height:0;aspect-ratio:1;position:relative;
   display:flex;align-items:center;justify-content:center;
-  transition:background .12s,border-color .12s
+  transition:background .12s,border-color .12s,box-shadow .2s
 }
 button.cell:not(:disabled):hover{background:var(--water-hover);border-color:var(--p1)}
 .cell.ship{background:var(--ship);border-color:var(--ship-border)}
 .cell.preview-ok{background:rgba(22,163,74,.28);border-color:var(--ok)}
 .cell.preview-bad{background:rgba(220,38,38,.25);border-color:var(--p2)}
-.cell.hit{background:var(--hit);border-color:var(--hit);color:#fff;font-weight:900;font-size:clamp(12px,3.6vw,18px);animation:cellHit .32s ease-out}
-.cell.sunk{background:var(--sunk);border-color:var(--sunk);color:#fff;font-weight:900;font-size:clamp(12px,3.6vw,18px);animation:cellSunk .48s ease}
-.cell.miss::after{content:"";width:8px;height:8px;border-radius:50%;background:var(--miss);opacity:.78;animation:cellMiss .28s ease-out}
+.cell.hit{background:var(--hit);border-color:var(--hit);color:#fff;font-weight:900;font-size:clamp(12px,3.6vw,18px)}
+.cell.sunk{background:var(--sunk);border-color:var(--sunk);color:#fff;font-weight:900;font-size:clamp(12px,3.6vw,18px)}
+.cell.miss::after{content:"";width:8px;height:8px;border-radius:50%;background:var(--miss);opacity:.78}
 .cell.last-shot{box-shadow:inset 0 0 0 2px var(--fg)}
 .cell:disabled{cursor:default}
 
-/* Animações estáveis nas células */
-@keyframes cellHit{0%{transform:scale(.75)}100%{transform:scale(1)}}
-@keyframes cellSunk{0%{transform:scale(1)}30%{transform:scale(1.16);filter:brightness(1.25)}100%{transform:scale(1);filter:brightness(1)}}
-@keyframes cellMiss{0%{transform:scale(.4);opacity:0}100%{transform:scale(1);opacity:.78}}
-
-/* Tremor apenas quando um navio afunda */
-.shake-sunk{animation:shakeSunk .52s cubic-bezier(.36,.07,.19,.97)}
-@keyframes shakeSunk{
-  10%,90%{transform:translate3d(-2px,1px,0)}
-  20%,80%{transform:translate3d(4px,-2px,0)}
-  30%,50%,70%{transform:translate3d(-5px,2px,0)}
-  40%,60%{transform:translate3d(5px,-1px,0)}
-}
+/* Profundidade no radar e relevo nos módulos da frota. */
+.grid{background:radial-gradient(ellipse at 50% 38%,color-mix(in srgb,var(--p1) 23%,var(--water)),var(--water));border-radius:8px;box-shadow:0 0 0 1px color-mix(in srgb,var(--p1) 25%,var(--line)),0 8px 16px rgba(0,0,0,.17)}
+.cell{background:linear-gradient(155deg,color-mix(in srgb,var(--p1) 10%,var(--water)),var(--water));box-shadow:inset 0 1px color-mix(in srgb,white 12%,transparent)}
+.cell.ship{background:linear-gradient(155deg,color-mix(in srgb,var(--ship) 72%,#9fb2c8),var(--ship) 70%);box-shadow:inset 0 1px rgba(255,255,255,.19),inset 0 -2px rgba(0,0,0,.28)}
+.cell.hit{animation:none;background:radial-gradient(circle at 38% 28%,#bc4630,var(--hit) 78%)}
+.cell.sunk{animation:none;background:linear-gradient(155deg,#8b3630,var(--sunk) 70%)}
+.cell.miss::after{animation:none}
+.naval-reactor{animation:naval-reactor .43s cubic-bezier(.2,.65,.32,1)}
+.naval-impact{z-index:1;animation:naval-impact .39s cubic-bezier(.2,.65,.32,1)}
+.naval-ripple::before{content:'';position:absolute;inset:0;border:1px solid #60a5fa;border-radius:50%;pointer-events:none;animation:naval-ripple .66s ease-out both}
+.grid button.cell:not(:disabled):focus-visible{z-index:2;outline-offset:1px}
+@media (hover:hover){#game-grid .cell:not(:disabled):hover{z-index:1;box-shadow:inset 0 0 0 1px var(--p1),0 0 10px color-mix(in srgb,var(--p1) 40%,transparent)}}
+@keyframes naval-reactor{0%{transform:rotateX(0)}24%{transform:rotateX(3deg) translateY(1px)}100%{transform:rotateX(0)}}
+@keyframes naval-impact{0%{transform:translateZ(0)}30%{transform:translateZ(24px) scale(1.12);filter:brightness(1.38)}100%{transform:translateZ(0)}}
+@keyframes naval-ripple{from{opacity:.85;transform:scale(.4)}to{opacity:0;transform:scale(1.75)}}
+@media (max-width:380px){.stage-card{padding:9px}.grid{gap:2px}.cell{border-radius:4px}.board-shell{padding-left:15px}.cols-axis{left:15px}.rows-axis{width:13px}}
 
 .stage-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;min-height:36px}
 .shot-log{
@@ -230,12 +233,13 @@ button.cell:not(:disabled):hover{background:var(--water-hover);border-color:var(
 
 section:not(.hide){animation:in .26s ease}
 @keyframes in{from{opacity:0;transform:translateY(6px)}}
-canvas#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:15}
 .foot{text-align:center;color:var(--muted);font-size:.76rem;margin:16px 0 0;opacity:.75}
 .hub-back{display:inline-flex;align-items:center;gap:4px;min-height:32px;margin:0 0 8px;color:var(--muted);font-size:.86rem;font-weight:600;text-decoration:none}.hub-back:hover{color:var(--fg)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 <link rel="stylesheet" href="../prisma-accessibility.css">
+<link rel="stylesheet" href="../prisma-effects.css">
+<script src="../prisma-effects.js"></script>
 <script src="../prisma-recovery.js" defer></script>
 </head>
 <body>
@@ -450,7 +454,6 @@ canvas#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-in
     </div>
   </section>
 
-  <canvas id="fx"></canvas>
   <p class="foot">Developed by Max :)</p>
 </main>
 
@@ -498,7 +501,7 @@ const store = {
 };
 
 let sound = store.get('bn_sound') !== '0';
-let actx = null;
+const fx = window.PrismaFX;
 let mode = 'on'; // 'on' | 'ai' | 'local'
 let level = 'hard';
 let names = ['Jogador 1', 'Jogador 2'];
@@ -548,196 +551,44 @@ let connTimer = null;
 let awaitingFire = false;
 let wakeLock = null;
 
-// Motor de partículas & efeitos em Canvas (#fx)
-const fxc = $('fx');
-const fctx = fxc.getContext('2d');
-let particles = [];
-let shockwaves = [];
-let confettiPieces = [];
-let fxRaf = 0;
-
-function resizeFx() {
-  const d = devicePixelRatio || 1;
-  fxc.width = innerWidth * d;
-  fxc.height = innerHeight * d;
-  fctx.setTransform(d, 0, 0, d, 0, 0);
-}
-window.addEventListener('resize', resizeFx);
-resizeFx();
-
+// Os disparos continuam sendo resolvidos pelo jogo. Aqui só animamos o resultado já visível.
+const pendingEffects = new Set();
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 function clearFx() {
-  particles = [];
-  shockwaves = [];
-  confettiPieces = [];
-  fctx.clearRect(0, 0, innerWidth, innerHeight);
-}
-
-function kickFx() {
-  if (!fxRaf) fxRaf = requestAnimationFrame(tickFx);
-}
-
-function cellScreenCenter(r, c) {
-  const grid = $('game-grid');
-  if (!grid) return null;
-  const idx = r * N + c;
-  const cell = grid.children[idx];
-  if (!cell) return null;
-  const rect = cell.getBoundingClientRect();
-  return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, size: rect.width };
-}
-
-function triggerSunkShake() {
-  const card = $('stage-card');
-  if (!card) return;
-  card.classList.remove('shake-sunk');
-  void card.offsetWidth;
-  card.classList.add('shake-sunk');
+  for (const timer of pendingEffects) clearTimeout(timer);
+  pendingEffects.clear();
+  $('stage-card').classList.remove('naval-reactor');
 }
 
 function spawnImpactFx(kind, r, c, sunkCells = null) {
-  requestAnimationFrame(() => {
-    const pt = cellScreenCenter(r, c);
-    if (!pt) return;
-
-    if (kind === 'miss') {
-      shockwaves.push({ x: pt.x, y: pt.y, rad: 4, maxRad: pt.size * 1.15, alpha: 0.75, color: '#60a5fa', width: 2.2 });
-      shockwaves.push({ x: pt.x, y: pt.y, rad: 2, maxRad: pt.size * 0.75, alpha: 0.55, color: '#93c5fd', width: 1.5 });
-      for (let i = 0; i < 10; i++) {
-        const ang = (Math.PI * 2 * i) / 10 + Math.random() * 0.3;
-        const spd = 1.1 + Math.random() * 1.8;
-        particles.push({
-          x: pt.x, y: pt.y,
-          vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 0.8,
-          g: 0.08, life: 1, decay: 0.032,
-          r: 2 + Math.random() * 1.5, color: '#60a5fa', shape: 'dot'
-        });
-      }
-      kickFx();
-      return;
-    }
-
-    if (kind === 'hit') {
-      shockwaves.push({ x: pt.x, y: pt.y, rad: 5, maxRad: pt.size * 1.45, alpha: 0.85, color: '#ef4444', width: 2.5 });
-      const fireColors = ['#ef4444', '#f97316', '#facc15', '#fb923c'];
-      for (let i = 0; i < 20; i++) {
-        const ang = Math.random() * Math.PI * 2;
-        const spd = 1.5 + Math.random() * 3.5;
-        particles.push({
-          x: pt.x, y: pt.y,
-          vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 1.0,
-          g: 0.11, life: 1, decay: 0.025 + Math.random() * 0.012,
-          r: 2.5 + Math.random() * 2.8, color: fireColors[i % fireColors.length], shape: i % 3 === 0 ? 'spark' : 'dot'
-        });
-      }
-      kickFx();
-      return;
-    }
-
-    if (kind === 'sunk') {
-      triggerSunkShake();
-      const targets = sunkCells && sunkCells.length ? sunkCells : [[r, c]];
-      const fireColors = ['#dc2626', '#f97316', '#facc15', '#fef08a', '#7f1d1d'];
-      targets.forEach(([sr, sc], idx) => {
-        setTimeout(() => {
-          const spt = cellScreenCenter(sr, sc);
-          if (!spt) return;
-          shockwaves.push({ x: spt.x, y: spt.y, rad: 6, maxRad: spt.size * 1.9, alpha: 0.95, color: '#f97316', width: 3.5 });
-          for (let i = 0; i < 22; i++) {
-            const ang = Math.random() * Math.PI * 2;
-            const spd = 1.8 + Math.random() * 4.5;
-            particles.push({
-              x: spt.x, y: spt.y,
-              vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 1.4,
-              g: 0.12, life: 1, decay: 0.02 + Math.random() * 0.01,
-              r: 3 + Math.random() * 3.5, color: fireColors[i % fireColors.length], shape: i % 2 === 0 ? 'spark' : 'dot'
-            });
-          }
-          kickFx();
-        }, idx * 75);
-      });
-    }
+  if (reducedMotion.matches) return;
+  if (lastHighlight?.view !== activeBoardView) return;
+  const grid = $('game-grid');
+  const stage = $('stage-card');
+  const water = kind === 'miss';
+  const sunk = kind === 'sunk';
+  if (sunk) {
+    stage.classList.remove('naval-reactor');
+    void stage.offsetWidth;
+    stage.classList.add('naval-reactor');
+  }
+  const targets = sunk && sunkCells?.length ? sunkCells : [[r, c]];
+  targets.forEach(([row, col], index) => {
+    const cell = grid.children[row * N + col];
+    if (!cell) return;
+    const timer = setTimeout(() => {
+      pendingEffects.delete(timer);
+      if (!cell.isConnected || $('screen-game').classList.contains('hide')) return;
+      cell.classList.add(water ? 'naval-ripple' : 'naval-impact');
+      fx?.hit(cell, {color: water ? '#60a5fa' : sunk ? '#f97316' : '#fb4c38', kind: water ? 'soft' : 'impact'});
+    }, index * 75);
+    pendingEffects.add(timer);
   });
 }
 
-function spawnVictoryConfetti() {
-  resizeFx();
-  const palette = ['#2563eb', '#dc2626', '#f59e0b', '#16a34a', '#a855f7'];
-  for (let i = 0; i < 140; i++) {
-    confettiPieces.push({
-      x: Math.random() * innerWidth,
-      y: -15 - Math.random() * 140,
-      vx: (Math.random() - 0.5) * 3.2,
-      vy: 2 + Math.random() * 3.8,
-      g: 0.045,
-      life: 3.2,
-      color: palette[i % palette.length],
-      r: 4 + Math.random() * 4,
-      a: Math.random() * Math.PI * 2,
-      w: (Math.random() - 0.5) * 0.25
-    });
-  }
-  [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => beep(f, 0.22), i * 120));
-  kickFx();
-}
-
-function tickFx() {
-  fxRaf = 0;
-  fctx.clearRect(0, 0, innerWidth, innerHeight);
-
-  for (const sw of shockwaves) {
-    sw.rad += (sw.maxRad - sw.rad) * 0.16 + 0.8;
-    sw.alpha *= 0.91;
-    fctx.save();
-    fctx.globalAlpha = Math.max(0, sw.alpha);
-    fctx.strokeStyle = sw.color;
-    fctx.lineWidth = sw.width;
-    fctx.beginPath();
-    fctx.arc(sw.x, sw.y, sw.rad, 0, Math.PI * 2);
-    fctx.stroke();
-    fctx.restore();
-  }
-  shockwaves = shockwaves.filter(sw => sw.alpha > 0.03 && sw.rad < sw.maxRad);
-
-  for (const p of particles) {
-    p.x += p.vx;
-    p.y += p.vy;
-    p.vy += p.g;
-    p.life -= p.decay;
-    fctx.save();
-    fctx.globalAlpha = Math.max(0, p.life);
-    fctx.fillStyle = p.color;
-    if (p.shape === 'spark') {
-      fctx.translate(p.x, p.y);
-      fctx.rotate(Math.atan2(p.vy, p.vx));
-      fctx.fillRect(-p.r * 1.4, -p.r * 0.4, p.r * 2.8, p.r * 0.8);
-    } else {
-      fctx.beginPath();
-      fctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-      fctx.fill();
-    }
-    fctx.restore();
-  }
-  particles = particles.filter(p => p.life > 0);
-
-  for (const c of confettiPieces) {
-    c.x += c.vx;
-    c.y += c.vy;
-    c.vy += c.g;
-    c.a += c.w;
-    c.life -= 0.012;
-    fctx.save();
-    fctx.globalAlpha = Math.max(0, Math.min(1, c.life));
-    fctx.fillStyle = c.color;
-    fctx.translate(c.x, c.y);
-    fctx.rotate(c.a);
-    fctx.fillRect(-c.r, -c.r / 2, c.r * 2, c.r);
-    fctx.restore();
-  }
-  confettiPieces = confettiPieces.filter(c => c.life > 0 && c.y < innerHeight + 25);
-
-  if (shockwaves.length || particles.length || confettiPieces.length) {
-    fxRaf = requestAnimationFrame(tickFx);
-  }
+function celebrateVictory() {
+  fx?.hit($('game-grid'), {color: '#f5be58', kind: 'win'});
+  cue('win');
 }
 
 function makeGrid(val = 0) {
@@ -745,42 +596,20 @@ function makeGrid(val = 0) {
 }
 
 /* ---------- Áudio & Vibração (vibra apenas ao afundar) ---------- */
-function beep(freq, dur) {
-  if (!sound) return;
-  try {
-    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
-    if (actx.state === 'suspended') actx.resume();
-    const o = actx.createOscillator();
-    const g = actx.createGain();
-    o.frequency.value = freq;
-    o.type = 'triangle';
-    g.gain.setValueAtTime(0.11, actx.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.001, actx.currentTime + dur);
-    o.connect(g);
-    g.connect(actx.destination);
-    o.start();
-    o.stop(actx.currentTime + dur);
-  } catch (e) {}
-}
+function cue(name) { if (sound) fx?.sound(name); }
 function feedbackShot(kind) {
-  if (kind === 'sunk') {
-    beep(520, 0.12);
-    setTimeout(() => beep(780, 0.18), 110);
-    if (sound && navigator.vibrate) navigator.vibrate([45, 35, 70]);
-  } else if (kind === 'hit') {
-    beep(660, 0.11);
-  } else {
-    beep(240, 0.09);
-  }
+  cue(kind === 'sunk' ? 'capture' : kind === 'hit' ? 'hit' : 'water');
+  if (kind === 'sunk' && sound && !reducedMotion.matches) navigator.vibrate?.([45, 35, 70]);
 }
 function paintSound() {
   $('snd-btn').textContent = sound ? '🔊' : '🔇';
+  $('snd-btn').setAttribute('aria-pressed', String(sound));
 }
 $('snd-btn').onclick = () => {
   sound = !sound;
   store.set('bn_sound', sound ? '1' : '0');
   paintSound();
-  beep(500, 0.07);
+  cue('click');
 };
 
 /* ---------- Tema ---------- */
@@ -832,9 +661,12 @@ function resetExitBtn() {
 
 function showScreen(name) {
   resetExitBtn();
+  const screen = $('screen-' + name);
+  const entering = screen.classList.contains('hide');
   ['home', 'setup', 'place', 'lobby', 'invite', 'game'].forEach(s => {
     $('screen-' + s).classList.toggle('hide', s !== name);
   });
+  if (entering) fx?.enter(screen);
   if (name === 'lobby' || (name === 'game' && mode === 'on')) lockOn();
   else lockOff();
 }
@@ -842,6 +674,7 @@ function showScreen(name) {
 function showModal(html) {
   $('modal-box').innerHTML = html;
   $('modal-bg').classList.add('show');
+  fx?.enter($('modal-box'));
 }
 function hideModal() {
   $('modal-bg').classList.remove('show');
@@ -904,7 +737,7 @@ setInterval(() => {
 
   if (rem <= 5 && rem > 0 && rem !== lastWarnSec && isMyTurnToFire()) {
     lastWarnSec = rem;
-    beep(880, 0.05);
+    cue('turn');
   }
   if (rem === 0 && isMyTurnToFire()) {
     turnDeadline = 0;
@@ -1116,16 +949,16 @@ function renderPlacement() {
       btn.onclick = () => {
         if (shipId >= 0 && ownShips[p].some(s => s.id === shipId)) {
           removeShip(p, shipId);
-          beep(360, 0.05);
+          cue('slide');
           renderPlacement();
           return;
         }
-        if (ownShips[p].length === FLEET.length) { beep(220, 0.07); return; }
+        if (ownShips[p].length === FLEET.length) { cue('miss'); return; }
         if (placeShipAt(p, selectedShip, r, c)) {
-          beep(520, 0.06);
+          cue('place');
           renderPlacement();
         } else {
-          beep(220, 0.07);
+          cue('miss');
         }
       };
       gridEl.appendChild(btn);
@@ -1145,10 +978,10 @@ function renderPlacement() {
     item.onclick = () => {
       if (isPlaced) {
         removeShip(p, s.id);
-        beep(360, 0.05);
+        cue('slide');
       } else {
         selectedShip = s.id;
-        beep(440, 0.04);
+        cue('click');
       }
       renderPlacement();
     };
@@ -1181,7 +1014,7 @@ $('rotate-btn').onclick = () => {
 
 $('auto-place-btn').onclick = () => {
   randomizeFleet(setupPlayer);
-  beep(580, 0.07);
+  cue('place');
   renderPlacement();
 };
 
@@ -1197,7 +1030,7 @@ $('place-back').onclick = () => {
 
 $('confirm-fleet-btn').onclick = () => {
   if (ownShips[setupPlayer].length !== FLEET.length) return;
-  beep(640, 0.08);
+  cue('match');
 
   if (mode === 'local') {
     if (setupPlayer === 0) {
@@ -1400,7 +1233,7 @@ function handleAttack(r, c) {
       turnDeadline = 0;
       renderGame();
       spawnImpactFx(outcome.result, r, c, outcome.sunkShip?.cells);
-      spawnVictoryConfetti();
+      celebrateVictory();
       return;
     }
 
@@ -1438,7 +1271,7 @@ function handleAttack(r, c) {
       turnDeadline = 0;
       renderGame();
       spawnImpactFx(outcome.result, r, c, outcome.sunkShip?.cells);
-      spawnVictoryConfetti();
+      celebrateVictory();
       return;
     }
 
@@ -1610,6 +1443,12 @@ function renderGame() {
   $('msg').textContent = newMsg;
 
   const showingEnemy = activeBoardView === 'enemy';
+  const visibleMap = showingEnemy ? 'enemy' : 'own';
+  const stage = $('stage-card');
+  if (stage.dataset.map !== visibleMap) {
+    if (stage.dataset.map) fx?.enter(stage);
+    stage.dataset.map = visibleMap;
+  }
   const pill = $('stage-pill');
   if (showingEnemy) {
     $('stage-title').textContent = mode === 'local' ? `Mapa Inimigo (Alvo: ${names[1 - turn]})` : 'Mapa Inimigo';
@@ -1665,6 +1504,12 @@ function renderGame() {
         btn.disabled = true;
       }
 
+      const resultLabel = btn.classList.contains('sunk') ? 'navio afundado'
+        : btn.classList.contains('hit') ? 'acerto'
+        : btn.classList.contains('miss') ? 'água'
+        : btn.classList.contains('ship') ? 'navio da sua frota'
+        : showingEnemy ? 'sem disparo' : 'água sem disparo';
+      btn.setAttribute('aria-label', `${ROWS[r]}${c + 1}, ${resultLabel}`);
       gridEl.appendChild(btn);
     }
   }
@@ -1799,7 +1644,7 @@ function onShotResult(msg) {
   if (over) turnDeadline = 0; else turn = msg.turn;
   renderGame();
   spawnImpactFx(o.result, o.r, o.c, o.sunkShip?.cells);
-  if (over) { if (winner === me) spawnVictoryConfetti(); return; }
+  if (over) { if (winner === me) celebrateVictory(); return; }
   resetTurnTimer();
   setTimeout(() => { if (!over) { updateAutoFocus(); renderGame(); } }, 650);
 }

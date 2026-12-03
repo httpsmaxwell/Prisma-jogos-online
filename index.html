@@ -76,6 +76,31 @@ main{position:relative}
 .game h2{padding:10px 12px 0;font-size:.98rem;line-height:1.2}
 .game .play{padding:6px 12px 12px;font-size:.84rem}
 @media (max-width:360px){.game h2{font-size:.9rem}}
+
+.spectrum i { box-shadow: 0 2px 7px -3px currentColor; }
+.game {
+  position: relative;
+  isolation: isolate;
+  background: var(--card);
+  background: linear-gradient(165deg, color-mix(in srgb, var(--accent) 7%, var(--card)), var(--card) 74%);
+  box-shadow: 0 7px 14px -10px #151a2c70;
+  transition: transform .24s ease, border-color .24s ease, box-shadow .24s ease;
+}
+.game .cover { transform-origin: center; transition: transform .35s cubic-bezier(.17,.67,.33,1); }
+.game .play { margin-top: auto; }
+.game .play span:last-child { transition: transform .24s ease; }
+.game:focus-visible { border-color: var(--accent); }
+@media (hover: hover) and (pointer: fine) {
+  .game:hover {
+    transform: perspective(850px) translateY(-4px) rotateX(2deg);
+    box-shadow: 0 16px 25px -17px var(--accent);
+  }
+  .game:hover .cover { transform: scale(1.035); }
+  .game:hover .play span:last-child { transform: translateX(3px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .game:hover, .game:hover .cover, .game:hover .play span:last-child { transform: none; }
+}
 </style>
 </head>
 <body>

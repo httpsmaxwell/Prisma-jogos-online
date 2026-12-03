@@ -55,11 +55,18 @@ function swish(delay = 0, frequency = 2600, length = .09) {
 }
 
 const SOUNDS = {
-  deal: delay => swish(delay),
-  flip: delay => { swish(delay,1400,.12); note(520,delay + .05,.07,'sine',.07); },
-  stand: () => { note(330,0,.08,'sine'); note(247,.07,.1,'sine'); },
+  deal: delay => {
+    swish(delay,3100,.085);
+    note(185,delay + .052,.075,'triangle',.065);
+  },
+  flip: delay => {
+    swish(delay,1650,.12);
+    note(430,delay + .044,.09,'triangle',.065);
+    note(645,delay + .062,.11,'sine',.04);
+  },
+  stand: () => { note(310,0,.09,'triangle',.07); note(232,.055,.13,'sine',.08); },
   turn: delay => { note(660,delay,.09,'sine',.08); note(880,delay + .09,.12,'sine',.08); },
-  bust: delay => { note(196,delay,.18,'sawtooth',.08); note(130,delay + .12,.3,'sawtooth',.08); },
+  bust: delay => { note(164,delay,.14,'triangle',.09); note(110,delay + .09,.24,'triangle',.07); },
   win: () => [523,659,784,1047].forEach((f,i) => note(f,i * .09,.22)),
   blackjack: () => [523,659,784,1047,1319,1568].forEach((f,i) => note(f,i * .075,.28)),
   loss: () => [392,330,262].forEach((f,i) => note(f,i * .15,.26,'sine')),
@@ -68,7 +75,7 @@ const SOUNDS = {
 };
 
 export function play(name, delay = 0) {
-  if (!enabled) return;
+  if (!enabled || navigator.userActivation?.hasBeenActive === false) return;
   try { SOUNDS[name](delay); } catch {}
 }
 
@@ -102,7 +109,7 @@ export function confetti(amount = 90) {
   const began = performance.now();
   function tick(now) {
     const age = now - began;
-    if (age > 1900) { canvas.remove(); return; }
+    if (age > 1900 || calm()) { canvas.remove(); return; }
     paint.clearRect(0,0,canvas.width,canvas.height);
     paint.globalAlpha = Math.min(1,(1900 - age) / 500);
     for (const piece of pieces) {

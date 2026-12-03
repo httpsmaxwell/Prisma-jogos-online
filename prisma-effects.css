@@ -1,0 +1,42 @@
+.prisma-burst {
+  position: fixed;
+  z-index: 30;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.prisma-burst-ring,
+.prisma-mote {
+  position: absolute;
+  display: block;
+  color: var(--burst-color);
+}
+
+.prisma-burst-ring {
+  width: 20px;
+  height: 20px;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  box-shadow: 0 0 12px currentColor;
+}
+
+.prisma-mote {
+  top: -2px;
+  left: -2px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 6px currentColor;
+}
+
+.prisma-mote.prism {
+  width: 7px;
+  height: 3px;
+  border-radius: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .prisma-burst { display: none; }
+}

@@ -20,9 +20,12 @@ let savedOnline = null;
 let wins = [0,0], counted = -1, exitTimer;
 let reveal = null, revealTimer, bannerTimer;
 const shown = new Map(); // cartas que já estão na mesa, para animar só as novas
+let visibleScreen;
 
 function show(screen) {
   screens.forEach(id => $(id).classList.toggle('hide', id !== screen));
+  if (visibleScreen !== screen) window.PrismaFX?.enter($(screen));
+  visibleScreen = screen;
 }
 
 function el(tag, className, text = '') {
@@ -117,7 +120,8 @@ function celebrate() {
   banner(text,tone);
   play(natural && tone === 'win' ? 'blackjack' : tone);
   if (tone === 'win') {
-    confetti(natural ? 160 : 90);
+    window.PrismaFX?.hit($('banner'), {color:'#e6bc65', kind:'win'});
+    if (natural) confetti(54);
     buzz(natural ? [30,40,30,40,80] : [25,40,25]);
   } else if (tone === 'loss') buzz(120);
   if (winner !== null) $(`v${winner+1}`).classList.add('bump');
