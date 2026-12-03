@@ -195,11 +195,9 @@ button.cell:not(:disabled):hover{background:var(--water-hover);border-color:var(
 .cell.hit{animation:none;background:#c92432;border-color:#ab1b28}
 .cell.sunk{animation:none;background:#97152d;border-color:#790f23}
 .naval-reactor{animation:naval-reactor .43s cubic-bezier(.2,.65,.32,1)}
-.naval-impact{z-index:1;animation:naval-impact .39s cubic-bezier(.2,.65,.32,1)}
 .grid button.cell:not(:disabled):focus-visible{z-index:2;outline-offset:1px}
 @media (hover:hover){#game-grid .cell:not(:disabled):hover{z-index:1;box-shadow:inset 0 0 0 2px var(--p1)}}
 @keyframes naval-reactor{0%{transform:rotateX(0)}24%{transform:rotateX(3deg) translateY(1px)}100%{transform:rotateX(0)}}
-@keyframes naval-impact{35%{transform:scale(.91)}}
 @media (max-width:380px){.stage-card{padding:9px}.grid{gap:2px}.cell{border-radius:4px}.board-shell{padding-left:15px}.cols-axis{left:15px}.rows-axis{width:13px}}
 
 .stage-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;min-height:36px}
@@ -237,7 +235,8 @@ section:not(.hide){animation:in .26s ease}
 </style>
 <link rel="stylesheet" href="../prisma-accessibility.css">
 <link rel="stylesheet" href="../prisma-effects.css">
-<script src="../prisma-effects.js"></script>
+<script src="../prisma-soundbanks.js"></script>
+<script src="../prisma-effects.js" data-game="naval"></script>
 <script src="../prisma-recovery.js" defer></script>
 </head>
 <body>
@@ -556,7 +555,7 @@ function clearFx() {
 }
 
 function spawnImpactFx(kind, r, c, sunkCells = null) {
-  if (reducedMotion.matches || kind === 'miss') return;
+  if (reducedMotion.matches) return;
   if (lastHighlight?.view !== activeBoardView) return;
   const grid = $('game-grid');
   const stage = $('stage-card');
@@ -566,11 +565,15 @@ function spawnImpactFx(kind, r, c, sunkCells = null) {
     void stage.offsetWidth;
     stage.classList.add('naval-reactor');
   }
-  const targets = sunk && sunkCells?.length ? sunkCells : [[r, c]];
-  targets.forEach(([row, col]) => {
-    const cell = grid.children[row * N + col];
-    cell?.classList.add('naval-impact');
+  fx?.hit(grid.children[r * N + c], {
+    kind: sunk ? 'explosion' : kind === 'miss' ? 'water' : 'impact',
+    color: sunk ? '#ff783b' : kind === 'miss' ? '#38aeea' : '#f34543',
   });
+  if (sunk) {
+    for (const [row, col] of sunkCells || []) {
+      if (row !== r || col !== c) fx?.hit(grid.children[row * N + col], {kind:'soft', color:'#fa512b'});
+    }
+  }
 }
 
 function celebrateVictory() {

@@ -11,13 +11,8 @@ export function toggleSound() {
   return enabled;
 }
 
-const cues = {
-  deal:'slide', flip:'reveal', stand:'click', turn:'turn', bust:'miss',
-  win:'win', blackjack:'win', loss:'miss', tie:'draw', click:'click',
-};
-
 export function play(name, delay = 0) {
-  if (enabled && cues[name]) window.PrismaFX?.sound(cues[name], delay);
+  if (enabled) window.PrismaFX?.sound(name, delay);
 }
 
 export function buzz(pattern) {

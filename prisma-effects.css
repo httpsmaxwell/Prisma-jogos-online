@@ -16,6 +16,77 @@
   background: var(--burst-color);
 }
 
+.prisma-mote.ember {
+  width: 9px;
+  height: 5px;
+  background: #ffbf54;
+}
+
+.prisma-impact-surface {
+  position: absolute;
+  width: var(--impact-width);
+  height: var(--impact-height);
+  border-radius: 4px;
+  background: var(--burst-color);
+  animation: prisma-impact-surface var(--impact-duration) ease-out both;
+}
+
+.prisma-burst[data-kind="water"] .prisma-impact-surface {
+  clip-path: polygon(0 60%, 30% 42%, 53% 62%, 80% 39%, 100% 51%, 73% 66%, 47% 82%, 18% 62%);
+}
+
+.prisma-burst[data-kind="explosion"] .prisma-impact-surface {
+  background: linear-gradient(145deg, #ffbf54, var(--burst-color) 62%, #7c2017);
+  clip-path: polygon(50% 0, 62% 31%, 100% 18%, 78% 50%, 98% 86%, 62% 76%, 47% 100%, 28% 74%, 0 84%, 20% 48%, 1% 21%, 35% 28%);
+  animation-name: prisma-explosion;
+}
+
+.prisma-burst[data-kind="reveal"] .prisma-impact-surface {
+  background: linear-gradient(125deg, transparent 25%, var(--burst-color) 50%, transparent 75%);
+  animation-name: prisma-sweep;
+}
+
+.prisma-burst[data-game="connect-four"][data-kind="impact"] .prisma-impact-surface {
+  clip-path: polygon(8% 75%, 50% 45%, 92% 75%, 100% 91%, 0 91%);
+}
+
+.prisma-burst[data-game="xadrez"][data-kind="impact"] .prisma-impact-surface {
+  clip-path: polygon(0 48%, 100% 15%, 100% 37%, 0 73%);
+}
+
+.prisma-burst[data-game="damas"][data-kind="impact"] .prisma-impact-surface {
+  clip-path: polygon(3% 82%, 46% 15%, 72% 28%, 100% 7%, 100% 32%, 62% 55%, 44% 40%, 20% 93%);
+}
+
+@keyframes prisma-impact-surface {
+  from { opacity: .46; transform: translate(-50%,-50%) scale(.84); }
+  to { opacity: 0; transform: translate(-50%,-50%) scale(1.22); }
+}
+
+@keyframes prisma-explosion {
+  0% { opacity: .9; transform: translate(-50%,-50%) scale(.55); }
+  24% { opacity: .72; transform: translate(-50%,-50%) scale(1.54); }
+  to { opacity: 0; transform: translate(-50%,-58%) scale(2.22); }
+}
+
+@keyframes prisma-sweep {
+  0% { opacity: .05; transform: translate(-50%,-50%); clip-path: inset(0 100% 0 0); }
+  40% { opacity: .4; clip-path: inset(0); }
+  to { opacity: 0; transform: translate(-50%,-50%); clip-path: inset(0 0 0 100%); }
+}
+
+@view-transition { navigation: auto; }
+::view-transition-old(root) { animation-duration: .19s; }
+::view-transition-new(root) { animation: prisma-page-in .32s ease-out both; }
+
+@keyframes prisma-page-in {
+  from { opacity: .45; transform: translateY(7px); }
+  to { opacity: 1; transform: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .prisma-burst { display: none; }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) {
+    animation-duration: .01ms !important;
+  }
 }

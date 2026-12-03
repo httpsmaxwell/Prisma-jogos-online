@@ -40,6 +40,11 @@ function cardView(card, motion) {
   if (motion) {
     item.classList.add(motion.type);
     item.style.animationDelay = `${motion.delay}ms`;
+    if (motion.type === 'flip') {
+      item.addEventListener('animationend', () => {
+        window.PrismaFX?.hit(item, {kind:'reveal', color:'#e6bc65'});
+      }, {once:true});
+    }
   }
   if (card === null) {
     item.classList.add('back-face');
