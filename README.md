@@ -20,7 +20,7 @@ No Blackjack online, cada pessoa joga uma mão e enfrenta diretamente a outra: v
 
 ## Instalar no Android
 
-No Android, abra o Prisma no Chrome e use **Instalar Prisma** quando o botão aparecer, ou abra o menu do Chrome e escolha **Instalar app** (em algumas versões, dentro de **Adicionar à tela inicial**). O ícone abre o catálogo em janela própria. Convites continuam acessíveis pelo navegador e o jogo online precisa de conexão.
+Abra o catálogo e toque em **Baixar Prisma para Android**. Depois, abra o APK baixado e siga a instalação do Android. O ícone do Prisma abre o catálogo em janela própria. Os convites podem ser abertos pelo navegador e o jogo online precisa de conexão.
 
 ## Como jogar online
 

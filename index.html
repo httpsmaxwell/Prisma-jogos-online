@@ -52,7 +52,7 @@ h1{margin:0;font-size:2rem;letter-spacing:-.03em}
 .foot{text-align:center;color:var(--muted);font-size:.76rem;margin:28px 0 0;opacity:.75}
 .soon-note{margin:14px 0 0;padding:10px 14px;border:1px dashed var(--line);border-radius:14px;background:var(--card);color:var(--muted);font-size:.82rem;text-align:center}
 .app-actions{display:flex;justify-content:center;flex-wrap:wrap;gap:8px;margin:0 auto 16px}
-.app-actions a,.app-actions button:not([hidden]){display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 18px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--fg);font:inherit;font-weight:700;text-decoration:none;cursor:pointer}
+.app-actions a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 18px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--fg);font:inherit;font-weight:700;text-decoration:none;cursor:pointer}
 .cover{display:block;margin:-20px -20px 0;width:calc(100% + 40px);aspect-ratio:16/9;object-fit:cover;border-radius:20px 20px 0 0;background:var(--bg)}
 main{position:relative}
 @media (max-width:600px){
@@ -95,8 +95,7 @@ main{position:relative}
   </header>
 
   <div class="app-actions">
-    <a href="/downloads/Prisma-1.0.2.apk" download>Baixar APK</a>
-    <button id="install-prisma" type="button" hidden>Instalar Prisma</button>
+    <a href="/downloads/Prisma-1.0.2.apk" download>Baixar Prisma para Android</a>
   </div>
   <div class="games" id="games"></div>
   <p class="soon-note">Mais jogos em breve · novos jogos vão aparecer aqui.</p>
@@ -204,6 +203,5 @@ document.getElementById('theme-btn').onclick = () => {
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change', syncMeta);
 syncMeta();
 </script>
-<script src="/install-prisma.js"></script>
 </body>
 </html>
