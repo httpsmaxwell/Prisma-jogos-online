@@ -474,7 +474,10 @@ $('hit').onclick = () => action('hit');
 $('stand').onclick = () => action('stand');
 $('again').onclick = () => action('again');
 $('copy-code').onclick = () => copy(code,$('room-label'),'Copiado!');
-$('copy-link').onclick = () => copy(inviteLink(),$('copy-link'),'Link copiado!');
+$('copy-link').onclick = () => {
+  roomReturn.save(savedOnline);
+  copy(inviteLink(),$('copy-link'),'Link copiado!');
+};
 $('share-link').onclick = async () => {
   roomReturn.save(savedOnline);
   if (navigator.share) {
@@ -520,7 +523,8 @@ function syncTheme() {
 preferredTheme.addEventListener('change',syncTheme);
 syncTheme();
 const invited = roomCode(location.hash.slice(1).toLowerCase());
-const saved = readHostRoom() || (!invited ? roomReturn.read('') : null);
+const fromTab = readHostRoom();
+const saved = fromTab && (!invited || invited === fromTab.code) ? fromTab : roomReturn.read(invited);
 if (roomCode(saved?.code) && typeof saved?.name === 'string' && (!invited || invited === saved.code)) {
   resetLobby(Boolean(saved.guest), saved.guest ? saved.code : '');
   $('player-name').value = saved.name;

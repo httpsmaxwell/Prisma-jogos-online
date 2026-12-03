@@ -1511,6 +1511,7 @@ $('copy-room-box').onclick = copyRoomCode;
 $('copy-room-box').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); copyRoomCode(); } });
 
 $('copy-link').onclick = async () => {
+  roomReturn.save(activeRoom);
   try { await navigator.clipboard.writeText(link()); $('copy-link').textContent = 'Link copiado!'; setTimeout(() => $('copy-link').textContent = 'Copiar link', 2000); }
   catch (e) { prompt('Copie o link abaixo:', link()); }
 };

@@ -2164,6 +2164,7 @@ $('copy-room-box').addEventListener('keydown', e => {
 });
 
 $('copy-link').onclick = () => {
+  roomReturn.save(activeRoom);
   if (!code) return;
   copyText(inviteLink(), () => {
     $('copy-link').textContent = 'Link copiado!';

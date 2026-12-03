@@ -948,6 +948,7 @@ async function copyCode() {
 $('copy-room').onclick = copyCode;
 $('copy-room').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); copyCode(); } });
 $('copy-link').onclick = async () => {
+  roomReturn.save(activeRoom);
   try {
     await navigator.clipboard.writeText(link());
     $('copy-link').textContent = 'Link copiado!';

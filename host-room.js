@@ -2,7 +2,7 @@ window.prismaRoomReturn = function (prefix) {
   const key = 'prisma_return_' + prefix;
   return {
     save(room) {
-      if (!room) return;
+      if (!room?.code || room.guest || room.host === false || room.position || room.checkpoint) return;
       try { localStorage.setItem(key, JSON.stringify({room, until: Date.now() + 30 * 60 * 1000})); } catch {}
     },
     read(invite) {

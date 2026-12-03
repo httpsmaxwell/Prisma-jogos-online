@@ -413,7 +413,10 @@ $('share-link').onclick = async () => {
   window.open('https://api.whatsapp.com/send?text='+encodeURIComponent('Vamos jogar '+document.title+'? '+link),'_blank','noopener');
 };
 $('copy-code').onclick = () => copy(room);
-$('copy-link').onclick = () => copy(location.origin+location.pathname+'#'+room);
+$('copy-link').onclick = () => {
+  roomReturn.save(onlineSession && {...onlineSession,code:onlineSession.room});
+  copy(location.origin+location.pathname+'#'+room);
+};
 document.querySelectorAll('.back-menu').forEach(button => {
   button.onclick = () => {
     cleanup();
@@ -428,7 +431,8 @@ document.querySelectorAll('.back-menu').forEach(button => {
   };
 });
 const invited = location.hash.slice(1);
-const saved = readHostRoom() || (!invited ? roomReturn.read('') : null);
+const fromTab = readHostRoom();
+const saved = fromTab && (!invited || invited === fromTab.room) ? fromTab : roomReturn.read(invited);
 if (validRoom(saved?.room) && typeof saved?.name === 'string' && (!invited || invited === saved.room)) {
   if (saved.host === false) {
     $('code').value = saved.room;
