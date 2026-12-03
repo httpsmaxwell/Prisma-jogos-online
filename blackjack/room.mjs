@@ -64,7 +64,7 @@ export function connectTable({Peer, code, roomId = '', prefix = 'blackjack', pro
   function join() {
     if (closed) return;
     if (attempts === ATTEMPTS) {
-      fail('Não foi possível entrar. Confira se a sala está aberta.');
+      fail('Não consegui entrar na sala. Confirme se seu amigo ainda está nela e tente o mesmo convite novamente. Se a sala foi encerrada, criem outra.');
       return;
     }
     attempts++;
@@ -72,7 +72,7 @@ export function connectTable({Peer, code, roomId = '', prefix = 'blackjack', pro
     const connection = peer.connect(code,{reliable:true,metadata:{game:protocol,guestKey}});
     if (closed) return;
     if (connection) attach(connection);
-    else fail('Conexão com o servidor perdida. Tente novamente.');
+    else fail('A conexão com as salas caiu. Confira a internet e tente novamente com o mesmo convite.');
   }
 
   function start() {
@@ -81,7 +81,7 @@ export function connectTable({Peer, code, roomId = '', prefix = 'blackjack', pro
     const id = roomId || prefix + '-' + crypto.randomUUID().replaceAll('-','').slice(0,7);
     const current = peer = hosting ? new Peer(id,config) : new Peer(config);
     const active = () => !closed && peer === current;
-    timer = setTimeout(() => fail('Tempo esgotado ao conectar. Verifique sua internet.'),9000);
+    timer = setTimeout(() => fail('A conexão demorou a responder. Confira a internet e tente o mesmo convite novamente.'),9000);
     current.on('open', () => {
       if (!active() || started) return;
       if (opened) {
@@ -131,13 +131,15 @@ export function connectTable({Peer, code, roomId = '', prefix = 'blackjack', pro
         else start();
         return;
       }
-      fail(error?.type === 'peer-unavailable' ? 'Sala não encontrada ou encerrada.' : 'Não foi possível conectar ao servidor de salas.');
+      fail(error?.type === 'peer-unavailable'
+        ? 'Sala não encontrada ou encerrada. Peça um convite novo ao anfitrião.'
+        : 'Não consegui conectar às salas. Confira a internet e tente novamente; se persistir, criem outra sala.');
     });
     current.on('disconnected', () => {
       if (!active() || current.destroyed) return;
       if (!started) onStatus('Reconectando ao servidor de salas…');
       try { current.reconnect(); }
-      catch { if (!started) fail('Conexão com o servidor perdida.'); }
+      catch { if (!started) fail('A conexão com as salas caiu. Confira a internet e tente novamente com o mesmo convite.'); }
     });
   }
 

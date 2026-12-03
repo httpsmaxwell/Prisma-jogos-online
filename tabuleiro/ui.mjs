@@ -102,7 +102,7 @@ function render() {
     token.setAttribute('aria-hidden','true');
     cell.append(token);
   });
-  $('message').textContent = lost ? 'A conexão com o outro jogador foi encerrada.'
+  $('message').textContent = lost ? 'A conexão caiu. Tentem voltar pelo mesmo convite para retomar; se não funcionar, criem outra sala.'
     : finished === 0 ? 'Empate.'
     : finished !== null ? (mode === 'local' ? label(finished)+' venceram!' : finished === own ? 'Você venceu! 🎉' : 'Você perdeu.')
     : thinking ? 'Computador pensando…'
@@ -262,7 +262,7 @@ async function ai() {
 
 function disconnected() {
   if ($('game').classList.contains('hide')) {
-    status('A conexão foi encerrada. Tente novamente.');
+    status('A conexão caiu antes da partida. Confira a internet e tente entrar novamente pelo mesmo convite.');
     $('join-button').disabled = false;
     $('create').disabled = false;
   } else {

@@ -1,6 +1,6 @@
 # Prisma · Jogos online
 
-Hub de jogos online para jogar com amigos ou contra o computador, direto no navegador. Sem cadastro e sem instalação.
+Hub de jogos para jogar com amigos ou contra o computador. Jogue pelo navegador, sem cadastro; no Android, também há um APK opcional.
 
 🌐 **Site:** https://prisma-io.netlify.app/
 
@@ -22,6 +22,8 @@ No Blackjack online, cada pessoa joga uma mão e enfrenta diretamente a outra: v
 
 Abra o catálogo e toque em **Baixar Prisma para Android**. Depois, abra o APK baixado e siga a instalação do Android. O ícone do Prisma abre o catálogo em janela própria. Os convites podem ser abertos pelo navegador e o jogo online precisa de conexão.
 
+O APK atual é a versão **1.0.2**, compatível com Android 7 ou superior. O aplicativo precisa de internet para carregar os jogos. Para atualizar o APK, é necessário manter a chave de assinatura original; consulte [o guia de distribuição](docs/android-apk.md).
+
 ## Como jogar online
 
 1. Escolha um jogo na página inicial.
@@ -30,7 +32,7 @@ Abra o catálogo e toque em **Baixar Prisma para Android**. Depois, abra o APK b
 
 Se a página recarregar durante a partida, volte pela mesma aba para recuperar a sessão e reconectar. O convite mantém o mesmo código. A retomada depende dos dados guardados na aba e de os dois navegadores conseguirem se conectar novamente. Nos jogos com cronômetro, o turno atual recebe um novo prazo ao reconectar.
 
-A conexão é direta entre os navegadores (P2P), via [PeerJS](https://peerjs.com/). O desempenho depende da rede, de firewall e de NAT. Em redes muito restritas, a conexão pode falhar. Detalhes das melhorias e limitações estão em [MELHORIAS.md](MELHORIAS.md).
+A conexão é direta entre os navegadores (P2P), via [PeerJS](https://peerjs.com/). O desempenho depende da rede, de firewall e de NAT. Em redes muito restritas, a conexão pode falhar. A retomada após recarga usa dados salvos no navegador e depende de a conexão ser restabelecida. Detalhes das melhorias e limitações estão em [MELHORIAS.md](MELHORIAS.md).
 
 ## Estrutura do projeto
 
@@ -58,6 +60,8 @@ prisma/
 │   ├── img/
 │   └── vendor/             # chess.js incluído localmente
 ├── blackjack/             # Mesa de 21, regras e conexão online
+├── prisma-accessibility.css # Ajustes comuns de acessibilidade e toque
+├── prisma-recovery.js     # Ações comuns para recuperar convites
 ├── tabuleiro/              # Base compartilhada de Damas e Xadrez
 │   ├── damas.mjs
 │   ├── xadrez.mjs
@@ -66,6 +70,8 @@ prisma/
 │   └── prisma.css
 └── MELHORIAS.md            # Histórico de melhorias e observações técnicas
 ```
+
+O guia de atualização do APK fica em `docs/android-apk.md`.
 
 Cada jogo tem sua própria página HTML. Damas e Xadrez compartilham CSS e módulos JavaScript em `tabuleiro/` e devem ser abertos por HTTP local. Não há etapa de build nem dependências para instalar.
 

@@ -32,6 +32,8 @@ try{if(/^damas-[a-z0-9]{7}$/.test(location.hash.slice(1).toLowerCase()))document
 <style>html.invite-link #menu{display:none!important}html.invite-link #lobby{display:block!important}html.invite-link #lobby #online-setup,html.invite-link #lobby #invite{display:none!important}html.invite-link #lobby #join{display:block!important}html.invite-link #lobby #join-code-wrap{display:none!important}</style>
 <script src="../host-room.js" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.5/peerjs.min.js" defer></script>
+<link rel="stylesheet" href="../prisma-accessibility.css">
+<script src="../prisma-recovery.js" defer></script>
 </head>
 <body>
 <main data-game="damas">
@@ -57,7 +59,7 @@ try{if(/^damas-[a-z0-9]{7}$/.test(location.hash.slice(1).toLowerCase()))document
   <section id="lobby" class="hide card">
     <div class="nav-row">
       <button class="ghost back-menu" id="lobby-back">← Voltar</button>
-      <span class="badge hide" id="room-badge"><span class="pulse" aria-hidden="true"></span><span id="lobby-status">Sala pronta</span></span>
+      <span class="badge hide" id="room-badge"><span class="pulse" aria-hidden="true"></span><span id="lobby-status" role="status" aria-live="polite">Sala pronta</span></span>
       <span class="badge hide" id="join-badge"></span>
     </div>
     <h1 id="lobby-title" class="setup-title">Entrar na sala</h1>

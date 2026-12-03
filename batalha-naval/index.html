@@ -235,6 +235,8 @@ canvas#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-in
 .hub-back{display:inline-flex;align-items:center;gap:4px;min-height:32px;margin:0 0 8px;color:var(--muted);font-size:.86rem;font-weight:600;text-decoration:none}.hub-back:hover{color:var(--fg)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
+<link rel="stylesheet" href="../prisma-accessibility.css">
+<script src="../prisma-recovery.js" defer></script>
 </head>
 <body>
 <main>
@@ -360,7 +362,7 @@ canvas#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-in
   <section id="screen-lobby" class="card hide">
     <div class="nav-row">
       <button id="cancel-lobby" class="ghost" type="button">← Cancelar</button>
-      <span class="badge"><span class="pulse"></span><span id="lobby-status">Registrando sala...</span></span>
+      <span class="badge"><span class="pulse"></span><span id="lobby-status" role="status" aria-live="polite">Registrando sala...</span></span>
     </div>
     <h1 style="margin-top:8px">Aguardando amigo</h1>
     <p class="sub" id="lobby-info" style="margin-bottom:14px"></p>
@@ -393,7 +395,7 @@ canvas#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-in
     <input id="invite-name" placeholder="Como quer ser chamado(a)?" maxlength="14">
 
     <button id="join-btn" class="full" type="button">Entrar</button>
-    <div class="st" id="invite-status"></div>
+    <div class="st" id="invite-status" role="status" aria-live="polite"></div>
   </section>
 
   <!-- TELA 6: Batalha (Foco único por turno) -->
@@ -1894,7 +1896,7 @@ function attachPeerEvents(c, isHost) {
     turnDeadline = 0;
     updateTimerBar();
     if (!$('screen-game').classList.contains('hide') && !over) {
-      $('msg').textContent = 'A conexão com o outro jogador foi encerrada.';
+      $('msg').textContent = 'A conexão caiu. Tentem voltar pelo mesmo convite para retomar; se não funcionar, criem outra sala.';
       $('end-bar').classList.remove('hide');
       $('rematch-btn').disabled = true;
     }
@@ -1979,7 +1981,7 @@ function createOnlineRoom(retry = 0, restoring = null) {
       }
       return;
     }
-    $('lobby-status').textContent = err && err.type ? `Erro de conexão (${err.type}). Tente criar outra sala.` : 'Falha ao criar sala. Tente novamente.';
+    $('lobby-status').textContent = 'Não consegui criar a sala. Confira a internet e tente novamente.';
   });
 }
 
@@ -2008,7 +2010,7 @@ function attemptGuestJoin(targetCode, attempt) {
     if (peerConnected) return;
     if (attempt < 3) attemptGuestJoin(targetCode, attempt + 1);
     else {
-      $('invite-status').textContent = 'Não foi possível entrar. Confira se a sala está aberta.';
+      $('invite-status').textContent = 'Não consegui entrar. Confirme se o anfitrião ainda está na sala e tente o mesmo convite novamente.';
       $('join-btn').disabled = false;
     }
   }, 8000);
@@ -2047,7 +2049,7 @@ function joinOnlineRoom(restoring = null) {
     if (peer && !peer.open) {
       cleanupNetwork();
       $('join-btn').disabled = false;
-      $('invite-status').textContent = 'Tempo esgotado ao conectar.';
+      $('invite-status').textContent = 'A conexão demorou a responder. Confira a internet e tente o mesmo convite novamente.';
     }
   }, 9000);
 
@@ -2068,8 +2070,8 @@ function joinOnlineRoom(restoring = null) {
     clearTimeout(connTimer);
     $('join-btn').disabled = false;
     $('invite-status').textContent = err && err.type === 'peer-unavailable'
-      ? 'Sala não encontrada ou já encerrada.'
-      : `Erro ao conectar (${err && err.type ? err.type : 'rede'}).`;
+      ? 'Sala não encontrada ou encerrada. Peça um convite novo ao anfitrião.'
+      : 'Não consegui conectar. Confira a internet e tente novamente.';
   });
 }
 
