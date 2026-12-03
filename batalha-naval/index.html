@@ -1691,7 +1691,8 @@ $('peek-btn').onclick = () => {
 };
 
 /* ---------- Multiplayer P2P (PeerJS) ---------- */
-function cleanupNetwork() {
+function cleanupNetwork(preserveReturn = false) {
+  if (!preserveReturn) roomReturn.clear();
   activeRoom = pendingShot = lastReply = null;
   hostRoom.clear();
   clearTimeout(openTimer); openTimer = null;
@@ -1827,6 +1828,7 @@ function attachPeerEvents(c, isHost) {
         return;
       }
       activeRoom.key = c.metadata.resume;
+        roomReturn.clear();
       const hostName = $('n1').value.trim() || 'Anfitrião';
       const guestName = String(msg.name || 'Convidado(a)').slice(0, 14);
       names = [hostName, guestName];
@@ -1917,7 +1919,7 @@ function createOnlineRoom(retry = 0, restoring = null) {
     alert('Não foi possível carregar o PeerJS. Verifique sua conexão com a internet.');
     return;
   }
-  cleanupNetwork();
+  cleanupNetwork(Boolean(restoring));
   activeRoom = restoring;
   if (restoring) hostRoom.save(restoring);
   mode = 'on';
@@ -2170,6 +2172,7 @@ $('copy-link').onclick = () => {
 };
 
 $('share-wa').onclick = async () => {
+  roomReturn.save(activeRoom);
   if (!code) return;
   const url = inviteLink();
   const text = `Bora jogar Batalha Naval comigo? Entra pelo link: ${url}`;
@@ -2197,9 +2200,10 @@ document.addEventListener('visibilitychange', () => {
 });
 
 const hostRoom = prismaHostRoom('naval');
+const roomReturn = prismaRoomReturn('naval');
 let activeRoom = null, pendingShot = null, lastReply = null;
 const initialHash = location.hash.slice(1).toLowerCase();
-const savedRoom = hostRoom.read(initialHash);
+const savedRoom = hostRoom.read(initialHash) || roomReturn.read(initialHash);
 if (savedRoom?.guest) {
   openInviteScreen(savedRoom.code);
   $('invite-name').value = savedRoom.name;

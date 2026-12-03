@@ -677,7 +677,8 @@ function blank() {
   clearTimeout(aiTimer);
   resetTurnTimer();
 }
-function cleanupNetwork() {
+function cleanupNetwork(preserveReturn = false) {
+  if (!preserveReturn) roomReturn.clear();
   activeRoom = null;
   hostRoom.clear();
   stopAutoFill();
@@ -982,6 +983,7 @@ function setupConnection(c, isHost) {
     if (msg.type === 'hello' && isHost) {
         if (activeRoom.position) { room = {p1:true}; resetTurnTimer(); showScreen('game'); pushState(); ui(); draw(); return; }
         activeRoom.key = c.metadata.resume;
+        roomReturn.clear();
       room = {p1:true};
       const hostName = $('n1').value.trim() || 'Anfitrião';
       const guestName = String(msg.name || 'Convidado(a)').slice(0, 14);
@@ -1051,7 +1053,7 @@ function setupConnection(c, isHost) {
 
 function createOnlineRoom(retry = 0, restoring = null) {
   if (typeof Peer === 'undefined') { alert('A biblioteca de conexão não carregou. Verifique a internet e recarregue.'); return; }
-  cleanupNetwork(); online = true; vsPC = false; n = +$('size').value;
+  cleanupNetwork(Boolean(restoring)); online = true; vsPC = false; n = +$('size').value;
   activeRoom = restoring;
   if (restoring) hostRoom.save(restoring);
   turnLimit = $('turn-timer-chk').checked ? 30 : 0;
@@ -1513,6 +1515,7 @@ $('copy-link').onclick = async () => {
   catch (e) { prompt('Copie o link abaixo:', link()); }
 };
 $('share-wa').onclick = async () => {
+  roomReturn.save(activeRoom);
   const text = `Bora jogar Entre Pontos comigo! Entra pelo link: ${link()}`;
   if (navigator.share) { try { await navigator.share({title:'Entre Pontos', text:'Bora jogar Entre Pontos comigo! 🔵', url:link()}); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
   window.open('https://api.whatsapp.com/send?text=' + encodeURIComponent(text), '_blank', 'noopener');
@@ -1588,9 +1591,10 @@ matchMedia('(prefers-color-scheme:dark)').addEventListener('change', syncThemeMe
 syncThemeMeta(); paintTap(); paintAutoFill(); paintSound();
 
 const hostRoom = prismaHostRoom('pontinhos');
+const roomReturn = prismaRoomReturn('pontinhos');
 let activeRoom = null;
 const h0 = location.hash.slice(1).toLowerCase();
-const savedRoom = hostRoom.read(h0);
+const savedRoom = hostRoom.read(h0) || roomReturn.read(h0);
 if (savedRoom?.guest) {
   openInviteScreen(savedRoom.code);
   $('invite-name').value = savedRoom.name;

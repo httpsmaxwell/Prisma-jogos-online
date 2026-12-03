@@ -591,6 +591,7 @@ function wire(c) {
       if (msg.t === 'hello') {
         if (activeRoom.position) { showScreen('game'); setMeta(); step(); if (G.locked) schedule(resolveMismatch,1150); return; }
         activeRoom.key = c.metadata.resume;
+        roomReturn.clear();
         names = [$('n1').value.trim() || 'Anfitrião', String(msg.name || 'Convidado(a)').slice(0, 14)];
         scores = [0, 0]; starter = 1;
         newGame();
@@ -629,7 +630,8 @@ function wire(c) {
   });
 }
 
-function cleanupNetwork() {
+function cleanupNetwork(preserveReturn = false) {
+  if (!preserveReturn) roomReturn.clear();
   clearTimeout(timer);
   activeRoom = null;
   hostRoom.clear();
@@ -642,7 +644,7 @@ function cleanupNetwork() {
 
 function createRoom(retry = 0, restoring = null) {
   if (typeof Peer === 'undefined') { alert('A biblioteca de conexão não carregou. Verifique a internet e recarregue.'); return; }
-  cleanupNetwork();
+  cleanupNetwork(Boolean(restoring));
   activeRoom = restoring;
   if (restoring) hostRoom.save(restoring);
   mode = 'on'; me = 1; isHost = true;
@@ -848,6 +850,7 @@ $('copy-link').onclick = async () => {
   } catch (e) { prompt('Copie o link abaixo:', link()); }
 };
 $('share-wa').onclick = async () => {
+  roomReturn.save(activeRoom);
   const text = `Bora jogar Jogo da Memória comigo! Entra pelo link: ${link()}`;
   if (navigator.share) {
     try { await navigator.share({title: 'Jogo da Memória', text: 'Bora jogar Jogo da Memória comigo!', url: link()}); return; }
@@ -1000,9 +1003,10 @@ paintSound();
 
 /* Convite por link abre direto na entrada */
 const hostRoom = prismaHostRoom('memoria');
+const roomReturn = prismaRoomReturn('memoria');
 let activeRoom = null;
 const h0 = location.hash.slice(1).toLowerCase();
-const savedRoom = hostRoom.read(h0);
+const savedRoom = hostRoom.read(h0) || roomReturn.read(h0);
 if (savedRoom?.guest) {
   openInvite(savedRoom.code);
   $('invite-name').value = savedRoom.name;

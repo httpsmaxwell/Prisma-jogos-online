@@ -9,6 +9,7 @@ const outcomes = {win:'Ganhou do dealer',loss:'Perdeu para o dealer',tie:'Empato
 const duelOutcomes = {win:'Venceu o duelo',loss:'Perdeu o duelo',tie:'Empate no duelo'};
 const labels = {solo:'Computador',local:'1v1 local',online:'Online'};
 const hostRoomKey = 'prisma_blackjack_host_room';
+const roomReturn = window.prismaRoomReturn('blackjack');
 const readHostRoom = () => { try { return JSON.parse(sessionStorage.getItem(hostRoomKey) || 'null'); } catch { return null; } };
 const saveHostRoom = value => { try { sessionStorage.setItem(hostRoomKey,JSON.stringify(value)); } catch {} };
 const clearHostRoom = () => { try { sessionStorage.removeItem(hostRoomKey); } catch {} };
@@ -343,6 +344,7 @@ function connect(asHost, restore = null) {
   const name = $('player-name').value.trim() || (asHost ? 'Anfitrião' : 'Convidado');
   const guestKey = asHost ? null : restore?.guestKey || crypto.randomUUID();
   savedOnline = restore || {code:target,name,guestKey,guest:!asHost};
+  if (asHost && restore) code = restore.code;
   let connectingKey;
   if (!asHost) saveHostRoom(savedOnline);
   if (asHost && restore?.checkpoint) {
@@ -353,6 +355,18 @@ function connect(asHost, restore = null) {
   }
   $('room-action').disabled = true;
   function failure(text) {
+    if (asHost && restore?.code && !state) {
+      const retry = document.createElement('button');
+      retry.type = 'button';
+      retry.textContent = 'Reabrir a mesma sala';
+      retry.onclick = () => connect(true,restore);
+      setWaiting(true);
+      $('room-code').textContent = restore.code;
+      $('lobby-info').textContent = name;
+      status(text);
+      $('network-status').append(' ',retry);
+      return;
+    }
     setWaiting(false);
     $('room-action').disabled = false;
     status(text);
@@ -385,6 +399,7 @@ function connect(asHost, restore = null) {
     onMessage(message) {
       if (asHost && message.type === 'hello' && !match) {
         savedOnline.guestKey = connectingKey;
+        roomReturn.clear();
         const guestName = typeof message.name === 'string' ? message.name.trim().slice(0,20) : '';
         match = createMatch([name,guestName || 'Convidado'],undefined,{againstDealer:false});
         pushState();
@@ -461,6 +476,7 @@ $('again').onclick = () => action('again');
 $('copy-code').onclick = () => copy(code,$('room-label'),'Copiado!');
 $('copy-link').onclick = () => copy(inviteLink(),$('copy-link'),'Link copiado!');
 $('share-link').onclick = async () => {
+  roomReturn.save(savedOnline);
   if (navigator.share) {
     try { await navigator.share({title:'Blackjack (21)',text:'Vamos jogar 21 no Prisma?',url:inviteLink()}); return; }
     catch (error) { if (error?.name === 'AbortError') return; }
@@ -470,6 +486,7 @@ $('share-link').onclick = async () => {
 function goMenu() {
   closeTable();
   clearHostRoom();
+  roomReturn.clear();
   history.replaceState(null,'',location.pathname+location.search);
   show('menu');
   $('online').focus();
@@ -503,7 +520,7 @@ function syncTheme() {
 preferredTheme.addEventListener('change',syncTheme);
 syncTheme();
 const invited = roomCode(location.hash.slice(1).toLowerCase());
-const saved = readHostRoom();
+const saved = readHostRoom() || (!invited ? roomReturn.read('') : null);
 if (roomCode(saved?.code) && typeof saved?.name === 'string' && (!invited || invited === saved.code)) {
   resetLobby(Boolean(saved.guest), saved.guest ? saved.code : '');
   $('player-name').value = saved.name;

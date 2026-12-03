@@ -6,6 +6,7 @@ import {connectTable} from '../blackjack/room.mjs';
 const $ = id => document.getElementById(id);
 const family = document.querySelector('main').dataset.game;
 const hostRoomKey = `prisma_${family}_host_room`;
+const roomReturn = window.prismaRoomReturn(family);
 const readHostRoom = () => { try { return JSON.parse(sessionStorage.getItem(hostRoomKey) || 'null'); } catch { return null; } };
 const saveHostRoom = value => { try { sessionStorage.setItem(hostRoomKey,JSON.stringify(value)); } catch {} };
 const clearHostRoom = () => { try { sessionStorage.removeItem(hostRoomKey); } catch {} };
@@ -284,6 +285,7 @@ function connect(host, saved = null) {
   const name = saved?.name || $(host ? 'player-name' : 'join-name').value.trim().slice(0,14) ||
     (host ? 'Anfitrião' : 'Convidado(a)');
   onlineSession = saved || {host,room:target,name,key:host ? null : crypto.randomUUID()};
+  if (host && saved) room = saved.room;
   if (!host) saveHostRoom(onlineSession);
   $('join-button').disabled = $('create').disabled = true;
   let incomingKey;
@@ -312,6 +314,19 @@ function connect(host, saved = null) {
     onDisconnect:disconnected,
     onFailure(message) {
       if (!$('game').classList.contains('hide')) disconnected();
+      else if (host && saved?.room) {
+        const retry = document.createElement('button');
+        retry.type = 'button';
+        retry.textContent = 'Reabrir a mesma sala';
+        retry.onclick = () => connect(true,saved);
+        waitingRoom(true);
+        $('online-setup').classList.add('hide');
+        $('room-code').textContent = saved.room;
+        $('lobby-info').textContent = name;
+        $('lobby-status').textContent = 'Sala desconectada';
+        status(message);
+        $('lobby-status-join').append(' ',retry);
+      }
       else {
         waitingRoom(false);
         $('online-setup').classList.toggle('hide',!host);
@@ -324,6 +339,7 @@ function connect(host, saved = null) {
         restorePosition(message.position,false);
       } else if (host && message.type === 'hello' && !onlineSession.position) {
         onlineSession.key = incomingKey;
+        roomReturn.clear();
         onlineNames = {mine:name,theirs:String(message.name || 'Adversário').trim().slice(0,14) || 'Adversário'};
         roundActive = false;
         roundId = 0;
@@ -388,6 +404,7 @@ $('show-join').onclick = () => lobby(true);
 $('create').onclick = () => connect(true);
 $('join').onsubmit = event => { event.preventDefault(); connect(false); };
 $('share-link').onclick = async () => {
+  roomReturn.save(onlineSession && {...onlineSession,code:onlineSession.room});
   const link = location.origin+location.pathname+'#'+room;
   if (navigator.share) {
     try { await navigator.share({title:document.title,text:'Vamos jogar '+document.title+'?',url:link}); return; }
@@ -401,6 +418,7 @@ document.querySelectorAll('.back-menu').forEach(button => {
   button.onclick = () => {
     cleanup();
     clearHostRoom();
+    roomReturn.clear();
     roundActive = false;
     $('score').replaceChildren();
     $('setup').classList.add('hide');
@@ -410,7 +428,7 @@ document.querySelectorAll('.back-menu').forEach(button => {
   };
 });
 const invited = location.hash.slice(1);
-const saved = readHostRoom();
+const saved = readHostRoom() || (!invited ? roomReturn.read('') : null);
 if (validRoom(saved?.room) && typeof saved?.name === 'string' && (!invited || invited === saved.room)) {
   if (saved.host === false) {
     $('code').value = saved.room;
