@@ -57,7 +57,8 @@ function handView(name, cards, active, result, color = '', motions = [], resultL
   const heading = el('div','hand-heading');
   const visible = cards.filter(card => card !== null);
   const total = handValue(visible);
-  const points = cards.includes(null) ? `${total} à vista` : total > 21 ? `${total} · Estourou` : String(total);
+  const points = !visible.length ? 'Total oculto' : cards.includes(null) ? `${total} à vista`
+    : total > 21 ? `${total} · Estourou` : String(total);
   heading.append(el('h3','',name),el('span','total',points));
   const list = el('ul','playing-cards');
   list.append(...cards.map((card,i) => cardView(card,motions[i])));
@@ -107,7 +108,8 @@ function celebrate() {
   const winner = mode === 'solo' ? (players[0].result === 'win' ? 0 : null) : duelWinner;
   const tone = mode === 'solo' ? players[0].result
     : duelWinner === null ? 'tie' : mode === 'local' || duelWinner === seat ? 'win' : 'loss';
-  const natural = winner !== null && players[winner].cards.length === 2 && handValue(players[winner].cards) === 21;
+  const winningCards = winner === null ? [] : players[winner].cards;
+  const natural = winningCards.length === 2 && winningCards.every(Boolean) && handValue(winningCards) === 21;
   const text = natural && tone === 'win' ? 'Blackjack!'
     : tone === 'tie' ? 'Empate'
     : mode === 'local' ? `${players[duelWinner].name} venceu!`
@@ -175,7 +177,7 @@ function render() {
     const motions = motionsFor(`p${i}`,cards,queue);
     const view = handView(i === seat && mode === 'online' ? `${name} (você)` : name,cards,state.turn === i,
       revealing ? null : result,`p${i+1}`,motions,mode === 'online' ? duelOutcomes : outcomes);
-    if (handValue(cards) > 21 && motions.at(-1)) {
+    if (cards.every(Boolean) && handValue(cards) > 21 && motions.at(-1)) {
       view.classList.add('shake');
       play('bust',.18);
       buzz([60,40,60]);
@@ -234,16 +236,21 @@ function showState(snapshot) {
   if (entering) $('table-title').focus();
 }
 
+function viewFor(snapshot, playerSeat) {
+  return {...snapshot,players:snapshot.players.map((player,index) => index === playerSeat
+    ? player : {...player,cards:player.cards.map(() => null)})};
+}
+
 function pushState() {
   const snapshot = match.state();
-  showState(snapshot);
   if (mode === 'online') {
+    showState(viewFor(snapshot,0));
     savedOnline.checkpoint = match.checkpoint();
     savedOnline.wins = wins.slice();
     savedOnline.counted = counted;
     saveHostRoom(savedOnline);
-    table?.send({type:'state',snapshot,wins});
-  }
+    table?.send({type:'state',snapshot:viewFor(snapshot,1),wins});
+  } else showState(snapshot);
 }
 
 function action(actionName) {
@@ -435,9 +442,10 @@ function validSnapshot(snapshot) {
     (snapshot.done ? snapshot.turn === -1 : [0,1].includes(snapshot.turn)) &&
     [null,0,1].includes(snapshot.duelWinner) &&
     Array.isArray(snapshot.players) && snapshot.players.length === 2 &&
-    snapshot.players.every(player => typeof player?.name === 'string' && player.name.length <= 20 &&
+    snapshot.players.every((player,index) => typeof player?.name === 'string' && player.name.length <= 20 &&
       Array.isArray(player.cards) && player.cards.length >= 2 && player.cards.length <= 22 &&
-      player.cards.every(validCard) && [null,'win','loss','tie'].includes(player.result)) &&
+      player.cards.every(index === 0 ? card => card === null : validCard) &&
+      [null,'win','loss','tie'].includes(player.result)) &&
     Array.isArray(snapshot.dealer) && snapshot.dealer.length === 0;
 }
 
