@@ -1,6 +1,7 @@
 import {createDamas} from './damas.mjs';
 import {createXadrez} from './xadrez.mjs';
 import {PEER_CONFIG} from './peer-config.mjs';
+import {createChessEngine} from './stockfish.mjs';
 import {connectTable} from '../blackjack/room.mjs';
 
 const $ = id => document.getElementById(id);
@@ -11,6 +12,13 @@ const readHostRoom = () => { try { return JSON.parse(sessionStorage.getItem(host
 const saveHostRoom = value => { try { sessionStorage.setItem(hostRoomKey,JSON.stringify(value)); } catch {} };
 const clearHostRoom = () => { try { sessionStorage.removeItem(hostRoomKey); } catch {} };
 const chess = family === 'xadrez';
+let chessEngine;
+let thinking = false;
+function stopChessEngine() {
+  chessEngine?.close();
+  chessEngine = null;
+  thinking = false;
+}
 const create = chess ? createXadrez : createDamas;
 const names = {p:'peão',n:'cavalo',b:'bispo',r:'torre',q:'dama',k:'rei'};
 const glyphs = {p:'♟',n:'♞',b:'♝',r:'♜',q:'♛',k:'♚'};
@@ -23,6 +31,8 @@ const store = {
 let rules, mode, own, from, path, options, finished, lost, ply, timer, conn, room;
 let wantMine = false, wantTheirs = false, lastMove = null;
 let level = store.get(family+'_level') || 'mid', score = [0,0], sound = store.get(family+'_sound') !== '0', roundActive = false;
+const allowedLevels = chess ? ['easy','mid','hard','master'] : ['easy','mid','hard'];
+if (!allowedLevels.includes(level)) level = 'mid';
 let onlineSession, moves = [], roundId = 0;
 let onlineNames = {mine:'', theirs:''};
 const buttons = [];
@@ -42,6 +52,7 @@ for (let i = 0; i < 64; i++) {
 
 function start(nextMode, side = 1) {
   clearTimeout(timer);
+  stopChessEngine();
   moves = [];
   mode = nextMode;
   own = side;
@@ -94,6 +105,7 @@ function render() {
   $('message').textContent = lost ? 'A conexão com o outro jogador foi encerrada.'
     : finished === 0 ? 'Empate.'
     : finished !== null ? (mode === 'local' ? label(finished)+' venceram!' : finished === own ? 'Você venceu! 🎉' : 'Você perdeu.')
+    : thinking ? 'Computador pensando…'
     : path.length ? 'Continue a captura.'
     : (mode !== 'local' && rules.turn() === own ? 'Sua vez' : 'Vez das '+label(rules.turn()).toLowerCase())+(rules.check?.() ? ' · Xeque!' : '.');
   renderScore();
@@ -130,6 +142,36 @@ function select(i) {
   render();
 }
 
+function animateChessMove(move) {
+  if (!chess || !move || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const to = move.path[0];
+  function slide(from, destination, knight = false) {
+    const piece = buttons[destination].firstElementChild;
+    if (!piece?.animate) return;
+    const origin = buttons[from].getBoundingClientRect();
+    const finish = buttons[destination].getBoundingClientRect();
+    const dx = origin.left - finish.left, dy = origin.top - finish.top;
+    const frames = [{transform:`translate(${dx}px, ${dy}px)`}];
+    if (knight) {
+      const bend = Math.abs(dx) > Math.abs(dy) ? [0,dy] : [dx,0];
+      frames.push({transform:`translate(${bend[0]}px, ${bend[1]}px)`,offset:0.66});
+    }
+    frames.push({transform:'translate(0, 0)'});
+    piece.classList.add('in-motion');
+    const animation = piece.animate(frames,{duration:knight ? 300 : 220,easing:'ease-in-out'});
+    animation.finished.then(
+      () => piece.classList.remove('in-motion'),
+      () => piece.classList.remove('in-motion')
+    );
+  }
+  const kind = rules.board()[to]?.kind;
+  slide(move.from,to,kind === 'n' && !move.promotion);
+  if (kind === 'k' && Math.abs(to - move.from) === 2) {
+    const right = to > move.from;
+    slide(right ? move.from + 3 : move.from - 4,right ? to - 1 : to + 1);
+  }
+}
+
 function apply(move) {
   rules.play(move);
   moves.push({from:move.from,path:move.path,promotion:move.promotion ?? null});
@@ -143,6 +185,7 @@ function apply(move) {
     roundActive = false;
   }
   render();
+  animateChessMove(move);
   renderScore();
 }
 
@@ -182,7 +225,32 @@ function submit(move) {
   if (mode === 'ai' && finished === null) timer = setTimeout(ai,300);
 }
 
-function ai() {
+async function ai() {
+  if (chess) {
+    const position = rules;
+    thinking = true;
+    render();
+    let reply;
+    try {
+      chessEngine ||= createChessEngine();
+      reply = await chessEngine.find(moves.map(move => square(move.from) + square(move.path[0]) + (move.promotion || '')),level);
+    } catch {}
+    if (rules !== position || mode !== 'ai' || !thinking) return;
+    thinking = false;
+    const move = rules.moves().find(m => square(m.from) + square(m.path[0]) + (m.promotion || '') === reply);
+    if (move) {
+      apply(move);
+      return;
+    }
+    stopChessEngine();
+    $('message').replaceChildren('O motor de xadrez não respondeu. ');
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.textContent = 'Tentar novamente';
+    retry.onclick = ai;
+    $('message').append(retry);
+    return;
+  }
   const value = {p:1,n:3,b:3,r:5,q:9};
   const ranked = rules.moves().map(move => ({
     move,
@@ -206,6 +274,7 @@ function disconnected() {
 
 function cleanup() {
   clearTimeout(timer);
+  stopChessEngine();
   conn?.close();
   conn = null;
 }
@@ -229,6 +298,8 @@ function restorePosition(position, host) {
       !Number.isSafeInteger(position.roundId) || !Array.isArray(position.score) ||
       position.score.length !== 2 || !position.score.every(n => Number.isSafeInteger(n) && n >= 0) ||
       typeof position.hostName !== 'string' || typeof position.guestName !== 'string') return false;
+  const animateLast = !host && mode === 'online' && !lost &&
+    position.roundId === roundId && position.moves.length === ply + 1;
   const engine = create();
   for (const entry of position.moves) {
     const move = findMove(engine,entry);
@@ -253,6 +324,7 @@ function restorePosition(position, host) {
   $('mode').textContent = 'Online · ' + label(own);
   show('game');
   render();
+  if (animateLast) animateChessMove(last);
   return true;
 }
 function waitingRoom(waiting) {
@@ -393,12 +465,20 @@ $('again').onclick = () => {
 $('sound').textContent = sound ? '🔊' : '🔇';
 $('sound').onclick = () => { sound = !sound; store.set(family+'_sound',sound ? '1' : '0'); $('sound').textContent = sound ? '🔊' : '🔇'; };
 document.querySelectorAll('.theme-toggle').forEach(button => button.onclick = toggleTheme);
-document.querySelectorAll('[data-level]').forEach(button => button.onclick = () => {
+const difficultyButtons = document.querySelectorAll('[data-level]');
+function showDifficulty() {
+  difficultyButtons.forEach(button => {
+    const selected = button.dataset.level === level;
+    button.classList.toggle('active',selected);
+    button.setAttribute('aria-pressed',String(selected));
+  });
+}
+difficultyButtons.forEach(button => button.onclick = () => {
   level = button.dataset.level;
   store.set(family+'_level',level);
-  document.querySelectorAll('[data-level]').forEach(item => item.classList.toggle('active',item === button));
+  showDifficulty();
 });
-document.querySelectorAll('[data-level]').forEach(button => button.classList.toggle('active',button.dataset.level === level));
+showDifficulty();
 $('online').onclick = () => lobby(false);
 $('show-join').onclick = () => lobby(true);
 $('create').onclick = () => connect(true);
