@@ -1,6 +1,6 @@
 # Prisma · Jogos online
 
-Hub de jogos para jogar com amigos ou contra o computador. Jogue pelo navegador, sem cadastro; no Android, também há um APK opcional.
+Hub com sete jogos para jogar com amigos ou contra o computador. Jogue pelo navegador, sem cadastro; no Android, também há um APK opcional.
 
 🌐 **Site:** https://prisma-io.netlify.app/
 
