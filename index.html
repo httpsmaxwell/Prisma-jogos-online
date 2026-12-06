@@ -59,25 +59,27 @@ h1{margin:0;font-size:2rem;letter-spacing:-.03em}
 .app-actions button:active{transform:scale(.98)}
 .app-actions .pick-btn{background:var(--fg);color:var(--bg);border-color:var(--fg)}
 .app-actions .pick-btn:disabled{opacity:.65;cursor:wait;transform:none}
-.roulette-panel{margin:0 0 18px;padding:14px;border-radius:20px;background:var(--card);border:1px solid var(--line);animation:rouletteIn .28s ease}
+.roulette-panel{margin:0 0 18px;padding:14px;border-radius:20px;background:var(--card);border:1px solid var(--line);overflow:hidden;animation:rouletteIn .3s cubic-bezier(.22,1,.36,1)}
 .roulette-panel[hidden]{display:none}
-@keyframes rouletteIn{from{opacity:0;transform:translateY(-8px) scale(.98)}to{opacity:1;transform:none}}
-@keyframes cardFloatIn{0%{opacity:0;transform:translateY(36px) scale(.86) rotate(-3deg)}65%{opacity:1;transform:translateY(-7px) scale(1.03) rotate(1deg)}100%{opacity:1;transform:none}}
-.roulette-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+@keyframes rouletteIn{from{opacity:0;transform:translateY(-6px) scale(.98)}to{opacity:1;transform:none}}
+.roulette-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;position:relative;z-index:2}
 .roulette-title{font-size:.92rem;font-weight:700;color:var(--fg)}
 .roulette-close{border:1px solid var(--line);background:var(--bg);color:var(--muted);border-radius:10px;min-width:34px;min-height:34px;cursor:pointer;font:inherit;font-weight:700}
-.roulette-window{position:relative;overflow:hidden;border-radius:14px;background:var(--bg);border:1px solid var(--line);padding:14px 0;-webkit-mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent);mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent)}
-.roulette-window.is-assembling{overflow:visible;-webkit-mask-image:none;mask-image:none;background:transparent;border-color:transparent}
+.roulette-window{position:relative;overflow:hidden;border-radius:14px;background:var(--bg);border:1px solid var(--line);padding:14px 0;-webkit-mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)}
+.roulette-pointer{position:absolute;top:0;bottom:0;left:50%;width:2px;background:linear-gradient(180deg,var(--p2),var(--p3),var(--p4),var(--p1));transform:translateX(-50%);z-index:3;pointer-events:none;transition:opacity .25s}
 .roulette-window.is-assembling .roulette-pointer{opacity:0}
-.roulette-pointer{position:absolute;top:0;bottom:0;left:50%;width:2px;background:linear-gradient(180deg,var(--p2),var(--p3),var(--p4),var(--p1));transform:translateX(-50%);z-index:3;pointer-events:none;transition:opacity .2s}
 .roulette-pointer::before{content:"";position:absolute;top:0;left:50%;transform:translateX(-50%);border-left:7px solid transparent;border-right:7px solid transparent;border-top:8px solid var(--p1)}
-.roulette-track{display:flex;gap:10px;will-change:transform}
-.r-card{flex:0 0 132px;display:flex;flex-direction:column;border-radius:14px;background:var(--card);border:2px solid var(--line);overflow:hidden;transform-origin:top left;transition:border-color .25s,transform .25s,box-shadow .25s}
-.roulette-window.is-assembling .r-card.is-clone{opacity:0}
+.roulette-track{display:flex;gap:10px;will-change:transform;transition:opacity .18s ease}
+.roulette-window.is-assembling .roulette-track{opacity:0}
+.r-card{flex:0 0 132px;display:flex;flex-direction:column;border-radius:14px;background:var(--card);border:2px solid var(--line);overflow:hidden;transition:border-color .25s,transform .25s,box-shadow .25s}
 .r-card img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block;background:var(--bg)}
 .r-card span{padding:7px 8px;font-size:.78rem;font-weight:700;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.r-card.is-winner{border-color:var(--accent);transform:scale(1.06);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 30%,transparent)}
-@media (prefers-reduced-motion:reduce){.roulette-panel{animation:none}.roulette-track,.r-card{transition:none!important}}
+.r-card.is-winner{border-color:var(--accent);transform:scale(1.06);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 32%,transparent)}
+.fly-layer{position:fixed;inset:0;pointer-events:none;z-index:40;overflow:hidden}
+.fly-card{position:fixed;margin:0;border-radius:14px;background:var(--card);border:2px solid var(--line);overflow:hidden;display:flex;flex-direction:column;transform-origin:top left;will-change:transform,opacity;box-shadow:0 12px 28px rgba(0,0,0,.18)}
+.fly-card img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block;background:var(--bg)}
+.fly-card span{padding:7px 8px;font-size:.78rem;font-weight:700;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (prefers-reduced-motion:reduce){.roulette-panel{animation:none}.roulette-track,.r-card,.fly-card{transition:none!important}}
 .cover{display:block;margin:-20px -20px 0;width:calc(100% + 40px);aspect-ratio:16/9;object-fit:cover;border-radius:20px 20px 0 0;background:var(--bg)}
 main{position:relative}
 @media (max-width:600px){
@@ -229,7 +231,7 @@ wrap.innerHTML = GAMES.map(g => `
     <div class="play"><span>Jogar</span><span aria-hidden="true">›</span></div>
   </a>`).join('');
 
-/* Roleta de escolha aleatória (FLIP a partir dos cards originais) */
+/* Roleta de escolha aleatória (FLIP fluido sem vazar da janela) */
 const pickBtn = document.getElementById('pick-random-btn');
 const rPanel = document.getElementById('roulette-panel');
 const rWindow = document.getElementById('roulette-window');
@@ -241,11 +243,17 @@ let spinning = false;
 let introTimer = null;
 let spinTimer = null;
 let goTimer = null;
+let flyLayer = null;
+
+function clearFlyLayer() {
+  if (flyLayer) { flyLayer.remove(); flyLayer = null; }
+}
 
 function cancelRoulette() {
   clearTimeout(introTimer);
   clearTimeout(spinTimer);
   clearTimeout(goTimer);
+  clearFlyLayer();
   spinning = false;
   pickBtn.disabled = false;
   rWindow.classList.remove('is-assembling');
@@ -278,31 +286,49 @@ function spinRoulette() {
   rTrack.style.transition = 'none';
   rTrack.style.transform = 'translateX(0px)';
   rTrack.innerHTML = items.map((item, idx) => `
-    <div class="r-card${item.isClone ? ' is-clone' : ''}" data-slot="${idx}" style="--accent:${item.game.cor}">
+    <div class="r-card" data-slot="${idx}" style="--accent:${item.game.cor}">
       <img src="${item.game.capa}" alt="">
       <span>${item.game.nome}</span>
     </div>`).join('');
 
-  const headCards = Array.from(rTrack.querySelectorAll('.r-card:not(.is-clone)'));
+  const headCards = Array.from(rTrack.querySelectorAll('.r-card')).slice(0, GAMES.length);
+  const winRect = rWindow.getBoundingClientRect();
+
   if (!reduced && origRects.length === headCards.length) {
     rWindow.classList.add('is-assembling');
-    headCards.forEach((card, idx) => {
-      const dest = card.getBoundingClientRect();
+    flyLayer = document.createElement('div');
+    flyLayer.className = 'fly-layer';
+    document.body.appendChild(flyLayer);
+
+    const flyNodes = headCards.map((destCard, idx) => {
       const src = origRects[idx];
-      const dx = src.left - dest.left;
-      const dy = src.top - dest.top;
-      const sx = src.width / Math.max(dest.width, 1);
-      const sy = src.height / Math.max(dest.height, 1);
-      card.style.transition = 'none';
-      card.style.transform = `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`;
-      card.style.zIndex = String(20 - idx);
+      const dest = destCard.getBoundingClientRect();
+      const insideWindow = dest.left >= winRect.left - 24 && dest.right <= winRect.right + 24;
+      const g = GAMES[idx];
+      const el = document.createElement('div');
+      el.className = 'fly-card';
+      el.style.left = `${src.left}px`;
+      el.style.top = `${src.top}px`;
+      el.style.width = `${src.width}px`;
+      el.style.height = `${src.height}px`;
+      el.innerHTML = `<img src="${g.capa}" alt=""><span>${g.nome}</span>`;
+      flyLayer.appendChild(el);
+      return { el, src, dest, insideWindow };
     });
-    void rTrack.offsetWidth;
+
+    void flyLayer.offsetWidth;
     requestAnimationFrame(() => {
-      headCards.forEach((card, idx) => {
-        card.style.transition = `transform 720ms cubic-bezier(.22,1,.36,1) ${idx * 35}ms, box-shadow 720ms ease`;
-        card.style.transform = 'none';
-        card.style.boxShadow = '0 10px 24px rgba(0,0,0,.14)';
+      flyNodes.forEach(({ el, src, dest, insideWindow }, idx) => {
+        const clampedX = Math.min(Math.max(dest.left, winRect.left + 8), winRect.right - dest.width - 8);
+        const targetX = insideWindow ? dest.left : clampedX;
+        const dx = targetX - src.left;
+        const dy = dest.top - src.top;
+        const sx = dest.width / Math.max(src.width, 1);
+        const sy = dest.height / Math.max(src.height, 1);
+        const delay = idx * 32;
+        el.style.transition = `transform 680ms cubic-bezier(.22,1,.36,1) ${delay}ms, opacity 520ms ease ${delay + 80}ms`;
+        el.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(${sx}, ${sy})`;
+        if (!insideWindow) el.style.opacity = '0';
       });
     });
   }
@@ -315,20 +341,16 @@ function spinRoulette() {
   const jitter = (Math.random() - 0.5) * (cardWidth * 0.28);
   const finalX = -(targetSlot * step - centerOffset + jitter);
 
-  const introMs = reduced ? 20 : 980;
+  const introMs = reduced ? 20 : 860;
   const durationMs = reduced ? 40 : 3200;
 
   introTimer = setTimeout(() => {
     rWindow.classList.remove('is-assembling');
-    headCards.forEach(card => {
-      card.style.transition = '';
-      card.style.boxShadow = '';
-      card.style.zIndex = '';
-    });
+    clearFlyLayer();
     rStatus.textContent = 'Girando...';
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
-        rTrack.style.transition = reduced ? 'none' : `transform ${durationMs}ms cubic-bezier(0.1, 0.85, 0.18, 1)`;
+        rTrack.style.transition = reduced ? 'none' : `transform ${durationMs}ms cubic-bezier(0.08, 0.88, 0.16, 1)`;
         rTrack.style.transform = `translateX(${finalX}px)`;
       });
     });
@@ -339,7 +361,7 @@ function spinRoulette() {
       rStatus.textContent = `Caiu em: ${chosen.nome}! Entrando...`;
       goTimer = setTimeout(() => {
         window.location.href = chosen.url;
-      }, reduced ? 80 : 650);
+      }, reduced ? 80 : 620);
     }, durationMs + 50);
   }, introMs);
 }
