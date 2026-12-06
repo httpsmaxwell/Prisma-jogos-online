@@ -75,8 +75,8 @@ h1{margin:0;font-size:2rem;letter-spacing:-.03em}
 .r-card img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block;background:var(--bg)}
 .r-card span{padding:7px 8px;font-size:.78rem;font-weight:700;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .r-card.is-winner{border-color:var(--accent);transform:scale(1.06);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 32%,transparent)}
-.fly-layer{position:fixed;inset:0;pointer-events:none;z-index:40;overflow:hidden}
-.fly-card{position:fixed;margin:0;border-radius:14px;background:var(--card);border:2px solid var(--line);overflow:hidden;display:flex;flex-direction:column;transform-origin:top left;will-change:transform,opacity;box-shadow:0 12px 28px rgba(0,0,0,.18)}
+.fly-layer{position:fixed;top:0;bottom:0;pointer-events:none;z-index:40;overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)}
+.fly-card{position:absolute;margin:0;border-radius:14px;background:var(--card);border:2px solid var(--line);overflow:hidden;display:flex;flex-direction:column;transform-origin:top left;will-change:transform,opacity;box-shadow:0 12px 28px rgba(0,0,0,.18)}
 .fly-card img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block;background:var(--bg)}
 .fly-card span{padding:7px 8px;font-size:.78rem;font-weight:700;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media (prefers-reduced-motion:reduce){.roulette-panel{animation:none}.roulette-track,.r-card,.fly-card{transition:none!important}}
@@ -298,41 +298,38 @@ function spinRoulette() {
     rWindow.classList.add('is-assembling');
     flyLayer = document.createElement('div');
     flyLayer.className = 'fly-layer';
+    flyLayer.style.left = `${winRect.left}px`;
+    flyLayer.style.width = `${winRect.width}px`;
     document.body.appendChild(flyLayer);
 
     const flyNodes = headCards.map((destCard, idx) => {
       const src = origRects[idx];
       const dest = destCard.getBoundingClientRect();
-      const insideWindow = dest.left >= winRect.left - 24 && dest.right <= winRect.right + 24;
+      const visibleInWindow = dest.right > winRect.left && dest.left < winRect.right;
       const g = GAMES[idx];
       const el = document.createElement('div');
       el.className = 'fly-card';
-      el.style.left = `${src.left}px`;
-      el.style.top = `${src.top}px`;
-      el.style.width = `${src.width}px`;
-      el.style.height = `${src.height}px`;
+      const startScale = src.width / Math.max(dest.width, 1);
+      el.style.left = `${dest.left - winRect.left}px`;
+      el.style.top = `${dest.top}px`;
+      el.style.width = `${dest.width}px`;
+      el.style.transform = `translate3d(${src.left - dest.left}px, ${src.top - dest.top}px, 0) scale(${startScale})`;
       el.innerHTML = `<img src="${g.capa}" alt=""><span>${g.nome}</span>`;
       flyLayer.appendChild(el);
-      return { el, src, dest, insideWindow };
+      return { el, src, dest, visibleInWindow };
     });
 
     void flyLayer.offsetWidth;
     requestAnimationFrame(() => {
-      flyNodes.forEach(({ el, src, dest, insideWindow }, idx) => {
-        const clampedX = Math.min(Math.max(dest.left, winRect.left + 8), winRect.right - dest.width - 8);
-        const targetX = insideWindow ? dest.left : clampedX;
-        const dx = targetX - src.left;
-        const dy = dest.top - src.top;
-        const sx = dest.width / Math.max(src.width, 1);
-        const sy = dest.height / Math.max(src.height, 1);
+      flyNodes.forEach(({ el, visibleInWindow }, idx) => {
         const delay = idx * 28;
-        if (insideWindow) {
+        if (visibleInWindow) {
           el.style.transition = `transform 640ms cubic-bezier(.22,1,.36,1) ${delay}ms`;
         } else {
-          el.style.transition = `transform 640ms cubic-bezier(.22,1,.36,1) ${delay}ms, opacity 320ms ease ${delay}ms`;
+          el.style.transition = `transform 640ms cubic-bezier(.22,1,.36,1) ${delay}ms, opacity 300ms ease ${delay}ms`;
           el.style.opacity = '0';
         }
-        el.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(${sx}, ${sy})`;
+        el.style.transform = 'none';
       });
     });
   }
