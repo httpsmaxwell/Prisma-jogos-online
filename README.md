@@ -15,6 +15,7 @@ Hub de jogos para jogar com amigos ou contra o computador. Jogue pelo navegador,
 | **Damas** | Capture peças em sequência e promova suas peças a damas. | Online (P2P), contra o computador e 2 jogadores locais |
 | **Xadrez** | Proteja seu rei e dê xeque-mate. | Online (P2P), contra o computador e 2 jogadores locais |
 | **Blackjack (21)** | Peça cartas ou pare para chegar perto de 21, sem apostas. | Online (duelo direto), contra o dealer e 1v1 local |
+| **Jogo da Velha** | Faça três em linha, coluna ou diagonal. | Online (P2P), contra o computador e 2 jogadores locais |
 
 No Blackjack online, cada pessoa joga uma mão e enfrenta diretamente a outra: vence quem chegar mais perto de 21 sem estourar; o dealer não participa. No 1v1 local, as duas mãos enfrentam o dealer e também são comparadas entre si. Contra o computador, você joga contra o dealer. Nos modos com dealer, ele compra até chegar a 17 e para com qualquer 17, inclusive com ás valendo 11.
 
@@ -60,6 +61,7 @@ prisma/
 │   ├── img/
 │   └── vendor/             # chess.js incluído localmente
 ├── blackjack/             # Mesa de 21, regras e conexão online
+├── jogo-da-velha/          # Tabuleiro 3×3, IA, salas por convite e capa (og.jpg)
 ├── prisma-accessibility.css # Ajustes comuns de acessibilidade e toque
 ├── prisma-recovery.js     # Ações comuns para recuperar convites
 ├── tabuleiro/              # Base compartilhada de Damas e Xadrez

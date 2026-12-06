@@ -1,0 +1,29 @@
+[hidden] { display: none !important; }
+html.invite-link #menu { display: none !important; }
+html.invite-link #lobby { display: block !important; }
+html.invite-link #code-field, html.invite-link #host-symbol { display: none; }
+fieldset { min-width: 0; margin-top: 14px; border: 0; }
+legend { margin-bottom: 6px; color: var(--muted); font-size: .8rem; font-weight: 600; }
+.symbol-options { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
+fieldset label {
+  position: relative; display: grid; place-items: center; min-height: 44px;
+  border: 1px solid var(--line); border-radius: 12px;
+  background: var(--bg); color: var(--muted); font-weight: 600; cursor: pointer;
+}
+fieldset label:has(:checked) { border-color: var(--p1); color: var(--p1); background: var(--card); }
+fieldset label:has(:focus-visible) { outline: 2px solid var(--p1); outline-offset: 2px; }
+fieldset input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+#board { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 1px; background: var(--line); }
+#board button { background: var(--card); color: var(--fg); font-size: 1rem; }
+#board button[aria-disabled="true"] { cursor: default; }
+#board button:active { transform: none; }
+#board button.win { box-shadow: inset 0 0 0 3px currentColor; background: var(--bg); }
+#board button[data-mark="X"], #score-x strong { color: var(--p1); }
+#board button[data-mark="O"], #score-o strong { color: var(--p2); }
+.mark { font-size: clamp(2.65rem, 15vw, 5.8rem); font-weight: 750; line-height: 1; }
+.mark-arrives { animation: mark-arrives .22s ease-out; }
+@keyframes mark-arrives { from { transform: scale(.72); opacity: .25; } }
+#score-o.active { border-color: var(--p2); box-shadow: inset 0 0 0 1px var(--p2); }
+#game .nav-row button { min-height: 44px; }
+#copy-fallback { user-select: all; }
+#fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 9; }

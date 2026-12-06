@@ -1,0 +1,409 @@
+import {computerMove, other, replay, starterOf} from './game.mjs';
+import {connectTable} from '../blackjack/room.mjs';
+import {PEER_CONFIG} from '../tabuleiro/peer-config.mjs';
+import {confetti, stopConfetti} from '../blackjack/fx.mjs';
+
+const $ = id => document.getElementById(id);
+const storage = window.prismaHostRoom('velha');
+const waitingStorage = window.prismaRoomReturn('velha');
+const validCode = value => /^velha-[a-z0-9]{7}$/.test(value);
+const nameOf = (value, fallback) => typeof value === 'string' && value.trim() ? value.trim().slice(0,20) : fallback;
+const isSymbol = value => value === 'X' || value === 'O';
+const status = value => { $('lobby-status-join').textContent = value; };
+const selected = group => document.querySelector(`[name="${group}"]:checked`).value;
+const inviteLink = () => new URL(`#${session.code}`, location.href).href;
+const screens = ['menu','setup','lobby','game'];
+const labels = {local:'2 jogadores', solo:'Contra o computador', online:'Online'};
+
+let mode, perspective, level, series, position, timer;
+let session, connection, joining, connected = false, lost = false, pending = false;
+let ready = [false,false];
+
+function show(id) {
+  for (const screen of screens) $(screen).classList.toggle('hide', screen !== id);
+}
+
+let sound = true, audio;
+try { sound = localStorage.getItem('velha_sound') !== '0'; } catch {}
+function playSound(symbol, win) {
+  const Audio = window.AudioContext || window.webkitAudioContext;
+  if (!sound || !Audio || navigator.userActivation?.hasBeenActive === false) return;
+  try {
+    audio ||= new Audio();
+    if (audio.state === 'suspended') audio.resume().catch(() => {});
+    const notes = win ? [392,523,659] : [symbol === 'X' ? 270 : 350];
+    notes.forEach((frequency, index) => {
+      const start = audio.currentTime + index * .065;
+      const tone = audio.createOscillator(), volume = audio.createGain();
+      tone.frequency.value = frequency;
+      volume.gain.setValueAtTime(.0001,start);
+      volume.gain.exponentialRampToValueAtTime(.13,start + .008);
+      volume.gain.exponentialRampToValueAtTime(.0001,start + .11);
+      tone.connect(volume).connect(audio.destination);
+      tone.start(start);
+      tone.stop(start + .11);
+    });
+  } catch {}
+}
+
+const cells = Array.from({length:9}, (_,index) => {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.onclick = () => move(index);
+  $('board').append(button);
+  return button;
+});
+
+enableBoardKeys();
+function enableBoardKeys() {
+  const steps = {ArrowLeft:-1, ArrowRight:1, ArrowUp:-3, ArrowDown:3};
+  $('board').addEventListener('keydown', event => {
+    const index = cells.indexOf(document.activeElement);
+    if (index < 0 || !(event.key in steps)) return;
+    const column = index % 3 + (Math.abs(steps[event.key]) === 1 ? steps[event.key] : 0);
+    const next = index + steps[event.key];
+    if (column < 0 || column > 2 || next < 0 || next > 8) return;
+    event.preventDefault();
+    cells[next].focus();
+  });
+}
+
+const namesFor = (first, second, symbol) => symbol === 'X' ? {X:first,O:second} : {X:second,O:first};
+const newSeries = names => ({names, wins:{X:0,O:0}, draws:0, moves:[], round:1});
+const replaySeries = value => replay(value.moves, starterOf(value.round));
+const canMove = () => Boolean(position && !position.outcome &&
+  (mode === 'local' || (position.turn === perspective && (mode !== 'online' || connected && !pending))));
+
+function render(animatedCell = null) {
+  const {board, turn, outcome} = position;
+  const readyToMove = canMove();
+  cells.forEach((button,index) => {
+    const symbol = board[index] || '';
+    button.dataset.mark = symbol;
+    button.setAttribute('aria-disabled', String(!readyToMove || Boolean(symbol)));
+    button.setAttribute('aria-label', `Linha ${Math.floor(index / 3) + 1}, coluna ${index % 3 + 1}: ${symbol || 'vazia'}`);
+    button.classList.toggle('win', Boolean(outcome?.line.includes(index)));
+    if (button.textContent !== symbol) {
+      const mark = document.createElement('span');
+      mark.className = index === animatedCell ? 'mark mark-arrives' : 'mark';
+      mark.textContent = symbol;
+      button.replaceChildren(mark);
+    }
+  });
+  for (const symbol of ['X','O']) {
+    const key = symbol.toLowerCase();
+    $(`name-${key}`).textContent = `${series.names[symbol]} · ${symbol}`;
+    $(`wins-${key}`).textContent = series.wins[symbol];
+    $(`score-${key}`).classList.toggle('active', !outcome && !lost && turn === symbol);
+  }
+  $('series-info').textContent = `Rodada ${series.round} · Empates ${series.draws ?? 0} · ${series.names[starterOf(series.round)]} começa`;
+  const winner = outcome?.winner;
+  const message = lost ? 'A conexão caiu. Tente reconectar pelo mesmo convite.'
+    : outcome ? !winner ? 'Empate!'
+      : mode === 'local' ? `${series.names[winner]} venceu!`
+      : winner === perspective ? 'Você ganhou!' : 'Você perdeu!'
+    : mode === 'local' ? `Vez de ${series.names[turn]}`
+    : turn === perspective ? 'Sua vez.'
+    : mode === 'solo' ? 'Computador pensando...' : `Vez de ${series.names[turn]}`;
+  if ($('message').textContent !== message) $('message').textContent = message;
+  $('message').classList.toggle('result', Boolean(outcome || lost));
+  $('mode').textContent = mode === 'local' ? labels.local : `${labels[mode]} · Você é ${perspective}`;
+  $('end-bar').classList.toggle('hide', !outcome && !lost);
+  $('retry').classList.toggle('hide', !lost);
+  $('again').classList.toggle('hide', !outcome || lost);
+  const waiting = mode === 'online' && ready[session.guest ? 1 : 0];
+  $('again').disabled = waiting;
+  $('again').textContent = waiting ? 'Aguardando adversário...' : 'Jogar novamente';
+}
+
+function display(next, animate = false) {
+  const previous = series;
+  series = next;
+  position = replaySeries(series);
+  const liveMove = animate && previous && previous.round === next.round && next.moves.length === previous.moves.length + 1;
+  show('game');
+  render(liveMove ? next.moves.at(-1) : null);
+  if (liveMove) {
+    const win = Boolean(position.outcome?.winner &&
+      (mode === 'local' || position.outcome.winner === perspective));
+    playSound(other(position.turn), win);
+    if (win) confetti(24);
+  }
+}
+
+function apply(index, symbol) {
+  if (!Number.isInteger(index) || position.outcome || position.turn !== symbol || position.board[index] !== null) return false;
+  const moves = [...series.moves,index], wins = {...series.wins};
+  const outcome = replaySeries({...series,moves}).outcome;
+  let draws = series.draws ?? 0;
+  if (outcome?.winner) wins[outcome.winner]++;
+  else if (outcome) draws++;
+  display({...series,moves,wins,draws}, true);
+  if (mode === 'online') publish();
+  else scheduleComputer();
+  return true;
+}
+
+function move(index) {
+  if (!canMove() || position.board[index] !== null) return;
+  if (mode === 'online' && session.guest) {
+    pending = true;
+    connection.send({type:'move', index, round:series.round, ply:series.moves.length});
+    render();
+  } else apply(index,position.turn);
+}
+
+function scheduleComputer() {
+  clearTimeout(timer);
+  if (mode !== 'solo' || position.outcome || position.turn === perspective) return;
+  timer = setTimeout(() => {
+    const symbol = position.turn;
+    apply(computerMove(position.board,symbol,level),symbol);
+  },280);
+}
+
+function nextRound() {
+  stopConfetti();
+  ready = [false,false];
+  display({...series,moves:[],round:series.round + 1});
+  if (mode === 'online') publish();
+  else scheduleComputer();
+}
+
+function configure(next) {
+  mode = next;
+  const local = next === 'local';
+  $('setup-title').textContent = labels[next];
+  for (const id of ['difficulty-field','solo-symbol']) $(id).hidden = local;
+  for (const id of ['second-player','local-symbols']) $(id).hidden = !local;
+  show('setup');
+  $('first-name').focus();
+}
+
+$('setup-form').onsubmit = event => {
+  event.preventDefault();
+  perspective = mode === 'local' ? 'X' : selected('solo-symbol');
+  level = selected('level');
+  const first = nameOf($('first-name').value,'Jogador 1');
+  const second = mode === 'local' ? nameOf($('second-name').value,'Jogador 2') : 'Computador';
+  display(newSeries(namesFor(first,second,perspective)));
+  cells[0].focus();
+  scheduleComputer();
+};
+
+function roomForm(join, code = '') {
+  joining = join;
+  $('join-code').value = code;
+  $('code-field').hidden = !join || Boolean(code);
+  $('join-badge').hidden = !code;
+  $('join-badge').textContent = code;
+  $('host-symbol').hidden = join;
+  $('guest-symbol').hidden = !join;
+  $('room-action').textContent = join ? 'Entrar' : 'Criar sala';
+  $('room-action').disabled = false;
+  waiting(false);
+  status('');
+  show('lobby');
+  $(join && !code ? 'join-code' : 'player-name').focus();
+}
+
+function waiting(value) {
+  $('lobby').classList.toggle('waiting',value);
+  $('waiting-room').hidden = $('room-badge').hidden = !value;
+  $('online-form').hidden = value;
+  $('lobby-title').textContent = value ? 'Aguardando amigo' : joining ? 'Entrar na sala' : 'Partida online';
+  $('lobby-back').textContent = value ? '← Cancelar' : '← Voltar';
+}
+
+function remember() {
+  try { history.replaceState(null,'',inviteLink()); } catch {}
+  storage.save(session);
+}
+
+function publish() {
+  session.position = series;
+  remember();
+  connection.send({type:'position', series, hostSymbol:session.symbol});
+}
+
+function validSeries(value) {
+  return Boolean(value && Number.isSafeInteger(value.round) && value.round > 0 && replaySeries(value) &&
+    (value.draws === undefined || Number.isSafeInteger(value.draws) && value.draws >= 0) &&
+    ['X','O'].every(symbol => typeof value.names?.[symbol] === 'string' && value.names[symbol].length <= 20 &&
+      Number.isSafeInteger(value.wins?.[symbol]) && value.wins[symbol] >= 0));
+}
+
+function connect(restore = null) {
+  const guest = restore?.guest ?? joining;
+  const code = guest ? (restore?.code || $('join-code').value.trim().toLowerCase()) : restore?.code || '';
+  if (guest && !validCode(code)) { status('Confira o código da sala.'); $('join-code').focus(); return; }
+  if (!window.Peer) { status('Não consegui carregar a conexão online. Recarregue a página e tente novamente.'); return; }
+  connection?.close();
+  mode = 'online';
+  session = restore || {guest, code, name:nameOf($('player-name').value,guest ? 'Jogador 2' : 'Jogador 1'),
+    key:guest ? crypto.randomUUID() : null, symbol:guest ? null : selected('host-symbol')};
+  ready = [false,false];
+  connected = lost = pending = false;
+  if (guest) remember();
+  if (guest || restore) $('room-action').disabled = true;
+  let incomingKey;
+  const disconnected = () => {
+    connected = pending = false;
+    ready = [false,false];
+    lost = true;
+    if (position) render();
+    else status('A conexão caiu. Tentando retomar a sala…');
+  };
+  connection = connectTable({
+    Peer:window.Peer, code:guest ? code : '', roomId:guest ? '' : code,
+    prefix:'velha', protocol:'prisma-velha-1', config:PEER_CONFIG,
+    guestKey:session.key,
+    acceptGuest(key) {
+      if (typeof key !== 'string' || !/^[a-f0-9-]{36}$/.test(key) || session.key && session.key !== key) return false;
+      incomingKey = key;
+      return true;
+    },
+    onStatus:status,
+    onRoom(id) {
+      session.code = id;
+      remember();
+      waiting(true);
+      $('room-code').textContent = id;
+      $('lobby-info').textContent = `${session.name} · Você é ${session.symbol}`;
+      $('copy-code').focus();
+    },
+    onOpen() {
+      if (guest) connection.send({type:'hello',name:session.name});
+    },
+    onMessage(message) {
+      if (!guest && message.type === 'hello') {
+        session.key = incomingKey;
+        waitingStorage.clear();
+        perspective = session.symbol;
+        connected = true;
+        lost = false;
+        const next = validSeries(session.position) ? session.position
+          : newSeries(namesFor(session.name,nameOf(message.name,'Jogador 2'),perspective));
+        display(next);
+        publish();
+      } else if (!guest && connected && message.type === 'move') {
+        if (message.round !== series.round || message.ply !== series.moves.length || !apply(message.index,other(perspective))) publish();
+      } else if (guest && message.type === 'position' && validSeries(message.series) && isSymbol(message.hostSymbol)) {
+        receivePosition(message);
+      } else if (connected && message.type === 'again' && message.round === series.round && position.outcome) {
+        ready[session.guest ? 0 : 1] = true;
+        if (!guest && ready.every(Boolean)) nextRound();
+        else render();
+      }
+    },
+    onDisconnect:disconnected,
+    onFailure(message) {
+      disconnected();
+      status(message);
+      $('room-action').disabled = false;
+      if (!position && !guest && session.code) {
+        const retry = document.createElement('button');
+        retry.type = 'button';
+        retry.className = 'sec';
+        retry.textContent = 'Reabrir a mesma sala';
+        retry.onclick = () => connect(session);
+        $('lobby-status-join').append(' ',retry);
+      }
+    },
+  });
+  $('room-action').disabled = true;
+}
+
+function receivePosition(message) {
+  const next = message.series;
+  if (series && (next.round < series.round || next.round === series.round && next.moves.length < series.moves.length)) return;
+  if (series?.round !== next.round) ready = [false,false];
+  const animate = connected && !lost;
+  perspective = other(message.hostSymbol);
+  connected = true;
+  lost = pending = false;
+  display(next,animate);
+}
+
+async function copy(text) {
+  try { await navigator.clipboard.writeText(text); status('Copiado!'); }
+  catch {
+    const input = $('copy-fallback');
+    input.value = text;
+    input.hidden = false;
+    input.focus();
+    input.select();
+    status('Copie o texto selecionado.');
+  }
+}
+
+function leave() {
+  clearTimeout(timer);
+  stopConfetti();
+  connection?.close();
+  connection = session = series = position = null;
+  storage.clear();
+  waitingStorage.clear();
+  try { history.replaceState(null,'',location.pathname + location.search); } catch {}
+  show('menu');
+  $('online').focus();
+}
+
+$('online').onclick = () => roomForm(false);
+$('show-join').onclick = () => roomForm(true);
+$('computer').onclick = () => configure('solo');
+$('local').onclick = () => configure('local');
+$('online-form').onsubmit = event => { event.preventDefault(); connect(); };
+$('copy-code').onclick = () => copy(session.code);
+$('copy-link').onclick = () => { waitingStorage.save(session); copy(inviteLink()); };
+$('share-link').onclick = async () => {
+  waitingStorage.save(session);
+  const url = inviteLink(), text = 'Vamos jogar Jogo da Velha no Prisma?';
+  if (navigator.share) {
+    try { await navigator.share({title:'Jogo da Velha',text,url}); return; }
+    catch (error) { if (error?.name === 'AbortError') return; }
+  }
+  window.open('https://api.whatsapp.com/send?text=' + encodeURIComponent(`${text} ${url}`),'_blank','noopener');
+};
+$('again').onclick = () => {
+  if (mode !== 'online') { nextRound(); return; }
+  if (!connected || !position.outcome) return;
+  ready[session.guest ? 1 : 0] = true;
+  connection.send({type:'again',round:series.round});
+  if (!session.guest && ready.every(Boolean)) nextRound();
+  else render();
+};
+$('retry').onclick = () => location.reload();
+for (const button of document.querySelectorAll('.back-menu')) button.onclick = leave;
+
+const root = document.documentElement;
+const preferredTheme = matchMedia('(prefers-color-scheme: dark)');
+const dark = () => (root.dataset.theme || (preferredTheme.matches ? 'dark' : 'light')) === 'dark';
+function syncTheme() { $('meta-theme').content = dark() ? '#181817' : '#faf8f3'; }
+for (const button of document.querySelectorAll('.theme-toggle')) button.onclick = () => {
+  root.dataset.theme = dark() ? 'light' : 'dark';
+  try { localStorage.setItem('prisma_theme',root.dataset.theme); } catch {}
+  syncTheme();
+};
+preferredTheme.addEventListener('change',syncTheme);
+syncTheme();
+const soundButton = document.querySelector('.sound');
+function syncSound() {
+  soundButton.textContent = sound ? '🔊' : '🔇';
+  soundButton.setAttribute('aria-pressed',String(sound));
+}
+soundButton.onclick = () => {
+  sound = !sound;
+  try { localStorage.setItem('velha_sound',sound ? '1' : '0'); } catch {}
+  syncSound();
+};
+syncSound();
+
+const code = location.hash.slice(1).toLowerCase();
+const saved = storage.read(code) || waitingStorage.read(code);
+root.classList.remove('invite-link');
+if (saved && validCode(saved.code) && (saved.guest || isSymbol(saved.symbol))) {
+  roomForm(Boolean(saved.guest),saved.guest ? saved.code : '');
+  $('player-name').value = saved.name;
+  connect(saved);
+} else if (validCode(code)) roomForm(true,code);

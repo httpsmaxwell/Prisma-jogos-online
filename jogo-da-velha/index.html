@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" id="meta-theme" content="#faf8f3">
+  <title>Jogo da Velha · Prisma</title>
+  <meta name="description" content="Faça 3 em linha, coluna ou diagonal para vencer.">
+  <meta property="og:title" content="Jogo da Velha · Prisma">
+  <meta property="og:description" content="Jogue com um amigo ou desafie o computador.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Prisma">
+  <meta property="og:locale" content="pt_BR">
+  <meta property="og:url" content="https://prisma-io.netlify.app/jogo-da-velha/">
+  <meta property="og:image" content="https://prisma-io.netlify.app/jogo-da-velha/img/og.jpg">
+  <meta property="og:image:secure_url" content="https://prisma-io.netlify.app/jogo-da-velha/img/og.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1376">
+  <meta property="og:image:height" content="768">
+  <meta property="og:image:alt" content="Tabuleiro de jogo da velha com X azuis e O vermelhos">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Jogo da Velha · Prisma">
+  <meta name="twitter:description" content="Jogue com um amigo ou desafie o computador.">
+  <meta name="twitter:image" content="https://prisma-io.netlify.app/jogo-da-velha/img/og.jpg">
+  <link rel="manifest" href="/prisma.webmanifest">
+  <link rel="icon" type="image/jpeg" href="../img/icon.jpg">
+  <link rel="apple-touch-icon" href="../img/apple-touch-icon.jpg">
+  <link rel="stylesheet" href="../tabuleiro/prisma.css">
+  <link rel="stylesheet" href="../prisma-accessibility.css">
+  <link rel="stylesheet" href="./style.css">
+  <script>
+    try {
+      const theme = localStorage.getItem('prisma_theme');
+      if (theme) document.documentElement.dataset.theme = theme;
+    } catch {}
+    if (/^velha-[a-z0-9]{7}$/i.test(location.hash.slice(1))) document.documentElement.classList.add('invite-link');
+  </script>
+  <script src="../host-room.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.5/peerjs.min.js" defer></script>
+  <script type="module" src="./ui.mjs"></script>
+</head>
+<body>
+<main>
+  <section id="menu" class="card">
+    <div class="nav-row">
+      <a class="back" href="/">← Prisma</a>
+      <button class="sec theme-toggle" type="button" aria-label="Alternar tema">🌓</button>
+    </div>
+    <div class="brand"><span aria-hidden="true">×○</span><h1>Jogo da Velha</h1></div>
+    <p class="sub">Faça 3 em linha, coluna ou diagonal para vencer.</p>
+    <div class="modes">
+      <button class="mc" id="online" type="button"><span class="mi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></span><span class="mc-txt"><strong>Online</strong><span class="d">Com amigo via link ou código</span></span><span class="chev" aria-hidden="true">›</span></button>
+      <button class="mc" id="computer" type="button"><span class="mi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="12" rx="3"/><path d="M12 2v6"/><circle cx="12" cy="2" r="1"/><circle cx="9" cy="14" r="1"/><circle cx="15" cy="14" r="1"/></svg></span><span class="mc-txt"><strong>Contra o computador</strong><span class="d">Fácil, médio ou difícil</span></span><span class="chev" aria-hidden="true">›</span></button>
+      <button class="mc" id="local" type="button"><span class="mi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/><circle cx="9" cy="7" r="4"/></svg></span><span class="mc-txt"><strong>2 jogadores</strong><span class="d">Localmente no mesmo aparelho</span></span><span class="chev" aria-hidden="true">›</span></button>
+    </div>
+    <button class="lk" id="show-join" type="button">Tenho código de sala</button>
+  </section>
+  <section id="setup" class="hide card">
+    <button class="ghost back-menu" type="button">← Voltar</button>
+    <h1 id="setup-title" class="setup-title">Contra o computador</h1>
+    <form id="setup-form">
+      <label class="fld" for="first-name">Seu nome</label>
+      <input id="first-name" maxlength="20" placeholder="Jogador 1" autocomplete="nickname">
+      <div id="second-player" hidden>
+        <label class="fld" for="second-name">Nome do jogador 2</label>
+        <input id="second-name" maxlength="20" placeholder="Jogador 2">
+      </div>
+      <fieldset id="difficulty-field"><legend>Dificuldade</legend>
+        <div class="difficulty">
+          <label><input type="radio" name="level" value="easy"> Fácil</label>
+          <label><input type="radio" name="level" value="medium" checked> Médio</label>
+          <label><input type="radio" name="level" value="hard"> Difícil</label>
+        </div>
+      </fieldset>
+      <fieldset id="solo-symbol"><legend>Seu símbolo</legend>
+        <div class="symbol-options">
+          <label><input type="radio" name="solo-symbol" value="X" checked> X</label>
+          <label><input type="radio" name="solo-symbol" value="O"> O</label>
+        </div>
+      </fieldset>
+      <p id="local-symbols" class="hint" hidden>Jogador 1 usa X e Jogador 2 usa O. Quem começa alterna a cada rodada; o Jogador 1 abre a primeira.</p>
+      <p class="hint"><strong>Como jogar</strong><br>Faça 3 em linha, coluna ou diagonal para vencer.</p>
+      <button class="full" type="submit">Jogar</button>
+    </form>
+  </section>
+  <section id="lobby" class="hide card">
+    <div class="nav-row">
+      <button id="lobby-back" class="ghost back-menu" type="button">← Voltar</button>
+      <span id="join-badge" class="badge" hidden></span>
+      <span id="room-badge" class="badge" hidden><span class="pulse" aria-hidden="true"></span>Sala pronta</span>
+    </div>
+    <h1 id="lobby-title" class="setup-title">Entrar na sala</h1>
+    <form id="online-form">
+      <div id="code-field">
+        <label class="fld" for="join-code">Código da sala</label>
+        <input id="join-code" maxlength="13" placeholder="velha-xxxxxxx" autocomplete="off" autocapitalize="none" spellcheck="false">
+      </div>
+      <label class="fld" for="player-name">Seu nome</label>
+      <input id="player-name" maxlength="20" autocomplete="nickname" placeholder="Como quer ser chamado?">
+      <fieldset id="host-symbol"><legend>Seu símbolo</legend>
+        <div class="symbol-options">
+          <label><input type="radio" name="host-symbol" value="X" checked> X</label>
+          <label><input type="radio" name="host-symbol" value="O"> O</label>
+        </div>
+      </fieldset>
+      <p id="guest-symbol" class="hint" hidden>Você joga com o outro símbolo. Quem começa alterna a cada rodada; X abre a primeira.</p>
+      <p class="hint"><strong>Como jogar</strong><br>Faça 3 em linha, coluna ou diagonal para vencer.</p>
+      <button class="full" type="submit" id="room-action">Entrar</button>
+    </form>
+    <div id="waiting-room" hidden>
+      <p class="sub" id="lobby-info"></p>
+      <button id="copy-code" class="room" type="button" aria-label="Copiar código da sala"><strong id="room-code"></strong><small>Toque para copiar o código</small></button>
+      <div class="stack">
+        <button id="share-link" class="wa" type="button">Enviar no WhatsApp</button>
+        <button id="copy-link" class="sec" type="button">Copiar link</button>
+        <input id="copy-fallback" aria-label="Texto do convite para copiar" readonly hidden>
+      </div>
+      <p class="hint">Mantenha esta tela aberta até seu amigo entrar.</p>
+    </div>
+    <p id="lobby-status-join" class="hint" role="status"></p>
+  </section>
+  <section id="game" class="hide">
+    <div class="nav-row">
+      <button class="sec back-menu" type="button">← Sair</button>
+      <span id="mode"></span>
+      <button class="sec theme-toggle" type="button" aria-label="Alternar tema">🌓</button>
+      <button class="sec sound" type="button" aria-label="Alternar som">🔊</button>
+    </div>
+    <div id="score" class="score" aria-label="Placar da sessão">
+      <span id="score-x"><span id="name-x"></span><strong id="wins-x">0</strong></span>
+      <span aria-hidden="true">×</span>
+      <span id="score-o"><span id="name-o"></span><strong id="wins-o">0</strong></span>
+    </div>
+    <p id="series-info" class="hint"></p>
+    <p id="message" role="status"></p>
+    <div id="board" aria-label="Tabuleiro de três por três" role="group"></div>
+    <div class="end hide" id="end-bar">
+      <button id="again" type="button">Jogar novamente</button>
+      <button id="retry" class="sec hide" type="button">Tentar reconectar</button>
+      <button class="sec back-menu" type="button">Menu inicial</button>
+    </div>
+  </section>
+  <footer>Developed by Max</footer>
+</main>
+</body>
+</html>

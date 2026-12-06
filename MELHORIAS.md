@@ -17,3 +17,11 @@
 - Mensagens de conexão falha ou encerrada orientam a conferir a internet, tentar o mesmo convite e pedir outro quando a sala não existe. Durante a partida, ações comuns permitem recarregar a sessão salva e copiar o convite disponível.
 - O catálogo mostra a versão e os requisitos registrados do APK Android. `docs/android-apk.md` explica como preservar a assinatura nas atualizações.
 - Esta alteração não foi testada nem publicada nesta rodada.
+
+## Jogo da Velha — 2026-12-06
+- Quem abre a partida alterna a cada rodada (X nas ímpares, O nas pares), em todos os modos. A regra deriva do número da rodada, então não muda o protocolo online nem as sessões salvas.
+- Novo contador de empates e linha com rodada atual e quem começa.
+- Navegação do tabuleiro pelas setas do teclado.
+- Testes da lógica em `jogo-da-velha/game.test.mjs` (`node --test jogo-da-velha/game.test.mjs`).
+- Testado localmente nos modos 2 jogadores e contra o computador (lógica); o modo online (PeerJS) não foi testado nesta rodada. Não publicado.
+- Capa do Jogo da Velha refeita no padrão dos demais (ilustração plana em fundo creme, 1376×768, `img/og.jpg`), com metas Open Graph/Twitter e apple-touch-icon no `index.html`; o catálogo usa o novo arquivo e o `capa.svg` provisório foi removido.
