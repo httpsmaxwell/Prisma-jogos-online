@@ -69,7 +69,7 @@ h1{margin:0;font-size:2rem;letter-spacing:-.03em}
 .roulette-pointer{position:absolute;top:0;bottom:0;left:50%;width:2px;background:linear-gradient(180deg,var(--p2),var(--p3),var(--p4),var(--p1));transform:translateX(-50%);z-index:3;pointer-events:none;transition:opacity .25s}
 .roulette-window.is-assembling .roulette-pointer{opacity:0}
 .roulette-pointer::before{content:"";position:absolute;top:0;left:50%;transform:translateX(-50%);border-left:7px solid transparent;border-right:7px solid transparent;border-top:8px solid var(--p1)}
-.roulette-track{display:flex;gap:10px;will-change:transform;transition:opacity .18s ease}
+.roulette-track{display:flex;gap:10px;will-change:transform}
 .roulette-window.is-assembling .roulette-track{opacity:0}
 .r-card{flex:0 0 132px;display:flex;flex-direction:column;border-radius:14px;background:var(--card);border:2px solid var(--line);overflow:hidden;transition:border-color .25s,transform .25s,box-shadow .25s}
 .r-card img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block;background:var(--bg)}
@@ -325,10 +325,14 @@ function spinRoulette() {
         const dy = dest.top - src.top;
         const sx = dest.width / Math.max(src.width, 1);
         const sy = dest.height / Math.max(src.height, 1);
-        const delay = idx * 32;
-        el.style.transition = `transform 680ms cubic-bezier(.22,1,.36,1) ${delay}ms, opacity 520ms ease ${delay + 80}ms`;
+        const delay = idx * 28;
+        if (insideWindow) {
+          el.style.transition = `transform 640ms cubic-bezier(.22,1,.36,1) ${delay}ms`;
+        } else {
+          el.style.transition = `transform 640ms cubic-bezier(.22,1,.36,1) ${delay}ms, opacity 320ms ease ${delay}ms`;
+          el.style.opacity = '0';
+        }
         el.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(${sx}, ${sy})`;
-        if (!insideWindow) el.style.opacity = '0';
       });
     });
   }
@@ -341,7 +345,7 @@ function spinRoulette() {
   const jitter = (Math.random() - 0.5) * (cardWidth * 0.28);
   const finalX = -(targetSlot * step - centerOffset + jitter);
 
-  const introMs = reduced ? 20 : 860;
+  const introMs = reduced ? 20 : 940;
   const durationMs = reduced ? 40 : 3200;
 
   introTimer = setTimeout(() => {
@@ -350,7 +354,7 @@ function spinRoulette() {
     rStatus.textContent = 'Girando...';
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
-        rTrack.style.transition = reduced ? 'none' : `transform ${durationMs}ms cubic-bezier(0.08, 0.88, 0.16, 1)`;
+        rTrack.style.transition = reduced ? 'none' : `transform ${durationMs}ms cubic-bezier(0.22, 0.9, 0.2, 1)`;
         rTrack.style.transform = `translateX(${finalX}px)`;
       });
     });
