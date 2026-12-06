@@ -41,8 +41,6 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.5/peerjs.min.js"></script>
 <script src="../host-room.js"></script>
-<script src="../prisma-soundbanks.js"></script>
-<script src="../prisma-effects.js" data-game="entre-pontos"></script>
 <style>
 :root{--bg:#faf8f3;--fg:#1f1f1e;--muted:#6b6860;--line:#ded8ca;--card:#fff;--p1:#2563eb;--p2:#dc2626;--dot:#2b2b29;--ac:#1f1f1e;--acf:#faf8f3;--ok:#16a34a;--wa:#15803d}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#181817;--fg:#f2f0eb;--muted:#9e9a90;--line:#363532;--card:#232321;--p1:#60a5fa;--p2:#f87171;--dot:#e5e2dc;--ac:#f2f0eb;--acf:#181817;--ok:#4ade80;--wa:#22c55e}}
@@ -124,18 +122,19 @@ button.lk:hover{color:var(--fg);text-decoration:underline}
 #s1{color:var(--p1)}#s2{color:var(--p2)}
 #msg{text-align:center;min-height:1.6em;margin:6px 0 8px;font-weight:700;font-size:1.02rem}
 #stats{text-align:center;color:var(--muted);font-size:.82rem;margin:-2px 0 10px}
-#cv{width:100%;max-width:100%;display:block;touch-action:none;border-radius:18px;border:1px solid var(--line);background:radial-gradient(ellipse at 20% 0%,color-mix(in srgb,var(--p1) 9%,transparent),transparent 65%),linear-gradient(154deg,var(--card),var(--bg));box-shadow:0 4px 0 var(--line),0 12px 28px #0002,inset 0 1px 0 #ffffff35}
-@media (max-width:420px){.top{display:grid;grid-template-columns:auto minmax(0,1fr)}.top .g{grid-column:1/-1;justify-content:flex-end;flex-wrap:wrap}.top .g button{min-width:44px;min-height:44px}.meta{text-align:right}.end{grid-template-columns:repeat(2,minmax(0,1fr))}}
+canvas{width:100%;display:block;touch-action:none;background:var(--card);border-radius:14px;border:1px solid var(--line)}
 canvas:focus-visible{outline:2px solid var(--p1);outline-offset:3px}
 .end{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
 :root[data-theme="dark"]{--bg:#181817;--fg:#f2f0eb;--muted:#9e9a90;--line:#363532;--card:#232321;--p1:#60a5fa;--p2:#f87171;--dot:#e5e2dc;--ac:#f2f0eb;--acf:#181817;--ok:#4ade80;--wa:#22c55e}
-#msg.bump,.pl b.bump{animation:score-settle 270ms ease-out}
-@keyframes score-settle{0%{opacity:.7;transform:translateY(3px) scale(.96)}65%{transform:translateY(-1px) scale(1.06)}100%{opacity:1;transform:translateY(0) scale(1)}}
+section:not(.hide){animation:in .28s ease}
+@keyframes in{from{opacity:0;transform:translateY(6px)}}
+.bump{animation:bump .45s ease}
+@keyframes bump{40%{transform:scale(1.4)}}
+canvas#fx{background:transparent;border:0;border-radius:0}
 .foot{text-align:center;color:var(--muted);font-size:.76rem;margin:16px 0 0;opacity:.75}
 .hub-back{display:inline-flex;align-items:center;gap:4px;min-height:32px;margin:0 0 8px;color:var(--muted);font-size:.86rem;font-weight:600;text-decoration:none}.hub-back:hover{color:var(--fg)}
 </style>
 <link rel="stylesheet" href="../prisma-accessibility.css">
-<link rel="stylesheet" href="../prisma-effects.css">
 <script src="../prisma-recovery.js" defer></script>
 </head>
 <body>
@@ -317,6 +316,7 @@ canvas:focus-visible{outline:2px solid var(--p1);outline-offset:3px}
     <button id="back-home-btn" class="sec" type="button">Menu inicial</button>
   </div>
 </section>
+<canvas id="fx" style="position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:9"></canvas>
 <p class="foot">Developed by Max :)</p>
 </main>
 
@@ -356,10 +356,10 @@ let awaitingSync = false, pendingMove = null;
 let turnLimit = 0, turnDeadline = 0, lastWarnSec = -1;
 let last = null, lastBy = 0, hist = [], aiTimer = null, wins = [0,0], counted = false, level = 'hard';
 let streak = 0, bestStreak = [0,0], movesCount = 0;
-let parts = [], pop = {}, raf = 0, lastT = -Infinity, exitConfirmTimer = null;
+let parts = [], pop = {}, raf = 0, lastT = 0, conf = [], exitConfirmTimer = null;
 let autoFillTimer = null, autoFilling = false;
-const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-let sound = true;
+const fxc = $('fx'), fctx = fxc.getContext('2d');
+let sound = true, actx = null;
 try { sound = localStorage.getItem('pontinhos_sound') !== '0'; } catch (e) {}
 
 const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
@@ -418,10 +418,21 @@ document.querySelectorAll('.lvl-btn').forEach(btn => {
 renderAiRecord();
 
 /* ---------- Som e vibração ---------- */
-function cue(name) { if (sound) window.PrismaFX?.sound(name); }
+function beep(f, d) {
+  if (!sound) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === 'suspended') actx.resume();
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.frequency.value = f; o.type = 'sine';
+    g.gain.setValueAtTime(.12, actx.currentTime);
+    g.gain.exponentialRampToValueAtTime(.001, actx.currentTime + d);
+    o.connect(g); g.connect(actx.destination); o.start(); o.stop(actx.currentTime + d);
+  } catch (e) {}
+}
 function fx(boxes) {
-  cue(boxes > 0 ? 'match' : 'slide');
-  if (sound && !reducedMotion.matches && navigator.vibrate) navigator.vibrate(boxes > 0 ? [25,40,25] : 12);
+  beep(boxes ? 760 : 380, boxes ? .22 : .08);
+  if (sound && navigator.vibrate) navigator.vibrate(boxes ? [25,40,25] : 12);
 }
 function paintSound() { $('snd-btn').textContent = sound ? '🔊' : '🔇'; }
 
@@ -448,18 +459,15 @@ function resetExitBtn() {
 }
 
 function clearFx() {
+  conf = [];
   parts = [];
   pop = {};
-  lastT = -Infinity;
-  if (raf) cancelAnimationFrame(raf);
-  raf = 0;
+  fctx.clearRect(0, 0, innerWidth, innerHeight);
 }
 
 function showScreen(name) {
   resetExitBtn();
-  const entering = document.getElementById('screen-' + name).classList.contains('hide');
   ['home','setup','lobby','invite','game'].forEach(s => $('screen-' + s).classList.toggle('hide', s !== name));
-  if (entering) window.PrismaFX?.enter(document.getElementById('screen-' + name));
   if (name === 'lobby' || (name === 'game' && online)) lockOn(); else lockOff();
   if (name === 'game') { resize(); requestAnimationFrame(() => { resize(); draw(); maybeAutoFill(); }); }
 }
@@ -669,15 +677,22 @@ function startLocalGame() {
   showScreen('game'); ui(); draw();
 }
 
+function resizeFx() {
+  const d = devicePixelRatio || 1;
+  fxc.width = innerWidth * d;
+  fxc.height = innerHeight * d;
+  fctx.setTransform(d, 0, 0, d, 0, 0);
+}
 
 function resize() {
   const pw = cv.parentElement ? cv.parentElement.clientWidth : 340;
   W = Math.max(240, Math.min(pw || 340, 520));
-  const d = Math.min(devicePixelRatio || 1, 2);
+  const d = devicePixelRatio || 1;
   cv.width = W * d; cv.height = W * d;
   cv.style.width = cv.style.height = W + 'px';
   ctx.setTransform(d, 0, 0, d, 0, 0);
   M = W * .075; S = (W - 2 * M) / (n - 1);
+  resizeFx();
 }
 const px = i => M + i * S;
 const sides = (r, c) => (H[r][c] ? 1 : 0) + (H[r+1][c] ? 1 : 0) + (V[r][c] ? 1 : 0) + (V[r][c+1] ? 1 : 0);
@@ -735,7 +750,7 @@ function play(e) {
   movesCount++;
   let got = 0;
   for (const [r, c] of adj(e)) if (sides(r, c) === 4 && own[r][c] < 0) { own[r][c] = turn; score[turn]++; got++; boom(r, c, turn); }
-  last = e; lastBy = turn; lastT = reducedMotion.matches ? -Infinity : performance.now(); kick();
+  last = e; lastBy = turn; lastT = performance.now(); kick();
   if (got) {
     streak += got;
     if (streak > bestStreak[turn]) bestStreak[turn] = streak;
@@ -912,10 +927,8 @@ function loadState(d) {
   if (over || turn !== me) stopAutoFill();
   bestStreak = [d.bs0 || 0, d.bs1 || 0]; movesCount = d.mv || 0;
   $('rematch-btn').disabled = false;
-  const isFreshMove = prev && movesCount === prevMoves + 1;
-  if (isFreshMove) for (let r = 0; r < w; r++) for (let c = 0; c < w; c++) if (own[r][c] >= 0 && prev[r] && prev[r][c] < 0) boom(r, c, own[r][c]);
-  if (isFreshMove && !reducedMotion.matches) { lastT = performance.now(); kick(); }
-  else if (prevMoves !== movesCount) lastT = -Infinity;
+  if (prev) for (let r = 0; r < w; r++) for (let c = 0; c < w; c++) if (own[r][c] >= 0 && prev[r] && prev[r][c] < 0) boom(r, c, own[r][c]);
+  lastT = performance.now(); kick();
   const m = /^([hv])(\d+),(\d+)$/.exec(d.lr || ''); last = m ? {t:m[1], r:+m[2], c:+m[3]} : null;
   if (!prev || prevTurn !== turn || prevMoves !== movesCount || over) resetTurnTimer();
   resize();
@@ -965,12 +978,12 @@ function setupConnection(c, isHost) {
       clearTimeout(connTimer); room = {p1:true};
       $('join-btn').disabled = false;
       $('rematch-btn').classList.remove('hide');
-      const previousMoveCount = movesCount;
+      const hadBoard = Boolean(H);
       const prevTotal = score[0] + score[1];
       setNames(msg.state.nm0, msg.state.nm1);
       loadState(msg.state);
       if ($('screen-game').classList.contains('hide')) showScreen('game');
-      else if (movesCount === previousMoveCount + 1 && msg.state.lr) fx((score[0] + score[1]) - prevTotal);
+      else if (hadBoard && msg.state.lr) fx((score[0] + score[1]) - prevTotal);
       ui(); draw(); maybeAutoFill();
     } else if (msg.type === 'sync-req' && isHost) {
       pushState();
@@ -1150,7 +1163,7 @@ setInterval(() => {
   renderMeta();
   if (rem <= 5 && rem > 0 && rem !== lastWarnSec && myTurn()) {
     lastWarnSec = rem;
-    cue('turn');
+    beep(880, 0.05);
   }
   if (rem === 0 && myTurn()) {
     turnDeadline = 0;
@@ -1191,14 +1204,9 @@ function ui() {
   if (over && !counted) {
     counted = true;
     if (score[0] !== score[1]) {
-      const winningPlayer = score[0] > score[1] ? 0 : 1;
-      if ((online && me !== winningPlayer) || (vsPC && winningPlayer === 1)) cue('miss');
-      else {
-        cue('win');
-        window.PrismaFX?.hit(cv, {color: css(winningPlayer ? '--p2' : '--p1'), kind: 'win'});
-      }
+      confetti();
       wins[score[0] > score[1] ? 0 : 1]++;
-    } else cue('draw');
+    }
     if (vsPC) {
       const outcome = score[0] > score[1] ? 0 : (score[0] === score[1] ? 1 : 2);
       recordAiMatch(level, outcome);
@@ -1233,55 +1241,59 @@ function myTurn() {
   if (online) return Boolean(room && room.p1 && conn && conn.open && me === turn && !awaitingSync);
   return !(vsPC && turn === 1);
 }
-function boom(r, c, owner) {
-  if (reducedMotion.matches) return;
+const ease = t => 1 + 2.70158 * Math.pow(t - 1, 3) + 1.70158 * Math.pow(t - 1, 2);
+function boom(r, c, o) {
   pop[r + ',' + c] = performance.now();
-  const x = px(c) + S / 2, y = px(r) + S / 2;
-  const color = css(owner ? '--p2' : '--p1');
-  for (let i = 0; i < 6; i++) {
-    const direction = i / 6 * Math.PI * 2;
-    const speed = 1.1 + Math.random() * 2;
-    parts.push({x, y, vx: Math.cos(direction) * speed, vy: Math.sin(direction) * speed,
-      life: 1, c: color, r: 1.6 + Math.random() * 2});
-  }
+  const x = px(c) + S / 2, y = px(r) + S / 2, k = css(o ? '--p2' : '--p1');
+  for (let i = 0; i < 16; i++) { const a = Math.random() * 6.28, s = 1.5 + Math.random() * 3; parts.push({x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 1, c: k, g: .06, r: 2 + Math.random() * 2.5}); }
   kick();
 }
-function kick() {
-  if (!raf && !reducedMotion.matches) raf = requestAnimationFrame(tick);
+function confetti() {
+  const ks = [css('--p1'), css('--p2'), '#f59e0b', '#16a34a', '#a855f7'];
+  resizeFx();
+  for (let i = 0; i < 140; i++) conf.push({x: Math.random() * innerWidth, y: -10 - Math.random() * 120, vx: (Math.random() - .5) * 3, vy: 2 + Math.random() * 4, life: 3, c: ks[i % 5], g: .05, r: 4 + Math.random() * 4, a: Math.random() * 6, w: Math.random() * .3});
+  [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => beep(f, .25), i * 130));
+  kick();
 }
+function kick() { if (!raf) raf = requestAnimationFrame(tick); }
 function tick() {
   raf = 0;
-  if (reducedMotion.matches) { clearFx(); draw(); return; }
   const now = performance.now();
-  for (const key in pop) if (now - pop[key] >= 360) delete pop[key];
-  for (const part of parts) { part.x += part.vx; part.y += part.vy; part.life -= .04; }
-  parts = parts.filter(part => part.life > 0);
+  for (const k in pop) if (now - pop[k] >= 450) delete pop[k];
+  for (const p of parts) { p.x += p.vx; p.y += p.vy; p.vy += p.g; p.life -= .02; }
+  parts = parts.filter(p => p.life > 0);
+  if (conf.length) {
+    fctx.clearRect(0, 0, innerWidth, innerHeight);
+    for (const p of conf) {
+      p.x += p.vx; p.y += p.vy; p.vy += p.g; p.a += p.w; p.life -= .012;
+      fctx.globalAlpha = Math.max(0, Math.min(1, p.life)); fctx.fillStyle = p.c;
+      fctx.save(); fctx.translate(p.x, p.y); fctx.rotate(p.a); fctx.fillRect(-p.r, -p.r / 2, p.r * 2, p.r); fctx.restore();
+    }
+    conf = conf.filter(p => p.life > 0 && p.y < innerHeight + 20);
+    if (!conf.length) fctx.clearRect(0, 0, innerWidth, innerHeight);
+  }
   draw();
-  if (parts.length || now - lastT < 360 || Object.keys(pop).length) kick();
+  if (parts.length || conf.length || now - lastT < 450 || Object.keys(pop).length) raf = requestAnimationFrame(tick);
 }
-function seg(e, progress = 1) {
-  const x = px(e.c), y = px(e.r);
+function seg(e) {
   ctx.beginPath();
-  ctx.moveTo(x, y);
-  ctx.lineTo(x + (e.t === 'h' ? S * progress : 0), y + (e.t === 'v' ? S * progress : 0));
+  if (e.t === 'h') { ctx.moveTo(px(e.c), px(e.r)); ctx.lineTo(px(e.c+1), px(e.r)); }
+  else { ctx.moveTo(px(e.c), px(e.r)); ctx.lineTo(px(e.c), px(e.r+1)); }
   ctx.stroke();
 }
-function drawTakenEdge(e, ownerVal, colors, outline, progress = 1) {
-  const width = Math.max(3.5, Math.min(6, S * .14));
-  ctx.strokeStyle = outline;
-  ctx.lineWidth = width;
-  ctx.globalAlpha = .88;
-  seg(e, progress);
+function drawTakenEdge(e, ownerVal, col) {
   ctx.globalAlpha = 1;
-  ctx.lineWidth = width * .72;
-  ctx.strokeStyle = colors[ownerVal - 1] || outline;
-  seg(e, progress);
+  ctx.strokeStyle = css('--fg');
+  seg(e);
+  if (ownerVal === 1 || ownerVal === 2) {
+    ctx.globalAlpha = .42;
+    ctx.strokeStyle = col[ownerVal - 1];
+    seg(e);
+    ctx.globalAlpha = 1;
+  }
 }
 function draw() {
-  const theme = getComputedStyle(document.documentElement);
-  const col = ['--p1', '--p2'].map(color => theme.getPropertyValue(color).trim());
-  const ink = theme.getPropertyValue('--fg').trim();
-  const dot = theme.getPropertyValue('--dot').trim();
+  const col = [css('--p1'), css('--p2')];
   ctx.clearRect(0, 0, W, W);
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   for (let r = 0; r < n-1; r++) for (let c = 0; c < n-1; c++) {
@@ -1290,19 +1302,10 @@ function draw() {
       if (sides(r, c) === 3 && myTurn()) { ctx.globalAlpha = .08; ctx.fillStyle = col[turn]; ctx.fillRect(px(c)+3, px(r)+3, S-6, S-6); ctx.globalAlpha = 1; }
       continue;
     }
-    const pt = pop[r + ',' + c];
-    const elapsed = pt ? Math.min(1, (performance.now() - pt) / 360) : 1;
-    const sc = .84 + .16 * (1 - Math.pow(1 - elapsed, 3));
+    const pt = pop[r + ',' + c], sc = pt ? ease(Math.min(1, (performance.now() - pt) / 400)) : 1;
     ctx.save(); ctx.translate(px(c) + S/2, px(r) + S/2); ctx.scale(sc, sc);
-    const inset = Math.max(3, S * .09), face = S - inset * 2;
-    ctx.globalAlpha = .28;
-    ctx.fillStyle = col[o];
-    ctx.fillRect(-face / 2, -face / 2, face, face);
-    ctx.globalAlpha = 1;
-    ctx.strokeStyle = col[o];
-    ctx.lineWidth = 1;
-    ctx.strokeRect(-face / 2, -face / 2, face, face);
-    ctx.globalAlpha = 1; ctx.fillStyle = ink; ctx.font = `bold ${S*.48}px system-ui`; ctx.fillText(ini[o], 0, 1);
+    ctx.globalAlpha = .2; ctx.fillStyle = col[o]; ctx.fillRect(-S/2 + 3, -S/2 + 3, S - 6, S - 6);
+    ctx.globalAlpha = 1; ctx.font = `bold ${S*.48}px system-ui`; ctx.fillText(ini[o], 0, 1);
     ctx.restore();
   }
   ctx.lineCap = 'round'; ctx.strokeStyle = css('--line'); ctx.lineWidth = 2; ctx.setLineDash([2, 6]);
@@ -1314,24 +1317,17 @@ function draw() {
     seg(pendingMove);
     ctx.setLineDash([]); ctx.globalAlpha = 1;
   }
-  const progress = reducedMotion.matches ? 1 : 1 - Math.pow(1 - Math.min(1, (performance.now() - lastT) / 230), 2);
-  for (let r = 0; r < n; r++) for (let c = 0; c < n-1; c++) {
-    if (H[r][c]) drawTakenEdge({t:'h', r, c}, H[r][c], col, ink, last?.t === 'h' && last.r === r && last.c === c ? progress : 1);
+  ctx.lineWidth = 6;
+  for (let r = 0; r < n; r++) for (let c = 0; c < n-1; c++) if (H[r][c]) drawTakenEdge({t:'h', r, c}, H[r][c], col);
+  for (let r = 0; r < n-1; r++) for (let c = 0; c < n; c++) if (V[r][c]) drawTakenEdge({t:'v', r, c}, V[r][c], col);
+  if (last) {
+    ctx.strokeStyle = col[lastBy];
+    ctx.lineWidth = 6 + 7 * (1 - Math.min(1, (performance.now() - lastT) / 400));
+    seg(last);
   }
-  for (let r = 0; r < n-1; r++) for (let c = 0; c < n; c++) {
-    if (V[r][c]) drawTakenEdge({t:'v', r, c}, V[r][c], col, ink, last?.t === 'v' && last.r === r && last.c === c ? progress : 1);
-  }
-  const dotRadius = Math.max(3.2, Math.min(6, S * .09));
-  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
-    const x = px(c), y = px(r);
-    ctx.fillStyle = dot;
-    ctx.beginPath(); ctx.arc(x, y, dotRadius, 0, Math.PI * 2); ctx.fill();
-  }
-  for (const p of parts) {
-    ctx.globalAlpha = Math.max(0, Math.min(1, p.life));
-    ctx.fillStyle = p.c;
-    ctx.fillRect(p.x, p.y, p.r * 1.6, p.r);
-  }
+  ctx.fillStyle = css('--dot');
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) { ctx.beginPath(); ctx.arc(px(c), px(r), Math.max(3.5, S*.085), 0, Math.PI*2); ctx.fill(); }
+  for (const p of parts) { ctx.globalAlpha = Math.max(0, Math.min(1, p.life)); ctx.fillStyle = p.c; if (p.sq) ctx.fillRect(p.x, p.y, p.r * 1.6, p.r); else { ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill(); } }
   ctx.globalAlpha = 1;
 }
 function edgeMid(e) {
@@ -1519,7 +1515,7 @@ $('exit-game').onclick = () => {
   exitConfirmTimer = setTimeout(resetExitBtn, 3000);
 };
 $('undo-btn').onclick = undo;
-$('snd-btn').onclick = () => { sound = !sound; store.set('pontinhos_sound', sound ? '1' : '0'); paintSound(); cue('click'); };
+$('snd-btn').onclick = () => { sound = !sound; store.set('pontinhos_sound', sound ? '1' : '0'); paintSound(); beep(520, .08); };
 $('rematch-btn').onclick = () => {
   if (!online) {
     starter = 1 - starter;
@@ -1538,6 +1534,7 @@ $('rematch-btn').onclick = () => {
   }
 };
 window.addEventListener('resize', () => {
+  resizeFx();
   if (!$('screen-game').classList.contains('hide')) { resize(); draw(); }
 });
 

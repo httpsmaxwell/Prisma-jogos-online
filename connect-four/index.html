@@ -29,8 +29,6 @@ try{var t=localStorage.getItem('prisma_theme');if(t)document.documentElement.dat
 </script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.5/peerjs.min.js"></script>
 <script src="../host-room.js"></script>
-<script src="../prisma-soundbanks.js"></script>
-<script src="../prisma-effects.js" data-game="connect-four"></script>
 <style>
 :root{--bg:#faf8f3;--fg:#1f1f1e;--muted:#6b6860;--line:#ded8ca;--card:#fff;--p1:#2563eb;--p2:#dc2626;--board:#1f1f1e;--slot:#faf8f3;--glow:rgba(0,0,0,.18);--ok:#16a34a;--wa:#25d366}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#181817;--fg:#f2f0eb;--muted:#9e9a90;--line:#363532;--card:#232321;--p1:#60a5fa;--p2:#f87171;--board:#0f0f0e;--slot:#181817;--glow:rgba(0,0,0,.5);--ok:#4ade80}}
@@ -99,35 +97,28 @@ label.fld{display:flex;align-items:center;gap:6px;font-size:.8rem;font-weight:60
 .pl.on{border-color:currentColor;transform:translateY(-1px)}
 #s1{color:var(--p1)}#s2{color:var(--p2)}
 #msg{text-align:center;min-height:1.6em;margin:6px 0 8px;font-weight:700;font-size:1.02rem}
-#s-game{--board-gap:clamp(4px,1.7vw,8px)}
-.preview{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:var(--board-gap);padding:0 calc(var(--board-gap) + 1px);height:34px;margin-bottom:6px}
+.preview{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;padding:0 10px;height:34px;margin-bottom:6px}
 .pcell{display:flex;align-items:center;justify-content:center}
 .pdisc{width:62%;aspect-ratio:1;border-radius:50%;opacity:0;transform:translateY(4px);transition:opacity .15s,transform .15s}
-.pcell.active .pdisc{opacity:1;transform:translateY(0)}
-.board{background:linear-gradient(156deg,#3c4249,var(--board) 37%);border:1px solid #56606a;border-radius:18px;padding:var(--board-gap);display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:var(--board-gap);box-shadow:0 5px 0 #101318,0 16px 26px var(--glow),inset 0 1px 0 #ffffff34}
-.column,.column:hover{display:flex;flex-direction:column;gap:var(--board-gap);padding:0;min-height:0;border-radius:9px;background:none;position:relative;touch-action:manipulation}
-.column:active{transform:none}
-.column:focus-visible{z-index:1;outline-offset:2px}
-.slot{width:100%;aspect-ratio:1;background:var(--slot);border-radius:50%;position:relative;box-shadow:inset 0 3px 6px #0008}
-.disc{position:absolute;inset:0;border-radius:50%;background:var(--disc-color);box-shadow:inset 0 -4px #0003,inset 0 0 0 2px #0003,0 2px 2px #0007}
-.p1{--disc-color:#1962f2;background-color:var(--disc-color)}
-.p2{--disc-color:#ea253d;background-color:var(--disc-color)}
-.disc.new{animation:precision-drop 340ms linear both;z-index:2}
-.disc.win{outline:2px solid #ffdf72;outline-offset:-3px}
-.board.over .disc:not(.win){opacity:.82}
-@keyframes precision-drop{
-  0%{transform:perspective(300px) translateY(var(--drop-from,-125%)) rotateX(-28deg) scale(.88);opacity:0;animation-timing-function:cubic-bezier(.55,.01,.94,.6)}
-  25%{opacity:1}
-  72%{transform:perspective(300px) translateY(0) rotateX(0) scale(1.03,.92);animation-timing-function:ease-out}
-  88%{transform:translateY(-10%) scale(.98,1.02);animation-timing-function:ease-in}
-  100%{transform:translateY(0) scale(1);opacity:1}
-}
-@media (max-width:380px){.board{border-radius:13px}.top{flex-wrap:wrap}}
+.pcell.active .pdisc{opacity:.6;transform:translateY(0)}
+.board{background:var(--board);border-radius:18px;padding:12px;display:grid;grid-template-columns:repeat(7,1fr);gap:8px;box-shadow:0 14px 30px var(--glow)}
+.column{display:flex;flex-direction:column;gap:8px;cursor:pointer;border-radius:12px}
+.slot{width:100%;aspect-ratio:1;background:var(--slot);border-radius:50%;position:relative;overflow:hidden;box-shadow:inset 0 3px 6px rgba(0,0,0,.25)}
+.disc{width:100%;height:100%;border-radius:50%;box-shadow:inset 0 -3px 6px rgba(0,0,0,.25)}
+.disc.new{animation:drop .42s ease-out}
+.p1{background:var(--p1)}
+.p2{background:var(--p2)}
+.disc.win{animation:pulse .9s infinite alternate;outline:3px solid var(--fg);outline-offset:-3px}
+.board.over .disc:not(.win){opacity:.35}
 .end{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
-@media (prefers-reduced-motion:reduce){.disc.new{animation:none}}
+@keyframes drop{0%{transform:translateY(-300%)}70%{transform:translateY(6%)}85%{transform:translateY(-3%)}100%{transform:translateY(0)}}
+@keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-6px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(3px)}}
+.board.shake{animation:shake .5s}
+canvas#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:15}
+@keyframes pulse{from{transform:scale(.95)}to{transform:scale(1.04)}}
+@media (prefers-reduced-motion:reduce){.disc.new,.disc.win,.board.shake{animation:none}}
 </style>
 <link rel="stylesheet" href="../prisma-accessibility.css">
-<link rel="stylesheet" href="../prisma-effects.css">
 <script src="../prisma-recovery.js" defer></script>
 </head>
 <body>
@@ -247,6 +238,7 @@ label.fld{display:flex;align-items:center;gap:6px;font-size:.8rem;font-weight:60
   </div>
 </section>
 
+<canvas id="fx"></canvas>
 <p class="foot">Developed by Max :)</p>
 </main>
 
@@ -293,9 +285,7 @@ let connTimer = null, openTimer = null;
 /* ---------- Telas ---------- */
 const SCREENS = ['home', 'setup', 'lobby', 'invite', 'game'];
 function showScreen(name) {
-  const entering = document.getElementById('s-' + name).classList.contains('hide');
   SCREENS.forEach(s => $('s-' + s).classList.toggle('hide', s !== name));
-  if (entering) window.PrismaFX?.enter(document.getElementById('s-' + name));
 }
 
 /* ---------- Armazenamento de nome ---------- */
@@ -312,61 +302,109 @@ function saveName(v) {
 
 /* ---------- Som, vibração e efeitos ---------- */
 let sound = store.get('quatro_sound') !== '0';
-let endShown = false, lastCount = 0, dropTimer = 0;
+let actx = null;
+let endShown = false, lastCount = 0;
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
-function cue(name) { if (sound) window.PrismaFX?.sound(name); }
-function vibe(pattern) {
-  if (sound && !reducedMotion.matches && navigator.vibrate) navigator.vibrate(pattern);
+function beep(freq, dur, type = 'triangle', delay = 0) {
+  if (!sound) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === 'suspended') actx.resume();
+    const t0 = actx.currentTime + delay;
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.11, t0);
+    g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+    o.connect(g); g.connect(actx.destination);
+    o.start(t0); o.stop(t0 + dur);
+  } catch (e) {}
 }
+function sfxDrop() { beep(420, 0.06, 'sine'); beep(180, 0.12, 'triangle', 0.03); }
+function sfxWin() { [523, 659, 784, 1047].forEach((f, i) => beep(f, 0.22, 'triangle', i * 0.12)); }
+function sfxLose() { beep(330, 0.2); beep(220, 0.35, 'triangle', 0.18); }
+function sfxDraw() { beep(330, 0.2); beep(330, 0.2, 'triangle', 0.22); }
+function vibe(p) { if (sound && navigator.vibrate) navigator.vibrate(p); }
 function paintSound() { $('snd-btn').textContent = sound ? '🔊' : '🔇'; }
 $('snd-btn').onclick = () => {
   sound = !sound;
   store.set('quatro_sound', sound ? '1' : '0');
   paintSound();
-  cue('click');
+  beep(520, 0.08);
 };
 
+/* Partículas e confete em canvas */
+const fxc = $('fx'), fctx = fxc.getContext('2d');
+let parts = [], conf = [], fxRaf = 0;
+function resizeFx() {
+  const d = devicePixelRatio || 1;
+  fxc.width = innerWidth * d; fxc.height = innerHeight * d;
+  fctx.setTransform(d, 0, 0, d, 0, 0);
+}
+addEventListener('resize', resizeFx);
+resizeFx();
+function kickFx() { if (!fxRaf) fxRaf = requestAnimationFrame(tickFx); }
+function slotCenter(r, c) {
+  const col = boardEl.children[c];
+  const s = col && col.children[r];
+  if (!s) return null;
+  const b = s.getBoundingClientRect();
+  return { x: b.left + b.width / 2, y: b.top + b.height / 2 };
+}
+function burst(r, c, color) {
+  const p = slotCenter(r, c);
+  if (!p) return;
+  for (let i = 0; i < 14; i++) {
+    const a = Math.random() * Math.PI * 2, s = 1 + Math.random() * 2.6;
+    parts.push({ x: p.x, y: p.y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 1, g: 0.09, life: 1, c: color, r: 2 + Math.random() * 2 });
+  }
+  kickFx();
+}
+function confetti() {
+  resizeFx();
+  const ks = ['#2563eb', '#dc2626', '#f59e0b', '#16a34a', '#a855f7'];
+  for (let i = 0; i < 140; i++) {
+    conf.push({ x: Math.random() * innerWidth, y: -15 - Math.random() * 140, vx: (Math.random() - 0.5) * 3.2, vy: 2 + Math.random() * 3.8, g: 0.045, life: 3, c: ks[i % 5], r: 4 + Math.random() * 4, a: Math.random() * 6, w: (Math.random() - 0.5) * 0.25 });
+  }
+  kickFx();
+}
+function tickFx() {
+  fxRaf = 0;
+  fctx.clearRect(0, 0, innerWidth, innerHeight);
+  for (const p of parts) { p.x += p.vx; p.y += p.vy; p.vy += p.g; p.life -= 0.035; }
+  parts = parts.filter(p => p.life > 0);
+  for (const p of parts) {
+    fctx.globalAlpha = Math.max(0, p.life); fctx.fillStyle = p.c;
+    fctx.beginPath(); fctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); fctx.fill();
+  }
+  for (const p of conf) {
+    p.x += p.vx; p.y += p.vy; p.vy += p.g; p.a += p.w; p.life -= 0.01;
+    fctx.globalAlpha = Math.max(0, Math.min(1, p.life)); fctx.fillStyle = p.c;
+    fctx.save(); fctx.translate(p.x, p.y); fctx.rotate(p.a); fctx.fillRect(-p.r, -p.r / 2, p.r * 2, p.r); fctx.restore();
+  }
+  conf = conf.filter(p => p.life > 0 && p.y < innerHeight + 20);
+  fctx.globalAlpha = 1;
+  if (parts.length || conf.length) fxRaf = requestAnimationFrame(tickFx);
+}
 function effectsFor() {
   if (!st.over) endShown = false;
-  const total = st.b.flat().filter(Boolean).length;
-  const newDrop = total === lastCount + 1 && st.last;
-  const resultEffect = st.over && !endShown;
-  const playerWon = !me || st.winner === me;
-  if (newDrop) {
-    const [row, column] = st.last;
-    const disc = boardEl.children[column]?.children[row]?.firstElementChild;
-    if (disc) {
-      disc.style.setProperty('--drop-from', String(-(row * 1.15 + .8) * 100) + '%');
-      disc.classList.add('new');
-      clearTimeout(dropTimer);
-      const color = css(st.b[row][column] === 1 ? '--p1' : '--p2');
-      const land = () => {
-        if (!disc.isConnected || $('s-game').classList.contains('hide')) return;
-        cue('place');
-        window.PrismaFX?.hit(disc, {color, kind: 'impact'});
-        vibe(12);
-        if (resultEffect) finishEffect(color);
-      };
-      if (reducedMotion.matches) land();
-      else dropTimer = setTimeout(land, 245);
-    }
-  } else if (resultEffect && lastCount > 0 && total === lastCount) {
-    const color = css(st.winner === 2 ? '--p2' : '--p1');
-    finishEffect(color);
+  const total = st.b.flat().filter(v => v).length;
+  if (total > lastCount && st.last) {
+    const [r, c] = st.last;
+    const color = st.b[r][c] === 1 ? css('--p1') : css('--p2');
+    sfxDrop();
+    setTimeout(() => burst(r, c, color), 260);
+    vibe(12);
   }
   lastCount = total;
-  endShown = st.over;
-
-  function finishEffect(color) {
-    if (st.draw) { cue('draw'); vibe([30,30,30]); }
-    else if (playerWon) {
-      cue('win');
-      window.PrismaFX?.hit(boardEl, {color, kind: 'win'});
-      vibe([45,35,70]);
-    }
-    else { cue('miss'); vibe(40); }
+  if (st.over && !endShown) {
+    endShown = true;
+    if (st.draw) { sfxDraw(); vibe([30, 30, 30]); }
+    else if (!me || st.winner === me) {
+      sfxWin(); confetti(); vibe([45, 35, 70]);
+      boardEl.classList.add('shake');
+      setTimeout(() => boardEl.classList.remove('shake'), 600);
+    } else { sfxLose(); vibe(40); }
   }
 }
 
@@ -374,7 +412,7 @@ function effectsFor() {
 function blank() { return Array.from({length: ROWS}, () => Array(COLS).fill(0)); }
 
 function newGame() {
-  endShown = false; lastCount = 0; clearTimeout(dropTimer);
+  endShown = false; lastCount = 0;
   clearTimeout(aiTimer); aiTimer = null; thinking = false;
   st = { b: blank(), cur: starter, over: false, draw: false, winner: 0, win: null, last: null };
 }
@@ -491,60 +529,39 @@ function renderMsg() {
 }
 
 function renderBoard() {
+  boardEl.innerHTML = ''; previewEl.innerHTML = '';
   boardEl.classList.toggle('over', st.over);
-  if (!boardEl.childElementCount) {
-    for (let c = 0; c < COLS; c++) {
-      const pc = document.createElement('div');
-      pc.className = 'pcell';
-      const pd = document.createElement('div');
-      pd.className = 'pdisc';
-      pc.appendChild(pd);
-      previewEl.appendChild(pc);
-
-      const col = document.createElement('button');
-      col.type = 'button';
-      col.className = 'column';
-      col.addEventListener('pointerenter', () => preview(c, true));
-      col.addEventListener('pointerleave', () => preview(c, false));
-      col.addEventListener('focus', () => preview(c, true));
-      col.addEventListener('blur', () => preview(c, false));
-      col.addEventListener('click', () => onColumn(c));
-      for (let r = 0; r < ROWS; r++) {
-        const slot = document.createElement('span');
-        slot.className = 'slot';
-        slot.setAttribute('aria-hidden', 'true');
-        col.appendChild(slot);
-      }
-      boardEl.appendChild(col);
-    }
-  }
-
   for (let c = 0; c < COLS; c++) {
-    const col = boardEl.children[c], indicator = previewEl.children[c];
-    const free = avail(st.b, c);
-    col.setAttribute('aria-label', 'Coluna ' + (c + 1) + (free < 0 ? ', cheia' : ', ' + (free + 1) + ' casas livres'));
-    col.setAttribute('aria-disabled', String(!canPlay() || free < 0));
-    indicator.firstElementChild.className = 'pdisc p' + st.cur;
-    if (!canPlay() || free < 0) indicator.classList.remove('active');
+    const pc = document.createElement('div'); pc.className = 'pcell';
+    const pd = document.createElement('div'); pd.className = 'pdisc p' + st.cur;
+    pc.appendChild(pd); previewEl.appendChild(pc);
+
+    const col = document.createElement('div');
+    col.className = 'column';
+    col.addEventListener('pointerenter', () => preview(c, true));
+    col.addEventListener('pointerleave', () => preview(c, false));
+    col.addEventListener('click', () => onColumn(c));
 
     for (let r = 0; r < ROWS; r++) {
-      const slot = col.children[r], player = st.b[r][c];
-      if (!player) { slot.replaceChildren(); continue; }
-      let disc = slot.firstElementChild;
-      if (!disc?.classList.contains('p' + player)) {
-        disc = document.createElement('span');
-        disc.className = 'disc p' + player;
-        slot.replaceChildren(disc);
+      const slot = document.createElement('div'); slot.className = 'slot';
+      const v = st.b[r][c];
+      if (v) {
+        const d = document.createElement('div');
+        d.className = 'disc p' + v;
+        if (st.last && st.last[0] === r && st.last[1] === c) d.classList.add('new');
+        if (st.win && st.win.some(([wr, wc]) => wr === r && wc === c)) d.classList.add('win');
+        slot.appendChild(d);
       }
-      disc.classList.toggle('win', Boolean(st.win?.some(([row, column]) => row === r && column === c)));
+      col.appendChild(slot);
     }
+    boardEl.appendChild(col);
   }
 }
 
 function preview(c, on) {
   const pc = previewEl.children[c];
   if (!pc) return;
-  if (!on || !canPlay() || avail(st.b, c) < 0) { pc.classList.remove('active'); return; }
+  if (!on || !canPlay()) { pc.classList.remove('active'); return; }
   pc.classList.add('active');
 }
 
@@ -712,7 +729,6 @@ function wire(c) {
       setTimeout(() => { if (peer === current && !conn) attemptConnect(activeRoom.code,1); },1500);
     }
     if (conn === c) conn = null;
-    if (st) renderBoard();
     if (st && !st.over) $('msg').textContent = 'A conexão caiu. Tentem voltar pelo mesmo convite para retomar; se não funcionar, criem outra sala.';
     $('end').classList.remove('hide');
     $('rematch-btn').classList.add('hide');

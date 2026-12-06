@@ -3,7 +3,6 @@
 <head>
 <link rel='manifest' href='/prisma.webmanifest'>
 <link rel="stylesheet" href="/prisma-accessibility.css">
-<link rel="stylesheet" href="/prisma-effects.css">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" id="meta-theme" content="#faf8f3">
@@ -77,64 +76,6 @@ main{position:relative}
 .game h2{padding:10px 12px 0;font-size:.98rem;line-height:1.2}
 .game .play{padding:6px 12px 12px;font-size:.84rem}
 @media (max-width:360px){.game h2{font-size:.9rem}}
-
-.spectrum i { box-shadow: 0 2px 7px -3px currentColor; }
-.game {
-  position: relative;
-  isolation: isolate;
-  background: var(--card);
-  background: linear-gradient(165deg, color-mix(in srgb, var(--accent) 7%, var(--card)), var(--card) 74%);
-  box-shadow: 0 7px 14px -10px #151a2c70;
-  transition: transform .24s ease, border-color .24s ease, box-shadow .24s ease;
-}
-.game .cover { transform-origin: center; transition: transform .35s cubic-bezier(.17,.67,.33,1); }
-.game .play { margin-top: auto; }
-.game .play span:last-child { transition: transform .24s ease; }
-.game:focus-visible { border-color: var(--accent); }
-.game::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  border-radius: inherit;
-  box-shadow: inset 0 0 0 2px var(--accent);
-  background: linear-gradient(135deg, transparent 54%, color-mix(in srgb, var(--accent) 22%, transparent));
-  opacity: 0;
-  transition: opacity .22s ease;
-}
-.game:is(:active, :focus-visible)::after { opacity: 1; }
-@media (hover: hover) and (pointer: fine) {
-  .game:hover {
-    transform: perspective(850px) translateY(-4px) rotateX(2deg);
-    box-shadow: 0 16px 25px -17px var(--accent);
-  }
-  .game:hover .cover { transform: scale(1.035); }
-  .game:hover .play span:last-child { transform: translateX(3px); }
-  .game:hover::after { opacity: .72; }
-}
-@media (prefers-reduced-motion: no-preference) {
-  main > header { animation: catalog-intro .55s cubic-bezier(.2,.75,.25,1) both; }
-  .app-actions { animation: catalog-intro .45s .08s cubic-bezier(.2,.75,.25,1) both; }
-  .game.catalog-enter {
-    animation: catalog-intro .48s var(--intro-delay, 0ms) cubic-bezier(.2,.75,.25,1) backwards;
-  }
-  .game.catalog-enter:focus-visible { animation: none; }
-  .spectrum i { animation: spectrum-draw .45s cubic-bezier(.2,.75,.25,1) both; }
-  .spectrum i:nth-child(2) { animation-delay: .06s; }
-  .spectrum i:nth-child(3) { animation-delay: .12s; }
-  .spectrum i:nth-child(4) { animation-delay: .18s; }
-}
-@keyframes catalog-intro {
-  from { opacity: .3; translate: 0 13px; }
-  to { opacity: 1; translate: 0 0; }
-}
-@keyframes spectrum-draw {
-  from { opacity: .35; scale: .25 1; }
-  to { opacity: 1; scale: 1; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .game:hover, .game:hover .cover, .game:hover .play span:last-child { transform: none; }
-}
 </style>
 </head>
 <body>
@@ -234,8 +175,8 @@ const GAMES = [
 ];
 
 const wrap = document.getElementById('games');
-wrap.innerHTML = GAMES.map((g, i) => `
-  <a class="game" href="${g.url}" style="--accent:${g.cor};--intro-delay:${(i % 2) * 55}ms">
+wrap.innerHTML = GAMES.map(g => `
+  <a class="game" href="${g.url}" style="--accent:${g.cor}">
     <img class="cover" src="${g.capa}" alt="" loading="lazy">
     <div class="ico">${g.icone}</div>
     <h2>${g.nome}</h2>
@@ -243,17 +184,6 @@ wrap.innerHTML = GAMES.map((g, i) => `
     <div class="modes">${g.modos.map(m => `<span>${m}</span>`).join('')}</div>
     <div class="play"><span>Jogar</span><span aria-hidden="true">›</span></div>
   </a>`).join('');
-
-if ('IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-  const visibleCards = new IntersectionObserver(entries => {
-    for (const entry of entries) {
-      if (!entry.isIntersecting) continue;
-      entry.target.classList.add('catalog-enter');
-      visibleCards.unobserve(entry.target);
-    }
-  }, {threshold: .12});
-  for (const card of wrap.querySelectorAll('.game')) visibleCards.observe(card);
-}
 
 /* Tema */
 const store = {
