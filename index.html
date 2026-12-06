@@ -54,6 +54,8 @@ h1{margin:0;font-size:2rem;letter-spacing:-.03em}
 .foot{text-align:center;color:var(--muted);font-size:.76rem;margin:28px 0 0;opacity:.75}
 .soon-note{margin:14px 0 0;padding:10px 14px;border:1px dashed var(--line);border-radius:14px;background:var(--card);color:var(--muted);font-size:.82rem;text-align:center}
 .app-actions{display:flex;justify-content:center;flex-wrap:wrap;gap:8px;margin:0 auto 16px}
+.app-actions--bottom{margin:14px auto 0}
+.app-actions--bottom a{font-size:.86rem;color:var(--muted);min-height:40px;padding:6px 16px}
 .app-actions a,.app-actions button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:8px 18px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--fg);font:inherit;font-weight:700;text-decoration:none;cursor:pointer;transition:transform .15s,border-color .15s}
 .app-actions a:hover,.app-actions button:hover{border-color:var(--p1);transform:translateY(-1px)}
 .app-actions button:active{transform:scale(.98)}
@@ -96,10 +98,10 @@ main{position:relative}
 .game{padding:0;gap:0;overflow:hidden;border-radius:18px}
 .game .cover{margin:0;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:0}
 .game .ico,.game p{display:none}
-.game .modes{display:flex;gap:4px;padding:0 12px 10px}
-.game .modes span{font-size:.61rem;padding:2px 6px}
+.game .modes{display:flex;flex-wrap:wrap;gap:4px;padding:6px 12px 8px}
+.game .modes span{font-size:.66rem;padding:2px 7px}
 .game h2{padding:10px 12px 0;font-size:.98rem;line-height:1.2}
-.game .play{padding:6px 12px 12px;font-size:.84rem}
+.game .play{margin-top:auto;padding:4px 12px 12px;font-size:.84rem}
 @media (max-width:360px){.game h2{font-size:.9rem}}
 </style>
 </head>
@@ -123,7 +125,6 @@ main{position:relative}
 
   <div class="app-actions">
     <button type="button" class="pick-btn" id="pick-random-btn">🎲 Escolher aleatoriamente</button>
-    <a href="/downloads/Prisma-1.0.2.apk" download>Baixar Prisma para Android</a>
   </div>
 
   <section class="roulette-panel" id="roulette-panel" aria-live="polite" hidden>
@@ -139,6 +140,9 @@ main{position:relative}
 
   <div class="games" id="games"></div>
   <p class="soon-note">Mais jogos em breve · novos jogos vão aparecer aqui.</p>
+  <div class="app-actions app-actions--bottom">
+    <a href="/downloads/Prisma-1.0.2.apk" download>Baixar Prisma para Android</a>
+  </div>
 
   <p class="foot">Developed by Max</p>
 </main>
@@ -204,7 +208,7 @@ const GAMES = [
     nome: 'Blackjack (21)',
     desc: 'Chegue mais perto de 21 sem passar.',
     url: 'blackjack/index.html',
-    cor: 'var(--p1)',
+    cor: 'var(--p3)',
     capa: 'blackjack/img/capa.jpg',
     modos: ['Online', 'Contra o computador', '1v1 local'],
     icone: '<span aria-hidden="true">♠</span>'
@@ -213,13 +217,14 @@ const GAMES = [
     nome: 'Jogo da Velha',
     desc: 'Faça 3 em linha, coluna ou diagonal para vencer.',
     url: 'jogo-da-velha/',
-    cor: 'var(--p1)',
+    cor: 'var(--p4)',
     capa: 'jogo-da-velha/img/og.jpg',
     modos: ['Online', 'Contra o computador', '2 jogadores'],
     icone: '<span aria-hidden="true">×○</span>'
   }
 ];
 
+const SHORT_MODE = { 'Contra o computador': 'Contra IA', '2 jogadores': '2P', '1v1 local': '1v1' };
 const wrap = document.getElementById('games');
 wrap.innerHTML = GAMES.map(g => `
   <a class="game" href="${g.url}" style="--accent:${g.cor}">
@@ -227,7 +232,7 @@ wrap.innerHTML = GAMES.map(g => `
     <div class="ico">${g.icone}</div>
     <h2>${g.nome}</h2>
     <p>${g.desc}</p>
-    <div class="modes">${g.modos.map(m => `<span>${m}</span>`).join('')}</div>
+    <div class="modes">${g.modos.map(m => `<span>${SHORT_MODE[m] || m}</span>`).join('')}</div>
     <div class="play"><span>Jogar</span><span aria-hidden="true">›</span></div>
   </a>`).join('');
 
