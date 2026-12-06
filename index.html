@@ -39,6 +39,7 @@ h1{margin:0;font-size:2rem;letter-spacing:-.03em}
 .spectrum{display:flex;justify-content:center;gap:6px;margin-top:14px}
 .spectrum i{width:28px;height:4px;border-radius:999px;display:block}
 .games{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+.games[hidden],.soon-note[hidden]{display:none}
 .game{display:flex;flex-direction:column;gap:12px;padding:20px;border-radius:20px;background:var(--card);border:1px solid var(--line);color:inherit;text-decoration:none;transition:transform .15s,border-color .15s}
 .game:hover{transform:translateY(-2px);border-color:var(--accent)}
 .game:active{transform:scale(.99)}
@@ -66,15 +67,17 @@ h1{margin:0;font-size:2rem;letter-spacing:-.03em}
 .roulette-title{font-size:.92rem;font-weight:700;color:var(--fg)}
 .roulette-close{border:1px solid var(--line);background:var(--bg);color:var(--muted);border-radius:10px;min-width:34px;min-height:34px;cursor:pointer;font:inherit;font-weight:700}
 .roulette-window{position:relative;overflow:hidden;border-radius:14px;background:var(--bg);border:1px solid var(--line);padding:14px 0;-webkit-mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent);mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent)}
-.roulette-pointer{position:absolute;top:0;bottom:0;left:50%;width:2px;background:linear-gradient(180deg,var(--p2),var(--p3),var(--p4),var(--p1));transform:translateX(-50%);z-index:3;pointer-events:none}
+.roulette-window.is-assembling{overflow:visible;-webkit-mask-image:none;mask-image:none;background:transparent;border-color:transparent}
+.roulette-window.is-assembling .roulette-pointer{opacity:0}
+.roulette-pointer{position:absolute;top:0;bottom:0;left:50%;width:2px;background:linear-gradient(180deg,var(--p2),var(--p3),var(--p4),var(--p1));transform:translateX(-50%);z-index:3;pointer-events:none;transition:opacity .2s}
 .roulette-pointer::before{content:"";position:absolute;top:0;left:50%;transform:translateX(-50%);border-left:7px solid transparent;border-right:7px solid transparent;border-top:8px solid var(--p1)}
 .roulette-track{display:flex;gap:10px;will-change:transform}
-.r-card{flex:0 0 132px;display:flex;flex-direction:column;border-radius:14px;background:var(--card);border:2px solid var(--line);overflow:hidden;transition:border-color .25s,transform .25s,box-shadow .25s}
-.r-card.is-entering{opacity:0;animation:cardFloatIn .52s cubic-bezier(.22,1,.36,1) forwards;animation-delay:calc(var(--i,0) * 55ms)}
+.r-card{flex:0 0 132px;display:flex;flex-direction:column;border-radius:14px;background:var(--card);border:2px solid var(--line);overflow:hidden;transform-origin:top left;transition:border-color .25s,transform .25s,box-shadow .25s}
+.roulette-window.is-assembling .r-card.is-clone{opacity:0}
 .r-card img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block;background:var(--bg)}
 .r-card span{padding:7px 8px;font-size:.78rem;font-weight:700;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .r-card.is-winner{border-color:var(--accent);transform:scale(1.06);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 30%,transparent)}
-@media (prefers-reduced-motion:reduce){.roulette-panel,.r-card.is-entering{animation:none;opacity:1}.roulette-track{transition:none!important}}
+@media (prefers-reduced-motion:reduce){.roulette-panel{animation:none}.roulette-track,.r-card{transition:none!important}}
 .cover{display:block;margin:-20px -20px 0;width:calc(100% + 40px);aspect-ratio:16/9;object-fit:cover;border-radius:20px 20px 0 0;background:var(--bg)}
 main{position:relative}
 @media (max-width:600px){
@@ -226,13 +229,14 @@ wrap.innerHTML = GAMES.map(g => `
     <div class="play"><span>Jogar</span><span aria-hidden="true">›</span></div>
   </a>`).join('');
 
-/* Roleta de escolha aleatória */
+/* Roleta de escolha aleatória (FLIP a partir dos cards originais) */
 const pickBtn = document.getElementById('pick-random-btn');
 const rPanel = document.getElementById('roulette-panel');
 const rWindow = document.getElementById('roulette-window');
 const rTrack = document.getElementById('roulette-track');
 const rStatus = document.getElementById('roulette-status');
 const rClose = document.getElementById('roulette-close');
+const soonNote = document.querySelector('.soon-note');
 let spinning = false;
 let introTimer = null;
 let spinTimer = null;
@@ -244,6 +248,7 @@ function cancelRoulette() {
   clearTimeout(goTimer);
   spinning = false;
   pickBtn.disabled = false;
+  rWindow.classList.remove('is-assembling');
 }
 
 function spinRoulette() {
@@ -251,13 +256,19 @@ function spinRoulette() {
   cancelRoulette();
   spinning = true;
   pickBtn.disabled = true;
+
+  const origRects = Array.from(wrap.querySelectorAll('.game')).map(el => el.getBoundingClientRect());
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  wrap.hidden = true;
+  if (soonNote) soonNote.hidden = true;
   rPanel.hidden = false;
   rStatus.textContent = 'Formando a roleta...';
 
   const copies = 5;
   const items = [];
   for (let c = 0; c < copies; c++) {
-    for (let i = 0; i < GAMES.length; i++) items.push({ game: GAMES[i], index: i });
+    for (let i = 0; i < GAMES.length; i++) items.push({ game: GAMES[i], index: i, isClone: c > 0 });
   }
 
   const winnerGameIndex = Math.floor(Math.random() * GAMES.length);
@@ -267,10 +278,34 @@ function spinRoulette() {
   rTrack.style.transition = 'none';
   rTrack.style.transform = 'translateX(0px)';
   rTrack.innerHTML = items.map((item, idx) => `
-    <div class="r-card${idx < 7 ? ' is-entering' : ''}" data-slot="${idx}" style="--accent:${item.game.cor};--i:${idx}">
+    <div class="r-card${item.isClone ? ' is-clone' : ''}" data-slot="${idx}" style="--accent:${item.game.cor}">
       <img src="${item.game.capa}" alt="">
       <span>${item.game.nome}</span>
     </div>`).join('');
+
+  const headCards = Array.from(rTrack.querySelectorAll('.r-card:not(.is-clone)'));
+  if (!reduced && origRects.length === headCards.length) {
+    rWindow.classList.add('is-assembling');
+    headCards.forEach((card, idx) => {
+      const dest = card.getBoundingClientRect();
+      const src = origRects[idx];
+      const dx = src.left - dest.left;
+      const dy = src.top - dest.top;
+      const sx = src.width / Math.max(dest.width, 1);
+      const sy = src.height / Math.max(dest.height, 1);
+      card.style.transition = 'none';
+      card.style.transform = `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`;
+      card.style.zIndex = String(20 - idx);
+    });
+    void rTrack.offsetWidth;
+    requestAnimationFrame(() => {
+      headCards.forEach((card, idx) => {
+        card.style.transition = `transform 720ms cubic-bezier(.22,1,.36,1) ${idx * 35}ms, box-shadow 720ms ease`;
+        card.style.transform = 'none';
+        card.style.boxShadow = '0 10px 24px rgba(0,0,0,.14)';
+      });
+    });
+  }
 
   const winnerCard = rTrack.querySelector(`[data-slot="${targetSlot}"]`);
   const cardWidth = winnerCard.offsetWidth;
@@ -280,11 +315,16 @@ function spinRoulette() {
   const jitter = (Math.random() - 0.5) * (cardWidth * 0.28);
   const finalX = -(targetSlot * step - centerOffset + jitter);
 
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const introMs = reduced ? 20 : 680;
+  const introMs = reduced ? 20 : 980;
   const durationMs = reduced ? 40 : 3200;
 
   introTimer = setTimeout(() => {
+    rWindow.classList.remove('is-assembling');
+    headCards.forEach(card => {
+      card.style.transition = '';
+      card.style.boxShadow = '';
+      card.style.zIndex = '';
+    });
     rStatus.textContent = 'Girando...';
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
@@ -308,6 +348,8 @@ pickBtn.addEventListener('click', spinRoulette);
 rClose.addEventListener('click', () => {
   cancelRoulette();
   rPanel.hidden = true;
+  wrap.hidden = false;
+  if (soonNote) soonNote.hidden = false;
 });
 
 /* Tema */
