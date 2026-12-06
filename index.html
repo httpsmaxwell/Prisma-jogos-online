@@ -58,10 +58,10 @@ h1{margin:0;font-size:2rem;letter-spacing:-.03em}
 .app-actions button:active{transform:scale(.98)}
 .app-actions .pick-btn{background:var(--fg);color:var(--bg);border-color:var(--fg)}
 .app-actions .pick-btn:disabled{opacity:.65;cursor:wait;transform:none}
-.app-version{text-align:center;color:var(--muted);font-size:.78rem;margin:-8px 0 16px}
 .roulette-panel{margin:0 0 18px;padding:14px;border-radius:20px;background:var(--card);border:1px solid var(--line);animation:rouletteIn .28s ease}
 .roulette-panel[hidden]{display:none}
 @keyframes rouletteIn{from{opacity:0;transform:translateY(-8px) scale(.98)}to{opacity:1;transform:none}}
+@keyframes cardFloatIn{0%{opacity:0;transform:translateY(36px) scale(.86) rotate(-3deg)}65%{opacity:1;transform:translateY(-7px) scale(1.03) rotate(1deg)}100%{opacity:1;transform:none}}
 .roulette-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
 .roulette-title{font-size:.92rem;font-weight:700;color:var(--fg)}
 .roulette-close{border:1px solid var(--line);background:var(--bg);color:var(--muted);border-radius:10px;min-width:34px;min-height:34px;cursor:pointer;font:inherit;font-weight:700}
@@ -70,17 +70,11 @@ h1{margin:0;font-size:2rem;letter-spacing:-.03em}
 .roulette-pointer::before{content:"";position:absolute;top:0;left:50%;transform:translateX(-50%);border-left:7px solid transparent;border-right:7px solid transparent;border-top:8px solid var(--p1)}
 .roulette-track{display:flex;gap:10px;will-change:transform}
 .r-card{flex:0 0 132px;display:flex;flex-direction:column;border-radius:14px;background:var(--card);border:2px solid var(--line);overflow:hidden;transition:border-color .25s,transform .25s,box-shadow .25s}
+.r-card.is-entering{opacity:0;animation:cardFloatIn .52s cubic-bezier(.22,1,.36,1) forwards;animation-delay:calc(var(--i,0) * 55ms)}
 .r-card img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block;background:var(--bg)}
 .r-card span{padding:7px 8px;font-size:.78rem;font-weight:700;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.r-card.is-winner{border-color:var(--accent);transform:scale(1.04);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 25%,transparent)}
-.roulette-result{margin-top:12px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
-.roulette-result[hidden]{display:none}
-.roulette-picked{font-size:.94rem;font-weight:700}
-.roulette-actions{display:flex;flex-wrap:wrap;gap:8px}
-.roulette-go,.roulette-again{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:8px 16px;border-radius:11px;font:inherit;font-size:.86rem;font-weight:700;text-decoration:none;cursor:pointer}
-.roulette-go{background:var(--accent,var(--p1));color:#fff;border:none}
-.roulette-again{background:var(--bg);color:var(--fg);border:1px solid var(--line)}
-@media (prefers-reduced-motion:reduce){.roulette-panel{animation:none}.roulette-track{transition:none!important}}
+.r-card.is-winner{border-color:var(--accent);transform:scale(1.06);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 30%,transparent)}
+@media (prefers-reduced-motion:reduce){.roulette-panel,.r-card.is-entering{animation:none;opacity:1}.roulette-track{transition:none!important}}
 .cover{display:block;margin:-20px -20px 0;width:calc(100% + 40px);aspect-ratio:16/9;object-fit:cover;border-radius:20px 20px 0 0;background:var(--bg)}
 main{position:relative}
 @media (max-width:600px){
@@ -126,23 +120,15 @@ main{position:relative}
     <button type="button" class="pick-btn" id="pick-random-btn">🎲 Escolher aleatoriamente</button>
     <a href="/downloads/Prisma-1.0.2.apk" download>Baixar Prisma para Android</a>
   </div>
-  <p class="app-version">APK 1.0.2 · atualizado em 03/12/2026 · Android 7 ou superior</p>
 
   <section class="roulette-panel" id="roulette-panel" aria-live="polite" hidden>
     <div class="roulette-head">
-      <span class="roulette-title" id="roulette-status">Girando roleta de jogos...</span>
+      <span class="roulette-title" id="roulette-status">Formando a roleta...</span>
       <button type="button" class="roulette-close" id="roulette-close" aria-label="Fechar roleta">✕</button>
     </div>
     <div class="roulette-window" id="roulette-window">
       <div class="roulette-pointer" aria-hidden="true"></div>
       <div class="roulette-track" id="roulette-track"></div>
-    </div>
-    <div class="roulette-result" id="roulette-result" hidden>
-      <span class="roulette-picked" id="roulette-picked"></span>
-      <div class="roulette-actions">
-        <a class="roulette-go" id="roulette-go" href="#">Jogar agora ›</a>
-        <button type="button" class="roulette-again" id="roulette-again">Girar de novo</button>
-      </div>
     </div>
   </section>
 
@@ -246,23 +232,27 @@ const rPanel = document.getElementById('roulette-panel');
 const rWindow = document.getElementById('roulette-window');
 const rTrack = document.getElementById('roulette-track');
 const rStatus = document.getElementById('roulette-status');
-const rResult = document.getElementById('roulette-result');
-const rPicked = document.getElementById('roulette-picked');
-const rGo = document.getElementById('roulette-go');
-const rAgain = document.getElementById('roulette-again');
 const rClose = document.getElementById('roulette-close');
 let spinning = false;
+let introTimer = null;
 let spinTimer = null;
+let goTimer = null;
+
+function cancelRoulette() {
+  clearTimeout(introTimer);
+  clearTimeout(spinTimer);
+  clearTimeout(goTimer);
+  spinning = false;
+  pickBtn.disabled = false;
+}
 
 function spinRoulette() {
   if (spinning) return;
+  cancelRoulette();
   spinning = true;
-  clearTimeout(spinTimer);
   pickBtn.disabled = true;
-  rAgain.disabled = true;
-  rResult.hidden = true;
   rPanel.hidden = false;
-  rStatus.textContent = 'Colocando os jogos em fileira e girando...';
+  rStatus.textContent = 'Formando a roleta...';
 
   const copies = 5;
   const items = [];
@@ -277,7 +267,7 @@ function spinRoulette() {
   rTrack.style.transition = 'none';
   rTrack.style.transform = 'translateX(0px)';
   rTrack.innerHTML = items.map((item, idx) => `
-    <div class="r-card" data-slot="${idx}" style="--accent:${item.game.cor}">
+    <div class="r-card${idx < 7 ? ' is-entering' : ''}" data-slot="${idx}" style="--accent:${item.game.cor};--i:${idx}">
       <img src="${item.game.capa}" alt="">
       <span>${item.game.nome}</span>
     </div>`).join('');
@@ -291,37 +281,32 @@ function spinRoulette() {
   const finalX = -(targetSlot * step - centerOffset + jitter);
 
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const durationMs = reduced ? 60 : 3400;
+  const introMs = reduced ? 20 : 680;
+  const durationMs = reduced ? 40 : 3200;
 
-  requestAnimationFrame(() => {
+  introTimer = setTimeout(() => {
+    rStatus.textContent = 'Girando...';
     requestAnimationFrame(() => {
-      rTrack.style.transition = reduced ? 'none' : `transform ${durationMs}ms cubic-bezier(0.1, 0.85, 0.18, 1)`;
-      rTrack.style.transform = `translateX(${finalX}px)`;
+      requestAnimationFrame(() => {
+        rTrack.style.transition = reduced ? 'none' : `transform ${durationMs}ms cubic-bezier(0.1, 0.85, 0.18, 1)`;
+        rTrack.style.transform = `translateX(${finalX}px)`;
+      });
     });
-  });
 
-  spinTimer = setTimeout(() => {
-    const chosen = GAMES[winnerGameIndex];
-    winnerCard.classList.add('is-winner');
-    rStatus.textContent = 'Jogo sorteado!';
-    rPicked.textContent = `Caiu em: ${chosen.nome}`;
-    rGo.href = chosen.url;
-    rGo.textContent = `Jogar ${chosen.nome} ›`;
-    rGo.style.setProperty('--accent', chosen.cor);
-    rResult.hidden = false;
-    spinning = false;
-    pickBtn.disabled = false;
-    rAgain.disabled = false;
-  }, durationMs + 60);
+    spinTimer = setTimeout(() => {
+      const chosen = GAMES[winnerGameIndex];
+      winnerCard.classList.add('is-winner');
+      rStatus.textContent = `Caiu em: ${chosen.nome}! Entrando...`;
+      goTimer = setTimeout(() => {
+        window.location.href = chosen.url;
+      }, reduced ? 80 : 650);
+    }, durationMs + 50);
+  }, introMs);
 }
 
 pickBtn.addEventListener('click', spinRoulette);
-rAgain.addEventListener('click', spinRoulette);
 rClose.addEventListener('click', () => {
-  clearTimeout(spinTimer);
-  spinning = false;
-  pickBtn.disabled = false;
-  rAgain.disabled = false;
+  cancelRoulette();
   rPanel.hidden = true;
 });
 
