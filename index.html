@@ -53,8 +53,34 @@ h1{margin:0;font-size:2rem;letter-spacing:-.03em}
 .foot{text-align:center;color:var(--muted);font-size:.76rem;margin:28px 0 0;opacity:.75}
 .soon-note{margin:14px 0 0;padding:10px 14px;border:1px dashed var(--line);border-radius:14px;background:var(--card);color:var(--muted);font-size:.82rem;text-align:center}
 .app-actions{display:flex;justify-content:center;flex-wrap:wrap;gap:8px;margin:0 auto 16px}
-.app-actions a{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 18px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--fg);font:inherit;font-weight:700;text-decoration:none;cursor:pointer}
+.app-actions a,.app-actions button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:8px 18px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--fg);font:inherit;font-weight:700;text-decoration:none;cursor:pointer;transition:transform .15s,border-color .15s}
+.app-actions a:hover,.app-actions button:hover{border-color:var(--p1);transform:translateY(-1px)}
+.app-actions button:active{transform:scale(.98)}
+.app-actions .pick-btn{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.app-actions .pick-btn:disabled{opacity:.65;cursor:wait;transform:none}
 .app-version{text-align:center;color:var(--muted);font-size:.78rem;margin:-8px 0 16px}
+.roulette-panel{margin:0 0 18px;padding:14px;border-radius:20px;background:var(--card);border:1px solid var(--line);animation:rouletteIn .28s ease}
+.roulette-panel[hidden]{display:none}
+@keyframes rouletteIn{from{opacity:0;transform:translateY(-8px) scale(.98)}to{opacity:1;transform:none}}
+.roulette-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.roulette-title{font-size:.92rem;font-weight:700;color:var(--fg)}
+.roulette-close{border:1px solid var(--line);background:var(--bg);color:var(--muted);border-radius:10px;min-width:34px;min-height:34px;cursor:pointer;font:inherit;font-weight:700}
+.roulette-window{position:relative;overflow:hidden;border-radius:14px;background:var(--bg);border:1px solid var(--line);padding:14px 0;-webkit-mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent);mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent)}
+.roulette-pointer{position:absolute;top:0;bottom:0;left:50%;width:2px;background:linear-gradient(180deg,var(--p2),var(--p3),var(--p4),var(--p1));transform:translateX(-50%);z-index:3;pointer-events:none}
+.roulette-pointer::before{content:"";position:absolute;top:0;left:50%;transform:translateX(-50%);border-left:7px solid transparent;border-right:7px solid transparent;border-top:8px solid var(--p1)}
+.roulette-track{display:flex;gap:10px;will-change:transform}
+.r-card{flex:0 0 132px;display:flex;flex-direction:column;border-radius:14px;background:var(--card);border:2px solid var(--line);overflow:hidden;transition:border-color .25s,transform .25s,box-shadow .25s}
+.r-card img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block;background:var(--bg)}
+.r-card span{padding:7px 8px;font-size:.78rem;font-weight:700;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.r-card.is-winner{border-color:var(--accent);transform:scale(1.04);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 25%,transparent)}
+.roulette-result{margin-top:12px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+.roulette-result[hidden]{display:none}
+.roulette-picked{font-size:.94rem;font-weight:700}
+.roulette-actions{display:flex;flex-wrap:wrap;gap:8px}
+.roulette-go,.roulette-again{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:8px 16px;border-radius:11px;font:inherit;font-size:.86rem;font-weight:700;text-decoration:none;cursor:pointer}
+.roulette-go{background:var(--accent,var(--p1));color:#fff;border:none}
+.roulette-again{background:var(--bg);color:var(--fg);border:1px solid var(--line)}
+@media (prefers-reduced-motion:reduce){.roulette-panel{animation:none}.roulette-track{transition:none!important}}
 .cover{display:block;margin:-20px -20px 0;width:calc(100% + 40px);aspect-ratio:16/9;object-fit:cover;border-radius:20px 20px 0 0;background:var(--bg)}
 main{position:relative}
 @media (max-width:600px){
@@ -97,9 +123,29 @@ main{position:relative}
   </header>
 
   <div class="app-actions">
+    <button type="button" class="pick-btn" id="pick-random-btn">🎲 Escolher aleatoriamente</button>
     <a href="/downloads/Prisma-1.0.2.apk" download>Baixar Prisma para Android</a>
   </div>
   <p class="app-version">APK 1.0.2 · atualizado em 03/12/2026 · Android 7 ou superior</p>
+
+  <section class="roulette-panel" id="roulette-panel" aria-live="polite" hidden>
+    <div class="roulette-head">
+      <span class="roulette-title" id="roulette-status">Girando roleta de jogos...</span>
+      <button type="button" class="roulette-close" id="roulette-close" aria-label="Fechar roleta">✕</button>
+    </div>
+    <div class="roulette-window" id="roulette-window">
+      <div class="roulette-pointer" aria-hidden="true"></div>
+      <div class="roulette-track" id="roulette-track"></div>
+    </div>
+    <div class="roulette-result" id="roulette-result" hidden>
+      <span class="roulette-picked" id="roulette-picked"></span>
+      <div class="roulette-actions">
+        <a class="roulette-go" id="roulette-go" href="#">Jogar agora ›</a>
+        <button type="button" class="roulette-again" id="roulette-again">Girar de novo</button>
+      </div>
+    </div>
+  </section>
+
   <div class="games" id="games"></div>
   <p class="soon-note">Mais jogos em breve · novos jogos vão aparecer aqui.</p>
 
@@ -193,6 +239,91 @@ wrap.innerHTML = GAMES.map(g => `
     <div class="modes">${g.modos.map(m => `<span>${m}</span>`).join('')}</div>
     <div class="play"><span>Jogar</span><span aria-hidden="true">›</span></div>
   </a>`).join('');
+
+/* Roleta de escolha aleatória */
+const pickBtn = document.getElementById('pick-random-btn');
+const rPanel = document.getElementById('roulette-panel');
+const rWindow = document.getElementById('roulette-window');
+const rTrack = document.getElementById('roulette-track');
+const rStatus = document.getElementById('roulette-status');
+const rResult = document.getElementById('roulette-result');
+const rPicked = document.getElementById('roulette-picked');
+const rGo = document.getElementById('roulette-go');
+const rAgain = document.getElementById('roulette-again');
+const rClose = document.getElementById('roulette-close');
+let spinning = false;
+let spinTimer = null;
+
+function spinRoulette() {
+  if (spinning) return;
+  spinning = true;
+  clearTimeout(spinTimer);
+  pickBtn.disabled = true;
+  rAgain.disabled = true;
+  rResult.hidden = true;
+  rPanel.hidden = false;
+  rStatus.textContent = 'Colocando os jogos em fileira e girando...';
+
+  const copies = 5;
+  const items = [];
+  for (let c = 0; c < copies; c++) {
+    for (let i = 0; i < GAMES.length; i++) items.push({ game: GAMES[i], index: i });
+  }
+
+  const winnerGameIndex = Math.floor(Math.random() * GAMES.length);
+  const targetCopy = copies - 2;
+  const targetSlot = targetCopy * GAMES.length + winnerGameIndex;
+
+  rTrack.style.transition = 'none';
+  rTrack.style.transform = 'translateX(0px)';
+  rTrack.innerHTML = items.map((item, idx) => `
+    <div class="r-card" data-slot="${idx}" style="--accent:${item.game.cor}">
+      <img src="${item.game.capa}" alt="">
+      <span>${item.game.nome}</span>
+    </div>`).join('');
+
+  const winnerCard = rTrack.querySelector(`[data-slot="${targetSlot}"]`);
+  const cardWidth = winnerCard.offsetWidth;
+  const gap = 10;
+  const step = cardWidth + gap;
+  const centerOffset = rWindow.clientWidth / 2 - cardWidth / 2;
+  const jitter = (Math.random() - 0.5) * (cardWidth * 0.28);
+  const finalX = -(targetSlot * step - centerOffset + jitter);
+
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const durationMs = reduced ? 60 : 3400;
+
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      rTrack.style.transition = reduced ? 'none' : `transform ${durationMs}ms cubic-bezier(0.1, 0.85, 0.18, 1)`;
+      rTrack.style.transform = `translateX(${finalX}px)`;
+    });
+  });
+
+  spinTimer = setTimeout(() => {
+    const chosen = GAMES[winnerGameIndex];
+    winnerCard.classList.add('is-winner');
+    rStatus.textContent = 'Jogo sorteado!';
+    rPicked.textContent = `Caiu em: ${chosen.nome}`;
+    rGo.href = chosen.url;
+    rGo.textContent = `Jogar ${chosen.nome} ›`;
+    rGo.style.setProperty('--accent', chosen.cor);
+    rResult.hidden = false;
+    spinning = false;
+    pickBtn.disabled = false;
+    rAgain.disabled = false;
+  }, durationMs + 60);
+}
+
+pickBtn.addEventListener('click', spinRoulette);
+rAgain.addEventListener('click', spinRoulette);
+rClose.addEventListener('click', () => {
+  clearTimeout(spinTimer);
+  spinning = false;
+  pickBtn.disabled = false;
+  rAgain.disabled = false;
+  rPanel.hidden = true;
+});
 
 /* Tema */
 const store = {
