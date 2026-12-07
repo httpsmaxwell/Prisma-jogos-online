@@ -21,7 +21,15 @@ let ready = [false,false];
 
 function show(id) {
   for (const screen of screens) $(screen).classList.toggle('hide', screen !== id);
+  window.PrismaEmoji?.refresh();
 }
+window.PrismaEmoji?.init({
+  isVisible: () => !$('game').classList.contains('hide'),
+  isOnline: () => mode === 'online' && !!connection?.open,
+  send: m => connection?.send(m),
+  getMyName: () => session?.name || 'Você',
+  getPeerName: () => series?.names?.[other(perspective)] || 'Adversário',
+});
 
 let sound = true, audio;
 try { sound = localStorage.getItem('velha_sound') !== '0'; } catch {}
@@ -276,6 +284,7 @@ function connect(restore = null) {
       if (guest) connection.send({type:'hello',name:session.name});
     },
     onMessage(message) {
+      if (window.PrismaEmoji?.handleMessage(message)) return;
       if (!guest && message.type === 'hello') {
         session.key = incomingKey;
         waitingStorage.clear();

@@ -37,7 +37,14 @@ let onlineSession, moves = [], roundId = 0;
 let onlineNames = {mine:'', theirs:''};
 const buttons = [];
 const square = i => 'abcdefgh'[i % 8] + (8 - (i >> 3));
-const show = id => ['menu','setup','lobby','game'].forEach(key => $(key).classList.toggle('hide',key !== id));
+const show = id => { ['menu','setup','lobby','game'].forEach(key => $(key).classList.toggle('hide',key !== id)); window.PrismaEmoji?.refresh(); };
+window.PrismaEmoji?.init({
+  isVisible: () => !$('game').classList.contains('hide'),
+  isOnline: () => mode === 'online' && !!conn?.open,
+  send: m => conn?.send(m),
+  getMyName: () => onlineNames.mine || 'Você',
+  getPeerName: () => onlineNames.theirs || 'Adversário',
+});
 const canPlay = () => finished === null && !lost && (mode === 'local' || rules.turn() === own);
 const status = text => { $('lobby-status-join').textContent = text; };
 
@@ -407,6 +414,7 @@ function connect(host, saved = null) {
       }
     },
     onMessage(message) {
+      if (window.PrismaEmoji?.handleMessage(message)) return;
       if (!host && message.type === 'position') {
         restorePosition(message.position,false);
       } else if (host && message.type === 'hello' && !onlineSession.position) {

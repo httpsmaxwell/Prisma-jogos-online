@@ -120,6 +120,7 @@ canvas#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-in
 </style>
 <link rel="stylesheet" href="../prisma-accessibility.css">
 <script src="../prisma-recovery.js" defer></script>
+<script src="../prisma-emoji.js"></script>
 </head>
 <body>
 <main>
@@ -286,7 +287,15 @@ let connTimer = null, openTimer = null;
 const SCREENS = ['home', 'setup', 'lobby', 'invite', 'game'];
 function showScreen(name) {
   SCREENS.forEach(s => $('s-' + s).classList.toggle('hide', s !== name));
+  window.PrismaEmoji?.refresh();
 }
+window.PrismaEmoji?.init({
+  isVisible: () => !$('s-game').classList.contains('hide'),
+  isOnline: () => mode === 'on' && !!conn?.open,
+  send: m => conn?.send(m),
+  getMyName: () => (isHost ? names[0] : names[1]) || 'Você',
+  getPeerName: () => (isHost ? names[1] : names[0]) || 'Adversário',
+});
 
 /* ---------- Armazenamento de nome ---------- */
 const store = {
@@ -699,6 +708,7 @@ function wire(c) {
   });
   c.on('data', msg => {
     if (conn !== c || !msg || typeof msg !== 'object') return;
+    if (window.PrismaEmoji?.handleMessage(msg)) return;
     if (isHost) {
       if (msg.t === 'hello') {
         if (activeRoom.position) { showScreen('game'); $('meta').textContent = 'Online'; render(); sendState(); return; }

@@ -23,7 +23,15 @@ const shown = new Map(); // cartas que já estão na mesa, para animar só as no
 
 function show(screen) {
   screens.forEach(id => $(id).classList.toggle('hide', id !== screen));
+  window.PrismaEmoji?.refresh();
 }
+window.PrismaEmoji?.init({
+  isVisible: () => !$('game').classList.contains('hide'),
+  isOnline: () => mode === 'online' && !!table?.open,
+  send: m => table?.send(m),
+  getMyName: () => state?.names?.[seat] || 'Você',
+  getPeerName: () => state?.names?.[1 - seat] || 'Adversário',
+});
 
 function el(tag, className, text = '') {
   const node = document.createElement(tag);
@@ -405,6 +413,7 @@ function connect(asHost, restore = null) {
       }
     },
     onMessage(message) {
+      if (window.PrismaEmoji?.handleMessage(message)) return;
       if (asHost && message.type === 'hello' && !match) {
         savedOnline.guestKey = connectingKey;
         roomReturn.clear();

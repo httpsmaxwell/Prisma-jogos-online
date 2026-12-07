@@ -136,6 +136,7 @@ canvas#fx{background:transparent;border:0;border-radius:0}
 </style>
 <link rel="stylesheet" href="../prisma-accessibility.css">
 <script src="../prisma-recovery.js" defer></script>
+<script src="../prisma-emoji.js"></script>
 </head>
 <body>
 <main>
@@ -470,7 +471,15 @@ function showScreen(name) {
   ['home','setup','lobby','invite','game'].forEach(s => $('screen-' + s).classList.toggle('hide', s !== name));
   if (name === 'lobby' || (name === 'game' && online)) lockOn(); else lockOff();
   if (name === 'game') { resize(); requestAnimationFrame(() => { resize(); draw(); maybeAutoFill(); }); }
+  window.PrismaEmoji?.refresh();
 }
+window.PrismaEmoji?.init({
+  isVisible: () => !$('screen-game').classList.contains('hide'),
+  isOnline: () => online && !!conn?.open,
+  send: m => conn?.send(m),
+  getMyName: () => $('n1')?.value?.trim() || $('invite-name')?.value?.trim() || 'Você',
+  getPeerName: () => 'Adversário',
+});
 
 /* ---------- Nome salvo e navegação entre etapas ---------- */
 const sn = store.get('pontinhos_name');
@@ -957,6 +966,7 @@ function setupConnection(c, isHost) {
   });
   c.on('data', msg => {
     if (conn !== c || !msg || typeof msg !== 'object') return;
+    if (window.PrismaEmoji?.handleMessage(msg)) return;
     if (msg.type === 'hello' && isHost) {
         if (activeRoom.position) { room = {p1:true}; resetTurnTimer(); showScreen('game'); pushState(); ui(); draw(); return; }
         activeRoom.key = c.metadata.resume;
