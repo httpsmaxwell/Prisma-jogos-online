@@ -21,21 +21,7 @@
   const trigger = document.querySelector('[data-tutorial]');
   if (!trigger) return;
   const [name, steps] = content[trigger.dataset.tutorial];
-  const style = document.createElement('style');
-  style.textContent = `
-    .pt-dialog{margin:auto;width:calc(100% - 32px);max-width:460px;max-height:85dvh;overflow:auto;padding:24px 20px;border:1px solid var(--line);border-radius:20px;background:var(--card);color:var(--fg);font:inherit;user-select:text}
-    .pt-dialog::backdrop{background:#0009}
-    .pt-head,.pt-actions{display:flex;align-items:center;justify-content:space-between;gap:10px}
-    .pt-head small,.pt-count{color:var(--muted);font-size:.8rem}
-    .pt-dialog h2{text-align:left;font-size:1.25rem;margin:12px 0}
-    .pt-art{padding:18px;margin:16px 0;border-radius:14px;background:var(--bg);color:var(--p1);text-align:center;font-size:1.8rem;letter-spacing:.08em}
-    .pt-dialog p{font-size:.94rem;line-height:1.65;margin:0 0 22px}
-    .pt-actions button{flex:1;min-height:44px}
-    .pt-dialog button:focus-visible{outline:3px solid var(--p1);outline-offset:3px}
-    .pt-trigger{display:flex;margin:8px auto 0;align-items:center;justify-content:center;gap:7px;background:transparent;color:var(--muted);border:1px solid var(--line);border-radius:12px;padding:8px 14px;min-height:40px;font:inherit;font-size:.85rem;cursor:pointer}
-    .pt-trigger:hover{color:var(--p1);border-color:var(--p1)}
-  `;
-  document.head.append(style);
+
   const dialog = document.createElement('dialog');
   dialog.className = 'pt-dialog';
   dialog.setAttribute('aria-labelledby', 'pt-title');
