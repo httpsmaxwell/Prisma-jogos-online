@@ -260,7 +260,49 @@ let spinning = false;
 let introTimer = null;
 let spinTimer = null;
 let goTimer = null;
+let tickRaf = 0;
 let flyLayer = null;
+let audioCtx = null;
+
+function ensureAudio() {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return null;
+    if (!audioCtx) audioCtx = new Ctx();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    return audioCtx;
+  } catch (e) { return null; }
+}
+
+function playTone(freq, dur, type = 'triangle', gainPeak = 0.05, delay = 0, freqEnd = 0) {
+  const ctx = ensureAudio();
+  if (!ctx) return;
+  const now = ctx.currentTime + delay;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, now);
+  if (freqEnd > 0) osc.frequency.exponentialRampToValueAtTime(freqEnd, now + dur);
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.linearRampToValueAtTime(gainPeak, now + 0.008);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(now);
+  osc.stop(now + dur + 0.02);
+}
+
+function playRiseSound() {
+  [392, 440, 493.88, 587.33].forEach((f, i) => playTone(f, 0.11, 'sine', 0.038, i * 0.075));
+}
+
+function playTickSound() {
+  playTone(960 + Math.random() * 110, 0.032, 'triangle', 0.055, 0, 540);
+}
+
+function playWinSound() {
+  [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => playTone(f, 0.24, 'triangle', 0.06, i * 0.07));
+}
 
 function clearFlyLayer() {
   if (flyLayer) { flyLayer.remove(); flyLayer = null; }
@@ -270,6 +312,7 @@ function cancelRoulette() {
   clearTimeout(introTimer);
   clearTimeout(spinTimer);
   clearTimeout(goTimer);
+  cancelAnimationFrame(tickRaf);
   clearFlyLayer();
   spinning = false;
   pickBtn.disabled = false;
@@ -279,6 +322,7 @@ function cancelRoulette() {
 function spinRoulette() {
   if (spinning) return;
   cancelRoulette();
+  ensureAudio();
   spinning = true;
   pickBtn.disabled = true;
 
@@ -337,6 +381,7 @@ function spinRoulette() {
     });
 
     void flyLayer.offsetWidth;
+    if (!reduced) playRiseSound();
     requestAnimationFrame(() => {
       flyNodes.forEach(({ el, visibleInWindow }, idx) => {
         const delay = idx * 28;
@@ -366,20 +411,34 @@ function spinRoulette() {
     rWindow.classList.remove('is-assembling');
     clearFlyLayer();
     rStatus.textContent = 'Girando...';
+    let lastTickSlot = -1;
+    const trackTicks = () => {
+      if (!spinning) return;
+      const m = new DOMMatrixReadOnly(getComputedStyle(rTrack).transform);
+      const slot = Math.round((centerOffset - m.m41) / step);
+      if (slot !== lastTickSlot) {
+        lastTickSlot = slot;
+        playTickSound();
+      }
+      tickRaf = requestAnimationFrame(trackTicks);
+    };
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
         rTrack.style.transition = reduced ? 'none' : `transform ${durationMs}ms cubic-bezier(0.22, 0.9, 0.2, 1)`;
         rTrack.style.transform = `translateX(${finalX}px)`;
+        if (!reduced) tickRaf = requestAnimationFrame(trackTicks);
       });
     });
 
     spinTimer = setTimeout(() => {
+      cancelAnimationFrame(tickRaf);
       const chosen = GAMES[winnerGameIndex];
       winnerCard.classList.add('is-winner');
       rStatus.textContent = `Caiu em: ${chosen.nome}! Entrando...`;
+      if (!reduced) playWinSound();
       goTimer = setTimeout(() => {
         window.location.href = chosen.url;
-      }, reduced ? 80 : 620);
+      }, reduced ? 80 : 750);
     }, durationMs + 50);
   }, introMs);
 }
