@@ -784,7 +784,7 @@ $('snd-btn').onclick = () => {
 };
 
 /* ---------- Tema ---------- */
-const savedTheme = store.get('bn_theme');
+const savedTheme = store.get('prisma_theme') || store.get('bn_theme');
 if (savedTheme) document.documentElement.dataset.theme = savedTheme;
 function syncThemeMeta() {
   const ds = document.documentElement.dataset.theme;
@@ -797,7 +797,7 @@ function toggleTheme() {
   const dark = ds ? ds === 'dark' : matchMedia('(prefers-color-scheme:dark)').matches;
   const next = dark ? 'light' : 'dark';
   document.documentElement.dataset.theme = next;
-  store.set('bn_theme', next);
+  store.set('prisma_theme', next);
   syncThemeMeta();
 }
 $('theme-top-btn').onclick = toggleTheme;

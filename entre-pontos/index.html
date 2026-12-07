@@ -1547,7 +1547,7 @@ function paintTap() {
 }
 $('tap-btn').onclick = () => { confirmTap = !confirmTap; store.set('pontinhos_tap', confirmTap ? '1' : '0'); hover = null; dragging = false; paintTap(); if (H) { updateMsg(); draw(); } };
 
-const th = store.get('pontinhos_theme');
+const th = store.get('prisma_theme') || store.get('pontinhos_theme');
 if (th) document.documentElement.dataset.theme = th;
 function syncThemeMeta() {
   const ds = document.documentElement.dataset.theme;
@@ -1560,7 +1560,7 @@ function toggleTheme() {
   const dark = ds ? ds === 'dark' : matchMedia('(prefers-color-scheme:dark)').matches;
   const t = dark ? 'light' : 'dark';
   document.documentElement.dataset.theme = t;
-  store.set('pontinhos_theme', t);
+  store.set('prisma_theme', t);
   syncThemeMeta();
   if (H) draw();
 }
