@@ -274,34 +274,40 @@ function ensureAudio() {
   } catch (e) { return null; }
 }
 
-function playTone(freq, dur, type = 'triangle', gainPeak = 0.05, delay = 0, freqEnd = 0) {
+function playTone(freq, dur, type = 'sine', gainPeak = 0.05, delay = 0, freqEnd = 0, cutoff = 2400) {
   const ctx = ensureAudio();
   if (!ctx) return;
   const now = ctx.currentTime + delay;
   const osc = ctx.createOscillator();
+  const filter = ctx.createBiquadFilter();
   const gain = ctx.createGain();
   osc.type = type;
   osc.frequency.setValueAtTime(freq, now);
   if (freqEnd > 0) osc.frequency.exponentialRampToValueAtTime(freqEnd, now + dur);
+  filter.type = 'lowpass';
+  filter.frequency.setValueAtTime(cutoff, now);
   gain.gain.setValueAtTime(0.0001, now);
-  gain.gain.linearRampToValueAtTime(gainPeak, now + 0.008);
+  gain.gain.linearRampToValueAtTime(gainPeak, now + 0.006);
   gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
-  osc.connect(gain);
+  osc.connect(filter);
+  filter.connect(gain);
   gain.connect(ctx.destination);
   osc.start(now);
   osc.stop(now + dur + 0.02);
 }
 
+const TICK_NOTES = [392.0, 440.0, 493.88, 523.25, 587.33, 659.25];
 function playRiseSound() {
-  [392, 440, 493.88, 587.33].forEach((f, i) => playTone(f, 0.11, 'sine', 0.038, i * 0.075));
+  [329.63, 392.0, 493.88, 587.33].forEach((f, i) => playTone(f, 0.16, 'sine', 0.04, i * 0.075, 0, 1800));
 }
 
-function playTickSound() {
-  playTone(960 + Math.random() * 110, 0.032, 'triangle', 0.055, 0, 540);
+function playTickSound(stepIndex = 0) {
+  const note = TICK_NOTES[Math.abs(stepIndex) % TICK_NOTES.length];
+  playTone(note * 1.15, 0.055, 'sine', 0.048, 0, note * 0.88, 1500);
 }
 
 function playWinSound() {
-  [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => playTone(f, 0.24, 'triangle', 0.06, i * 0.07));
+  [523.25, 659.25, 783.99, 1174.66].forEach((f, i) => playTone(f, 0.34, 'sine', 0.055, i * 0.065, 0, 2600));
 }
 
 function clearFlyLayer() {
@@ -418,7 +424,7 @@ function spinRoulette() {
       const slot = Math.round((centerOffset - m.m41) / step);
       if (slot !== lastTickSlot) {
         lastTickSlot = slot;
-        playTickSound();
+        playTickSound(slot);
       }
       tickRaf = requestAnimationFrame(trackTicks);
     };
