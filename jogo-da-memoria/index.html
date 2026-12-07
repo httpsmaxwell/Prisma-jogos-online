@@ -290,12 +290,13 @@ const PEER_CONFIG = {
   }
 };
 
+const MISMATCH_VIEW_MS = 1800;
 const SYMBOLS = [
-  {icon:'⚓',name:'Âncora'},{icon:'🧭',name:'Bússola'},{icon:'🗼',name:'Farol'},{icon:'⛵',name:'Vela'},
-  {icon:'🌊',name:'Maré'},{icon:'⭐',name:'Estrela'},{icon:'🔷',name:'Losango'},{icon:'🔺',name:'Prisma'},
-  {icon:'⚫',name:'Círculo'},{icon:'⬛',name:'Bloco'},{icon:'❖',name:'Cruz'},{icon:'◈',name:'Núcleo'},
-  {icon:'☼',name:'Sol'},{icon:'☾',name:'Lua'},{icon:'⚑',name:'Bandeira'},{icon:'✦',name:'Faísca'},
-  {icon:'⬡',name:'Hexágono'},{icon:'▣',name:'Grade'}
+  {icon:'🐶',name:'Cachorro'},{icon:'🦊',name:'Raposa'},{icon:'🐼',name:'Panda'},{icon:'🦁',name:'Leão'},
+  {icon:'🐸',name:'Sapo'},{icon:'🦋',name:'Borboleta'},{icon:'🐙',name:'Polvo'},{icon:'🐢',name:'Tartaruga'},
+  {icon:'🍉',name:'Melancia'},{icon:'🍍',name:'Abacaxi'},{icon:'🍒',name:'Cereja'},{icon:'🍇',name:'Uva'},
+  {icon:'🚀',name:'Foguete'},{icon:'🎸',name:'Guitarra'},{icon:'⚽',name:'Futebol'},{icon:'🎁',name:'Presente'},
+  {icon:'🌈',name:'Arco-íris'},{icon:'🔥',name:'Fogo'}
 ];
 
 /* ---------- Configuração escolhida no menu ---------- */
@@ -480,7 +481,7 @@ function pick(i) {
     extra = ` Bônus de +1 para ${names[other - 1]} por erro em carta vista!`;
   }
   G.lastMsg = `Não combinou (${A.name} e ${B.name}).${extra}`;
-  schedule(resolveMismatch, 1150);
+  schedule(resolveMismatch, MISMATCH_VIEW_MS);
   return true;
 }
 
@@ -604,7 +605,7 @@ function wire(c) {
     if (window.PrismaEmoji?.handleMessage(msg)) return;
     if (isHost) {
       if (msg.t === 'hello') {
-        if (activeRoom.position) { showScreen('game'); setMeta(); step(); if (G.locked) schedule(resolveMismatch,1150); return; }
+        if (activeRoom.position) { showScreen('game'); setMeta(); step(); if (G.locked) schedule(resolveMismatch, MISMATCH_VIEW_MS); return; }
         activeRoom.key = c.metadata.resume;
         roomReturn.clear();
         names = [$('n1').value.trim() || 'Anfitrião', String(msg.name || 'Convidado(a)').slice(0, 14)];

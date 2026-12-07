@@ -194,6 +194,7 @@ canvas#fx{background:transparent;border:0;border-radius:0}
   </div>
 
   <button id="open-manual-join" class="lk" type="button">Tenho um código de sala</button>
+  <button class="pt-trigger" type="button" data-tutorial="entre-pontos">ⓘ Tutorial · Como jogar</button>
 </section>
 
 <!-- TELA 2: Configuração contextual -->
@@ -1595,5 +1596,6 @@ if (savedRoom?.guest) {
 }
 else if (/^pontinhos-[a-z0-9]+$/.test(h0)) openInviteScreen(h0); else showScreen('home');
 </script>
+<script src="../prisma-tutorial.js" defer></script>
 </body>
 </html>
