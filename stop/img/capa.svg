@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600" role="img" aria-labelledby="title"><title id="title">Stop: uma letra, várias ideias</title>
+<rect width="800" height="600" fill="#f3ead7"/>
+<path d="M0 85 115 0h40L0 119zm800 411L685 600h-43l158-144z" fill="#df504b"/>
+<path d="M0 519 111 600H0zm800-438L695 0h105z" fill="#2b60ca"/>
+<g transform="translate(168 86) rotate(-5 218 206)">
+<rect x="14" y="15" width="443" height="424" rx="24" fill="#252525"/>
+<rect width="443" height="424" rx="24" fill="#fffbf0" stroke="#252525" stroke-width="7"/>
+<path d="M0 93h443M110 93v307m111-307v307m111-307v307M18 171h407M18 247h407M18 323h407" stroke="#d8cfba" stroke-width="4"/>
+<rect x="26" y="22" width="75" height="49" rx="10" fill="#2b60ca"/>
+<text x="63" y="58" text-anchor="middle" font-family="system-ui,sans-serif" font-size="38" font-weight="800" fill="#fffbf0">A</text>
+<path d="M131 43h151m-151 21h93" stroke="#252525" stroke-width="8" stroke-linecap="round"/>
+<g stroke="#2b60ca" stroke-width="8" stroke-linecap="round"><path d="m32 128 12 12 26-29m73 17 12 12 26-29m73 17 12 12 26-29m-248 96 12 12 26-29m73 17 12 12 26-29m73 17 12 12 26-29m73 17 12 12 26-29m-359 96 12 12 26-29m184 17 12 12 26-29"/></g>
+<path d="m140 277 27 28m0-28-27 28" stroke="#df504b" stroke-width="8" stroke-linecap="round"/>
+<path d="M35 369h235" stroke="#252525" stroke-width="7" stroke-linecap="round"/>
+</g>
+<g transform="translate(604 113) rotate(27)"><rect x="-16" width="32" height="284" rx="7" fill="#2b60ca" stroke="#252525" stroke-width="5"/><path d="m-16 280 16 53 16-53" fill="#dfbb7c" stroke="#252525" stroke-width="5"/><path d="m-6 314 6 19 6-19" fill="#252525"/><rect x="-16" y="-23" width="32" height="42" rx="7" fill="#df504b" stroke="#252525" stroke-width="5"/></g>
+<path d="m632 387 52 22 22 52-22 52-52 22-52-22-22-52 22-52z" fill="#df504b" stroke="#252525" stroke-width="6"/>
+<text x="632" y="475" text-anchor="middle" font-family="system-ui,sans-serif" font-weight="850" font-size="35" fill="#fffbf0">STOP</text>
+</svg>

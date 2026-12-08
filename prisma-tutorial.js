@@ -36,6 +36,13 @@
       ['Complete uma linha', 'Vence quem colocar três símbolos iguais na horizontal, na vertical ou na diagonal. Se as nove casas forem preenchidas sem uma linha vencedora, a rodada empata.', 'X X X'],
       ['Bloqueie e tente de novo', 'Antes de jogar, veja se o adversário já tem dois símbolos numa linha. Bloqueie a terceira casa. O símbolo que começa alterna a cada rodada: X nas ímpares e O nas pares.', '🛡️']
     ]],
+    stop: ['Stop (Adedonha)', [
+      ['Entre com seus amigos', 'Crie uma sala ou entre por código ou link. O líder escolhe as rodadas e inicia quando houver pelo menos duas pessoas. A partida não começa sozinha.', 'A → Z'],
+      ['Uma letra, 12 categorias', 'Todos recebem a mesma letra e 12 categorias sorteadas. Digite suas respostas: elas ficam escondidas até a revisão. As letras não se repetem na mesma partida.', '✎'],
+      ['Chame STOP', 'A rodada dura 120 segundos por padrão. O botão STOP libera após 30 segundos; qualquer pessoa pode encerrá-la, mesmo sem preencher tudo. Se ninguém chamar, o relógio encerra a rodada.', '⏱'],
+      ['Revise e pontue', 'Resposta válida exclusiva vale 10 pontos; repetida na mesma categoria, 5; vazia ou inválida, 0. Conteste respostas duvidosas e vote dentro do prazo mostrado. As penalidades são descontadas do placar.', '10 · 5 · 0'],
+      ['Fique na rodada', 'Sair da tela durante o preenchimento desconta 2 pontos por saída detectada. Trocar de aba ou aplicativo pode ser detectado; abrir o teclado e uma queda de internet não contam como saída. Ao voltar, tente retomar a mesma sala.', '−2']
+    ]],
     blackjack: ['Blackjack (21)', [
       ['Chegue perto de 21', 'O objetivo é ter a melhor mão sem passar de 21. Cartas de 2 a 10 valem o número indicado; J, Q e K valem 10. O Ás vale 1 ou 11, conforme for melhor para sua mão.', 'A + K = 21'],
       ['Pedir ou parar', 'Na sua vez, peça outra carta para aumentar o total ou pare para manter sua mão. Passou de 21? Você estourou. Um Ás com uma carta de valor 10 nas duas cartas iniciais forma um blackjack, que supera um 21 com mais cartas.', '🃏'],
@@ -55,6 +62,7 @@
     xadrez: ['Mova a torre', 'Selecione a torre em A1 e escolha A4 para avançar em linha reta. As casas entre elas estão livres neste recorte.'],
     'jogo-da-memoria': ['Vire um par', 'Vire duas cartas para encontrar um par. Se forem diferentes, use Virar para baixo para continuar esta demonstração no seu ritmo.'],
     'jogo-da-velha': ['Complete a linha de X', 'Você é X. Escolha uma casa vazia para completar a linha do topo e vencer esta demonstração.'],
+    stop: ['Experimente uma resposta', 'Neste exercício, a letra é B e a categoria é Animal. Digite Baleia para conhecer o preenchimento. Não altera uma partida real.'],
     blackjack: ['Experimente pedir e parar', 'Você começa com 16. Peça uma carta ou pare para comparar sua mão com um dealer de 19. Esta é só uma demonstração, sem alterar suas partidas.']
   };
   steps.push([...exercises[game], '']);
@@ -274,6 +282,12 @@
           feedback.textContent = i === 2 ? 'Três X na horizontal: você venceu! Linhas verticais e diagonais também valem.' : 'Você marcou uma casa, mas não completou três. Tente novamente: a casa livre no topo à direita fecha a linha de X.';
         };
       });
+    } else if(game === 'stop') {
+      const label=document.createElement('label');label.textContent='Animal com B';label.htmlFor='pt-stop-answer';
+      const input=document.createElement('input');input.id='pt-stop-answer';input.type='text';input.autocomplete='off';input.spellcheck=false;input.setAttribute('autocorrect','off');input.placeholder='Digite Baleia';input.maxLength=60;
+      const check=button('Conferir resposta',()=>{const value=input.value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();feedback.textContent=value==='baleia'?'Baleia começa com B e é um animal. Se for válida e só você a usar, vale 10 pontos; se outra pessoa também usar, vale 5.':'Tente escrever Baleia. Na partida, todos revisam se a resposta pertence à categoria.';});
+      input.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();check.click();}});
+      stage.className='pt-stop';stage.append(label,input,check);
     }
     function grid(columns, count, setup) {
       stage.className = 'pt-demo-grid';

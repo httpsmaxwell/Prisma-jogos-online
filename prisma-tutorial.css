@@ -47,3 +47,7 @@ button.pt-trigger:focus-visible{outline:3px solid var(--p1);outline-offset:3px}
 .pt-dialog .pt-demo-grid .pt-water{border-style:dashed}
 .pt-dialog .pt-demo-grid button:disabled{opacity:.8;cursor:default}
 .pt-dialog .pt-cover{margin:8px 0;min-height:44px}
+.pt-stop{display:grid;gap:10px;text-align:left}
+.pt-stop label{font-size:.9rem;font-weight:600}
+.pt-stop input{width:100%;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--fg);padding:10px 12px;font:inherit}
+.pt-stop button{min-height:44px;margin-top:4px}

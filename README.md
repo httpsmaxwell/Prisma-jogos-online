@@ -16,12 +16,13 @@ Hub de jogos para jogar com amigos ou contra o computador. Jogue pelo navegador,
 | **Xadrez** | Proteja seu rei e dê xeque-mate. | Online (P2P), contra o computador e 2 jogadores locais |
 | **Blackjack (21)** | Peça cartas ou pare para chegar perto de 21, sem apostas. | Online (duelo direto), contra o dealer e 1v1 local |
 | **Jogo da Velha** | Faça três em linha, coluna ou diagonal. | Online (P2P), contra o computador e 2 jogadores locais |
+| **Stop (Adedonha)** | Uma letra e 12 categorias por rodada, com revisão e votação. | Online em grupo |
 
 No Blackjack online, cada pessoa joga uma mão e enfrenta diretamente a outra: vence quem chegar mais perto de 21 sem estourar; o dealer não participa. No 1v1 local, as duas mãos enfrentam o dealer e também são comparadas entre si. Contra o computador, você joga contra o dealer. Nos modos com dealer, ele compra até chegar a 17 e para com qualquer 17, inclusive com ás valendo 11.
 
 ## Recursos de uso
 
-- Tutoriais com regras e demonstração prática nos oito jogos.
+- Tutoriais com regras e demonstração prática nos nove jogos.
 - Indicação simples da vez; a última jogada permanece visível por 1,4 s antes da animação de resultado (2 s) e do popup de revanche/saída.
 - No online, pedido e aceite de revanche entre os participantes.
 - Nome e opções de configuração lembrados neste navegador.
@@ -30,6 +31,12 @@ No Blackjack online, cada pessoa joga uma mão e enfrenta diretamente a outra: v
 - Troca de jogo com o mesmo amigo após convite e aceite dos dois, sem compartilhar outro link; indicador de conexão nas salas online.
 - Desafios contra a IA em Connect Four e Memória; temas de animais, comidas e objetos nas cartas da Memória.
 - Proteção ao passar o aparelho nas partidas locais de Naval e Blackjack.
+
+## Stop (Adedonha)
+
+O líder configura e inicia a partida com pelo menos duas pessoas. Cada rodada sorteia 12 categorias entre 60 e uma letra ainda não usada. O padrão é 120 segundos, com STOP liberado após 30. Respostas só são reveladas na revisão com votação por tempo limitado. Respostas válidas exclusivas valem 10, repetidas 5 e inválidas 0; cada saída detectada durante o preenchimento desconta 2 pontos.
+
+O jogo usa PeerJS e dados locais de retomada. Não há limite artificial de participantes; a capacidade prática depende dos dispositivos e da rede. Veja [a documentação do Stop](stop/README.md) para regras de votação, recuperação e limites técnicos.
 
 ## Instalar no Android
 
@@ -74,6 +81,7 @@ prisma/
 │   └── vendor/             # chess.js incluído localmente
 ├── blackjack/             # Mesa de 21, regras e conexão online
 ├── jogo-da-velha/          # Tabuleiro 3×3, IA, salas por convite e capa (og.jpg)
+├── stop/                  # Stop em grupo, catálogo de categorias, regras e reconexão
 ├── prisma-accessibility.css # Ajustes comuns de acessibilidade e toque
 ├── prisma-recovery.js     # Ações comuns para recuperar convites
 ├── tabuleiro/              # Base compartilhada de Damas e Xadrez

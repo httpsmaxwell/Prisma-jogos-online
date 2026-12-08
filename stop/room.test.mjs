@@ -1,0 +1,186 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {EventEmitter} from 'node:events';
+import {connectStop, readStopSession} from './room.mjs';
+
+class MemoryStorage {
+  values=new Map();
+  getItem(key){return this.values.get(key) ?? null;}
+  setItem(key,value){this.values.set(key,String(value));}
+  removeItem(key){this.values.delete(key);}
+}
+class Channel extends EventEmitter {
+  open=false;closed=false;
+  constructor(owner,peer,metadata){super();this.owner=owner;this.peer=peer;this.metadata=metadata;}
+  send(packet){if(!this.open)return;this.owner.sent.push({to:this.peer,packet:structuredClone(packet)});queueMicrotask(()=>{if(this.other?.open)this.other.emit('data',structuredClone(packet));});}
+  close(){if(this.closed)return;this.closed=true;this.open=false;this.emit('close');this.other?.close();}
+}
+class FakePeer extends EventEmitter {
+  static peers=new Map();
+  open=false;destroyed=false;channels=[];sent=[];
+  constructor(id){super();this.id=id;setTimeout(()=>{if(this.destroyed)return;if(FakePeer.peers.has(id)){this.emit('error',{type:'unavailable-id'});return;}FakePeer.peers.set(id,this);this.open=true;this.emit('open',id);},0);}
+  connect(id,{metadata}={}){
+    const channel=new Channel(this,id,metadata);this.channels.push(channel);
+    setTimeout(()=>{const remote=FakePeer.peers.get(id);if(this.destroyed || !remote?.open){this.emit('error',{type:'peer-unavailable'});channel.close();return;}
+      const incoming=new Channel(remote,this.id,metadata);remote.channels.push(incoming);channel.other=incoming;incoming.other=channel;
+      remote.emit('connection',incoming);channel.open=incoming.open=true;channel.emit('open');incoming.emit('open');
+    },0);return channel;
+  }
+  reconnect(){if(!this.destroyed)this.emit('open',this.id);}
+  destroy(){if(this.destroyed)return;this.destroyed=true;this.open=false;if(FakePeer.peers.get(this.id)===this)FakePeer.peers.delete(this.id);for(const channel of this.channels)channel.close();this.emit('close');}
+}
+async function until(predicate,message,timeout=9000){const start=Date.now();while(!predicate()){if(Date.now()-start>timeout)throw Error('Timed out: '+message);await new Promise(resolve=>setTimeout(resolve,12));}}
+function participant(options={}){
+  const state={view:null,session:null,errors:[],statuses:[],leader:false};
+  const storage=options.storage || new MemoryStorage();
+  const room=connectStop({Peer:FakePeer,name:'Jogador',...options,storage,onState:view=>state.view=view,
+    onSession:session=>state.session=session,onError:error=>state.errors.push(error),onStatus:text=>state.statuses.push(text),onLeadership:value=>state.leader=value});
+  return {room,state,storage};
+}
+const context = view => ({round:view.round,roundId:view.roundId,matchId:view.matchId});
+function cleanup(t,clients){t.after(()=>{for(const client of clients)client.room.close({leave:false});for(const peer of [...FakePeer.peers.values()])peer.destroy();});}
+
+test('group lobby, leader-only manual start, private snapshots, bound commands and outing dedup',async t=>{
+  let clock=100000;
+  const host=participant({name:'Ana',now:()=>clock});const clients=[host];cleanup(t,clients);
+  await until(()=>host.room.connected,'host ready');
+  const guests=['Beto','Caio','Dani'].map(name=>participant({name,code:host.room.code,now:()=>clock}));clients.push(...guests);
+  await until(()=>clients.every(client=>client.state.view?.players.length===4),'roster of four');
+  assert(clients.every(client=>client.state.view.phase==='lobby'),'does not start automatically');
+  assert.equal(guests[0].room.send({type:'start',actorId:host.room.identity.id}),true);
+  await new Promise(resolve=>setTimeout(resolve,80));assert.equal(host.state.view.phase,'lobby');
+  assert(host.room.send({type:'configure',config:{rounds:2,roundMs:120000,stopLockMs:30000,reviewMs:60000}}));
+  assert(host.room.send({type:'start'}));
+  await until(()=>clients.every(client=>client.state.view?.phase==='writing'),'writing');
+  const guest=guests[0], view=guest.state.view, category=view.categories[0].id;
+  const answer=view.letter+' segredo privado';
+  assert(guest.room.send({type:'draft',...context(view),revision:1,answers:{[category]:answer},salt:crypto.randomUUID()}));
+  await until(()=>guest.state.view.ownRevision===1,'draft ack');
+  assert.equal(host.state.view.answers.length,0);
+  assert(!JSON.stringify(guests[1].state.view).includes(answer));
+  assert(!JSON.stringify(guests[1].state.session.recovery).includes(answer));
+  const packets=[...FakePeer.peers.values()].flatMap(peer=>peer.sent).filter(entry=>entry.to===guests[1].room.peerId);
+  assert(!JSON.stringify(packets).includes(answer),'other recipient wire payload does not contain draft');
+  assert.equal(guest.room.send({type:'set-score',score:99999}),false);
+  assert(guest.room.send({type:'stop',...context(view)}));
+  await new Promise(resolve=>setTimeout(resolve,80));assert.equal(host.state.view.phase,'writing','early STOP rejected');
+  clock+=31000;
+  const outing={type:'outing',...context(view),eventId:crypto.randomUUID(),at:clock};
+  guest.room.send(outing);guest.room.send(outing);
+  await until(()=>guest.state.view.ownOutingIds.length===1,'one outing');
+  assert.equal(guest.state.view.players.find(player=>player.id===guest.room.identity.id).roundPenalty,2);
+  assert(guest.room.send({type:'stop',...context(view)}));
+  await until(()=>clients.every(client=>client.state.view?.phase==='review'),'STOP synchronizes');
+  assert(host.state.view.answers.some(row=>row.playerId===guest.room.identity.id && row.text===answer));
+  const stranger=participant({name:'Intruso',code:host.room.code,now:()=>clock});clients.push(stranger);
+  await until(()=>stranger.state.errors.some(error=>error.includes('já começou')),'stranger denied');
+  assert.equal(host.state.view.players.length,4);
+  const node=FakePeer.peers.get(guest.room.peerId);
+  const commandLogs=node.sent.filter(entry=>entry.packet.type==='command');
+  const stopPacket=commandLogs.at(-1).packet;
+  const channel=node.channels.find(item=>item.peer===host.room.code && item.open);
+  channel.send(stopPacket);
+  await new Promise(resolve=>setTimeout(resolve,60));
+  assert.equal(host.state.view.phase,'review','duplicate command does not change phase');
+});
+
+test('abrupt leader loss after deadline elects one anchor and recovers only committed drafts and salts',async t=>{
+  let clock=200000;
+  const host=participant({name:'Líder',now:()=>clock});const clients=[host];cleanup(t,clients);
+  await until(()=>host.room.connected,'host ready');
+  const next=participant({name:'Sucessor',code:host.room.code,now:()=>clock});clients.push(next);
+  await until(()=>next.room.connected,'successor ready');
+  const other=participant({name:'Outro',code:host.room.code,now:()=>clock});clients.push(other);
+  await until(()=>clients.every(client=>client.state.view?.players.length===3),'three ready');
+  host.room.send({type:'configure',config:{rounds:1,roundMs:4000,stopLockMs:1000,reviewMs:12000}});
+  host.room.send({type:'start'});
+  await until(()=>next.state.view?.phase==='writing' && other.state.view?.phase==='writing','writing');
+  const round=other.state.view, category=round.categories[0].id,salt=crypto.randomUUID();
+  const answer=round.letter+' resposta confirmada';
+  other.room.send({type:'draft',...context(round),revision:1,answers:{[category]:answer},salt});
+  await until(()=>other.state.view.ownRevision===1 && next.state.session.recovery.commitments[other.room.identity.id]?.revision===1,'commitment broadcast');
+  assert.equal(other.state.view.ownSalt,salt);
+  host.room.close({leave:false});
+  clock=round.deadline+100;
+  await until(()=>next.room.isLeader && other.room.connected && other.state.view?.phase==='review','one successor and review',11000);
+  await until(()=>other.state.view.answers.some(row=>row.playerId===other.room.identity.id && row.text===answer),'committed draft restored after cutoff');
+  assert.equal(other.state.view.deadline,round.deadline);
+  assert.equal(other.state.view.reviewDeadline,round.deadline+12000);
+  assert.equal(other.state.view.ownRevision,1);
+  assert.equal(other.state.view.ownSalt,salt);
+  assert.equal(other.state.view.players.find(player=>player.id===other.room.identity.id).roundPenalty,0,'internet loss is not an outing');
+  const anchors=[...FakePeer.peers.values()].filter(peer=>peer.id===host.room.code && peer.open);
+  assert.equal(anchors.length,1);
+  assert.equal(next.state.view.leaderId,next.room.identity.id);
+  other.room.send({type:'draft',...context(round),revision:2,answers:{[category]:round.letter+' alterada'},salt});
+  await new Promise(resolve=>setTimeout(resolve,80));
+  assert(other.state.view.answers.some(row=>row.playerId===other.room.identity.id && row.text===answer),'cannot change after cutoff');
+});
+
+test('explicit lobby leave/rejoin keeps identity and no ghost; wrong secret cannot impersonate existing member',async t=>{
+  const host=participant({name:'Ana'});const clients=[host];cleanup(t,clients);
+  await until(()=>host.room.connected,'host ready');
+  const guest=participant({name:'Beto',code:host.room.code});clients.push(guest);
+  await until(()=>guest.room.connected && host.state.view.players.length===2,'guest ready');
+  const identity=guest.room.identity,code=host.room.code;
+  guest.room.leave();
+  await until(()=>host.state.view.players.length===1,'guest left');
+  const rejoined=participant({name:'Beto',code,identity});clients.push(rejoined);
+  await until(()=>rejoined.room.connected && host.state.view.players.length===2,'same identity rejoined');
+  assert.equal(rejoined.room.identity.id,identity.id);
+  rejoined.room.close({leave:false});
+  const forged={...identity,key:'a'.repeat(64)};
+  const attacker=participant({name:'Falso',code,identity:forged});clients.push(attacker);
+  await new Promise(resolve=>setTimeout(resolve,180));
+  assert.equal(attacker.room.connected,false);
+  assert.equal(host.state.view.players.filter(player=>player.id===identity.id).length,1);
+  const recovered=readStopSession(code,host.storage);
+  assert.equal(recovered.code,code);
+  assert(recovered.privateCheckpoint);
+});
+
+test('returning former leader and a second migration never roll back a later round',async t=>{
+  let clock=700000;
+  const first=participant({name:'Primeiro líder',now:()=>clock});const clients=[first];cleanup(t,clients);
+  await until(()=>first.room.connected,'first ready');
+  const second=participant({name:'Segundo líder',code:first.room.code,now:()=>clock});clients.push(second);
+  await until(()=>second.room.connected && first.state.view.players.length===2,'second ready');
+  first.room.send({type:'configure',config:{rounds:2,roundMs:10000,stopLockMs:0,reviewMs:1000}});
+  first.room.send({type:'start'});
+  await until(()=>second.state.view?.phase==='writing','round one');
+  const code=first.room.code;
+  first.room.close({leave:false});
+  const oldSession=readStopSession(code,first.storage);
+  await until(()=>second.room.isLeader,'second takes leadership',11000);
+  second.room.send({type:'stop',...context(second.state.view)});
+  await until(()=>second.state.view.phase==='review','review one');
+  clock+=1100;
+  await until(()=>second.state.view.phase==='results','results one');
+  second.room.send({type:'next'});
+  await until(()=>second.state.view.round===2 && second.state.view.phase==='writing','round two');
+  const returning=participant({name:'Primeiro líder',roomCode:code,saved:oldSession,storage:first.storage,now:()=>clock});clients.push(returning);
+  await until(()=>returning.room.connected && returning.state.view?.round===2,'first returns to current round');
+  const roundId=returning.state.view.roundId;
+  second.room.close({leave:false});
+  await until(()=>returning.room.isLeader,'first reclaims latest authority',11000);
+  assert.equal(returning.state.view.round,2);
+  assert.equal(returning.state.view.roundId,roundId);
+  assert.equal(returning.state.view.usedLetters.length,2);
+});
+
+test('leaving an active round preserves the existing identity and confirmed answers for return',async t=>{
+  const host=participant({name:'Ana'});const clients=[host];cleanup(t,clients);
+  await until(()=>host.room.connected,'host ready');
+  const guest=participant({name:'Beto',code:host.room.code});clients.push(guest);
+  await until(()=>guest.room.connected && host.state.view.players.length===2,'guest ready');
+  host.room.send({type:'start'});await until(()=>guest.state.view?.phase==='writing','writing');
+  const view=guest.state.view,cat=view.categories[0].id,answer=view.letter+' animal';
+  guest.room.send({type:'draft',...context(view),revision:1,salt:crypto.randomUUID(),answers:{[cat]:answer}});
+  await until(()=>guest.state.view.ownRevision===1,'answer confirmed');
+  const id=guest.room.identity.id,code=guest.room.code;guest.room.leave();
+  await until(()=>!host.state.view.players.find(p=>p.id===id).online,'guest left current round');
+  const saved=readStopSession(code,guest.storage);assert(saved);assert.equal(saved.identity.id,id);
+  const returned=participant({name:'Beto',roomCode:code,saved,storage:guest.storage});clients.push(returned);
+  await until(()=>returned.room.connected && returned.state.view?.ownAnswers[cat]===answer,'answers and identity restored');
+  assert.equal(returned.room.identity.id,id);assert.equal(returned.state.view.roundId,view.roundId);
+});
