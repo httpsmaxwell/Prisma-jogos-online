@@ -39,6 +39,11 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.5/peerjs.min.js" defer></script>
   <script src="/prisma-emoji.js" defer></script>
   <script type="module" src="./ui.mjs"></script>
+<link rel="stylesheet" href="../tabuleiro/match-ui.css">
+<script src="../tabuleiro/match-ui.js"></script>
+<link rel="stylesheet" href="../prisma-preferences.css">
+<link rel="stylesheet" href="../prisma-qr.css">
+<link rel="stylesheet" href="../prisma-tutorial.css">
 </head>
 <body>
 <main>
@@ -55,6 +60,7 @@
       <button class="mc" id="local" type="button"><span class="mi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/><circle cx="9" cy="7" r="4"/></svg></span><span class="mc-txt"><strong>2 jogadores</strong><span class="d">Localmente no mesmo aparelho</span></span><span class="chev" aria-hidden="true">›</span></button>
     </div>
     <button class="lk" id="show-join" type="button">Tenho código de sala</button>
+  <button class="pt-trigger" type="button" data-tutorial="jogo-da-velha">ⓘ Tutorial · Como jogar</button>
   </section>
   <section id="setup" class="hide card">
     <button class="ghost back-menu" type="button">← Voltar</button>
@@ -143,5 +149,8 @@
   </section>
   <footer>Developed by Max</footer>
 </main>
+<script src="../prisma-preferences.js" defer></script>
+<script src="../prisma-qr.js" defer></script>
+<script src="../prisma-tutorial.js" defer></script>
 </body>
 </html>

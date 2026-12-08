@@ -19,6 +19,14 @@ Hub de jogos para jogar com amigos ou contra o computador. Jogue pelo navegador,
 
 No Blackjack online, cada pessoa joga uma mão e enfrenta diretamente a outra: vence quem chegar mais perto de 21 sem estourar; o dealer não participa. No 1v1 local, as duas mãos enfrentam o dealer e também são comparadas entre si. Contra o computador, você joga contra o dealer. Nos modos com dealer, ele compra até chegar a 17 e para com qualquer 17, inclusive com ás valendo 11.
 
+## Recursos de uso
+
+- Tutoriais com regras e demonstração prática nos oito jogos.
+- Indicação textual da vez, resumo da rodada e acesso para escolher outro jogo.
+- No online, pedido e aceite de revanche entre os participantes.
+- Nome e opções de configuração lembrados neste navegador. O painel Acessibilidade permite alto contraste e redução de animações.
+- QR Code de convite gerado localmente, sem enviar o link a serviços externos.
+
 ## Instalar no Android
 
 Abra o catálogo e toque em **Baixar Prisma para Android**. Depois, abra o APK baixado e siga a instalação do Android. O ícone do Prisma abre o catálogo em janela própria. Os convites podem ser abertos pelo navegador e o jogo online precisa de conexão.
@@ -29,7 +37,7 @@ O APK atual é a versão **1.0.2**, compatível com Android 7 ou superior. O apl
 
 1. Escolha um jogo na página inicial.
 2. Crie uma sala e compartilhe o código com seu amigo.
-3. Seu amigo entra com o código e a partida começa.
+3. Seu amigo entra com o código, abre o link ou escaneia o QR Code da sala, e a partida começa.
 
 Se a página recarregar durante a partida, volte pela mesma aba para recuperar a sessão e reconectar. O convite mantém o mesmo código. A retomada depende dos dados guardados na aba e de os dois navegadores conseguirem se conectar novamente. Nos jogos com cronômetro, o turno atual recebe um novo prazo ao reconectar.
 

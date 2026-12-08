@@ -122,6 +122,10 @@ canvas#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-in
 <script src="../prisma-recovery.js" defer></script>
 <script src="../prisma-emoji.js"></script>
 <link rel="stylesheet" href="../prisma-tutorial.css">
+<link rel="stylesheet" href="../tabuleiro/match-ui.css">
+<script src="../tabuleiro/match-ui.js"></script>
+<link rel="stylesheet" href="../prisma-preferences.css">
+<link rel="stylesheet" href="../prisma-qr.css">
 </head>
 <body>
 <main>
@@ -363,6 +367,7 @@ function slotCenter(r, c) {
   return { x: b.left + b.width / 2, y: b.top + b.height / 2 };
 }
 function burst(r, c, color) {
+  if (document.documentElement.classList.contains('prisma-reduce-motion') || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const p = slotCenter(r, c);
   if (!p) return;
   for (let i = 0; i < 14; i++) {
@@ -372,6 +377,7 @@ function burst(r, c, color) {
   kickFx();
 }
 function confetti() {
+  if (document.documentElement.classList.contains('prisma-reduce-motion') || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   resizeFx();
   const ks = ['#2563eb', '#dc2626', '#f59e0b', '#16a34a', '#a855f7'];
   for (let i = 0; i < 140; i++) {
@@ -423,9 +429,10 @@ function effectsFor() {
 function blank() { return Array.from({length: ROWS}, () => Array(COLS).fill(0)); }
 
 function newGame() {
+  window.PrismaMatch?.reset();
   endShown = false; lastCount = 0;
   clearTimeout(aiTimer); aiTimer = null; thinking = false;
-  st = { b: blank(), cur: starter, over: false, draw: false, winner: 0, win: null, last: null };
+  st = {roundKey:crypto.randomUUID(), b: blank(), cur: starter, over: false, draw: false, winner: 0, win: null, last: null };
 }
 
 function avail(b, c) {
@@ -517,7 +524,7 @@ function render() {
 }
 
 function renderScore() {
-  $('l1').textContent = names[0]; $('l2').textContent = names[1];
+  $('l1').textContent = '● '+names[0]; $('l2').textContent = '◆ '+names[1];
   $('v1').textContent = scores[0]; $('v2').textContent = scores[1];
   $('s1').classList.toggle('on', !st.over && st.cur === 1);
   $('s2').classList.toggle('on', !st.over && st.cur === 2);
@@ -537,6 +544,11 @@ function renderMsg() {
     text = `Vez de ${names[st.cur - 1]}`;
   }
   $('msg').textContent = text;
+  window.PrismaMatch?.update({message:'msg',end:'end',again:'rematch-btn',over:st.over,key:st.roundKey || JSON.stringify(scores),lost:mode === 'on' && !conn?.open,
+    turnLabel:st.over ? '' : '▶ '+names[st.cur-1],result:st.draw ? 'Empate' : names[st.winner-1]+' venceu',
+    score:names.map((name,i)=>name+': '+scores[i]).join(' × '),online:mode === 'on',host:isHost,
+    send:packet=>{if(!conn?.open)return false;conn.send(packet);return true;},restart:()=>{starter=3-starter;newGame();render();
+  if (mode === 'on' && isHost) sendState();}});
 }
 
 function renderBoard() {
@@ -689,7 +701,7 @@ function sendState() {
   if (!conn?.open) return;
   conn.send({
     t: 'state',
-    s: { b: st.b, cur: st.cur, over: st.over, draw: st.draw, winner: st.winner, win: st.win, last: st.last },
+    s: { roundKey:st.roundKey, b: st.b, cur: st.cur, over: st.over, draw: st.draw, winner: st.winner, win: st.win, last: st.last },
     sc: scores,
     names
   });
@@ -711,6 +723,7 @@ function wire(c) {
   c.on('data', msg => {
     if (conn !== c || !msg || typeof msg !== 'object') return;
     if (window.PrismaEmoji?.handleMessage(msg)) return;
+    if (window.PrismaMatch?.receive(msg)) return;
     if (isHost) {
       if (msg.t === 'hello') {
         if (activeRoom.position) { showScreen('game'); $('meta').textContent = 'Online'; render(); sendState(); return; }
@@ -1033,5 +1046,7 @@ else if (/^connect-[a-z0-9]+$/.test(h0)) openInvite(h0);
 else showScreen('home');
 </script>
 <script src="../prisma-tutorial.js" defer></script>
+<script src="../prisma-preferences.js" defer></script>
+<script src="../prisma-qr.js" defer></script>
 </body>
 </html>

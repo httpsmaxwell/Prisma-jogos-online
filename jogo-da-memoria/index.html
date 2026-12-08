@@ -131,6 +131,11 @@ canvas#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-in
 <link rel="stylesheet" href="../prisma-accessibility.css">
 <script src="../prisma-recovery.js" defer></script>
 <script src="../prisma-emoji.js"></script>
+<link rel="stylesheet" href="../tabuleiro/match-ui.css">
+<script src="../tabuleiro/match-ui.js"></script>
+<link rel="stylesheet" href="../prisma-preferences.css">
+<link rel="stylesheet" href="../prisma-qr.css">
+<link rel="stylesheet" href="../prisma-tutorial.css">
 </head>
 <body>
 <main>
@@ -162,6 +167,7 @@ canvas#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-in
     </button>
   </div>
   <button id="open-join" class="lk" type="button">Tenho um código de sala</button>
+  <button class="pt-trigger" type="button" data-tutorial="jogo-da-memoria">ⓘ Tutorial · Como jogar</button>
 </section>
 
 <!-- TELA 2: configuração -->
@@ -398,6 +404,7 @@ addEventListener('resize', resizeFx);
 resizeFx();
 function kickFx() { if (!fxRaf) fxRaf = requestAnimationFrame(tickFx); }
 function burstTile(i, color) {
+  if (document.documentElement.classList.contains('prisma-reduce-motion') || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const el = $('board').children[i];
   if (!el) return;
   const b = el.getBoundingClientRect();
@@ -409,6 +416,7 @@ function burstTile(i, color) {
   kickFx();
 }
 function confetti() {
+  if (document.documentElement.classList.contains('prisma-reduce-motion') || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   resizeFx();
   const ks = ['#2563eb', '#dc2626', '#f59e0b', '#16a34a', '#a855f7'];
   for (let i = 0; i < 140; i++) {
@@ -438,6 +446,7 @@ function clearFx() { parts = []; conf = []; fctx.clearRect(0, 0, innerWidth, inn
 
 /* ---------- Partida: motor ---------- */
 function newGame() {
+  window.PrismaMatch?.reset();
   clearTimeout(timer); timer = null;
   const pairs = size * size / 2;
   const chosen = SYMBOLS.slice(0, pairs);
@@ -446,7 +455,7 @@ function newGame() {
     const j = Math.floor(Math.random() * (i + 1));
     [deck[i], deck[j]] = [deck[j], deck[i]];
   }
-  G = {cards: deck, flipped: [], turn: starter, locked: false, over: false, draw: false, winner: 0, lastMsg: ''};
+  G = {roundKey:crypto.randomUUID(),cards: deck, flipped: [], turn: starter, locked: false, over: false, draw: false, winner: 0, lastMsg: ''};
   aiMem = {};
   endShown = false; prevBy = null; prevF = 0;
 }
@@ -570,6 +579,7 @@ function aiAct() {
 /* ---------- Online ---------- */
 function view() {
   return {
+    roundKey:G.roundKey,
     cards: G.cards.map(c => {
       const open = c.rev || c.by;
       return {rev: c.rev, by: c.by, seen: c.seen, key: open ? c.key : null, icon: open ? c.icon : null, name: open ? c.name : null};
@@ -603,6 +613,7 @@ function wire(c) {
   c.on('data', msg => {
     if (conn !== c || !msg || typeof msg !== 'object') return;
     if (window.PrismaEmoji?.handleMessage(msg)) return;
+    if (window.PrismaMatch?.receive(msg)) return;
     if (isHost) {
       if (msg.t === 'hello') {
         if (activeRoom.position) { showScreen('game'); setMeta(); step(); if (G.locked) schedule(resolveMismatch, MISMATCH_VIEW_MS); return; }
@@ -903,7 +914,7 @@ function render() {
 }
 
 function renderScore() {
-  $('l1').textContent = names[0]; $('l2').textContent = names[1];
+  $('l1').textContent = '● '+names[0]; $('l2').textContent = '◆ '+names[1];
   $('v1').textContent = scores[0]; $('v2').textContent = scores[1];
   $('s1').classList.toggle('on', !G.over && G.turn === 1);
   $('s2').classList.toggle('on', !G.over && G.turn === 2);
@@ -927,6 +938,10 @@ function renderMsg() {
     text = `Vez de ${names[G.turn - 1]}`;
   }
   $('msg').textContent = text;
+  window.PrismaMatch?.update({message:'msg',end:'end',again:'rematch-btn',over:G.over,key:G.roundKey || JSON.stringify(scores),lost:mode === 'on' && !conn?.open,
+    turnLabel:G.over ? '' : '▶ '+names[G.turn-1],result:G.draw ? 'Empate' : names[G.winner-1]+' venceu',
+    score:names.map((name,i)=>name+': '+scores[i]).join(' × '),online:mode === 'on',host:isHost,
+    send:packet=>{if(!conn?.open)return false;conn.send(packet);return true;},restart:()=>{starter=3-starter;newGame();step();}});
 }
 
 let tiles = [], tilesFor = null;
@@ -1037,5 +1052,8 @@ if (savedRoom?.guest) {
 else if (/^memoria-[a-z0-9]+$/.test(h0)) openInvite(h0);
 else showScreen('home');
 </script>
+<script src="../prisma-preferences.js" defer></script>
+<script src="../prisma-qr.js" defer></script>
+<script src="../prisma-tutorial.js" defer></script>
 </body>
 </html>

@@ -1,5 +1,5 @@
 // Sons (sintetizados, sem arquivos) e efeitos visuais da mesa.
-export const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+export const calm = () => (document.documentElement.classList.contains('prisma-reduce-motion') || matchMedia('(prefers-reduced-motion: reduce)').matches);
 
 let audio, noise;
 let enabled = true;

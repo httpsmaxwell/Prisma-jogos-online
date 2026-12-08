@@ -121,11 +121,15 @@ function render(animatedCell = null) {
   $('again').classList.toggle('hide', !outcome || lost);
   const waiting = mode === 'online' && ready[session.guest ? 1 : 0];
   $('again').disabled = waiting;
-  $('again').textContent = waiting ? 'Aguardando adversário...' : 'Jogar novamente';
+  $('again').textContent = waiting ? 'Aguardando adversário...' : mode === 'online' && ready[session.guest ? 0 : 1] ? 'Aceitar revanche' : mode === 'online' ? 'Pedir revanche' : 'Jogar novamente';
+  window.PrismaMatch?.update({message:'message',end:'end-bar',over:Boolean(outcome),lost,
+    turnLabel:outcome || lost ? '' : turn+' · '+series.names[turn],result:outcome ? winner ? series.names[winner]+' venceu' : 'Empate' : '',
+    score:'Rodada '+series.round+' · Série: '+series.wins.X+' × '+series.wins.O+' · Empates: '+(series.draws ?? 0)});
 }
 
 function display(next, animate = false) {
   const previous = series;
+  if (!series || series.round !== next.round) window.PrismaMatch?.reset(next.moves.length === 0 && (Boolean(series) || mode !== 'online'));
   series = next;
   position = replaySeries(series);
   const liveMove = animate && previous && previous.round === next.round && next.moves.length === previous.moves.length + 1;
@@ -171,6 +175,7 @@ function scheduleComputer() {
 }
 
 function nextRound() {
+  window.PrismaMatch?.reset();
   stopConfetti();
   ready = [false,false];
   display({...series,moves:[],round:series.round + 1});

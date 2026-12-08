@@ -111,6 +111,7 @@ main{position:relative}
 .game .play{margin-top:auto;padding:4px 12px 12px;font-size:.84rem}
 @media (max-width:360px){.game h2{font-size:.9rem}}
 </style>
+<link rel="stylesheet" href="./prisma-preferences.css">
 </head>
 <body>
 <main>
@@ -365,7 +366,7 @@ function spinRoulette() {
   pickBtn.disabled = true;
 
   const origRects = Array.from(wrap.querySelectorAll('.game')).map(el => el.getBoundingClientRect());
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reduced = (document.documentElement.classList.contains('prisma-reduce-motion') || matchMedia('(prefers-reduced-motion: reduce)').matches);
 
   wrap.hidden = true;
   if (soonNote) soonNote.hidden = true;
@@ -516,5 +517,6 @@ addEventListener('pageshow', () => {
 });
 syncMeta();
 </script>
+<script src="./prisma-preferences.js" defer></script>
 </body>
 </html>

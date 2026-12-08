@@ -168,7 +168,7 @@ function renderScore() {
   const playing = !state.done && !connectionLost;
   for (const id of ['v1','v2']) $(id).classList.remove('bump');
   names.forEach((name,i) => {
-    $(`l${i+1}`).textContent = mode === 'online' && i === seat ? `${name} (você)` : name;
+    $(`l${i+1}`).textContent = ['● ','◆ '][i]+(mode === 'online' && i === seat ? `${name} (você)` : name);
     $(`v${i+1}`).textContent = wins[i];
     $(`s${i+1}`).classList.toggle('on',playing && state.turn === i);
   });
@@ -214,6 +214,10 @@ function render() {
   $('end-bar').hidden = (!state.done || revealing) && !connectionLost;
   $('again').hidden = !state.done || connectionLost;
   $('again').disabled = awaiting;
+  window.PrismaMatch?.update({message:'table-status',end:'end-bar',again:'again',key:String(state.version),over:state.done && !revealing,
+    lost:connectionLost,turnLabel:state.done || connectionLost ? '' : '▶ '+(state.players[state.turn]?.name || 'Dealer'),
+    result:message,score:'Série: '+wins[0]+' × '+wins[1],online:mode === 'online' && !connectionLost,host:seat === 0,
+    send:packet=>{if(connectionLost || !table)return false;table.send(packet);return true;},restart:()=>action('again')});
 }
 
 function showState(snapshot) {
@@ -226,6 +230,7 @@ function showState(snapshot) {
     (mode === 'local' || snapshot.turn === seat);
   if (changed && reveal !== null) settle(); // chegou uma jogada nova durante a revelação
   if (newRound) {
+    window.PrismaMatch?.reset(!entering || mode !== 'online');
     shown.clear();
     stopEffects();
   }
@@ -414,6 +419,7 @@ function connect(asHost, restore = null) {
     },
     onMessage(message) {
       if (window.PrismaEmoji?.handleMessage(message)) return;
+      if (window.PrismaMatch?.receive(message)) return;
       if (asHost && message.type === 'hello' && !match) {
         savedOnline.guestKey = connectingKey;
         roomReturn.clear();

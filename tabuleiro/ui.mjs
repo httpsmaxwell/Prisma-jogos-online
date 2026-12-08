@@ -58,6 +58,7 @@ for (let i = 0; i < 64; i++) {
 }
 
 function start(nextMode, side = 1) {
+  window.PrismaMatch?.reset();
   clearTimeout(timer);
   stopChessEngine();
   moves = [];
@@ -119,8 +120,11 @@ function render() {
   $('end-bar').classList.toggle('hide',finished === null && !lost);
   $('message').classList.toggle('result',finished !== null || lost);
   $('again').classList.toggle('hide',finished === null || lost);
-  $('again').textContent = mode === 'online' ? (wantMine ? 'Aguardando adversário...' : 'Pedir revanche') : 'Jogar novamente';
+  $('again').textContent = mode === 'online' ? (wantMine ? 'Aguardando adversário...' : wantTheirs ? 'Aceitar revanche' : 'Pedir revanche') : 'Jogar novamente';
   $('again').disabled = wantMine;
+  window.PrismaMatch?.update({message:'message',end:'end-bar',over:finished !== null,
+    lost,turnLabel:finished !== null || lost ? '' : '▶ '+label(rules.turn()),
+    result:finished === 0 ? 'Empate' : label(finished)+' venceram',score:'Série: '+score[0]+' × '+score[1]});
 }
 
 function select(i) {
@@ -150,7 +154,7 @@ function select(i) {
 }
 
 function animateChessMove(move) {
-  if (!chess || !move || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (!chess || !move || document.documentElement.classList.contains('prisma-reduce-motion') || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const to = move.path[0];
   function slide(from, destination, knight = false) {
     const piece = buttons[destination].firstElementChild;
@@ -433,10 +437,11 @@ function connect(host, saved = null) {
         } else if (message.type === 'rematch' && finished !== null) {
           wantTheirs = true;
           if (wantMine) rematch();
-          else $('message').textContent = 'O adversário quer revanche.';
+          else { render(); $('message').textContent = 'O adversário quer revanche. Toque em Aceitar revanche.'; }
         }
       } else if (!host && message.type === 'rematch' && finished !== null && !lost) {
-        $('message').textContent = 'O adversário quer revanche.';
+        wantTheirs = true; render();
+        $('message').textContent = 'O adversário quer revanche. Toque em Aceitar revanche.';
       }
     }
   });
