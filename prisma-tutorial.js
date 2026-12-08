@@ -38,7 +38,8 @@
     ]],
     stop: ['Stop (Adedonha)', [
       ['Entre com seus amigos', 'Crie uma sala ou entre por código ou link. O líder escolhe as rodadas e inicia quando houver pelo menos duas pessoas. A partida não começa sozinha.', 'A → Z'],
-      ['Uma letra, 12 categorias', 'Todos recebem a mesma letra e 12 categorias sorteadas. Digite suas respostas: elas ficam escondidas até a revisão. As letras não se repetem na mesma partida.', '✎'],
+      ['Sorteie a letra com a turma', 'Todos acompanham a roleta. Só o líder pode girar novamente ou confirmar a letra para começar. O tempo de resposta começa após a confirmação; letras confirmadas não se repetem na partida.', 'A → Z'],
+      ['Uma letra, 12 categorias', 'Digite suas respostas nas 12 categorias sorteadas. Elas ficam escondidas até a revisão. A letra confirmada aparece no topo durante a rodada.', '✎'],
       ['Chame STOP', 'A rodada dura 120 segundos por padrão. O botão STOP libera após 30 segundos; qualquer pessoa pode encerrá-la, mesmo sem preencher tudo. Se ninguém chamar, o relógio encerra a rodada.', '⏱'],
       ['Revise e pontue', 'Resposta válida exclusiva vale 10 pontos; repetida na mesma categoria, 5; vazia ou inválida, 0. Conteste respostas duvidosas e vote dentro do prazo mostrado. As penalidades são descontadas do placar.', '10 · 5 · 0'],
       ['Fique na rodada', 'Sair da tela durante o preenchimento desconta 2 pontos por saída detectada. Trocar de aba ou aplicativo pode ser detectado; abrir o teclado e uma queda de internet não contam como saída. Ao voltar, tente retomar a mesma sala.', '−2']

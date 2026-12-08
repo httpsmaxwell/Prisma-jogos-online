@@ -30,7 +30,7 @@ function fixture() {
   document.body=new Element('body');document.createElement=tag=>new Element(tag);document.getElementById=id=>nodes.get(id);
   const code=fs.readFileSync(new URL('./ui.mjs',import.meta.url),'utf8').replace(/^import .*;\r?\n/gm,'').split("document.querySelectorAll('.theme-toggle')")[0];
   const context={document,window:{},crypto:globalThis.crypto,createStopVisibility,Date:class extends Date {static now(){return clock;}},sessionStorage:{getItem:k=>saved.get(k)||null,setItem:(k,v)=>saved.set(k,v),removeItem:k=>saved.delete(k)},setTimeout:(fn,ms)=>{const id=++nextTimer;timers.set(id,{fn,at:clock+ms});return id;},clearTimeout:id=>timers.delete(id)};
-  vm.runInNewContext(code+`\nglobalThis.ui={seed(v,c=true){model=v;identity={id:'me'};code='stop-abc1234';connected=c;room={send:command=>{globalThis.sent.push(structuredClone(command));return true;},close(){globalThis.sent.push({type:'closed'});}};},leaveSession,reconcileOwn,renderFields,updateClock,renderButtons,renderFinal,flush,recordOuting,returned,get draft(){return draft;},get audits(){return pendingAudits;}};`,Object.assign(context,{sent,structuredClone}));
+  vm.runInNewContext(code+`\nglobalThis.ui={seed(v,c=true){model=v;identity={id:'me'};code='stop-abc1234';connected=c;room={send:command=>{globalThis.sent.push(structuredClone(command));return true;},close(){globalThis.sent.push({type:'closed'});}};},renderDraw,updateDrawControls,get drawTimer(){return drawTimer;},leaveSession,reconcileOwn,renderFields,updateClock,renderButtons,renderFinal,flush,recordOuting,returned,get draft(){return draft;},get audits(){return pendingAudits;}};`,Object.assign(context,{sent,structuredClone}));
   function tick(ms){const end=clock+ms;for(;;){const item=[...timers].filter(([,t])=>t.at<=end).sort((a,b)=>a[1].at-b[1].at)[0];if(!item)break;clock=item[1].at;timers.delete(item[0]);item[1].fn();}clock=end;}
   const view={phase:'writing',matchId:'match',roundId:'round',round:1,letter:'B',categories:Array.from({length:12},(_,i)=>({id:'cat'+i,label:'Categoria '+i})),config:{rounds:1},ownAnswers:{},ownSalt:'private-salt-123456',ownRevision:0,ownOutingIds:[],deadline:121000,stopUnlockAt:31000,leaderId:'me',players:[{id:'me',name:'Ana',online:true},{id:'other',name:'Beto',online:true}]};
   return {ui:context.ui,nodes,view,tick,saved,sent,document};
@@ -78,4 +78,18 @@ test('leaving the writing screen keeps the private draft and one pending departu
   const own=JSON.parse(f.saved.get('prisma_stop_own_stop-abc1234_me'));
   assert.equal(own.draft.answers.cat0,'Baleia');assert.equal(own.draft.salt,'private-salt-123456');assert.equal(own.audits.length,1);
   assert(f.sent.some(command=>command.type==='outing'));assert.equal(f.sent.at(-1).type,'closed');
+});
+
+
+test('letter roulette keeps its strip through snapshots and gates leader controls until the synchronized finish',()=>{
+  const f=fixture(),draw={id:'spin-1',startedAt:1000,endsAt:5000,letter:'C',letters:['A','B','C'],attempt:1};
+  const view={...f.view,phase:'drawing',draw};f.ui.seed(view);f.ui.renderDraw();
+  const first=f.nodes.get('draw-strip').children[0];assert(f.nodes.get('begin-round').disabled);
+  for(let i=0;i<100;i++)f.ui.renderDraw();
+  assert.equal(f.nodes.get('draw-strip').children[0],first);
+  f.tick(4000);assert.equal(f.nodes.get('begin-round').disabled,false);assert.equal(f.nodes.get('draw-result').textContent,'Letra C');assert.equal(f.ui.drawTimer,null);
+  f.ui.seed(view,false);f.ui.updateDrawControls();assert(f.nodes.get('spin-again').disabled);
+  f.ui.seed({...view,players:[view.players[0],{...view.players[1],online:false}]});f.ui.updateDrawControls();assert(f.nodes.get('begin-round').disabled);assert.equal(f.nodes.get('spin-again').disabled,false);assert.match(f.nodes.get('draw-hint').textContent,/duas pessoas/);
+  f.ui.seed({...view,leaderId:'other'});f.ui.renderDraw();assert(f.nodes.get('draw-actions').classList.contains('hide'));assert(f.nodes.get('begin-round').disabled);
+  f.ui.seed({...view,draw:{...draw,id:'completed-return'}});f.ui.renderDraw();assert.equal(f.ui.drawTimer,null,'return after the finish shows the result without replay');
 });

@@ -8,9 +8,11 @@ function fixture(config={}) {
   const game=createStop({leader:{id:'a',name:'Ana'},config,now:1000,random:()=>0});
   assert.equal(game.dispatch('b',{type:'join',name:'Beto'},1000).ok,true);
   assert.equal(game.view('a').phase,'lobby');
-  assert.equal(game.dispatch('a',{type:'start'},1000).ok,true);
+  assert.equal(game.dispatch('a',{type:'start'},-3000).ok,true);
+  begin(game,1000);
   return game;
 }
+function begin(game,now){const v=game.view('a');assert.equal(game.dispatch(v.leaderId,{type:'begin',matchId:v.matchId,roundId:v.roundId,drawId:v.draw.id},now).ok,true);}
 function command(game,id,type,extra={},now=1001){return game.dispatch(id,{type,round:game.view(id).round,matchId:game.view(id).matchId,...extra},now);}
 function answer(game,id,values,now=1001,revision=1){return command(game,id,'draft',{answers:Object.fromEntries(values.map((value,index)=>[game.view(id).categories[index].id,value])),revision},now);}
 
@@ -45,7 +47,7 @@ test('12 categories per round, unique letters, distinct category sets even with 
     const ids=v.categories.map(c=>c.id).sort().join();assert.notEqual(ids,previous);previous=ids;
     command(g,'a','stop',{},now);g.tick(now+1000);assert.equal(g.view('a').phase,'results');
     assert.equal(command(g,'b','next',{},now+1000).ok,false);
-    command(g,'a','next',{},now+=1000);
+    command(g,'a','next',{},now+=1000);if(g.view('a').phase==='drawing'){now+=4000;begin(g,now);}
   }
   assert.equal(g.view('a').phase,'finished');assert.equal(letters.size,26);
   command(g,'a','rematch',{},now);assert.equal(g.view('a').phase,'lobby');assert.notEqual(g.view('a').matchId,matchId);
@@ -129,7 +131,29 @@ test('scores accumulate, validation changes duplicate points, ties share rank; n
   answer(g,'a',[letter+' igual']);answer(g,'b',[letter+' IGUAL']);
   command(g,'a','stop',{},1002);command(g,'a','dispute',{playerId:'b',categoryId:cat},1003);command(g,'a','vote',{playerId:'b',categoryId:cat,valid:false},1004);
   g.tick(2002);assert.equal(g.view('a').roundResults.find(r=>r.playerId==='a').points,10);
-  command(g,'a','next',{},2002);letter=g.view('a').letter;answer(g,'b',[letter+' válida'],2003);command(g,'a','stop',{},2004);g.tick(3004);command(g,'a','next',{},3004);
+  command(g,'a','next',{},2002);begin(g,6002);letter=g.view('a').letter;answer(g,'b',[letter+' válida'],6003);command(g,'a','stop',{},6004);g.tick(7004);command(g,'a','next',{},7004);
   assert.equal(g.view('a').phase,'finished');assert.deepEqual(g.view('a').ranking.map(r=>[r.score,r.rank]),[[10,1],[10,1]]);
   const h=fixture();command(h,'a','outing',{eventId:'one'},2000);command(h,'a','stop',{},31000);h.tick(91000);assert.equal(h.view('a').ranking.find(r=>r.id==='a').score,-2);
+});
+
+
+test('shared drawing survives restore, only leader rerolls/confirms, stale spins reject and clocks start on confirmation',()=>{
+  const g=createStop({leader:{id:'a',name:'Ana'},now:0,random:()=>0});
+  g.dispatch('b',{type:'join',name:'Beto'},0);g.dispatch('a',{type:'start'},1000);
+  let v=g.view('a');const original=v.draw;
+  assert.equal(v.phase,'drawing');assert.equal(v.deadline,0);assert.equal(v.usedLetters.length,0);
+  assert.deepEqual(g.view('b').draw,original);
+  const drawCommand=type=>({type,matchId:v.matchId,roundId:v.roundId,drawId:v.draw.id});
+  assert.equal(g.dispatch('b',drawCommand('spin'),5000).ok,false);
+  assert.equal(g.dispatch('a',drawCommand('begin'),4999).ok,false);
+  assert.equal(g.dispatch('a',drawCommand('spin'),5000).ok,true);
+  assert.equal(g.dispatch('a',drawCommand('spin'),9000).ok,false,'old request cannot reroll latest result');
+  v=g.view('a');assert.equal(v.draw.attempt,2);assert.notEqual(v.letter,original.letter);assert.equal(v.usedLetters.length,0);
+  const h=restoreStop(g.recoveryCheckpoint());assert.deepEqual(h.view('b').draw,v.draw);
+  h.dispatch('a',{type:'presence',online:false},9000);assert.equal(h.view('b').leaderId,'b');
+  v=h.view('b');assert.equal(h.dispatch('b',drawCommand('begin'),12000).ok,false,'one connected player cannot start writing');
+  h.dispatch('a',{type:'join'},12000);
+  assert.equal(h.dispatch('b',drawCommand('begin'),12000).ok,true);
+  v=h.view('a');assert.equal(v.phase,'writing');assert.equal(v.startedAt,12000);assert.equal(v.deadline,132000);
+  assert.deepEqual(v.usedLetters,[v.letter]);assert.equal(v.categories.length,12);
 });

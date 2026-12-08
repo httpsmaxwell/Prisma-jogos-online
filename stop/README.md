@@ -5,6 +5,7 @@ Jogo online em grupo do Prisma, servido como site estático. Usa PeerJS e a conf
 ## Regras
 
 - O criador é o líder. Só ele configura e inicia, com pelo menos duas pessoas conectadas; não há início automático nem limite artificial de participantes.
+- Antes de cada rodada, todos acompanham uma roleta horizontal sincronizada de 4 segundos. Só o líder pode girar novamente após o término ou confirmar a letra com pelo menos duas pessoas conectadas. O relógio do preenchimento começa na confirmação. Giros rejeitados não consomem letras; o sorteio e seus horários são preservados na retomada/troca de líder.
 - Cada rodada sorteia 12 categorias distintas do catálogo de 60 e uma letra ainda não usada. Categorias podem reaparecer em rodadas futuras, mas o conjunto não é idêntico ao anterior. As 26 letras limitam a configuração de rodadas.
 - Padrões: 3 rodadas, 120 segundos de preenchimento, STOP liberado após 30 segundos e 60 segundos de revisão. Os valores ficam em `DEFAULT_CONFIG` no motor e no formulário do líder.
 - STOP ou fim do prazo bloqueiam as respostas. A autoridade da sala aplica os prazos; o relógio continua durante quedas e reconexões.
@@ -23,7 +24,9 @@ A capa atual é `img/capa-v2.jpg` (960×720), gerada com ImageGen usando as capa
 
 Os participantes recebem suas próprias respostas e apenas o progresso dos demais durante o preenchimento. A autoridade mantém o estado privado necessário à pontuação. O checkpoint distribuído não contém as respostas nem os salts privados durante essa etapa; compromissos SHA-256 com salt e revisão permitem recuperar o último rascunho confirmado sem aceitar alterações depois do corte.
 
-A identidade da sessão e seus rascunhos ficam no armazenamento da aba. Use a mesma aba/dispositivo para retomar. Os canais vinculam comandos à identidade autenticada; clientes não escolhem o autor, o placar ou a liderança em seus comandos. Na saída do líder, os participantes conhecidos tentam assumir o mesmo identificador de sala, evitando duas autoridades simultâneas no serviço de sinalização.
+A identidade da sessão e seus rascunhos ficam no armazenamento da aba. Use a mesma aba/dispositivo para retomar. A conexão permanece na mesma sala após o ranking e durante a preparação da revanche. Canais sem mensagens autenticadas por 15 segundos são reabertos automaticamente; falhas no registro da sala permitem recuperar a liderança com o checkpoint atualizado. A saída voluntária do líder aguarda confirmação de aplicação do estado final pelos canais autenticados (até 1,2 segundo após o envio, com teto total de 2,6 segundos para encerrar). Esses mecanismos não garantem entrega em encerramento abrupto do aplicativo.
+
+Os canais vinculam comandos à identidade autenticada; clientes não escolhem o autor, o placar ou a liderança em seus comandos. Na saída do líder, os participantes conhecidos tentam assumir o mesmo identificador de sala, evitando duas autoridades simultâneas no serviço de sinalização.
 
 A regra de saída é informada antes de começar. `visibilitychange` e `pagehide` representam uma única ocorrência até o retorno, com identificador reutilizado nas retransmissões. `blur` não é usado: teclado virtual e uma simples queda da rede não geram penalidade. Pendências recuperáveis são enviadas até o fim da revisão; resultados fechados não são reabertos.
 
@@ -41,4 +44,4 @@ A regra de saída é informada antes de começar. `visibilitychange` e `pagehide
 
 Execute os testes locais com `node --test stop/game.test.mjs stop/room.test.mjs stop/ui.test.mjs`. Eles exercitam regras e transporte simulado; não substituem uma partida entre celulares em redes diferentes.
 
-Validação desta implementação: 20 testes Node aprovados (10 de regras, 5 de transporte simulado e 5 de interface/visibilidade com DOM mínimo). A inspeção de sintaxe, IDs e assets também passou. Não houve validação visual no navegador nem conexão entre aparelhos/redes reais nesta entrega.
+A base inicial foi validada com 20 testes Node. Na revisão da roleta, os testes de regras e interface incluem autorização do líder, novo giro, confirmação, retomada do sorteio e preservação da faixa em snapshots. Os testes usam DOM e transporte simulados; não houve validação visual no navegador nem conexão entre aparelhos/redes reais nesta revisão.

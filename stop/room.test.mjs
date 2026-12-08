@@ -12,7 +12,7 @@ class MemoryStorage {
 class Channel extends EventEmitter {
   open=false;closed=false;
   constructor(owner,peer,metadata){super();this.owner=owner;this.peer=peer;this.metadata=metadata;}
-  send(packet){if(!this.open)return;this.owner.sent.push({to:this.peer,packet:structuredClone(packet)});queueMicrotask(()=>{if(this.other?.open)this.other.emit('data',structuredClone(packet));});}
+  send(packet){if(!this.open)return;this.owner.sent.push({to:this.peer,packet:structuredClone(packet)});if(this.silent)return;queueMicrotask(()=>{if(this.other?.open)this.other.emit('data',structuredClone(packet));});}
   close(){if(this.closed)return;this.closed=true;this.open=false;this.emit('close');this.other?.close();}
 }
 class FakePeer extends EventEmitter {
@@ -31,13 +31,20 @@ class FakePeer extends EventEmitter {
 }
 async function until(predicate,message,timeout=9000){const start=Date.now();while(!predicate()){if(Date.now()-start>timeout)throw Error('Timed out: '+message);await new Promise(resolve=>setTimeout(resolve,12));}}
 function participant(options={}){
-  const state={view:null,session:null,errors:[],statuses:[],leader:false};
+  const state={view:null,session:null,errors:[],statuses:[],leader:false,connections:[]};
   const storage=options.storage || new MemoryStorage();
   const room=connectStop({Peer:FakePeer,name:'Jogador',...options,storage,onState:view=>state.view=view,
-    onSession:session=>state.session=session,onError:error=>state.errors.push(error),onStatus:text=>state.statuses.push(text),onLeadership:value=>state.leader=value});
+    onSession:session=>state.session=session,onError:error=>state.errors.push(error),onStatus:text=>state.statuses.push(text),onLeadership:value=>state.leader=value,
+    onConnection:value=>state.connections.push({value,phase:state.view?.phase,matchId:state.view?.matchId})});
   return {room,state,storage};
 }
 const context = view => ({round:view.round,roundId:view.roundId,matchId:view.matchId});
+async function beginDrawing(host,clients,setClock) {
+  await until(()=>clients.every(client=>client.state.view?.phase==='drawing'),'drawing synchronized');
+  const view=host.state.view;setClock(view.draw.endsAt+1);
+  assert(host.room.send({type:'begin',...context(view),drawId:view.draw.id}));
+  await until(()=>clients.every(client=>client.state.view?.phase==='writing'),'writing after draw');
+}
 function cleanup(t,clients){t.after(()=>{for(const client of clients)client.room.close({leave:false});for(const peer of [...FakePeer.peers.values()])peer.destroy();});}
 
 test('group lobby, leader-only manual start, private snapshots, bound commands and outing dedup',async t=>{
@@ -51,6 +58,7 @@ test('group lobby, leader-only manual start, private snapshots, bound commands a
   await new Promise(resolve=>setTimeout(resolve,80));assert.equal(host.state.view.phase,'lobby');
   assert(host.room.send({type:'configure',config:{rounds:2,roundMs:120000,stopLockMs:30000,reviewMs:60000}}));
   assert(host.room.send({type:'start'}));
+  await beginDrawing(host,clients,value=>clock=value);
   await until(()=>clients.every(client=>client.state.view?.phase==='writing'),'writing');
   const guest=guests[0], view=guest.state.view, category=view.categories[0].id;
   const answer=view.letter+' segredo privado';
@@ -94,6 +102,7 @@ test('abrupt leader loss after deadline elects one anchor and recovers only comm
   await until(()=>clients.every(client=>client.state.view?.players.length===3),'three ready');
   host.room.send({type:'configure',config:{rounds:1,roundMs:4000,stopLockMs:1000,reviewMs:12000}});
   host.room.send({type:'start'});
+  await beginDrawing(host,clients,value=>clock=value);
   await until(()=>next.state.view?.phase==='writing' && other.state.view?.phase==='writing','writing');
   const round=other.state.view, category=round.categories[0].id,salt=crypto.randomUUID();
   const answer=round.letter+' resposta confirmada';
@@ -147,6 +156,7 @@ test('returning former leader and a second migration never roll back a later rou
   await until(()=>second.room.connected && first.state.view.players.length===2,'second ready');
   first.room.send({type:'configure',config:{rounds:2,roundMs:10000,stopLockMs:0,reviewMs:1000}});
   first.room.send({type:'start'});
+  await beginDrawing(first,clients,value=>clock=value);
   await until(()=>second.state.view?.phase==='writing','round one');
   const code=first.room.code;
   first.room.close({leave:false});
@@ -157,9 +167,10 @@ test('returning former leader and a second migration never roll back a later rou
   clock+=1100;
   await until(()=>second.state.view.phase==='results','results one');
   second.room.send({type:'next'});
-  await until(()=>second.state.view.round===2 && second.state.view.phase==='writing','round two');
+  await until(()=>second.state.view.round===2 && second.state.view.phase==='drawing','draw round two');
   const returning=participant({name:'Primeiro líder',roomCode:code,saved:oldSession,storage:first.storage,now:()=>clock});clients.push(returning);
   await until(()=>returning.room.connected && returning.state.view?.round===2,'first returns to current round');
+  await beginDrawing(second,[second,returning],value=>clock=value);
   const roundId=returning.state.view.roundId;
   second.room.close({leave:false});
   await until(()=>returning.room.isLeader,'first reclaims latest authority',11000);
@@ -169,18 +180,74 @@ test('returning former leader and a second migration never roll back a later rou
 });
 
 test('leaving an active round preserves the existing identity and confirmed answers for return',async t=>{
-  const host=participant({name:'Ana'});const clients=[host];cleanup(t,clients);
+  let clock=1200000;
+  const host=participant({name:'Ana',now:()=>clock});const clients=[host];cleanup(t,clients);
   await until(()=>host.room.connected,'host ready');
-  const guest=participant({name:'Beto',code:host.room.code});clients.push(guest);
+  const guest=participant({name:'Beto',code:host.room.code,now:()=>clock});clients.push(guest);
   await until(()=>guest.room.connected && host.state.view.players.length===2,'guest ready');
-  host.room.send({type:'start'});await until(()=>guest.state.view?.phase==='writing','writing');
+  host.room.send({type:'start'});await beginDrawing(host,clients,value=>clock=value);
   const view=guest.state.view,cat=view.categories[0].id,answer=view.letter+' animal';
   guest.room.send({type:'draft',...context(view),revision:1,salt:crypto.randomUUID(),answers:{[cat]:answer}});
   await until(()=>guest.state.view.ownRevision===1,'answer confirmed');
   const id=guest.room.identity.id,code=guest.room.code;guest.room.leave();
   await until(()=>!host.state.view.players.find(p=>p.id===id).online,'guest left current round');
   const saved=readStopSession(code,guest.storage);assert(saved);assert.equal(saved.identity.id,id);
-  const returned=participant({name:'Beto',roomCode:code,saved,storage:guest.storage});clients.push(returned);
+  const returned=participant({name:'Beto',roomCode:code,saved,storage:guest.storage,now:()=>clock});clients.push(returned);
   await until(()=>returned.room.connected && returned.state.view?.ownAnswers[cat]===answer,'answers and identity restored');
   assert.equal(returned.room.identity.id,id);assert.equal(returned.state.view.roundId,view.roundId);
+});
+
+test('rematch immediately followed by leader leave publishes the new lobby before releasing the anchor',async t=>{
+  let clock=2000000;
+  const host=participant({name:'Ana',now:()=>clock}),clients=[host];cleanup(t,clients);
+  await until(()=>host.room.connected,'host ready');
+  const guest=participant({name:'Beto',code:host.room.code,now:()=>clock});clients.push(guest);
+  await until(()=>guest.room.connected && host.state.view.players.length===2,'guest ready');
+  host.room.send({type:'configure',config:{rounds:1,roundMs:1000,stopLockMs:0,reviewMs:1000}});
+  host.room.send({type:'start'});await beginDrawing(host,clients,value=>clock=value);
+  host.room.send({type:'stop',...context(host.state.view)});
+  await until(()=>guest.state.view.phase==='review','review');clock+=1100;
+  await until(()=>host.state.view.phase==='results','results');host.room.send({type:'next'});
+  await until(()=>guest.state.view.phase==='finished','final ranking');
+  const oldMatch=guest.state.view.matchId,code=host.room.code;
+  const oldSession=readStopSession(code,host.storage);
+  assert(host.room.send({type:'rematch'}));
+  const newMatch=host.state.view.matchId;
+  assert.notEqual(newMatch,oldMatch);
+  host.room.leave();
+  try{await until(()=>guest.room.isLeader && guest.state.view.phase==='lobby','successor in new rematch lobby',11000);}
+  catch(error){throw Error(error.message+' '+JSON.stringify({connected:guest.room.connected,leader:guest.room.isLeader,phase:guest.state.view?.phase,statuses:guest.state.statuses,errors:guest.state.errors,peers:[...FakePeer.peers.keys()]}));}
+  assert.equal(guest.state.view.matchId,newMatch,'must not restore the previous finished match');
+  assert.equal(guest.state.view.round,0);
+  const returned=participant({name:'Ana',code,saved:oldSession,storage:host.storage,now:()=>clock});clients.push(returned);
+  await until(()=>returned.room.connected && returned.state.view.matchId===newMatch,'returning stale leader joins the rematch');
+  assert.equal(returned.state.view.phase,'lobby');
+  assert(returned.state.view.players.every(player=>player.score===0));
+  assert.equal(returned.state.session.acceptedDraft,null);
+  assert(returned.state.connections.filter(event=>event.value).every(event=>event.phase && event.matchId===newMatch),'connected callback follows fresh authoritative view');
+});
+
+test('anchor error and silent open channel recover the finished table without a fake outing',async t=>{
+  let clock=3000000,activity=0;
+  const host=participant({name:'Ana',now:()=>clock,activityNow:()=>activity}),clients=[host];cleanup(t,clients);
+  await until(()=>host.room.connected,'host ready');
+  const guest=participant({name:'Beto',code:host.room.code,now:()=>clock,activityNow:()=>activity});clients.push(guest);
+  await until(()=>guest.room.connected && host.state.view.players.length===2,'guest ready');
+  host.room.send({type:'configure',config:{rounds:1,roundMs:1000,stopLockMs:0,reviewMs:1000}});
+  host.room.send({type:'start'});await beginDrawing(host,clients,value=>clock=value);
+  host.room.send({type:'stop',...context(host.state.view)});await until(()=>guest.state.view.phase==='review','review');
+  clock+=1100;await until(()=>host.state.view.phase==='results','results');host.room.send({type:'next'});
+  await until(()=>guest.state.view.phase==='finished','finished');
+  const matchId=host.state.view.matchId,code=host.room.code;
+  FakePeer.peers.get(code).emit('error',{type:'network'});
+  await until(()=>clients.every(client=>client.room.connected) && clients.filter(client=>client.room.isLeader).length===1,'anchor reclaims or transfers',11000);
+  assert(clients.every(client=>client.state.view.phase==='finished' && client.state.view.matchId===matchId));
+  const client=clients.find(item=>!item.room.isLeader),id=client.room.identity.id;
+  const channel=FakePeer.peers.get(code).channels.find(item=>item.open && item.peer===client.room.peerId);
+  assert(channel);channel.silent=true;activity+=16000;
+  await until(()=>client.state.statuses.some(status=>status.includes('parou de responder')),'watchdog detects missing heartbeat',3000);
+  await until(()=>client.room.connected && client.state.view.phase==='finished','reconnect after stale channel',8000);
+  assert.equal(client.room.identity.id,id);
+  assert.equal(client.state.view.matchId,matchId);
+  assert(client.state.view.players.every(player=>player.penalties===0),'network events do not count as departures');
 });

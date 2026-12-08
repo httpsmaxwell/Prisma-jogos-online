@@ -5,7 +5,7 @@ const PROTOCOL = 'prisma-stop-1';
 const SESSION = 'prisma_stop_session_';
 const VALID_ROOM = /^stop-[a-z0-9]{7}$/;
 const UUID = /^[a-f0-9-]{36}$/;
-const COMMANDS = new Set(['configure','start','draft','stop','outing','dispute','vote','next','rematch']);
+const COMMANDS = new Set(['configure','start','spin','begin','draft','stop','outing','dispute','vote','next','rematch']);
 const copy = value => structuredClone(value);
 const nameOf = value => String(value || '').trim().slice(0,20) || 'Jogador';
 const noop = () => {};
@@ -57,6 +57,7 @@ export function connectStop(options = {}) {
     onRoom = noop, onIdentity = noop, onSession = noop, onLeadership = noop,
     onConnection = noop, storage = storageOrNull()} = options;
   const localClock = options.now || Date.now;
+  const activityClock = options.activityNow || Date.now;
   let clockOffset = Number.isFinite((options.saved || options.session)?.clockOffset) ? (options.saved || options.session).clockOffset : 0;
   const now = () => localClock()+clockOffset;
   const saved = options.saved || options.session || null;
@@ -70,22 +71,27 @@ export function connectStop(options = {}) {
   let leaderId = saved?.leaderId || null, term = saved?.term || 0, serverSeq = saved?.serverSeq || 0;
   let sequence = saved?.sequence || 0, lastView = saved?.view || null;
   let recovery = saved?.recovery || null, ownDraft = saved?.ownDraft || null, acceptedDraft = saved?.acceptedDraft || null;
+  let privateRecovery = saved?.privateCheckpoint || null;
   let lastError = '', pendingSnapshot = false, urgentQueued = false, generation = 0;
   let roster = new Map((saved?.roster || []).filter(entry => UUID.test(entry.id || '')).map(entry => [entry.id,entry]));
   const channels = new Map(), lastSent = new Map(), timers = new Set();
-  let tickTimer, heartbeatTimer, retryTimer, electionTimer, publishTimer;
+  const publishWaiters = new Set();
+  const appliedAcks = new Map(), ackWaiters = new Set();
+  let tickTimer, heartbeatTimer, retryTimer, electionTimer, publishTimer, watchdogTimer;
+  let lastServerActivity = activityClock();
   const delay = (fn,ms) => { const id = setTimeout(() => {timers.delete(id);fn();},ms); timers.add(id); return id; };
   const cancel = timer => { if (timer) {clearTimeout(timer);timers.delete(timer);} };
   const status = text => { if (!closed) onStatus(text); };
   const error = text => { if (!closed && lastError !== text) {lastError=text;onError(text);} };
   const setConnected = value => { if (connected !== value) {connected=value;onConnection(value);} };
   const rosterList = () => [...roster.values()].sort((a,b) => a.order-b.order || a.id.localeCompare(b.id));
-  const phase = () => lastView?.phase || recovery?.phase || 'lobby';
+  const phase = () => authority && engine ? engine.view(identity.id,now()).phase : lastView?.phase || recovery?.phase || 'lobby';
   function persist() {
     if (!identity || !VALID_ROOM.test(room)) return;
     const record = {code:room,name:localName,identity,leaderId,term,serverSeq,sequence,
       roster:rosterList(),view:lastView,recovery,ownDraft,acceptedDraft,clockOffset};
-    if (authority && engine) record.privateCheckpoint = engine.checkpoint();
+    if (authority && engine) privateRecovery=engine.checkpoint();
+    if (privateRecovery) record.privateCheckpoint=privateRecovery;
     try {
       storage?.setItem(SESSION+room,JSON.stringify(record)); storage?.setItem(SESSION+'last',room);
     } catch { error('O navegador não conseguiu salvar a retomada desta sala. Mantenha a página aberta.'); }
@@ -95,7 +101,19 @@ export function connectStop(options = {}) {
     return rosterList().map(({id,name,peerId,publicKey,authHash,order,lastSeq,online}) =>
       ({id,name,peerId,publicKey,authHash,order,lastSeq,online}));
   }
+  function waitForAppliedState(seq) {
+    const complete=()=>[...channels.entries()].every(([id,channel])=>!channel.open || (appliedAcks.get(id) || 0)>=seq);
+    if(complete())return Promise.resolve();
+    return new Promise(resolve=>{
+      const done=()=>{cancel(timer);ackWaiters.delete(check);resolve();};
+      const check=()=>{if(complete())done();};
+      const timer=delay(done,1200);ackWaiters.add(check);check();
+    });
+  }
   function ownFromView(view) {
+    const belongs = draft => draft?.matchId===view.matchId && draft?.roundId===view.roundId;
+    if (ownDraft && !belongs(ownDraft)) ownDraft=null;
+    if (acceptedDraft && !belongs(acceptedDraft)) acceptedDraft=null;
     // The personalized view is authoritative. Preserve an unacknowledged local
     // draft separately; it may be recovered only when its hash matches checkpoint.
     if (view?.phase === 'writing' && !view.ownRecoveryPending && (view.ownRevision===0 || view.ownSalt) && view.ownAnswers && Number.isSafeInteger(view.ownRevision)) {
@@ -131,6 +149,7 @@ export function connectStop(options = {}) {
       await Promise.all([...channels.entries()].map(async ([id,channel]) => {
         if (activeGeneration !== generation || !channel.open) return;
         const view=views.get(id), before=lastSent.get(id);
+        let delivered=false;
         const networkVersion=JSON.stringify(network.map(member=>[member.id,member.online]));
         const sameRound=before && view.phase==='writing' && before.phase===view.phase && before.roundId===view.roundId;
         if (sameRound) {
@@ -140,14 +159,18 @@ export function connectStop(options = {}) {
           viewPatch.ownOutingIds=view.ownOutingIds;
           const recoveryPatch={version:checkpoint.version,players:checkpoint.players,commitments:checkpoint.commitments,
             drafts:checkpoint.drafts,outings:checkpoint.outings,events:checkpoint.events};
-          await signedSend(channel,{kind:'patch',seq,leaderId:identity.id,viewPatch,recoveryPatch,
+          delivered=await signedSend(channel,{kind:'patch',seq,leaderId:identity.id,viewPatch,recoveryPatch,
             ...(before.networkVersion!==networkVersion ? {roster:network} : {}),sequences:Object.fromEntries(network.map(member=>[member.id,member.lastSeq])),ack:roster.get(id)?.lastSeq || 0});
-        } else await signedSend(channel,{kind:'state',seq,leaderId:identity.id,roster:network,
+        } else delivered=await signedSend(channel,{kind:'state',seq,leaderId:identity.id,roster:network,
           recovery:checkpoint,view,ack:roster.get(id)?.lastSeq || 0});
-        lastSent.set(id,{phase:view.phase,roundId:view.roundId,ownRevision:view.ownRevision,ownRecoveryPending:view.ownRecoveryPending,ownSalt:view.ownSalt,networkVersion});
+        if(delivered && activeGeneration===generation && channels.get(id)===channel && channel.open)lastSent.set(id,{phase:view.phase,roundId:view.roundId,ownRevision:view.ownRevision,ownRecoveryPending:view.ownRecoveryPending,ownSalt:view.ownSalt,networkVersion});
       }));
     } catch { error('Não consegui sincronizar a sala. A conexão será tentada novamente.'); }
-    finally {pendingSnapshot=false;if(urgentQueued){urgentQueued=false;schedulePublish(true);}}
+    finally {
+      pendingSnapshot=false;
+      if(urgentQueued){urgentQueued=false;schedulePublish(true);}
+      for(const resolve of publishWaiters)resolve();publishWaiters.clear();
+    }
   }
   function apply(actor,command) {
     if (!engine || !authority) return false;
@@ -158,14 +181,15 @@ export function connectStop(options = {}) {
     return true;
   }
   function roundCommandValid(command) {
-    if (!['draft','stop','outing','dispute','vote'].includes(command?.type)) return true;
+    if (!['spin','begin','draft','stop','outing','dispute','vote'].includes(command?.type)) return true;
     const current=engine.view(identity.id,now());
+    if (['spin','begin'].includes(command.type)) return command.matchId===current.matchId && command.roundId===current.roundId && command.drawId===current.draw?.id;
     return command.matchId===current.matchId && command.roundId===current.roundId && command.round===current.round;
   }
   function normalizeCommand(command) {
     if (!command || !COMMANDS.has(command.type)) return null;
     // No score, leader, actor, roster or checkpoint supplied by a client reaches engine.
-    const fields={configure:['config'],start:[],draft:['round','revision','answers','salt'],stop:['round'],
+    const fields={configure:['config'],start:[],spin:['drawId'],begin:['drawId'],draft:['round','revision','answers','salt'],stop:['round'],
       outing:['round','eventId','at'],dispute:['round','playerId','categoryId'],vote:['round','playerId','categoryId','valid'],next:[],rematch:[]};
     const out={type:command.type};
     for(const key of ['matchId','roundId']) if (typeof command[key]==='string')out[key]=command[key];
@@ -182,6 +206,7 @@ export function connectStop(options = {}) {
       alive=false;cancel(authTimer);
       if (!bound || channels.get(bound)!==connection) return;
       channels.delete(bound);
+      for(const check of ackWaiters)check();
       const entry=roster.get(bound); if (entry) entry.online=false;
       apply(bound,{type:'presence',online:false});
       schedulePublish(true);
@@ -208,7 +233,7 @@ export function connectStop(options = {}) {
               authHash,order:Math.max(-1,...rosterList().map(member=>member.order))+1,lastSeq:0,online:true});
           }
           bound=packet.id;cancel(authTimer);
-          const previous=channels.get(bound);channels.set(bound,connection);lastSent.delete(bound);previous?.close();
+          const previous=channels.get(bound);channels.set(bound,connection);lastSent.delete(bound);appliedAcks.delete(bound);previous?.close();
           const member=roster.get(bound);member.online=true;member.peerId=packet.peerId;
           engine.dispatch(bound,{type:'presence',online:true},now());
           schedulePublish(true);return;
@@ -216,6 +241,10 @@ export function connectStop(options = {}) {
         if (packet.type==='bye') {
           const member=roster.get(bound);if(member)member.online=false;
           apply(bound,{type:'leave'});connection.close();return;
+        }
+        if(packet.type==='state-ack' && packet.term===term && Number.isSafeInteger(packet.seq) && packet.seq<=serverSeq){
+          appliedAcks.set(bound,Math.max(appliedAcks.get(bound) || 0,packet.seq));
+          for(const check of ackWaiters)check();return;
         }
         if (packet.type==='recover-draft') {
           const current=engine.view(identity.id,now());
@@ -249,8 +278,9 @@ export function connectStop(options = {}) {
   }
   async function becomeLeader() {
     authority=true;leaderId=identity.id;term++;
+    appliedAcks.clear();
     cancel(electionTimer);cancel(retryTimer);server=null;
-    if (saved?.privateCheckpoint && saved.leaderId===identity.id && (!recovery || (saved.privateCheckpoint.matchId===recovery.matchId && saved.privateCheckpoint.version>=recovery.version))) engine=restoreStop(saved.privateCheckpoint,{now:now()});
+    if (privateRecovery && (!recovery || (privateRecovery.matchId===recovery.matchId && privateRecovery.version>=recovery.version))) engine=restoreStop(privateRecovery,{now:now()});
     else if (recovery) engine=restoreStop(recovery,{now:now(),leaderId:identity.id});
     else engine=createStop({leader:{id:identity.id,name:localName},now:now()});
     for(const member of roster.values()) {
@@ -262,7 +292,8 @@ export function connectStop(options = {}) {
     if (ownDraft) engine.recoverDraft(identity.id,ownDraft,now());
     if (acceptedDraft) engine.recoverDraft(identity.id,acceptedDraft,now());
     engine.tick(now());armLeader();
-    setConnected(true);onLeadership(true);status('Você é o líder da sala.');onRoom(room);
+    useView(engine.view(identity.id,now()));persist();
+    setConnected(true);onLeadership(true);lastError='';status('Você é o líder da sala.');onRoom(room);
     schedulePublish(true);
   }
   function claimAnchor() {
@@ -277,7 +308,16 @@ export function connectStop(options = {}) {
         anchor=null;anchorOpen=false;peer.destroy();
         if (creating && !recovery) {error('Esse código já está em uso. Crie uma nova sala.');return;}
         connectToLeader();scheduleElection();
-      } else {error('Não consegui registrar a sala. Confira a conexão e tente reconectar.');anchor=null;anchorOpen=false;peer.destroy();scheduleElection();}
+      } else {
+        error('Não consegui registrar a sala. Confira a conexão e tente reconectar.');
+        if(authority && engine){
+          recovery=engine.recoveryCheckpoint();persist();
+          authority=false;setConnected(false);onLeadership(false);
+          clearInterval(tickTimer);clearInterval(heartbeatTimer);
+        }
+        anchor=null;anchorOpen=false;peer.destroy();
+        connectToLeader();retryJoin();scheduleElection();
+      }
     });
   }
   function scheduleElection() {
@@ -301,6 +341,7 @@ export function connectStop(options = {}) {
       if (known && pubFingerprint(known.publicKey)!==pubFingerprint(body.publicKey)) return;
       if (roster.size && !known) return;
       if (!await verify(packet,body.publicKey) || body.leaderId!==body.authority || !UUID.test(body.nonce || '')) return;
+      if(closed || leaving || server!==connection || body.term<term)return;
       session.publicKey=body.publicKey;session.leader=body.authority;session.term=body.term;
       const proof=await sign({kind:'hello',room,id:identity.id,nonce:body.nonce,peerId:nodePeer.id});
       if (server!==connection || !connection.open) return;
@@ -308,6 +349,8 @@ export function connectStop(options = {}) {
         peerId:nodePeer.id,name:localName,nonce:body.nonce,proof});return;
     }
     if (!session.publicKey || body.authority!==session.leader || body.term!==session.term || !await verify(packet,session.publicKey)) return;
+    if(closed || leaving || server!==connection || body.term<term)return;
+    lastServerActivity=activityClock();
     if (body.kind==='rejected') {error(String(body.message || 'Ação recusada.'));return;}
     if (!['state','patch'].includes(body.kind) || body.leaderId!==body.authority ||
         !Number.isSafeInteger(body.seq) || body.term===term && body.seq<=serverSeq) return;
@@ -328,6 +371,7 @@ export function connectStop(options = {}) {
     }
     if (!nextRoster.has(identity.id) || !nextRoster.has(body.authority)) return;
     if (nextRoster.get(identity.id).authHash!==await digest(identity.key)) return;
+    if(closed || leaving || server!==connection || body.term<term || body.term===term && body.seq<=serverSeq)return;
     const reconnecting=!connected;
     const recoveryCandidates=[acceptedDraft,ownDraft].filter(Boolean).map(copy);
     roster=nextRoster;leaderId=body.authority;term=body.term;serverSeq=body.seq;
@@ -339,21 +383,24 @@ export function connectStop(options = {}) {
       const sent=new Set();
       for(const draft of recoveryCandidates){const hash=JSON.stringify(draft);if(!sent.has(hash)){sent.add(hash);connection.send({type:'recover-draft',draft});}}
     }
-    authority=false;onLeadership(false);setConnected(true);status('Conectado à sala.');
+    authority=false;onLeadership(false);
     useView(body.view);persist();
+    connection.send({type:'state-ack',term:body.term,seq:body.seq});
+    setConnected(true);lastError='';status('Conectado à sala.');
   }
   function connectToLeader() {
     if (closed || authority || !nodePeer?.open || server?.open) return;
     const connection=nodePeer.connect(room,{reliable:true,metadata:{game:PROTOCOL,room}});
     if (!connection) {retryJoin();scheduleElection();return;}
     const old=server;server=connection;old?.close();
+    lastServerActivity=activityClock();
     const session={}, active=() => !closed && server===connection;
     let inbox=Promise.resolve();
     const timer=delay(() => {if (active() && !connected) connection.close();},10000);
     connection.on('data',packet => {inbox=inbox.then(() => clientEnvelope(connection,packet,session)).catch(()=>{});});
     const ended=() => {
-      if (!active()) return;cancel(timer);server=null;setConnected(false);
-      status('Reconectando. O tempo da rodada continua correndo.');retryJoin();scheduleElection();
+      if (!active()) return;cancel(timer);server=null;setConnected(false);connection.close();
+      status('Reconectando à sala. Seu progresso será retomado.');retryJoin();scheduleElection();
     };
     connection.on('close',ended);connection.on('error',ended);
     status('Conectando à sala…');
@@ -366,8 +413,14 @@ export function connectStop(options = {}) {
       if (authority && engine) {
         engine.dispatch(identity.id,{type:'leave'},now());
         const own=roster.get(identity.id);if(own)own.online=false;
-        // Send the final PUBLIC checkpoint before releasing the anchor.
-        void publish().finally(() => destroy(forget));
+        // A publication already signing packets must drain before the final
+        // checkpoint. Returning early here used to lose a just-created rematch.
+        const forced=delay(()=>destroy(forget),2600);
+        void (async()=>{
+          while(pendingSnapshot && !closed)await new Promise(resolve=>publishWaiters.add(resolve));
+          if(!closed)await publish();
+          if(!closed)await waitForAppliedState(serverSeq);
+        })().finally(()=>{cancel(forced);destroy(forget);});
         return;
       }
       if (server?.open) {server.send({type:'bye'});delay(()=>destroy(forget),120);return;}
@@ -378,7 +431,8 @@ export function connectStop(options = {}) {
   function destroy(clear = true) {
     if (closed) return;closed=true;generation++;
     for (const timer of timers)clearTimeout(timer);timers.clear();
-    clearInterval(tickTimer);clearInterval(heartbeatTimer);
+    clearInterval(tickTimer);clearInterval(heartbeatTimer);clearInterval(watchdogTimer);
+    for(const resolve of publishWaiters)resolve();publishWaiters.clear();
     for (const channel of channels.values())channel.close();channels.clear();
     server?.close();anchor?.destroy();nodePeer?.destroy();setConnected(false);
     if (clear) clearStopSession(room,storage);
@@ -389,6 +443,11 @@ export function connectStop(options = {}) {
     if (!identity) identity=await newIdentity();
     if (!UUID.test(identity.id || '') || !/^[a-f0-9]{64}$/.test(identity.key || '')) throw new Error('Identidade inválida.');
     sign=await signer(identity);onIdentity(copy(identity));
+    watchdogTimer=setInterval(()=>{
+      if(!closed && !leaving && !authority && connected && server?.open && activityClock()-lastServerActivity>15000){
+        status('A conexão parou de responder. Tentando retomar a sala…');server.close();
+      }
+    },1000);
     const playerPeerId='stop-player-'+identity.id+'-'+crypto.randomUUID().slice(0,8);
     if (!roster.has(identity.id) && creating) roster.set(identity.id,{id:identity.id,name:localName,
       peerId:playerPeerId,publicKey:identity.publicKey,authHash:await digest(identity.key),order:0,lastSeq:0,online:true});
@@ -422,7 +481,17 @@ export function connectStop(options = {}) {
       server.send({type:'command',seq:++sequence,command});persist();return true;
     },
     leave(){close({leave:true});},close,
-    reconnect(){if (!closed && booted && !authority) {server?.close();server=null;setConnected(false);connectToLeader();scheduleElection();}}
+    reconnect(){
+      if(closed || leaving || !booted)return;
+      if(authority){
+        if(anchor && !anchor.destroyed){if(anchor.disconnected)try{anchor.reconnect();}catch{}return;}
+        if(engine){recovery=engine.recoveryCheckpoint();persist();}
+        authority=false;anchor=null;anchorOpen=false;setConnected(false);onLeadership(false);
+        clearInterval(tickTimer);clearInterval(heartbeatTimer);
+      }
+      if(nodePeer?.disconnected)try{nodePeer.reconnect();}catch{}
+      server?.close();server=null;setConnected(false);connectToLeader();scheduleElection();
+    }
   };
   void boot().catch(() => error('Não consegui recuperar sua identidade. Volte ao menu e crie uma nova sala.'));
   return api;

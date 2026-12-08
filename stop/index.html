@@ -86,12 +86,20 @@
   </section>
   <section class="hide" id="game">
     <div class="game-top"><button class="sec leave-room" type="button">← Sair</button><span id="round-meta" class="muted"></span><button class="sec theme-toggle" type="button" aria-label="Alternar tema">🌓</button></div>
-    <div class="round-banner"><div class="letter-box"><span class="muted">Letra da rodada</span><strong id="letter">A</strong></div><div class="round-clock"><span id="phase-label">Preencha as categorias</span><strong id="clock" aria-label="Tempo restante">2:00</strong><span class="muted" id="filled">0 de 12 preenchidas</span></div></div>
+    <section id="drawing" class="letter-draw hide" aria-labelledby="draw-title">
+      <h1 id="draw-title">Qual será a letra?</h1>
+      <p class="muted">A mesma roleta para toda a turma</p>
+      <div class="draw-window" aria-hidden="true"><div id="draw-strip" class="draw-strip"></div><span class="draw-marker"></span></div>
+      <p id="draw-result" class="draw-result" role="status" aria-live="polite">Sorteando a letra…</p>
+      <div id="draw-actions" class="draw-actions"><button id="begin-round" type="button" disabled>Começar com esta letra</button><button id="spin-again" class="sec" type="button" disabled>Girar novamente</button></div>
+      <p id="draw-hint" class="hint">Aguarde a roleta parar.</p>
+    </section>
+    <div id="round-banner" class="round-banner"><div class="letter-box"><span class="muted">Letra da rodada</span><strong id="letter">A</strong></div><div class="round-clock"><span id="phase-label">Preencha as categorias</span><strong id="clock" aria-label="Tempo restante">2:00</strong><span class="muted" id="filled">0 de 12 preenchidas</span></div></div>
     <p id="round-message" class="round-message" role="status"></p>
     <div id="writing"><form id="answers-form" autocomplete="off"><div id="answer-fields" class="answer-fields"></div></form><div class="stop-actions"><button id="stop" type="button" disabled>STOP</button><span class="muted" id="stop-hint">Liberado em 30s</span></div><p class="hint" id="draft-status" role="status"></p></div>
     <div id="review" class="hide"><h2 id="review-title" class="section-title">Confira as respostas</h2><p id="review-help" class="muted">Conteste uma resposta duvidosa e vote. A revisão termina no tempo indicado.</p><div id="review-categories"></div></div>
     <div id="round-results" class="hide"><h2 class="section-title">Resultado da rodada</h2><div class="table-scroll"><table><thead><tr><th>Jogador</th><th>Respostas</th><th>Desconto</th><th>Rodada</th><th>Acumulado</th></tr></thead><tbody id="result-rows"></tbody></table></div><button class="full" id="next-round" type="button">Próxima rodada</button><p class="hint" id="next-hint"></p></div>
-    <details class="players-progress"><summary id="progress-title">Progresso da turma</summary><ul id="progress-list" class="roster"></ul></details>
+    <details id="players-progress" class="players-progress"><summary id="progress-title">Progresso da turma</summary><ul id="progress-list" class="roster"></ul></details>
   </section>
   <p id="connection-status" class="connection-status" role="status"></p>
   <p id="notice" class="notice hide" role="status"></p>

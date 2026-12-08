@@ -17,6 +17,7 @@ let lastConfig = '', lastEvent = '', reconnectNotice = '', sessionGeneration = 0
 let rosterSignature='', progressSignature='', reviewSignature='', reviewRound='';
 let editingSettings=false,savingConfig=null,creationConfig=null;
 let navReady=false,navApplying=false,navIndex=0,navRoute=null,navTrail=[];
+let drawKey='',drawTimer=null;
 const navToken=crypto.randomUUID();
 const now = () => Date.now() + offset;
 const roundKey = view => (view?.matchId || 'match')+':'+(view?.roundId || view?.round || 0);
@@ -105,7 +106,8 @@ function setConnection(value) {
   connected = Boolean(value);
   $('retry').classList.toggle('hide',connected || !room);
   text('room-status',connected ? 'Sala pronta' : 'Reconectando…');
-  text('connection-status',!room ? '' : connected ? 'Conectado com a turma' : 'Reconectando com a turma… O cronômetro continua correndo.');
+  const recovery=model?.phase==='drawing'?'Reconectando com a turma… O sorteio será preservado.':model?.phase==='finished'?'Reconectando à sala… O resultado está preservado. Aguarde para preparar a revanche.':['writing','review'].includes(model?.phase)?'Reconectando com a turma… O cronômetro continua correndo.':'Reconectando com a turma… Mantenha esta tela aberta.';
+  text('connection-status',!room ? '' : connected ? 'Conectado com a turma' : recovery);
   $('copy-link').disabled = !code;
   if (connected) { connecting=false;flush();submitCreationConfig(); }
   if(model)render();else renderButtons();
@@ -119,6 +121,7 @@ function connect(name,roomCode = '',saved = null) {
   }
   room?.close({leave:false});
   room = null; model = null; fieldKey = ''; lastConfig=''; finalKey='';
+  cancelDraw(true);
   cancelFinal(true);
   rosterSignature=progressSignature=reviewSignature=reviewRound='';
   identity = saved?.identity || null;code=roomCode || saved?.code || '';ownKey='';draft=null;pendingAudits=[];
@@ -166,17 +169,23 @@ function connect(name,roomCode = '',saved = null) {
 function render() {
   if(!model || !identity)return;
   const inLobby=model.phase==='lobby';
+  const drawing=model.phase==='drawing';
   if(editingSettings && (!inLobby || !leader())){editingSettings=false;savingConfig=null;notice('A sala mudou de etapa ou de líder. A configuração foi fechada.');}
   show(inLobby?(editingSettings?'setup':'lobby'):'game');
-  if(inLobby){cancelFinal(true);renderLobby();if($('result-dialog').open)$('result-dialog').close();}
+  if(inLobby){cancelDraw(true);cancelFinal(true);$('reopen-result').classList.add('hide');renderLobby();if($('result-dialog').open)$('result-dialog').close();}
   else {
     text('round-meta','Rodada '+model.round+' de '+model.config.rounds);
     text('letter',model.letter || '—');
+    $('drawing').classList.toggle('hide',!drawing);
+    $('round-banner').classList.toggle('hide',drawing);
+    $('round-message').classList.toggle('hide',drawing);
+    $('players-progress').classList.toggle('hide',drawing);
+    if(drawing)renderDraw();else cancelDraw();
     $('writing').classList.toggle('hide',model.phase!=='writing');
     $('review').classList.toggle('hide',!['review','results','finished'].includes(model.phase));
     $('round-results').classList.toggle('hide',!['results','finished'].includes(model.phase));
     if(model.phase==='writing')renderFields();
-    else {for(const field of fieldMap.values())field.disabled=true;renderReview();}
+    else {for(const field of fieldMap.values())field.disabled=true;if(!drawing)renderReview();}
     renderProgress();
     if(['results','finished'].includes(model.phase))renderResults();
     if(model.phase==='finished')renderFinal();
@@ -211,6 +220,45 @@ function renderLobby() {
     const messages={join:' entrou na sala.',leave:' saiu da sala.',disconnect:' perdeu a conexão.',reconnect:' voltou para a sala.',leader:' assumiu a liderança.'};
     if(messages[event.type])text('room-event',(event.name || 'Uma pessoa')+messages[event.type]);
   }
+}
+function cancelDraw(reset=false){
+  clearTimeout(drawTimer);drawTimer=null;
+  if(reset){drawKey='';$('draw-strip').replaceChildren();}
+}
+function renderDraw(){
+  const draw=model?.draw;
+  if(model?.phase!=='drawing' || !draw)return;
+  if(drawKey!==draw.id){
+    cancelDraw();drawKey=draw.id;
+    const letters=draw.letters || [],items=[];
+    for(let cycle=0;cycle<5;cycle++)for(const letter of letters)items.push(node('span','draw-letter',letter));
+    $('draw-strip').replaceChildren(...items);
+  }
+  if(drawTimer===null)animateDraw();
+  updateDrawControls();
+}
+function animateDraw(){
+  drawTimer=null;
+  if(model?.phase!=='drawing' || !model.draw)return;
+  const draw=model.draw,letters=draw.letters || [];
+  const duration=Math.max(1,draw.endsAt-draw.startedAt);
+  const progress=Math.max(0,Math.min(1,(now()-draw.startedAt)/duration));
+  const reduced=typeof matchMedia==='function' && matchMedia('(prefers-reduced-motion:reduce)').matches;
+  const target=letters.length*3+Math.max(0,letters.indexOf(draw.letter));
+  const eased=reduced?1:1-Math.pow(1-progress,4);
+  $('draw-strip').style.setProperty('--draw-offset',(target*72*eased)+'px');
+  $('drawing').classList.toggle('draw-ready',progress>=1);
+  updateDrawControls();
+  if(progress<1 && !document.hidden)drawTimer=setTimeout(animateDraw,32);
+}
+function updateDrawControls(){
+  if(model?.phase!=='drawing' || !model.draw)return;
+  const ready=now()>=model.draw.endsAt,canAct=ready && connected && leader();
+  const online=model.players.filter(player=>player.online).length;
+  $('spin-again').disabled=!canAct;$('begin-round').disabled=!canAct || online<2;
+  $('draw-actions').classList.toggle('hide',!leader());
+  text('draw-result',ready?'Letra '+model.draw.letter:'Sorteando a letra…');
+  text('draw-hint',!connected?'Reconectando com a turma… O sorteio será preservado.':!ready?'Aguarde a roleta parar.':online<2?'Aguardando pelo menos duas pessoas conectadas para começar. A letra escolhida será preservada.':leader()?'Use esta letra ou gire novamente. O tempo só começa quando você confirmar.':'Aguardando o líder confirmar a letra ou girar novamente.');
 }
 function renderFields() {
   const key=roundKey(model);
@@ -331,7 +379,9 @@ function renderFinal() {
   $('final-ranking').replaceChildren(...ranking.map(player=>{
     const row=node('li','');row.append(node('span','rank',player.rank+'º'),node('span','rank-name',player.name),node('span','rank-score',player.score+' pts'));return row;
   }));
-  text('rematch-hint',leader()?'Você é o líder. Inicie uma revanche com a turma que continua na sala.':'Aguardando o líder iniciar uma revanche.');
+  const online=model.players.filter(player=>player.online).length,missing=model.players.filter(player=>!player.online).map(player=>player.name);
+  const waiting=missing.length?' Reconectando: '+missing.join(', ')+'.':'';
+  text('rematch-hint',!connected?'Reconectando à sala para continuar com a turma.':online<2?'Aguardando pelo menos duas pessoas conectadas para a revanche.'+waiting:(leader()?'Você é o líder. Prepare uma revanche com a turma que continua na sala.':'Aguardando o líder preparar uma revanche.')+waiting);
   $('reopen-result').classList.toggle('hide',!finalShown);
   const key=model.matchId || model.roundId || 'final';
   if(finalKey!==key && !document.hidden){
@@ -362,6 +412,7 @@ function renderButtons() {
   text('start-hint',!model?'Preparando a sala…':online<2?'Aguardando pelo menos duas pessoas.':leader()?'A turma está pronta. Você decide quando começar.':'Aguardando o líder iniciar a partida.');
   $('next-round').disabled=!connected || !leader() || model?.phase!=='results';
   $('rematch').disabled=!connected || !leader() || online<2 || model?.phase!=='finished';
+  updateDrawControls();
   if(editingSettings){
     $('settings-fields').disabled=!leader() || !connected || Boolean(savingConfig);
     $('create-button').disabled=!leader() || !connected || Boolean(savingConfig);
@@ -371,6 +422,7 @@ function renderButtons() {
 }
 function updateClock() {
   if(!model || model.phase==='lobby')return;
+  if(model.phase==='drawing'){updateDrawControls();return;}
   const active=model.phase==='writing',review=model.phase==='review';
   const remaining=Math.max(0,Math.ceil(((active?model.deadline:review?model.reviewDeadline:now())-now())/1000));
   text('clock',active||review?Math.floor(remaining/60)+':'+String(remaining%60).padStart(2,'0'):'—');
@@ -401,6 +453,7 @@ function returned() {
   if(document.hidden)return;
   visibility.show();
   if(model?.phase==='finished')renderFinal();
+  if(model?.phase==='drawing')renderDraw();
   updateClock();
 }
 function notifyReturn() {
@@ -412,6 +465,7 @@ function leaveSession() {
   const preserve=Boolean(model && model.phase!=='lobby');
   recordOuting(); // Explicitly leaving or navigating back during writing is also one departure.
   cancelFinal(true);
+  cancelDraw(true);
   ++sessionGeneration;clearTimeout(flushTimer);connecting=false;
   room?.close({leave:true});room=null;connected=false;model=null;identity=null;
   editingSettings=false;savingConfig=creationConfig=null;
@@ -494,6 +548,8 @@ $('join-form').onsubmit=event=>{
 };
 $('start').onclick=()=>{if(leader())command('start');};
 $('next-round').onclick=()=>{if(leader())command('next');};
+$('spin-again').onclick=()=>{if(leader() && connected && model?.phase==='drawing' && now()>=model.draw?.endsAt)command('spin',{drawId:model.draw.id});};
+$('begin-round').onclick=()=>{if(leader() && connected && model?.phase==='drawing' && now()>=model.draw?.endsAt)command('begin',{drawId:model.draw.id});};
 $('rematch').onclick=()=>{if(leader())command('rematch');};
 $('answers-form').onsubmit=event=>event.preventDefault();
 $('stop').onclick=()=>{if(writing() && now()>=model.stopUnlockAt && connected){flush();command('stop');}};

@@ -1,5 +1,6 @@
 import {CATEGORIES, LETTERS} from './categories.mjs';
 
+export const DRAW_DURATION_MS = 4000;
 export const DEFAULT_CONFIG = Object.freeze({rounds:3, roundMs:120000, stopLockMs:30000, reviewMs:60000});
 export const normalizeAnswer = value => typeof value === 'string' ? value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().replace(/\s+/g,' ').toUpperCase() : '';
 const clone = value => structuredClone(value);
@@ -42,7 +43,7 @@ function configuration(input = {}, old = DEFAULT_CONFIG) {
 
 export function createStop({leader, config, now = Date.now(), random = Math.random} = {}) {
   if (!idOK(leader?.id)) throw new Error('Líder inválido.');
-  const state = {schema:1,matchId:uuid(),version:0,phase:'lobby',leaderId:leader.id,config:configuration(config),players:[],round:0,roundId:null,letter:'',categories:[],usedLetters:[],startedAt:0,deadline:0,stopUnlockAt:0,endedAt:0,reviewDeadline:0,stoppedBy:null,reason:'',drafts:{},outings:{},disputes:{},votes:{},roundResults:[],commitments:{},events:[]};
+  const state = {schema:1,matchId:uuid(),version:0,phase:'lobby',leaderId:leader.id,config:configuration(config),players:[],round:0,roundId:null,draw:null,letter:'',categories:[],usedLetters:[],startedAt:0,deadline:0,stopUnlockAt:0,endedAt:0,reviewDeadline:0,stoppedBy:null,reason:'',drafts:{},outings:{},disputes:{},votes:{},roundResults:[],commitments:{},events:[]};
   const player = {id:leader.id,name:nameOf(leader.name),online:true,score:0,penalties:0};
   state.players.push(player);
   state.events.push({id:uuid(),type:'join',playerId:player.id,name:player.name,at:now});
@@ -50,7 +51,7 @@ export function createStop({leader, config, now = Date.now(), random = Math.rand
 }
 
 export function restoreStop(checkpoint, {random = Math.random} = {}) {
-  if (checkpoint?.schema!==1 || !Array.isArray(checkpoint.players) || !checkpoint.players.length || !checkpoint.players.every(p=>idOK(p.id)) || !checkpoint.matchId || !['lobby','writing','review','results','finished'].includes(checkpoint.phase)) throw new Error('Estado de recuperação inválido.');
+  if (checkpoint?.schema!==1 || !Array.isArray(checkpoint.players) || !checkpoint.players.length || !checkpoint.players.every(p=>idOK(p.id)) || !checkpoint.matchId || !['lobby','drawing','writing','review','results','finished'].includes(checkpoint.phase)) throw new Error('Estado de recuperação inválido.');
   const state = clone(checkpoint); state.config=configuration(state.config);
   if (!state.players.some(p=>p.id===state.leaderId) || new Set(state.players.map(p=>p.id)).size!==state.players.length) throw new Error('Participantes inválidos.');
   return build(state,random);
@@ -71,9 +72,20 @@ function build(state, random) {
     for(let i=array.length-1;i>0;i--){const n=Math.min(i,Math.max(0,Math.floor(random()*(i+1))));[array[i],array[n]]=[array[n],array[i]];}
     return array;
   }
+  function spin(now) {
+    const letters=LETTERS.filter(l=>!state.usedLetters.includes(l));
+    const choices=letters.length>1?letters.filter(l=>l!==state.draw?.letter):letters;
+    state.letter=shuffled(choices)[0];
+    state.draw={id:uuid(),startedAt:now,endsAt:now+DRAW_DURATION_MS,letter:state.letter,letters,attempt:(state.draw?.attempt || 0)+1};
+  }
+  function prepareRound(now) {
+    state.round++;state.roundId=uuid();state.phase='drawing';state.draw=null;
+    state.startedAt=state.deadline=state.stopUnlockAt=state.endedAt=state.reviewDeadline=0;
+    state.stoppedBy=null;state.reason='';state.drafts={};state.outings={};state.disputes={};state.votes={};state.roundResults=[];state.commitments={};
+    spin(now);
+  }
   function startRound(now) {
-    state.round++; state.roundId=uuid(); state.phase='writing';
-    state.letter=shuffled(LETTERS.filter(l=>!state.usedLetters.includes(l)))[0];
+    state.phase='writing';
     state.usedLetters.push(state.letter);
     const previousCategories=new Set(state.categories.map(c=>c.id));
     state.categories=shuffled(CATEGORIES).slice(0,12);
@@ -142,20 +154,27 @@ function build(state, random) {
       change();return {ok:true,changed:true};
     }
     if(!player.online)return bad('Reconecte para continuar.');
-    if(['configure','start','next','rematch'].includes(cmd.type)){
+    if(['configure','start','next','rematch','spin','begin'].includes(cmd.type)){
       if(actorId!==state.leaderId)return bad('Somente o líder pode fazer isso.');
-      if(cmd.type==='configure'){
+      if(['spin','begin'].includes(cmd.type)){
+        if(state.phase!=='drawing' || !state.draw || now<state.draw.endsAt)return bad('Aguarde o sorteio terminar.');
+        if(cmd.matchId!==state.matchId || cmd.roundId!==state.roundId || cmd.drawId!==state.draw.id)return bad('Sorteio desatualizado.');
+        if(cmd.type==='spin')spin(now);else{
+          if(state.players.filter(p=>p.online).length<2)return bad('Aguarde pelo menos dois jogadores conectados.');
+          startRound(now);
+        }
+      }else if(cmd.type==='configure'){
         if(state.phase!=='lobby')return bad('Configure antes de iniciar.');
         try{state.config=configuration(cmd.config,state.config);}catch{return bad('Configuração inválida.');}
       }else if(cmd.type==='start'){
         if(state.phase!=='lobby' || state.players.filter(p=>p.online).length<2)return bad('Aguarde pelo menos dois jogadores conectados.');
-        startRound(now);
+        prepareRound(now);
       }else if(cmd.type==='next'){
         if(state.phase!=='results')return bad('Aguarde o fim da revisão.');
-        if(state.round>=state.config.rounds)state.phase='finished';else startRound(now);
+        if(state.round>=state.config.rounds)state.phase='finished';else prepareRound(now);
       }else{
         if(state.phase!=='finished')return bad('A partida ainda não terminou.');
-        state.phase='lobby';state.matchId=uuid();state.round=0;state.roundId=null;state.usedLetters=[];state.letter='';state.categories=[];state.drafts={};state.outings={};state.commitments={};state.disputes={};state.votes={};state.roundResults=[];
+        state.phase='lobby';state.matchId=uuid();state.round=0;state.roundId=null;state.draw=null;state.startedAt=state.deadline=state.stopUnlockAt=state.endedAt=state.reviewDeadline=0;state.stoppedBy=null;state.reason='';state.usedLetters=[];state.letter='';state.categories=[];state.drafts={};state.outings={};state.commitments={};state.disputes={};state.votes={};state.roundResults=[];
         for(const p of state.players){p.score=0;p.penalties=0;}
       }
       change();return {ok:true,changed:true};
@@ -198,7 +217,7 @@ function build(state, random) {
   function view(viewerId, now=Date.now()) {
     const publicAnswers=['review','results','finished'].includes(state.phase);
     const draft=state.drafts[viewerId];
-    return clone({version:state.version,matchId:state.matchId,phase:state.phase,leaderId:state.leaderId,config:state.config,round:state.round,roundId:state.roundId,letter:state.letter,categories:state.categories,usedLetters:state.usedLetters,startedAt:state.startedAt,deadline:state.deadline,stopUnlockAt:state.stopUnlockAt,endedAt:state.endedAt,reviewDeadline:state.reviewDeadline,stoppedBy:state.stoppedBy,reason:state.reason,now,
+    return clone({version:state.version,matchId:state.matchId,phase:state.phase,leaderId:state.leaderId,config:state.config,round:state.round,roundId:state.roundId,draw:state.draw || null,letter:state.letter,categories:state.categories,usedLetters:state.usedLetters,startedAt:state.startedAt,deadline:state.deadline,stopUnlockAt:state.stopUnlockAt,endedAt:state.endedAt,reviewDeadline:state.reviewDeadline,stoppedBy:state.stoppedBy,reason:state.reason,now,
       players:state.players.map(p=>({...p,roundPenalty:(state.outings[p.id]||[]).length*2,filled:state.commitments[p.id]?.filled ?? Object.values(state.drafts[p.id]?.answers || {}).filter(v=>v.trim()).length})),
       ownAnswers:draft?.answers || {},ownSalt:draft?.salt || '',ownRecoveryPending:Boolean(state.commitments[viewerId]),ownRevision:draft?.revision || 0,ownOutingIds:state.outings[viewerId] || [],answers:publicAnswers?answerRows(viewerId):[],roundResults:state.roundResults,ranking:ranking(),events:state.events});
   }
