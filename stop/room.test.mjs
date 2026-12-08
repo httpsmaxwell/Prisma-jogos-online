@@ -267,3 +267,23 @@ test('anchor error and silent open channel recover the finished table without a 
   assert.equal(client.state.view.matchId,matchId);
   assert(client.state.view.players.every(player=>player.penalties===0),'network events do not count as departures');
 });
+
+
+test('invited player retries signalling before first open and keeps the same room and identity',async t=>{
+  const host=participant(),clients=[host];cleanup(t,clients);await until(()=>host.room.connected,'host');
+  let attempts=0;
+  class InitiallyFailingPeer extends FakePeer{constructor(id){super(id);if(++attempts===1){this.destroyed=true;queueMicrotask(()=>this.emit('error',{type:'network'}));}}}
+  const guest=participant({Peer:InitiallyFailingPeer,code:host.room.code});clients.push(guest);
+  await until(()=>guest.room.connected,'automatic initial retry');
+  assert.equal(guest.room.code,host.room.code);assert.equal(guest.room.isLeader,false);assert.equal(host.state.view.players.length,2);
+});
+
+test('manual reconnect can recover a destroyed player peer before its first open',async t=>{
+  const host=participant(),clients=[host];cleanup(t,clients);await until(()=>host.room.connected,'host');
+  let attempts=0;
+  class InitiallyStuckPeer extends FakePeer{constructor(id){super(id);if(++attempts===1)this.destroyed=true;}}
+  const guest=participant({Peer:InitiallyStuckPeer,code:host.room.code});clients.push(guest);
+  await until(()=>guest.room.peerId,'first peer created');const id=guest.room.identity.id;
+  guest.room.reconnect();await until(()=>guest.room.connected,'manual initial retry');
+  assert.equal(guest.room.identity.id,id);assert.equal(guest.room.code,host.room.code);assert.equal(guest.room.isLeader,false);
+});

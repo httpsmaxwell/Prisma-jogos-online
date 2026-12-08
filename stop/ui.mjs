@@ -111,7 +111,8 @@ function setConnection(value) {
   text('room-status',connected ? 'Sala pronta' : 'Reconectando…');
   const recovery=model?.phase==='drawing'?'Reconectando com a turma… O sorteio será preservado.':model?.phase==='finished'?'Reconectando à sala… O resultado está preservado. Aguarde para preparar a revanche.':model?.phase==='review'?'Reconectando com a turma… A revisão continua aberta.':model?.phase==='writing'?'Reconectando com a turma… O cronômetro continua correndo.':'Reconectando com a turma… Mantenha esta tela aberta.';
   text('connection-status',!room ? '' : connected ? '' : recovery);
-  $('copy-link').disabled = !code;
+  $('copy-link').disabled = !code || !connected;
+  $('share-link').disabled=$('copy-code').disabled=!code || !connected;
   if (connected) { connecting=false;flush();submitCreationConfig(); }
   if(model)render();else renderButtons();
 }
@@ -132,7 +133,7 @@ function connect(name,roomCode = '',saved = null) {
   const generation=++sessionGeneration;
   show('lobby');
   text('room-status','Conectando…');text('connection-status','Preparando a conexão…');text('room-code',code);
-  $('copy-link').disabled=true;
+  $('copy-link').disabled=$('share-link').disabled=$('copy-code').disabled=true;
   const current = connectStop({
     Peer:window.Peer,roomCode,name,saved,
     onState(view) {
@@ -155,7 +156,7 @@ function connect(name,roomCode = '',saved = null) {
     },
     onRoom(value) {
       if(generation!==sessionGeneration)return;
-      code=value;text('room-code',code);$('copy-link').disabled=false;loadOwn();
+      code=value;text('room-code',code);$('copy-link').disabled=$('share-link').disabled=$('copy-code').disabled=!connected;loadOwn();
       try {history.replaceState(history.state,'',location.pathname+location.search+'#'+code);}catch{}
     },
     onIdentity(value) { if(generation===sessionGeneration){identity=value;loadOwn();} },
@@ -603,9 +604,9 @@ $('begin-round').onclick=()=>{if(leader() && connected && model?.phase==='drawin
 $('rematch').onclick=()=>{if(leader())command('rematch');};
 $('answers-form').onsubmit=event=>event.preventDefault();
 $('stop').onclick=()=>{if(writing() && now()>=model.stopUnlockAt && connected){flush();command('stop');}};
-$('copy-code').onclick=()=>{if(code)copy(code);};$('copy-link').onclick=()=>{if(code)copy(link());};
+$('copy-code').onclick=()=>{if(code && connected)copy(code);};$('copy-link').onclick=()=>{if(code && connected)copy(link());};
 $('share-link').onclick=async()=>{
-  if(!code)return;
+  if(!code || !connected)return;
   if(navigator.share){try{await navigator.share({title:'Stop · Prisma',text:'Vamos jogar Stop?',url:link()});return;}catch(error){if(error?.name==='AbortError')return;}}
   window.open('https://api.whatsapp.com/send?text='+encodeURIComponent('Vamos jogar Stop? '+link()),'_blank','noopener');
 };
