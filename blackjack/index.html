@@ -46,33 +46,35 @@
 <link rel="stylesheet" href="../prisma-party.css">
 <script src="../prisma-party.js"></script>
 <script src="../prisma-navigation.js"></script>
+<link rel="stylesheet" href="../prisma-pregame.css">
 </head>
 <body>
 <main>
-  <section id="menu" class="card">
-    <a class="back" href="../index.html">← Prisma</a>
+  <section id="menu" class="card prisma-pregame prisma-menu">
+    <div class="nav-row"><a class="back" href="../index.html">← Prisma</a></div>
     <div class="brand"><span aria-hidden="true">♠</span><h1>Blackjack (21)</h1></div>
     <p class="sub">Chegue o mais perto de 21 sem passar</p>
-    <div class="modes">
-      <button class="mc" type="button" id="online"><span class="mi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></span><span class="mc-txt"><strong>Online</strong><span class="d">Duelo direto com um amigo</span></span><span class="chev" aria-hidden="true">›</span></button>
-      <button class="mc" type="button" id="solo"><span class="mi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="12" rx="3"/><path d="M12 2v6"/><circle cx="12" cy="2" r="1"/><circle cx="9" cy="14" r="1"/><circle cx="15" cy="14" r="1"/></svg></span><span class="mc-txt"><strong>Contra o computador</strong><span class="d">Sua mão contra a do dealer</span></span><span class="chev" aria-hidden="true">›</span></button>
-      <button class="mc" type="button" id="local"><span class="mi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/><circle cx="9" cy="7" r="4"/></svg></span><span class="mc-txt"><strong>1v1 local</strong><span class="d">Localmente no mesmo aparelho</span></span><span class="chev" aria-hidden="true">›</span></button>
+    <div class="modes prisma-mode-menu">
+      <button class="mc" type="button" id="online"><span class="mi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></span><span class="mc-txt"><strong>Online</strong><span class="d">Com amigos por link ou código</span></span><span class="chev" aria-hidden="true">›</span></button>
+      <button class="mc" type="button" id="solo"><span class="mi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="12" rx="3"/><path d="M12 2v6"/><circle cx="12" cy="2" r="1"/><circle cx="9" cy="14" r="1"/><circle cx="15" cy="14" r="1"/></svg></span><span class="mc-txt"><strong>Contra o computador</strong><span class="d">Jogue contra o computador</span></span><span class="chev" aria-hidden="true">›</span></button>
+      <button class="mc" type="button" id="local"><span class="mi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/><circle cx="9" cy="7" r="4"/></svg></span><span class="mc-txt"><strong>2 jogadores</strong><span class="d">No mesmo aparelho</span></span><span class="chev" aria-hidden="true">›</span></button>
     </div>
     <button class="lk" id="show-join" type="button">Tenho um código de sala</button>
   <button class="pt-trigger" type="button" data-tutorial="blackjack">ⓘ Tutorial · Como jogar</button>
   </section>
-  <section id="setup" class="card hide" aria-labelledby="setup-title">
+  <section id="setup" class="card hide prisma-pregame" aria-labelledby="setup-title">
     <div class="nav-row"><button class="ghost back-menu" type="button">← Voltar</button></div>
     <h1 id="setup-title" class="setup-title">Contra o computador</h1>
+    <p id="offline-help" class="hint">Sua mão contra a do dealer.</p>
     <form id="offline-form">
       <div class="r2 players-setup">
-        <div><label class="fld" for="first-name"><span class="dot-tag p1" aria-hidden="true"></span><span id="first-label">Seu nome</span></label><input id="first-name" maxlength="14" autocomplete="nickname" placeholder="Ex: Max"></div>
-        <div id="second-player" hidden><label class="fld" for="second-name"><span class="dot-tag p2" aria-hidden="true"></span>Jogador 2</label><input id="second-name" maxlength="14" placeholder="Ex: Jogador 2"></div>
+        <div><label class="fld" for="first-name"><span class="dot-tag p1" aria-hidden="true"></span><span id="first-label">Seu nome</span></label><input id="first-name" maxlength="14" autocomplete="nickname" placeholder="Como quer ser chamado(a)?"></div>
+        <div id="second-player" hidden><label class="fld" for="second-name"><span class="dot-tag p2" aria-hidden="true"></span>Jogador 2</label><input id="second-name" maxlength="14" placeholder="Nome do jogador 2"></div>
       </div>
       <button class="full" type="submit">Jogar</button>
     </form>
   </section>
-  <section id="lobby" class="card hide" aria-labelledby="lobby-title">
+  <section id="lobby" class="card hide prisma-pregame" aria-labelledby="lobby-title">
     <div class="nav-row">
       <button id="lobby-back" class="ghost back-menu" type="button">← Voltar</button>
       <span id="join-badge" class="badge" hidden></span>
@@ -85,17 +87,17 @@
         <input id="join-code" maxlength="17" placeholder="blackjack-xxxxxxx" autocomplete="off" autocapitalize="none" spellcheck="false">
       </div>
       <label class="fld" for="player-name">Seu nome</label>
-      <input id="player-name" maxlength="14" autocomplete="nickname" placeholder="Como quer ser chamado?">
-      <button class="full" type="submit" id="room-action">Entrar</button>
+      <input id="player-name" maxlength="14" autocomplete="nickname" placeholder="Como quer ser chamado(a)?">
+      <button class="full" type="submit" id="room-action">Entrar na sala</button>
     </form>
     <div id="waiting-room" hidden>
       <p class="sub" id="lobby-info"></p>
       <button id="copy-code" class="room" type="button"><strong id="room-code"></strong><small id="room-label">Toque para copiar o código</small></button>
-      <div class="stack">
-        <button id="share-link" class="wa" type="button">Enviar no WhatsApp</button>
+      <div class="stack prisma-invite-actions">
+        <button id="share-link" class="wa" type="button">Enviar convite</button>
         <button id="copy-link" class="sec" type="button">Copiar link</button>
-        <input id="copy-fallback" aria-label="Texto do convite para copiar" readonly hidden>
       </div>
+      <input id="copy-fallback" aria-label="Texto do convite para copiar" readonly hidden>
       <p class="hint">Mantenha esta tela aberta até seu amigo entrar.</p>
     </div>
     <p id="network-status" class="hint" role="status"></p>

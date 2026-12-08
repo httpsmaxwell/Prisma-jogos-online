@@ -141,33 +141,34 @@ canvas#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-in
 <link rel="stylesheet" href="../prisma-party.css">
 <script src="../prisma-party.js"></script>
 <script src="../prisma-navigation.js"></script>
+<link rel="stylesheet" href="../prisma-pregame.css">
 </head>
 <body>
 <main>
 
 <!-- TELA 1: modo -->
-<section id="s-home" class="card">
-  <a class="back" href="../index.html">← Prisma</a>
+<section id="s-home" class="card prisma-pregame prisma-menu">
+  <div class="nav-row"><a class="back" href="../index.html">← Prisma</a></div>
   <div class="brand">
     <div class="bigicon" aria-hidden="true">🧭</div>
     <h1>Jogo da Memória</h1>
   </div>
   <p class="sub">Encontre os pares e lembre onde cada carta estava</p>
 
-  <div class="modes">
+  <div class="modes prisma-mode-menu">
     <button class="mc" data-mode="on" type="button">
       <div class="mi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></div>
-      <div class="mc-txt"><strong>Online</strong><span class="d">Com amigo via link de convite</span></div>
+      <div class="mc-txt"><strong>Online</strong><span class="d">Com amigos por link ou código</span></div>
       <span class="chev" aria-hidden="true">›</span>
     </button>
     <button class="mc" data-mode="ai" type="button">
       <div class="mi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="12" rx="3"/><path d="M12 2v6"/><circle cx="12" cy="2" r="1"/><circle cx="9" cy="14" r="1"/><circle cx="15" cy="14" r="1"/></svg></div>
-      <div class="mc-txt"><strong>Contra o computador</strong><span class="d">Fácil, médio ou difícil</span></div>
+      <div class="mc-txt"><strong>Contra o computador</strong><span class="d">Jogue contra o computador</span></div>
       <span class="chev" aria-hidden="true">›</span>
     </button>
     <button class="mc" data-mode="pvp" type="button">
       <div class="mi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></div>
-      <div class="mc-txt"><strong>2 jogadores</strong><span class="d">Localmente no mesmo aparelho</span></div>
+      <div class="mc-txt"><strong>2 jogadores</strong><span class="d">No mesmo aparelho</span></div>
       <span class="chev" aria-hidden="true">›</span>
     </button>
   </div>
@@ -176,18 +177,18 @@ canvas#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-in
 </section>
 
 <!-- TELA 2: configuração -->
-<section id="s-setup" class="card hide">
+<section id="s-setup" class="card hide prisma-pregame">
   <div class="nav-row"><button id="back-modes" class="ghost" type="button">← Voltar</button></div>
   <h1 id="setup-title" style="text-align:left;margin-bottom:16px">Partida</h1>
 
   <div id="names-grid" class="r2">
     <div>
       <label class="fld" for="n1"><span class="dot-tag" style="background:var(--p1)"></span><span id="n1-label">Seu nome</span></label>
-      <input id="n1" placeholder="Ex: Max" maxlength="14">
+      <input id="n1" placeholder="Como quer ser chamado(a)?" maxlength="14">
     </div>
     <div id="n2-wrap" class="hide">
       <label class="fld" for="n2"><span class="dot-tag" style="background:var(--p2)"></span>Jogador 2</label>
-      <input id="n2" placeholder="Ex: Jogador 2" maxlength="14">
+      <input id="n2" placeholder="Nome do jogador 2" maxlength="14">
     </div>
   </div>
 
@@ -225,26 +226,26 @@ canvas#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-in
 </section>
 
 <!-- TELA 3: sala de espera (online) -->
-<section id="s-lobby" class="card hide">
+<section id="s-lobby" class="card hide prisma-pregame">
   <div class="nav-row">
-    <button id="cancel-lobby" class="ghost" type="button">← Cancelar</button>
+    <button id="cancel-lobby" class="ghost" type="button">← Voltar</button>
     <span class="badge"><span class="pulse"></span><span id="lobby-status" role="status" aria-live="polite">Registrando sala...</span></span>
   </div>
-  <h1 style="margin-top:8px">Aguardando amigo</h1>
+  <h1 style="margin-top:8px">Aguardando jogador</h1>
   <p class="sub" id="lobby-info" style="margin-bottom:14px"></p>
   <div class="room" id="copy-room" role="button" tabindex="0" title="Toque para copiar o código">
     <strong id="lobby-code">...</strong>
     <small id="room-label">Toque para copiar o código</small>
   </div>
-  <div class="stack">
-    <button id="share-wa" class="wa" type="button" disabled>Enviar no WhatsApp</button>
+  <div class="stack prisma-invite-actions">
+    <button id="share-wa" class="wa" type="button" disabled>Enviar convite</button>
     <button id="copy-link" class="sec" type="button" disabled>Copiar link</button>
   </div>
   <p class="hint">Mantenha esta tela aberta até seu amigo entrar.</p>
 </section>
 
 <!-- TELA 4: entrar em sala -->
-<section id="s-invite" class="card hide">
+<section id="s-invite" class="card hide prisma-pregame">
   <div class="nav-row">
     <button id="cancel-invite" class="ghost" type="button">← Voltar</button>
     <span class="badge hide" id="invite-badge"></span>
@@ -256,7 +257,7 @@ canvas#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-in
   </div>
   <label class="fld" for="invite-name">Seu nome</label>
   <input id="invite-name" placeholder="Como quer ser chamado(a)?" maxlength="14">
-  <button id="join-btn" class="full" type="button">Entrar</button>
+  <button id="join-btn" class="full" type="button">Entrar na sala</button>
   <div class="st" id="invite-status" role="status" aria-live="polite"></div>
 </section>
 
@@ -847,7 +848,7 @@ document.querySelectorAll('.mc').forEach(b => b.addEventListener('click', () => 
   chosenMode = b.dataset.mode;
   $('challenge-wrap').classList.toggle('hide',chosenMode !== 'ai');
   const isAi = chosenMode === 'ai', isOn = chosenMode === 'on', isPvp = chosenMode === 'pvp';
-  $('setup-title').textContent = isOn ? 'Partida Online' : isAi ? 'Contra o computador' : '2 jogadores';
+  $('setup-title').textContent = isOn ? 'Partida online' : isAi ? 'Contra o computador' : '2 jogadores';
   $('start-btn').textContent = isOn ? 'Criar sala' : 'Jogar';
   $('n1-label').textContent = isPvp ? 'Jogador 1' : 'Seu nome';
   $('n2-wrap').classList.toggle('hide', !isPvp);

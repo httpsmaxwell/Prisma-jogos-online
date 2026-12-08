@@ -545,7 +545,7 @@ function openSetup(edit=false){
   editingSettings=Boolean(edit && model?.phase==='lobby' && leader());savingConfig=null;
   $('setup-name-fields').hidden=editingSettings;$('player-name').required=!editingSettings;$('player-name').disabled=editingSettings;
   $('settings-fields').disabled=editingSettings && !connected;$('create-button').disabled=false;
-  text('setup-title',editingSettings?'Configurar partida':'Criar sala');
+  text('setup-title',editingSettings?'Configurar partida':'Partida online');
   text('create-button',editingSettings?'Salvar e voltar à sala':'Criar sala');
   text('setup-help',editingSettings?'A turma continua na sala enquanto você ajusta as regras. As mudanças só entram depois de salvar.':'Você será o líder. A turma entra por convite e a partida só começa quando você confirmar, com pelo menos duas pessoas.');
   if(editingSettings)writeConfig(model.config);

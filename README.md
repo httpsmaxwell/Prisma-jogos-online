@@ -21,6 +21,10 @@ Hub de jogos para jogar com amigos ou contra o computador. Jogue pelo navegador,
 
 No Blackjack online, cada pessoa joga uma mão e enfrenta diretamente a outra: vence quem chegar mais perto de 21 sem estourar; o dealer não participa. No 1v1 local, as duas mãos enfrentam o dealer e também são comparadas entre si. Contra o computador, você joga contra o dealer. Nos modos com dealer, ele compra até chegar a 17 e para com qualquer 17, inclusive com ás valendo 11.
 
+## Telas antes da partida
+
+Os dez jogos usam `prisma-pregame.css` para menus, configuração e convites: mesmas dimensões de cartões, campos e botões, tipografia e organização de ações. A ordem é Online, Contra o computador e 2 jogadores; a Forca usa Solo no lugar de computador, e Stop oferece somente Online. Formulários e convites usam os mesmos nomes, preservando opções específicas de cada jogo. Os estilos são limitados à classe `prisma-pregame`, sem alcançar os tabuleiros ou resultados.
+
 ## Recursos de uso
 
 - Tutoriais com regras e demonstração prática nos dez jogos.

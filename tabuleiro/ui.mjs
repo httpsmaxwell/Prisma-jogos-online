@@ -343,7 +343,7 @@ function waitingRoom(waiting) {
   $('lobby').classList.toggle('waiting',waiting);
   $('room-badge').classList.toggle('hide',!waiting);
   $('invite').classList.toggle('hide',!waiting);
-  $('lobby-title').textContent = waiting ? 'Aguardando amigo' : $('join').classList.contains('hide') ? 'Partida Online' : 'Entrar na sala';
+  $('lobby-title').textContent = waiting ? 'Aguardando jogador' : $('join').classList.contains('hide') ? 'Partida online' : 'Entrar na sala';
   $('lobby-back').textContent = waiting ? '← Cancelar' : '← Voltar';
 }
 
@@ -460,7 +460,8 @@ async function copy(text) {
 let setupMode = 'ai';
 function configure(next) {
   setupMode = next;
-  $('setup-heading').textContent = next === 'local' ? '2 Jogadores' : 'Contra o Computador';
+  document.querySelector('label[for="local-name"]').textContent = next === 'local' ? 'Jogador 1' : 'Seu nome';
+  $('setup-heading').textContent = next === 'local' ? '2 jogadores' : 'Contra o computador';
   $('second-player').classList.toggle('hide',next !== 'local');
   $('difficulty-setup').classList.toggle('hide',next === 'local');
   show('setup');

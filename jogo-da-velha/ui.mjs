@@ -187,6 +187,7 @@ function nextRound() {
 function configure(next) {
   mode = next;
   const local = next === 'local';
+  document.querySelector('label[for="first-name"]').textContent = local ? 'Jogador 1' : 'Seu nome';
   $('setup-title').textContent = labels[next];
   for (const id of ['difficulty-field','solo-symbol']) $(id).hidden = local;
   for (const id of ['second-player','local-symbols']) $(id).hidden = !local;
@@ -212,7 +213,7 @@ function roomForm(join, code = '') {
   $('join-badge').textContent = code;
   $('host-symbol').hidden = join;
   $('guest-symbol').hidden = !join;
-  $('room-action').textContent = join ? 'Entrar' : 'Criar sala';
+  $('room-action').textContent = join ? 'Entrar na sala' : 'Criar sala';
   $('room-action').disabled = false;
   waiting(false);
   status('');
@@ -223,7 +224,7 @@ function waiting(value) {
   $('lobby').classList.toggle('waiting',value);
   $('waiting-room').hidden = $('room-badge').hidden = !value;
   $('online-form').hidden = value;
-  $('lobby-title').textContent = value ? 'Aguardando amigo' : joining ? 'Entrar na sala' : 'Partida online';
+  $('lobby-title').textContent = value ? 'Aguardando jogador' : joining ? 'Entrar na sala' : 'Partida online';
   $('lobby-back').textContent = value ? '← Cancelar' : '← Voltar';
 }
 

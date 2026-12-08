@@ -339,8 +339,9 @@ function offline(selected, names) {
 
 function configureOffline(selected) {
   offlineMode = selected;
-  $('setup-title').textContent = selected === 'local' ? '1v1 local' : 'Contra o computador';
+  $('setup-title').textContent = selected === 'local' ? '2 jogadores' : 'Contra o computador';
   $('second-player').hidden = selected !== 'local';
+  $('offline-help').textContent = selected === 'local' ? 'As duas mãos enfrentam o dealer e são comparadas entre si.' : 'Sua mão contra a do dealer.';
   $('first-label').textContent = selected === 'local' ? 'Jogador 1' : 'Seu nome';
   show('setup');
 }
@@ -349,7 +350,7 @@ function setWaiting(waiting) {
   $('lobby').classList.toggle('waiting',waiting);
   $('waiting-room').hidden = $('room-badge').hidden = !waiting;
   $('online-form').hidden = waiting;
-  $('lobby-title').textContent = waiting ? 'Aguardando amigo' : joining ? 'Entrar na sala' : 'Partida online';
+  $('lobby-title').textContent = waiting ? 'Aguardando jogador' : joining ? 'Entrar na sala' : 'Partida online';
   $('lobby-back').textContent = waiting ? '← Cancelar' : '← Voltar';
 }
 
@@ -363,7 +364,7 @@ function resetLobby(join = false, fromInvite = '') {
   $('join-badge').hidden = !fromInvite;
   $('join-badge').textContent = fromInvite;
   $('join-code').value = fromInvite;
-  $('room-action').textContent = join ? 'Entrar' : 'Criar sala';
+  $('room-action').textContent = join ? 'Entrar na sala' : 'Criar sala';
   $('room-action').disabled = false;
   show('lobby');
 }

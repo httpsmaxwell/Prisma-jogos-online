@@ -32,22 +32,24 @@
   </script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.5/peerjs.min.js" defer></script>
   <script type="module" src="./ui.mjs"></script>
+<link rel="stylesheet" href="../prisma-pregame.css">
 </head>
 <body>
 <main>
-  <section class="card" id="menu">
+  <section class="card prisma-pregame prisma-menu" id="menu">
     <div class="nav-row"><a class="back" href="../index.html">← Prisma</a><button class="sec theme-toggle" type="button" aria-label="Alternar tema">🌓</button></div>
     <div class="brand"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><rect x="9" y="2" width="6" height="4" rx="1" fill="var(--card)"/><path d="M9 11h6M9 15h6"/></svg><h1>Stop</h1></div>
     <p class="sub">Uma letra, 12 categorias e seus amigos</p>
-    <div class="modes">
-      <button class="mc" type="button" id="create-menu"><span class="mi" aria-hidden="true">＋</span><span class="mc-txt"><strong>Criar sala</strong><span class="d">Chame a turma e comece quando quiser</span></span><span class="chev" aria-hidden="true">›</span></button>
-      <button class="mc" type="button" id="join-menu"><span class="mi" aria-hidden="true">↗</span><span class="mc-txt"><strong>Entrar na sala</strong><span class="d">Com código ou link de convite</span></span><span class="chev" aria-hidden="true">›</span></button>
+    <div class="modes prisma-mode-menu">
+      <button class="mc" type="button" id="create-menu"><span class="mi" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a18 18 0 0 1 0 18 18 18 0 0 1 0-18"/></svg></span><span class="mc-txt"><strong>Online</strong><span class="d">Com amigos por link ou código</span></span><span class="chev" aria-hidden="true">›</span></button>
+
     </div>
+    <button class="lk" type="button" id="join-menu">Tenho um código de sala</button>
     <button class="pt-trigger" type="button" data-tutorial="stop">ⓘ Tutorial · Como jogar</button>
   </section>
-  <section class="card hide" id="setup">
+  <section class="card hide prisma-pregame" id="setup">
     <div class="nav-row"><button class="ghost" id="setup-back" type="button">← Voltar</button></div>
-    <h1 class="setup-title" id="setup-title">Criar sala</h1>
+    <h1 class="setup-title" id="setup-title">Partida online</h1>
     <form id="create-form" autocomplete="off">
       <div id="setup-name-fields"><label class="fld" for="player-name">Seu nome</label><input id="player-name" maxlength="20" autocomplete="nickname" placeholder="Como quer ser chamado(a)?" required></div>
       <fieldset id="settings-fields">
@@ -61,23 +63,23 @@
       <button class="full" type="submit" id="create-button">Criar sala</button>
     </form>
   </section>
-  <section class="card hide" id="join">
+  <section class="card hide prisma-pregame" id="join">
     <div class="nav-row"><button class="ghost back-menu" type="button">← Voltar</button></div>
-    <h1 class="setup-title">Entre para a turma</h1>
+    <h1 class="setup-title">Entrar na sala</h1>
     <p class="join-intro muted">Seu nome aparece para os outros jogadores.</p>
     <p id="join-badge" class="join-badge hide"></p>
     <form id="join-form" autocomplete="off">
       <div id="code-field"><label class="fld" for="join-code">Código da sala</label><input id="join-code" maxlength="12" placeholder="stop-xxxxxxx" autocomplete="off" autocapitalize="none" spellcheck="false" required></div>
       <label class="fld" for="join-name">Seu nome</label><input id="join-name" maxlength="20" autocomplete="nickname" placeholder="Como quer ser chamado(a)?" required>
-      <button class="full" type="submit" id="join-button">Entrar</button>
+      <button class="full" type="submit" id="join-button">Entrar na sala</button>
     </form>
   </section>
-  <section class="card hide" id="lobby">
+  <section class="card hide prisma-pregame" id="lobby">
     <div class="nav-row"><button class="ghost leave-room" type="button">← Sair da sala</button><span class="room-status" id="room-status">Conectando…</span></div>
     <h1>Aguardando a turma</h1>
     <p class="sub" id="leader-name">Preparando a sala</p>
     <button class="room" type="button" id="copy-code"><strong id="room-code"></strong><small id="copy-label">Toque para copiar o código</small></button>
-    <div class="invite-actions"><button class="wa" type="button" id="share-link">Enviar convite</button><button class="sec" type="button" id="copy-link" disabled>Copiar link</button></div>
+    <div class="invite-actions prisma-invite-actions"><button class="wa" type="button" id="share-link">Enviar convite</button><button class="sec" type="button" id="copy-link" disabled>Copiar link</button></div>
     <h2 class="section-title" id="roster-title">Quem já chegou</h2>
     <ul id="roster" class="roster"></ul>
     <p id="room-event" class="hint" role="status"></p>
