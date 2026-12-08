@@ -36,3 +36,6 @@
 @media(max-width:360px){.review-step-controls{gap:8px}.review-step-controls button{font-size:.82rem;padding:8px}.review-answer{padding:14px}.review-legend{gap:8px 12px}}
 
 .review-finish{margin-top:22px;padding-top:6px;border-top:1px solid var(--line)}.review-finish button{background:var(--p1);color:var(--bg)}
+
+.review-panel{margin-top:20px}.review-panel>summary{font-size:.95rem;color:var(--p1);font-weight:650;min-height:48px;border-top:1px solid var(--line);padding:14px 0}.review-category-title{display:none}.review-panel[open]>summary{margin-bottom:12px}.review-panel #review .section-title[hidden]+.muted{margin-top:12px}#round-results>.section-title{font-size:1.2rem;margin:22px 0 14px}#result-rows td:nth-child(4),#result-rows td:nth-child(5){font-weight:750}#result-rows td:nth-child(5){color:var(--fg)}
+@media(max-width:600px){#result-rows tr{gap:14px;padding:16px}#result-rows td:first-child{order:-2;font-size:1rem}#result-rows td:nth-child(4),#result-rows td:nth-child(5){order:-1;font-size:1.7rem;line-height:1.2}#result-rows td:nth-child(2),#result-rows td:nth-child(3){padding-top:12px;border-top:1px solid var(--line);font-size:.9rem}#result-rows td::before{font-size:.8125rem;line-height:1.4}#round-results #next-hint{font-size:.8125rem;margin:10px 0 0}}

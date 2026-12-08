@@ -182,11 +182,15 @@ function render() {
     text('letter',model.letter || '—');
     $('drawing').classList.toggle('hide',!drawing);
     $('round-banner').classList.toggle('hide',drawing);
-    $('round-message').classList.toggle('hide',drawing);
+    $('round-message').classList.toggle('hide',drawing || ['results','finished'].includes(model.phase));
     $('players-progress').classList.toggle('hide',drawing);
     if(drawing)renderDraw();else cancelDraw();
     $('writing').classList.toggle('hide',model.phase!=='writing');
-    $('review').classList.toggle('hide',!['review','results','finished'].includes(model.phase));
+    const reviewVisible=['review','results','finished'].includes(model.phase),panel=$('review-panel');
+    panel.classList.toggle('hide',!reviewVisible);
+    if(panel.dataset.phase!==model.phase){panel.open=model.phase==='review';panel.dataset.phase=model.phase;}
+    $('review-toggle').classList.toggle('hide',model.phase==='review');
+    $('review').classList.toggle('hide',!reviewVisible);
     $('round-results').classList.toggle('hide',!['results','finished'].includes(model.phase));
     if(model.phase==='writing')renderFields();
     else {for(const field of fieldMap.values())field.disabled=true;if(!drawing)renderReview();}
@@ -348,11 +352,14 @@ function renderReview() {
     const change=index=>{review.index=Math.max(0,Math.min(model.categories.length-1,index));review.signature='';renderReview();};
     select.onchange=()=>change(Number(select.value));previous.onclick=()=>change(review.index-1);next.onclick=()=>change(review.index+1);
     controls.append(previous,counter,next);navigation.append(label,select,controls);container.replaceChildren(navigation,legend,heading,answers);
-    Object.assign(review,{select,previous,next,counter,heading,answers});
+    Object.assign(review,{select,previous,next,counter,heading,answers,legend});
   }
   const category=model.categories[review.index];if(!category)return;
   text('review-title',model.phase==='review'?'Vamos conferir?':'Respostas da rodada');
   text('review-help',model.phase==='review'?'Compare uma categoria por vez. Conteste uma resposta para abrir a votação. Os pontos são provisórios até o fim da revisão.':'Confira as respostas e os pontos de cada categoria. Os descontos por saída aparecem no resultado da rodada.');
+  $('review-title').hidden=model.phase!=='review';
+  if(review.legend)review.legend.hidden=model.phase!=='review';
+  review.select.title=category.label;
   review.select.value=String(review.index);review.previous.disabled=review.index===0;review.next.disabled=review.index>=model.categories.length-1;
   review.counter.textContent=(review.index+1)+' de '+model.categories.length;review.heading.textContent=category.label;
   const signature=JSON.stringify([connected,model.phase,category.id,(model.answers || []).filter(answer=>answer.categoryId===category.id),model.players.map(player=>[player.id,player.name])]);
@@ -402,7 +409,7 @@ function renderResults() {
   $('result-rows').replaceChildren(...(model.roundResults || []).map(result=>{
     const row=decoratePlayer(document.createElement('tr'),result.playerId),player=model.players.find(item=>item.id===result.playerId);
     row.append(node('td','',player?.name || 'Jogador'),node('td','',result.points),node('td',result.penalty?'negative':'',result.penalty ? '−'+Math.abs(result.penalty) : '0'),node('td',result.total<0?'negative':'',result.total),node('td','',player?.score ?? 0));
-    ['Jogador','Respostas','Desconto','Rodada','Acumulado'].forEach((label,index)=>row.children[index].dataset.label=label);return row;
+    ['Jogador','Respostas','Desconto','Nesta rodada','Total acumulado'].forEach((label,index)=>row.children[index].dataset.label=label);return row;
   }));
   $('next-round').classList.toggle('hide',model.phase==='finished');
   text('next-round',model.round>=model.config.rounds?'Ver ranking final':'Próxima rodada');
@@ -446,6 +453,7 @@ function renderButtons() {
   const online=model?.players?.filter(player=>player.online).length || 0;
   $('start').disabled=!connected || !leader() || online<2 || model?.phase!=='lobby' || Boolean(creationConfig || savingConfig);
   text('start-hint',!model?'Preparando a sala…':online<2?'Aguardando pelo menos duas pessoas.':leader()?'A turma está pronta. Você decide quando começar.':'Aguardando o líder iniciar a partida.');
+  $('review-finish').hidden=model?.phase!=='review';
   $('finish-review').classList.toggle('hide',!leader());
   $('finish-review').disabled=!connected || !leader() || model?.phase!=='review';
   text('finish-review-hint',!connected?'Reconectando à sala. A revisão não tem limite de tempo.':leader()?'Encerre quando todos terminarem de avaliar. Isso confirma os pontos da rodada.':'Sem limite de tempo. Aguarde o líder encerrar a revisão.');
@@ -479,6 +487,7 @@ function updateClock() {
     text('round-message',model.reason==='stop' && stopper ? stopper.name+' apertou STOP. Respostas bloqueadas.':model.reason==='timeout'?'O tempo acabou. Respostas bloqueadas.':'Confira as respostas e os pontos da turma.');
   }
   if(review)text('filled','Sem limite de tempo');
+  else if(['results','finished'].includes(model.phase))text('filled','Pontos confirmados');
 }
 function recordOuting() { visibility.hide(); }
 function queueOuting() {
@@ -498,7 +507,7 @@ function returned() {
 }
 function notifyReturn() {
   if(expiredOutings)notice('Saída detectada enquanto você estava fora. A revisão terminou antes da sincronização e '+expiredOutings+' desconto(s) não puderam ser recuperados.',true);
-  else if(unseenOutings)notice(unseenOutings+' saída(s) detectada(s): desconto de '+(unseenOutings*2)+' pontos'+(connected?' enviado para a sala.':' pendente de sincronização.'),true);
+  else if(unseenOutings)notice('Saídas: '+unseenOutings+' · desconto de '+(unseenOutings*2)+' pontos'+(connected?'.':' · envio pendente.'),true);
   unseenOutings=expiredOutings=0;persistOwn();flush();
 }
 function leaveSession() {
