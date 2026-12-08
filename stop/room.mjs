@@ -72,6 +72,8 @@ export function connectStop(options = {}) {
   let sequence = saved?.sequence || 0, lastView = saved?.view || null;
   let recovery = saved?.recovery || null, ownDraft = saved?.ownDraft || null, acceptedDraft = saved?.acceptedDraft || null;
   let privateRecovery = saved?.privateCheckpoint || null;
+  let joinTimer=null,joinFailed=false;
+  const handshakes=new WeakSet();
   let signalRetry=null,signalTimeout=null,signalAttempts=0;
   let lastError = '', pendingSnapshot = false, urgentQueued = false, generation = 0;
   let roster = new Map((saved?.roster || []).filter(entry => UUID.test(entry.id || '')).map(entry => [entry.id,entry]));
@@ -204,7 +206,7 @@ export function connectStop(options = {}) {
     let bound=null, alive=true, inbox=Promise.resolve();
     const authTimer=delay(() => {if (!bound) connection.close();},12000);
     const remove=() => {
-      alive=false;cancel(authTimer);
+      alive=false;cancel(authTimer);if(!bound)status('');
       if (!bound || channels.get(bound)!==connection) return;
       channels.delete(bound);
       for(const check of ackWaiters)check();
@@ -236,7 +238,7 @@ export function connectStop(options = {}) {
           bound=packet.id;cancel(authTimer);
           const previous=channels.get(bound);channels.set(bound,connection);lastSent.delete(bound);appliedAcks.delete(bound);previous?.close();
           const member=roster.get(bound);member.online=true;member.peerId=packet.peerId;
-          engine.dispatch(bound,{type:'presence',online:true},now());
+          engine.dispatch(bound,{type:'presence',online:true},now());status('');
           schedulePublish(true);return;
         }
         if (packet.type==='bye') {
@@ -269,8 +271,9 @@ export function connectStop(options = {}) {
   }
   function accept(connection) {
     if (!authority || !anchorOpen || connection.metadata?.game!==PROTOCOL || connection.metadata?.room!==room) {connection.close();return;}
-    connection.on('open',() => {void challenge(connection);});
-    if (connection.open) void challenge(connection);
+    const start=()=>{if(handshakes.has(connection) || closed || !authority)return;handshakes.add(connection);status('Um jogador está tentando entrar na sala…');void challenge(connection);};
+    connection.on('open',start);
+    if (connection.open)start();
   }
   function armLeader() {
     clearInterval(tickTimer);clearInterval(heartbeatTimer);
@@ -330,7 +333,7 @@ export function connectStop(options = {}) {
     electionTimer=delay(() => {electionTimer=null;if (!connected) claimAnchor();},1400+Math.min(rank,12)*650);
   }
   function retryJoin() {
-    if (closed || authority || retryTimer) return;
+    if (closed || joinFailed || authority || retryTimer) return;
     retryTimer=delay(() => {retryTimer=null;connectToLeader();},1600);
   }
   async function clientEnvelope(connection,packet,session) {
@@ -387,11 +390,12 @@ export function connectStop(options = {}) {
     authority=false;onLeadership(false);
     useView(body.view);persist();
     connection.send({type:'state-ack',term:body.term,seq:body.seq});
+    cancel(joinTimer);joinTimer=null;joinFailed=false;
     setConnected(true);lastError='';status('Conectado à sala.');
   }
   function connectToLeader() {
-    if (closed || authority || !nodePeer?.open || server?.open) return;
-    const connection=nodePeer.connect(room,{reliable:true,metadata:{game:PROTOCOL,room}});
+    if (closed || joinFailed || authority || !nodePeer?.open || server?.open) return;
+    const connection=nodePeer.connect(room,{reliable:true,serialization:'json',metadata:{game:PROTOCOL,room}});
     if (!connection) {retryJoin();scheduleElection();return;}
     const old=server;server=connection;old?.close();
     lastServerActivity=activityClock();
@@ -439,6 +443,17 @@ export function connectStop(options = {}) {
     if (clear) clearStopSession(room,storage);
     onStatus('Você saiu da sala.');
   }
+  function armJoinTimeout(){
+    cancel(joinTimer);joinFailed=false;
+    if(creating || connected)return;
+    joinTimer=delay(()=>{
+      if(closed || connected)return;
+      joinFailed=true;cancel(retryTimer);retryTimer=null;cancel(signalRetry);signalRetry=null;cancel(signalTimeout);
+      const old=server;server=null;old?.close();setConnected(false);
+      status('Não foi possível entrar na sala.');
+      error('Não foi possível entrar na sala. Verifique o código, confirme se o anfitrião está com a sala aberta e tente de novo.');
+    },options.joinTimeoutMs || 25000);
+  }
   async function boot() {
     if (!VALID_ROOM.test(room) || !Peer || !crypto?.subtle) {error('Não consegui abrir a conexão segura. Recarregue o jogo em um navegador atualizado.');return;}
     if (!identity) identity=await newIdentity();
@@ -449,10 +464,10 @@ export function connectStop(options = {}) {
         status('A conexão parou de responder. Tentando retomar a sala…');server.close();
       }
     },1000);
-    await openPlayer();
+    armJoinTimeout();await openPlayer();
   }
   function retrySignal(){
-    if(closed || leaving || signalRetry)return;
+    if(closed || leaving || joinFailed || signalRetry)return;
     cancel(signalTimeout);
     if(signalAttempts>=4){error('Não consegui acessar o servidor de salas. Confira a internet e toque em Tentar reconectar.');return;}
     const wait=[900,1800,3600,6000][signalAttempts++];
@@ -501,6 +516,7 @@ export function connectStop(options = {}) {
     leave(){close({leave:true});},close,
     reconnect(){
       if(closed || leaving || !sign)return;
+      armJoinTimeout();lastError='';
       if(!booted || nodePeer?.destroyed){signalAttempts=0;void openPlayer().catch(()=>retrySignal());return;}
       if(authority){
         if(anchor && !anchor.destroyed){if(anchor.disconnected)try{anchor.reconnect();}catch{}return;}

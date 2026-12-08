@@ -23,6 +23,7 @@ class FakePeer extends EventEmitter {
     const channel=new Channel(this,id,metadata);this.channels.push(channel);
     setTimeout(()=>{const remote=FakePeer.peers.get(id);if(this.destroyed || !remote?.open){this.emit('error',{type:'peer-unavailable'});channel.close();return;}
       const incoming=new Channel(remote,this.id,metadata);remote.channels.push(incoming);channel.other=incoming;incoming.other=channel;
+      if(FakePeer.earlyOpen)incoming.open=true;
       remote.emit('connection',incoming);channel.open=incoming.open=true;channel.emit('open');incoming.emit('open');
     },0);return channel;
   }
@@ -286,4 +287,67 @@ test('manual reconnect can recover a destroyed player peer before its first open
   await until(()=>guest.room.peerId,'first peer created');const id=guest.room.identity.id;
   guest.room.reconnect();await until(()=>guest.room.connected,'manual initial retry');
   assert.equal(guest.room.identity.id,id);assert.equal(guest.room.code,host.room.code);assert.equal(guest.room.isLeader,false);
+});
+
+
+test('complete two-round match: shared reroll, drafts, voting, penalty, reconnect, final ranking and rematch',async t=>{
+  let clock=5000000;const host=participant({name:'Ana',now:()=>clock}),clients=[host];cleanup(t,clients);
+  await until(()=>host.room.connected,'host ready');
+  clients.push(participant({name:'Beto',code:host.room.code,now:()=>clock}),participant({name:'Caio',code:host.room.code,now:()=>clock}));
+  await until(()=>clients.every(c=>c.state.view?.players.length===3),'three players');
+  host.room.send({type:'configure',config:{rounds:2,roundMs:120000,stopLockMs:0}});
+  host.room.send({type:'start'});
+  await until(()=>clients.every(c=>c.state.view?.phase==='drawing'),'first roulette');
+  let draw=host.state.view.draw;clock=draw.endsAt+1;
+  assert(host.room.send({type:'spin',...context(host.state.view),drawId:draw.id}));
+  await until(()=>clients.every(c=>c.state.view?.draw?.id!==draw.id),'shared reroll');
+  const letters=[];
+  for(let round=1;round<=2;round++){
+    await beginDrawing(host,clients,value=>clock=value);const v=host.state.view;letters.push(v.letter);
+    const cat=v.categories[0].id;
+    for(let i=0;i<clients.length;i++){
+      const answer=v.letter+(round===1?(i<2?' repetida':' contestada'):' exclusiva '+i);
+      clients[i].room.send({type:'draft',...context(v),revision:1,salt:crypto.randomUUID(),answers:{[cat]:answer}});
+    }
+    await until(()=>clients.every(c=>c.state.view?.ownRevision===1),'draft acknowledgements');
+    if(round===1){clock+=10;clients[1].room.send({type:'outing',...context(v),eventId:'test-departure',at:clock});await until(()=>host.state.view.players[1].roundPenalty===2,'penalty');}
+    clock+=10;host.room.send({type:'stop',...context(v)});
+    await until(()=>clients.every(c=>c.state.view?.phase==='review'),'review');
+    if(round===1){
+      const target=clients[2].room.identity.id;
+      host.room.send({type:'dispute',...context(v),playerId:target,categoryId:cat});
+      await until(()=>host.state.view.answers.some(a=>a.playerId===target && a.categoryId===cat && a.disputed),'dispute');
+      for(const c of clients.slice(0,2))c.room.send({type:'vote',...context(v),playerId:target,categoryId:cat,valid:false});
+      await until(()=>host.state.view.answers.some(a=>a.playerId===target && a.categoryId===cat && a.votes.invalid===2),'votes');
+    }
+    clock+=86400000;await new Promise(resolve=>setTimeout(resolve,280));assert.equal(host.state.view.phase,'review','no review timeout');
+    host.room.send({type:'finish-review',...context(v)});
+    await until(()=>clients.every(c=>c.state.view?.phase==='results'),'scored');
+    assert.deepEqual(host.state.view.players.map(p=>p.score),round===1?[5,3,0]:[15,13,10]);
+    if(round===1){clients[1].room.reconnect();await until(()=>clients[1].room.connected && clients[1].state.view?.phase==='results','reconnect results');}
+    host.room.send({type:'next'});
+    await until(()=>clients.every(c=>c.state.view?.phase===(round===1?'drawing':'finished')),'advance');
+  }
+  assert.notEqual(letters[0],letters[1]);
+  assert.deepEqual(host.state.view.ranking.map(p=>p.score),[15,13,10]);
+  const match=host.state.view.matchId;host.room.send({type:'rematch'});
+  await until(()=>clients.every(c=>c.state.view?.phase==='lobby' && c.state.view.matchId!==match),'same room rematch');
+  assert(clients.every(c=>c.state.view.players.length===3 && c.state.view.players.every(p=>p.score===0)));
+});
+
+
+test('already-open incoming channel authenticates once even when open is emitted again',async t=>{
+  FakePeer.earlyOpen=true;t.after(()=>{FakePeer.earlyOpen=false;});
+  const host=participant(),clients=[host];cleanup(t,clients);await until(()=>host.room.connected,'host');
+  const guest=participant({code:host.room.code});clients.push(guest);
+  await until(()=>guest.room.connected && host.state.view.players.length===2,'authenticated guest');
+  const anchor=FakePeer.peers.get(host.room.code);
+  assert.equal(anchor.sent.filter(item=>item.packet.payload?.kind==='challenge').length,1);
+});
+
+test('missing room has a bounded timeout and explicit error; manual retry remains available',async t=>{
+  const guest=participant({code:'stop-0000000',joinTimeoutMs:180}),clients=[guest];cleanup(t,clients);
+  await until(()=>guest.state.errors.some(message=>message.includes('Verifique o código')),'visible timeout');
+  assert.equal(guest.room.connected,false);assert.equal(guest.room.isLeader,false);
+  guest.room.reconnect();await until(()=>guest.state.errors.filter(message=>message.includes('Verifique o código')).length===2,'second attempt timeout');
 });

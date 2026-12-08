@@ -147,10 +147,10 @@ function connect(name,roomCode = '',saved = null) {
       reconcileOwn();render();flush();submitCreationConfig();
       if (!document.hidden && visibility.away) returned();
     },
-    onStatus(message) { if(generation===sessionGeneration) {reconnectNotice=message;text('connection-status',connected?'':message);} },
+    onStatus(message) { if(generation===sessionGeneration) {reconnectNotice=message;text('connection-status',connected && !message.startsWith('Um jogador')?'':message);} },
     onError(message) {
       if(generation!==sessionGeneration)return;
-      connecting=false;savingConfig=null;notice(message,true);$('create-button').disabled=$('join-button').disabled=false;
+      connecting=false;savingConfig=null;text('room-status',connected?'Sala pronta':'Não conectado');notice(message,true);$('create-button').disabled=$('join-button').disabled=false;
       renderButtons();
       $('retry').classList.toggle('hide',!room);
     },
