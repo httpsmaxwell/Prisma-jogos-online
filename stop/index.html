@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" id="meta-theme" content="#faf8f3">
   <title>Stop · Prisma</title>
   <meta name="description" content="Uma letra, 12 categorias e seus amigos. Jogue Stop online no Prisma.">
@@ -12,7 +12,10 @@
   <meta property="og:site_name" content="Prisma">
   <meta property="og:locale" content="pt_BR">
   <meta property="og:url" content="https://prisma-io.netlify.app/stop/">
-  <meta property="og:image" content="https://prisma-io.netlify.app/stop/img/capa.svg">
+  <meta property="og:image" content="https://prisma-io.netlify.app/stop/img/capa-v2.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="960">
+  <meta property="og:image:height" content="720">
   <link rel="manifest" href="../prisma.webmanifest">
   <link rel="icon" type="image/jpeg" href="../img/icon.jpg">
   <link rel="apple-touch-icon" href="../img/apple-touch-icon.jpg">
@@ -26,7 +29,6 @@
     try { const theme=localStorage.getItem('prisma_theme'); if(theme==='dark'||theme==='light')document.documentElement.dataset.theme=theme; } catch {}
     if(/^#stop-[a-z0-9]{7}$/i.test(location.hash))document.documentElement.classList.add('stop-invite');
   </script>
-  <script src="../prisma-navigation.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.5/peerjs.min.js" defer></script>
   <script type="module" src="./ui.mjs"></script>
 </head>
@@ -34,7 +36,7 @@
 <main>
   <section class="card" id="menu">
     <div class="nav-row"><a class="back" href="../index.html">← Prisma</a><button class="sec theme-toggle" type="button" aria-label="Alternar tema">🌓</button></div>
-    <div class="brand"><span aria-hidden="true">✎</span><h1>Stop</h1></div>
+    <div class="brand"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><rect x="9" y="2" width="6" height="4" rx="1" fill="var(--card)"/><path d="M9 11h6M9 15h6"/></svg><h1>Stop</h1></div>
     <p class="sub">Uma letra, 12 categorias e seus amigos</p>
     <div class="modes">
       <button class="mc" type="button" id="create-menu"><span class="mi" aria-hidden="true">＋</span><span class="mc-txt"><strong>Criar sala</strong><span class="d">Chame a turma e comece quando quiser</span></span><span class="chev" aria-hidden="true">›</span></button>
@@ -43,11 +45,17 @@
     <button class="pt-trigger" type="button" data-tutorial="stop">ⓘ Tutorial · Como jogar</button>
   </section>
   <section class="card hide" id="setup">
-    <div class="nav-row"><button class="ghost back-menu" type="button">← Voltar</button></div>
-    <h1 class="setup-title">Criar sala</h1>
+    <div class="nav-row"><button class="ghost" id="setup-back" type="button">← Voltar</button></div>
+    <h1 class="setup-title" id="setup-title">Criar sala</h1>
     <form id="create-form" autocomplete="off">
-      <label class="fld" for="player-name">Seu nome</label><input id="player-name" maxlength="20" autocomplete="nickname" placeholder="Como quer ser chamado(a)?" required>
-      <p class="hint align-left">Você será o líder e poderá configurar as rodadas na sala. A partida só começa quando você confirmar, com pelo menos duas pessoas.</p>
+      <div id="setup-name-fields"><label class="fld" for="player-name">Seu nome</label><input id="player-name" maxlength="20" autocomplete="nickname" placeholder="Como quer ser chamado(a)?" required></div>
+      <fieldset id="settings-fields">
+        <legend>Configuração da partida</legend>
+        <div class="r2"><div><label class="fld" for="rounds">Rodadas</label><input id="rounds" type="number" inputmode="numeric" min="1" max="26" value="3" required></div><div><label class="fld" for="round-seconds">Tempo da rodada (s)</label><input id="round-seconds" type="number" inputmode="numeric" min="30" max="600" value="120" required></div></div>
+        <div class="r2"><div><label class="fld" for="lock-seconds">Liberar STOP após (s)</label><input id="lock-seconds" type="number" inputmode="numeric" min="0" max="600" value="30" required></div><div><label class="fld" for="review-seconds">Tempo de revisão (s)</label><input id="review-seconds" type="number" inputmode="numeric" min="15" max="300" value="60" required></div></div>
+      </fieldset>
+      <p class="hint align-left" id="setup-help">Você será o líder. A turma entra por convite e a partida só começa quando você confirmar, com pelo menos duas pessoas.</p>
+      <div class="fair-play"><strong>Fique no jogo durante a rodada</strong><p>Cada saída detectada da tela desconta 2 pontos. Trocar de aba, abrir outro aplicativo ou bloquear a tela conta como saída. Queda de internet e uso normal do teclado não geram desconto.</p></div>
       <button class="full" type="submit" id="create-button">Criar sala</button>
     </form>
   </section>
@@ -70,15 +78,9 @@
     <h2 class="section-title" id="roster-title">Participantes</h2>
     <ul id="roster" class="roster"></ul>
     <p id="room-event" class="hint" role="status"></p>
-    <details id="settings-panel"><summary>Configuração da partida</summary>
-      <form id="settings-form">
-        <div class="r2"><div><label class="fld" for="rounds">Rodadas</label><input id="rounds" type="number" inputmode="numeric" min="1" max="26" value="5" required></div><div><label class="fld" for="round-seconds">Segundos por rodada</label><input id="round-seconds" type="number" inputmode="numeric" min="30" max="600" value="120" required></div></div>
-        <div class="r2"><div><label class="fld" for="lock-seconds">Liberar STOP após (s)</label><input id="lock-seconds" type="number" inputmode="numeric" min="0" max="600" value="30" required></div><div><label class="fld" for="review-seconds">Segundos de revisão</label><input id="review-seconds" type="number" inputmode="numeric" min="15" max="300" value="60" required></div></div>
-        <button type="submit" class="sec full" id="save-settings">Salvar configuração</button>
-      </form>
-    </details>
     <p id="settings-summary" class="hint"></p>
-    <div class="fair-play"><strong>Durante o preenchimento, fique no jogo</strong><p>Cada saída detectada da tela desconta 2 pontos. Trocar de aba, abrir outro aplicativo ou bloquear a tela conta como saída. Queda de internet e uso normal do teclado não geram desconto.</p></div>
+    <button class="ghost edit-settings" id="edit-settings" type="button">⚙ Configurar partida</button>
+    <p class="hint fair-play-compact">Durante o preenchimento, cada saída da tela desconta 2 pontos. O teclado e uma queda de internet não geram desconto.</p>
     <button class="full" type="button" id="start" disabled>Iniciar partida</button>
     <p id="start-hint" class="hint">Aguardando pelo menos duas pessoas.</p>
   </section>
@@ -89,7 +91,7 @@
     <div id="writing"><form id="answers-form" autocomplete="off"><div id="answer-fields" class="answer-fields"></div></form><div class="stop-actions"><button id="stop" type="button" disabled>STOP</button><span class="muted" id="stop-hint">Liberado em 30s</span></div><p class="hint" id="draft-status" role="status"></p></div>
     <div id="review" class="hide"><h2 id="review-title" class="section-title">Confira as respostas</h2><p id="review-help" class="muted">Conteste uma resposta duvidosa e vote. A revisão termina no tempo indicado.</p><div id="review-categories"></div></div>
     <div id="round-results" class="hide"><h2 class="section-title">Resultado da rodada</h2><div class="table-scroll"><table><thead><tr><th>Jogador</th><th>Respostas</th><th>Desconto</th><th>Rodada</th><th>Acumulado</th></tr></thead><tbody id="result-rows"></tbody></table></div><button class="full" id="next-round" type="button">Próxima rodada</button><p class="hint" id="next-hint"></p></div>
-    <details class="players-progress" open><summary id="progress-title">Progresso da turma</summary><ul id="progress-list" class="roster"></ul></details>
+    <details class="players-progress"><summary id="progress-title">Progresso da turma</summary><ul id="progress-list" class="roster"></ul></details>
   </section>
   <p id="connection-status" class="connection-status" role="status"></p>
   <p id="notice" class="notice hide" role="status"></p>

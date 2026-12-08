@@ -13,6 +13,12 @@ Jogo online em grupo do Prisma, servido como site estático. Usa PeerJS e a conf
 - Válida exclusiva: 10 pontos; válida repetida na mesma categoria: 5; vazia ou inválida: 0. A comparação normaliza acentos, caixa e espaços. Penalidades de 2 pontos por saída se acumulam e o total pode ser negativo.
 - O líder avança após os resultados e pode preparar revanche ao final. Participantes novos não entram depois de iniciada a partida; os existentes podem reconectar.
 
+## Telas e apresentação
+
+A criação reúne nome e configuração antes da sala de convites. O lobby apresenta participantes e resumo das regras; o líder pode abrir a configuração separadamente e voltar sem desconectar o grupo. Na partida, os campos ficam em duas colunas também no celular, com rótulos completos, cabeçalho compacto, progresso recolhido e STOP acessível junto ao rodapé.
+
+A capa atual é `img/capa-v2.jpg` (960×720), gerada com ImageGen usando as capas de Connect Four e Damas como referência visual. O prompt final está em `img/capa-v2-prompt.md`; a capa SVG anterior foi preservada.
+
 ## Privacidade, saídas e retomada
 
 Os participantes recebem suas próprias respostas e apenas o progresso dos demais durante o preenchimento. A autoridade mantém o estado privado necessário à pontuação. O checkpoint distribuído não contém as respostas nem os salts privados durante essa etapa; compromissos SHA-256 com salt e revisão permitem recuperar o último rascunho confirmado sem aceitar alterações depois do corte.

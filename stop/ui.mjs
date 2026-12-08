@@ -15,6 +15,9 @@ let lastAttempt = null;
 let endingTimer=null,popupTimer=null,celebration=null,finalShown=false;
 let lastConfig = '', lastEvent = '', reconnectNotice = '', sessionGeneration = 0;
 let rosterSignature='', progressSignature='', reviewSignature='', reviewRound='';
+let editingSettings=false,savingConfig=null,creationConfig=null;
+let navReady=false,navApplying=false,navIndex=0,navRoute=null,navTrail=[];
+const navToken=crypto.randomUUID();
 const now = () => Date.now() + offset;
 const roundKey = view => (view?.matchId || 'match')+':'+(view?.roundId || view?.round || 0);
 const me = () => model?.players?.find(player => player.id === identity?.id);
@@ -23,6 +26,7 @@ const text = (id,value) => { if ($(id).textContent !== String(value ?? '')) $(id
 const show = id => {
   screens.forEach(screen => $(screen).classList.toggle('hide',screen !== id));
   document.querySelector('main').classList.toggle('playing',id === 'game');
+  trackNavigation(id);
 };
 const node = (tag,className,value = '') => { const element=document.createElement(tag);element.className=className;element.textContent=value;return element; };
 const writing = () => Boolean(model?.phase === 'writing' && now() < model.deadline);
@@ -103,7 +107,7 @@ function setConnection(value) {
   text('room-status',connected ? 'Sala pronta' : 'Reconectando…');
   text('connection-status',!room ? '' : connected ? 'Conectado com a turma' : 'Reconectando com a turma… O cronômetro continua correndo.');
   $('copy-link').disabled = !code;
-  if (connected) { connecting=false;flush(); }
+  if (connected) { connecting=false;flush();submitCreationConfig(); }
   if(model)render();else renderButtons();
 }
 function connect(name,roomCode = '',saved = null) {
@@ -128,13 +132,19 @@ function connect(name,roomCode = '',saved = null) {
     onState(view) {
       if (generation !== sessionGeneration) return;
       if (Number.isFinite(view.now)) offset=view.now-Date.now();
-      model=view;reconcileOwn();render();flush();
+      model=view;
+      if(view.phase!=='lobby' || creationConfig && view.leaderId!==identity?.id)creationConfig=null;
+      if(savingConfig && view.phase==='lobby' && view.version>savingConfig.version && JSON.stringify(view.config)===savingConfig.signature){
+        savingConfig=null;editingSettings=false;notice('Configuração salva. A sala continua aberta para a turma.');
+      }
+      reconcileOwn();render();flush();submitCreationConfig();
       if (!document.hidden && visibility.away) returned();
     },
     onStatus(message) { if(generation===sessionGeneration) {reconnectNotice=message;text('connection-status',message);} },
     onError(message) {
       if(generation!==sessionGeneration)return;
-      connecting=false;notice(message,true);$('create-button').disabled=$('join-button').disabled=false;
+      connecting=false;savingConfig=null;notice(message,true);$('create-button').disabled=$('join-button').disabled=false;
+      renderButtons();
       $('retry').classList.toggle('hide',!room);
     },
     onRoom(value) {
@@ -156,7 +166,8 @@ function connect(name,roomCode = '',saved = null) {
 function render() {
   if(!model || !identity)return;
   const inLobby=model.phase==='lobby';
-  show(inLobby?'lobby':'game');
+  if(editingSettings && (!inLobby || !leader())){editingSettings=false;savingConfig=null;notice('A sala mudou de etapa ou de líder. A configuração foi fechada.');}
+  show(inLobby?(editingSettings?'setup':'lobby'):'game');
   if(inLobby){cancelFinal(true);renderLobby();if($('result-dialog').open)$('result-dialog').close();}
   else {
     text('round-meta','Rodada '+model.round+' de '+model.config.rounds);
@@ -188,12 +199,11 @@ function renderLobby() {
   });
   $('roster').replaceChildren(...list);
   }
-  for(const input of $('settings-form').querySelectorAll('input,button'))input.disabled=!leader() || !connected;
   const signature=JSON.stringify(model.config);
   if(signature!==lastConfig){
-    lastConfig=signature;$('rounds').value=model.config.rounds;$('round-seconds').value=model.config.roundMs/1000;
-    $('lock-seconds').value=model.config.stopLockMs/1000;$('review-seconds').value=model.config.reviewMs/1000;
+    lastConfig=signature;if(!editingSettings && !creationConfig && !savingConfig)writeConfig(model.config);
   }
+  $('edit-settings').classList.toggle('hide',!leader());$('edit-settings').disabled=!connected || Boolean(savingConfig);
   text('settings-summary',model.config.rounds+' rodadas · '+model.config.roundMs/1000+'s por rodada · STOP após '+model.config.stopLockMs/1000+'s · revisão de '+model.config.reviewMs/1000+'s');
   const event=(model.events || []).at(-1);
   if(event && event.id!==lastEvent){
@@ -348,10 +358,15 @@ function cancelFinal(reset=false){
 }
 function renderButtons() {
   const online=model?.players?.filter(player=>player.online).length || 0;
-  $('start').disabled=!connected || !leader() || online<2 || model?.phase!=='lobby';
+  $('start').disabled=!connected || !leader() || online<2 || model?.phase!=='lobby' || Boolean(creationConfig || savingConfig);
   text('start-hint',!model?'Preparando a sala…':online<2?'Aguardando pelo menos duas pessoas.':leader()?'A turma está pronta. Você decide quando começar.':'Aguardando o líder iniciar a partida.');
   $('next-round').disabled=!connected || !leader() || model?.phase!=='results';
   $('rematch').disabled=!connected || !leader() || online<2 || model?.phase!=='finished';
+  if(editingSettings){
+    $('settings-fields').disabled=!leader() || !connected || Boolean(savingConfig);
+    $('create-button').disabled=!leader() || !connected || Boolean(savingConfig);
+    text('create-button',savingConfig?'Salvando…':'Salvar e voltar à sala');
+  }
   if(model?.phase==='writing')updateClock();
 }
 function updateClock() {
@@ -399,6 +414,7 @@ function leaveSession() {
   cancelFinal(true);
   ++sessionGeneration;clearTimeout(flushTimer);connecting=false;
   room?.close({leave:true});room=null;connected=false;model=null;identity=null;
+  editingSettings=false;savingConfig=creationConfig=null;
   if(code && !preserve)clearStopSession(code);
   if(ownKey && !preserve && !pendingAudits.length)storage.remove(ownKey);
   ownKey='';code='';draft=null;fieldMap=new Map();fieldKey='';pendingAudits=[];visibility.restore(false);unseenOutings=expiredOutings=0;
@@ -408,6 +424,34 @@ function leaveSession() {
   try{history.replaceState(history.state,'',location.pathname+location.search);}catch{}
 }
 function goMenu(){leaveSession();show('menu');}
+function writeConfig(config){
+  $('rounds').value=config.rounds;$('round-seconds').value=config.roundMs/1000;
+  $('lock-seconds').value=config.stopLockMs/1000;$('review-seconds').value=config.reviewMs/1000;
+}
+function readConfig(){
+  return {rounds:Number($('rounds').value),roundMs:Number($('round-seconds').value)*1000,stopLockMs:Number($('lock-seconds').value)*1000,reviewMs:Number($('review-seconds').value)*1000};
+}
+function openSetup(edit=false){
+  editingSettings=Boolean(edit && model?.phase==='lobby' && leader());savingConfig=null;
+  $('setup-name-fields').hidden=editingSettings;$('player-name').required=!editingSettings;$('player-name').disabled=editingSettings;
+  $('settings-fields').disabled=editingSettings && !connected;$('create-button').disabled=false;
+  text('setup-title',editingSettings?'Configurar partida':'Criar sala');
+  text('create-button',editingSettings?'Salvar e voltar à sala':'Criar sala');
+  text('setup-help',editingSettings?'A turma continua na sala enquanto você ajusta as regras. As mudanças só entram depois de salvar.':'Você será o líder. A turma entra por convite e a partida só começa quando você confirmar, com pelo menos duas pessoas.');
+  if(editingSettings)writeConfig(model.config);
+  show('setup');
+}
+function saveConfiguration(config){
+  if(!connected || !leader() || model?.phase!=='lobby')return false;
+  savingConfig={signature:JSON.stringify(config),version:model.version};renderButtons();
+  if(!command('configure',{config})){savingConfig=null;notice('Não consegui salvar a configuração. Confira a conexão e tente novamente.',true);renderButtons();return false;}
+  return true;
+}
+function submitCreationConfig(){
+  if(!creationConfig || !room || !connected || !leader() || model?.phase!=='lobby')return;
+  const config=creationConfig;creationConfig=null;
+  saveConfiguration(config);
+}
 function openJoin(invite=''){
   $('join-code').value=invite;$('code-field').classList.toggle('hide',Boolean(invite));$('join-code').required=!invite;
   text('join-badge',invite);$('join-badge').classList.toggle('hide',!invite);show('join');
@@ -430,18 +474,23 @@ for(const id of ['player-name','join-name']){
   $(id).value=remembered.slice(0,20);
   $(id).addEventListener('input',()=>{try{localStorage.setItem('prisma_player_name',$(id).value.trim());}catch{}});
 }
-$('create-menu').onclick=()=>show('setup');$('join-menu').onclick=()=>openJoin();
-document.querySelectorAll('.back-menu').forEach(button=>button.onclick=()=>{show('menu');notice('');});
-$('create-form').onsubmit=event=>{event.preventDefault();if(!connecting)connect($('player-name').value.trim());};
+$('create-menu').onclick=()=>openSetup();$('join-menu').onclick=()=>openJoin();
+document.querySelectorAll('.back-menu').forEach(button=>button.onclick=()=>{if(navReady && navIndex>0)history.back();else show('menu');notice('');});
+$('create-form').onsubmit=event=>{
+  event.preventDefault();const config=readConfig();
+  if(config.stopLockMs>=config.roundMs){notice('O STOP precisa ser liberado antes do fim da rodada.',true);return;}
+  if(editingSettings){saveConfiguration(config);return;}
+  if(!connecting){creationConfig=config;connect($('player-name').value.trim());}
+};
+$('edit-settings').onclick=()=>{if(leader() && connected && model?.phase==='lobby')openSetup(true);};
+$('setup-back').onclick=()=>{
+  if(editingSettings){editingSettings=false;savingConfig=null;if(navIndex>0 && navTrail[navIndex-1]?.id==='lobby')history.back();else render();}
+  else if(navIndex>0 && navTrail[navIndex-1]?.id==='menu')history.back();else show('menu');
+};
 $('join-form').onsubmit=event=>{
   event.preventDefault();const roomCode=$('join-code').value.trim().toLowerCase();
   if(!/^stop-[a-z0-9]{7}$/.test(roomCode)){notice('Confira o código: stop- seguido de sete letras ou números.',true);return;}
   if(!connecting)connect($('join-name').value.trim(),roomCode);
-};
-$('settings-form').onsubmit=event=>{
-  event.preventDefault();const config={rounds:Number($('rounds').value),roundMs:Number($('round-seconds').value)*1000,stopLockMs:Number($('lock-seconds').value)*1000,reviewMs:Number($('review-seconds').value)*1000};
-  if(config.stopLockMs>=config.roundMs){notice('O STOP precisa ser liberado antes do fim da rodada.',true);return;}
-  if(command('configure',{config}))notice('Configuração enviada para a sala.');
 };
 $('start').onclick=()=>{if(leader())command('start');};
 $('next-round').onclick=()=>{if(leader())command('next');};
@@ -465,9 +514,53 @@ addEventListener('pagehide',recordOuting);addEventListener('pageshow',returned);
 addEventListener('online',()=>room?.reconnect());
 setInterval(updateClock,250);
 setInterval(()=>{if(connected && (pendingAudits.length || writing()))flush();},2000);
-window.PrismaNavigation?.register({screens,menu:'menu',fallback:'menu',snapshot:id=>({waiting:id==='lobby',join:id==='join'}),dispose(previous,target){if(['lobby','game'].includes(previous?.id) && previous.id!==target.id)leaveSession();},restore(route){if(route.id==='join')openJoin();else show(['setup','menu'].includes(route.id)?route.id:'menu');}});
 const invited=location.hash.slice(1).toLowerCase();
 const saved=readStopSession(/^stop-[a-z0-9]{7}$/.test(invited)?invited:undefined);
 if(saved?.code && (!invited || saved.code===invited))connect(saved.name || remembered,saved.code,saved);
 else if(/^stop-[a-z0-9]{7}$/.test(invited))openJoin(invited);
 document.documentElement.classList.remove('stop-invite');
+initNavigation();
+function trackNavigation(id){
+  if(!navReady || navApplying)return;
+  const route={id,editing:id==='setup' && editingSettings,invite:id==='join'?$('join-code').value:'',url:location.pathname+location.search+location.hash};
+  if(navRoute?.id==='setup' && navRoute.editing && id==='lobby' && navIndex>0 && navTrail[navIndex-1]?.id==='lobby'){
+    navApplying=true;
+    try{history.back();return;}catch{navApplying=false;}
+  }
+  const same=navRoute?.id===id && Boolean(navRoute?.editing)===route.editing;
+  if(same && navRoute.url===route.url && (navRoute.invite || '')===route.invite)return;
+  const replace=same || (navRoute?.id==='lobby' && id==='game');
+  if(!replace){navIndex++;navTrail=navTrail.slice(0,navIndex);}
+  navRoute=route;navTrail[navIndex]=route;
+  try{history[replace?'replaceState':'pushState']({...history.state,stopScreen:{token:navToken,index:navIndex,route}},'',route.url);}
+  catch{navReady=false;navIndex=0;navTrail=[];}
+}
+function initNavigation(){
+  const initial=screens.find(id=>!$(id).classList.contains('hide')) || 'menu';
+  const initialUrl=location.pathname+location.search+location.hash;
+  navReady=true;navIndex=0;navRoute={id:'menu',editing:false,url:location.pathname+location.search};navTrail=[navRoute];
+  try{history.replaceState({...history.state,stopScreen:{token:navToken,index:0,route:navRoute}},'',navRoute.url);}
+  catch{navReady=false;return;}
+  if(initial!=='menu'){
+    navIndex=1;navRoute={id:initial,editing:initial==='setup' && editingSettings,invite:initial==='join'?$('join-code').value:'',url:initialUrl};navTrail.push(navRoute);
+    try{history.pushState({...history.state,stopScreen:{token:navToken,index:navIndex,route:navRoute}},'',initialUrl);}
+    catch{navReady=false;navIndex=0;navTrail=[];return;}
+  }
+  addEventListener('popstate',event=>{
+    const entry=event.state?.stopScreen;if(!navReady || entry?.token!==navToken)return;
+    navApplying=true;navIndex=entry.index;
+    try{
+      document.activeElement?.blur();const target=entry.route;
+      const keepRoom=model?.phase==='lobby' && (target.id==='lobby' || target.id==='setup' && target.editing && leader());
+      if(room && !keepRoom)leaveSession();
+      if(keepRoom){if(target.id==='setup')openSetup(true);else{editingSettings=false;savingConfig=null;render();}}
+      else if(target.id==='setup' && !target.editing)openSetup();
+      else if(target.id==='join')openJoin(target.invite || '');
+      else show('menu');
+      const id=screens.find(value=>!$(value).classList.contains('hide')) || 'menu';
+      navRoute={id,editing:id==='setup' && editingSettings,url:location.pathname+location.search+location.hash};navTrail[navIndex]=navRoute;
+      try{history.replaceState({...history.state,stopScreen:{token:navToken,index:navIndex,route:navRoute}},'',navRoute.url);}
+      catch{navReady=false;navIndex=0;navTrail=[];}
+    }finally{navApplying=false;}
+  });
+}
