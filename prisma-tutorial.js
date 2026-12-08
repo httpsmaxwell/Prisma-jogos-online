@@ -36,6 +36,13 @@
       ['Complete uma linha', 'Vence quem colocar três símbolos iguais na horizontal, na vertical ou na diagonal. Se as nove casas forem preenchidas sem uma linha vencedora, a rodada empata.', 'X X X'],
       ['Bloqueie e tente de novo', 'Antes de jogar, veja se o adversário já tem dois símbolos numa linha. Bloqueie a terceira casa. O símbolo que começa alterna a cada rodada: X nas ímpares e O nas pares.', '🛡️']
     ]],
+    forca: ['Forca', [
+      ['Jogue com a turma', 'Jogue solo, passe o aparelho no modo local ou convide duas ou mais pessoas por código ou link. No online, o líder inicia a partida.', 'A → Z'],
+      ['Escolha a palavra', 'A cada rodada, uma pessoa prepara a palavra e a categoria em segredo. Quem escolheu a palavra não dá palpites. No solo, o jogo sorteia a palavra.', 'PALAVRA'],
+      ['Toque em uma letra', 'Use o teclado de A a Z na tela. Cada pessoa escolhe uma letra por turno; acertos e erros passam a vez. Uma letra usada não pode ser repetida. Acentos e Ç correspondem às letras sem acento.', 'A B C'],
+      ['Descubra antes de seis erros', 'Acertos revelam todas as ocorrências da letra. São seis erros compartilhados por rodada. Espaços e hífens já aparecem na palavra.', '6'],
+      ['Some pontos', 'Cada letra correta escolhida vale 1 ponto; completar a palavra rende mais 3. Quem preparou a palavra ganha 3 pontos se a turma atingir seis erros. O maior total vence a partida.', '+1 · +3']
+    ]],
     stop: ['Stop (Adedonha)', [
       ['Entre com seus amigos', 'Crie uma sala ou entre por código ou link. O líder escolhe as rodadas e inicia quando houver pelo menos duas pessoas. A partida não começa sozinha.', 'A → Z'],
       ['Sorteie a letra com a turma', 'Todos acompanham a roleta. Só o líder pode girar novamente ou confirmar a letra para começar. O tempo de resposta começa após a confirmação; letras confirmadas não se repetem na partida.', 'A → Z'],
@@ -63,6 +70,7 @@
     xadrez: ['Mova a torre', 'Selecione a torre em A1 e escolha A4 para avançar em linha reta. As casas entre elas estão livres neste recorte.'],
     'jogo-da-memoria': ['Vire um par', 'Vire duas cartas para encontrar um par. Se forem diferentes, use Virar para baixo para continuar esta demonstração no seu ritmo.'],
     'jogo-da-velha': ['Complete a linha de X', 'Você é X. Escolha uma casa vazia para completar a linha do topo e vencer esta demonstração.'],
+    forca: ['Experimente uma letra', 'A palavra é GATO. Toque em A no teclado para completar G _ T O. Este exercício não altera a partida.'],
     stop: ['Experimente uma resposta', 'Neste exercício, a letra é B e a categoria é Animal. Digite Baleia para conhecer o preenchimento. Não altera uma partida real.'],
     blackjack: ['Experimente pedir e parar', 'Você começa com 16. Peça uma carta ou pare para comparar sua mão com um dealer de 19. Esta é só uma demonstração, sem alterar suas partidas.']
   };
@@ -283,6 +291,14 @@
           feedback.textContent = i === 2 ? 'Três X na horizontal: você venceu! Linhas verticais e diagonais também valem.' : 'Você marcou uma casa, mas não completou três. Tente novamente: a casa livre no topo à direita fecha a linha de X.';
         };
       });
+    } else if(game === 'forca') {
+      stage.className='pt-forca';
+      const word=document.createElement('strong');word.textContent='G _ T O';
+      const keyboard=document.createElement('div');keyboard.className='pt-forca-keys';
+      for(const letter of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'){
+        const key=button(letter,()=>{key.disabled=true;if(letter==='A'){word.textContent='G A T O';feedback.textContent='Acertou! Todas as ocorrências da letra são reveladas. Você completou a palavra.';}else feedback.textContent='Essa letra não completa a palavra. Experimente a letra A.';});keyboard.append(key);
+      }
+      stage.append(word,keyboard);
     } else if(game === 'stop') {
       const label=document.createElement('label');label.textContent='Animal com B';label.htmlFor='pt-stop-answer';
       const input=document.createElement('input');input.id='pt-stop-answer';input.type='text';input.autocomplete='off';input.spellcheck=false;input.setAttribute('autocorrect','off');input.placeholder='Digite Baleia';input.maxLength=60;

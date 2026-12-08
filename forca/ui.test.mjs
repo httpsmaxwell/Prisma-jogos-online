@@ -1,0 +1,55 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import {createHangman} from './game.mjs';
+function fixture(){
+ let clock=0,id=0;const timers=new Map(),nodes=new Map();
+ class Node{
+  constructor(){this.classes=new Set();this.dataset={};this.children=[];this.value='';this.textContent='';this.disabled=false;this.open=false;this.attrs={};this.classList={toggle:(key,on)=>{on??=!this.classes.has(key);on?this.classes.add(key):this.classes.delete(key);},add:key=>this.classes.add(key),remove:key=>this.classes.delete(key),contains:key=>this.classes.has(key)};}
+  append(...children){this.children.push(...children);}replaceChildren(...children){this.children=[...children];}setAttribute(key,value){this.attrs[key]=value;}close(){this.open=false;}showModal(){this.open=true;}remove(){}get text(){return this.textContent+this.children.map(c=>c.text).join('');}
+ }
+ for(const [,key]of fs.readFileSync(new URL('./index.html',import.meta.url),'utf8').matchAll(/id="([^"]+)"/g))nodes.set(key,new Node());
+ const main=new Node(),body=new Node(),document={hidden:false,body,getElementById:key=>nodes.get(key),createElement:()=>new Node(),querySelector:()=>main,querySelectorAll:()=>[]};
+ const keys=new Map('ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map(letter=>[letter,new Node()]));
+ const ctx={createHangman,document,keys,window:{Peer:class{}},crypto,location:{origin:'http://localhost',pathname:'/forca/',search:''},history:{},setTimeout:(fn,ms)=>{const key=++id;timers.set(key,{fn,at:clock+ms});return key;},clearTimeout:key=>timers.delete(key)};
+ const source=fs.readFileSync(new URL('./ui.mjs',import.meta.url),'utf8').replace(/^import .*;\r?\n/gm,'').split('const keys=new Map();')[0];
+ vm.runInNewContext(source+`\nglobalThis.ui={startLocal,send,submitWord,openRoom,render,renderButtons,ready(){unlocked=model.roundId+':'+model.phase+':'+identity.id;render();},get view(){return model;},get checkpoint(){return engine?.checkpoint();}}`,ctx);
+ function tick(ms){clock+=ms;for(;;){const next=[...timers].find(([,t])=>t.at<=clock);if(!next)break;timers.delete(next[0]);next[1].fn();}}
+ return {ui:ctx.ui,nodes,keys,body,ctx,tick};
+}
+test('local privacy hides the secret before passing the device and the last letter remains before the result',()=>{
+ const f=fixture();f.ui.startLocal('Ana','Beto',1);assert.equal(f.ui.view.phase,'choosing');assert(!f.nodes.get('handoff').classes.has('hide'));
+ f.ui.ready();f.nodes.get('secret-word').value='GATO';assert(f.ui.send('set-word',{word:'GATO',category:'Animal'}));
+ assert.equal(f.nodes.get('secret-word').value,'');assert(!f.nodes.get('handoff').classes.has('hide'));assert.equal(f.nodes.get('author-word').textContent,'');
+ f.ui.ready();assert(!f.nodes.get('word-display').text.includes('GATO'));
+ for(const letter of 'GATO')assert(f.ui.send('guess',{letter}));
+ assert.equal(f.ui.view.phase,'finished');assert.equal(f.nodes.get('result-dialog').open,false);assert.equal(f.nodes.get('word-display').text,'GATO');
+ f.tick(1399);assert.equal(f.nodes.get('result-dialog').open,false);f.tick(1);assert.equal(f.nodes.get('result-dialog').open,false);f.tick(1600);assert.equal(f.nodes.get('result-dialog').open,true);
+});
+test('solo uses only A-Z buttons for guesses and marks used letters without exposing the word',()=>{
+ const f=fixture();f.ui.startLocal('Ana','',1);assert.equal(f.ui.view.phase,'guessing');assert.equal(f.keys.size,26);assert.equal(f.nodes.get('author-word').textContent,'');
+ const letter=f.ui.checkpoint.word.normalize('NFD').replace(/[\u0300-\u036f]/g,'')[0];assert(f.ui.send('guess',{letter}));assert(f.keys.get(letter).disabled);assert(f.keys.get(letter).classes.has('hit'));
+});
+
+
+test('online lobby waits for configuration acknowledgement and uses the current game identifiers',()=>{
+ const f=fixture();let options;const game=createHangman({leader:{id:'p1',name:'Ana'}});game.dispatch('p2',{type:'join',name:'Beto'});
+ const api={identity:{id:'p1'},code:'forca-abc1234',send(command){const result=game.dispatch('p1',command);if(result.ok)options.onState(game.view('p1'));return result.ok;},close(){}};
+ f.ctx.connectHangman=value=>{options=value;return api;};
+ f.ui.openRoom('Ana','',null,{mode:'online',rounds:6});assert(f.nodes.get('start').disabled);
+ options.onState(game.view('p1'));options.onConnection(true);
+ assert.equal(f.ui.view.config.rounds,6);assert.equal(f.nodes.get('start').disabled,false);
+ assert(f.ui.send('start'));assert.equal(f.ui.view.phase,'choosing');assert(f.ui.send('set-word',{word:'GATO',category:'Animal'}));assert.equal(f.ui.view.phase,'guessing');assert.equal(f.keys.get('A').disabled,true,'word author cannot guess');
+});
+
+
+test('word preparation validates locally and retains online input until the authoritative acknowledgement',()=>{
+ const f=fixture();let options;const game=createHangman({leader:{id:'p1',name:'Ana'}});game.dispatch('p2',{type:'join',name:'Beto'});game.dispatch('p1',{type:'start'});
+ let queued;
+ const api={identity:{id:'p1'},code:'forca-abc1234',send(command){queued=command;return true;},close(){}};
+ f.ctx.connectHangman=value=>{options=value;return api;};f.ui.openRoom('Ana','forca-abc1234');options.onState(game.view('p1'));options.onConnection(true);
+ f.nodes.get('secret-word').value='123';assert.equal(f.ui.submitWord(),false);assert.equal(f.nodes.get('secret-word').value,'123');assert.equal(queued,undefined);
+ f.nodes.get('secret-word').value='GATO';f.nodes.get('category').value='Animal';assert.equal(f.ui.submitWord(),true);assert.equal(f.nodes.get('secret-word').value,'GATO');
+ assert(game.dispatch('p1',queued).ok);options.onState(game.view('p1'));assert.equal(f.nodes.get('secret-word').value,'');assert.equal(f.nodes.get('category').value,'');
+});
