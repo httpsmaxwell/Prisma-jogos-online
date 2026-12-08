@@ -150,8 +150,7 @@ html{overflow-x:clip}
 <link rel="stylesheet" href="../prisma-qr.css">
 <link rel="stylesheet" href="../prisma-party.css">
 <script src="../prisma-party.js"></script>
-<link rel="stylesheet" href="../prisma-journal.css">
-<script src="../prisma-journal.js"></script>
+<script src="../prisma-navigation.js"></script>
 </head>
 <body>
 <main>
@@ -524,7 +523,6 @@ function selectMode(m, openSetup = true) {
   if (m === '1') renderAiRecord();
   if (openSetup) {
     showScreen('setup');
-    setTimeout(() => { if (!$('n1').value.trim()) $('n1').focus(); }, 60);
   }
 }
 
@@ -695,7 +693,7 @@ function cleanupNetwork(preserveReturn = false) {
   if (peer) { try { peer.destroy(); } catch (e) {} peer = null; }
   room = null; me = -1; code = ''; lockOff();
 }
-function clearHash() { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} }
+function clearHash() { try { history.replaceState(history.state, '', location.pathname + location.search); } catch (e) {} }
 
 function startLocalGame() {
   cleanupNetwork(); online = false; vsPC = mode === '1'; level = $('lvl').value;
@@ -1087,7 +1085,7 @@ function createOnlineRoom(retry = 0, restoring = null) {
     me = 0; room = {p1:false}; code = pid;
     $('lobby-status').textContent = 'Sala pronta';
     $('copy-link').disabled = $('share-wa').disabled = false;
-    try { history.replaceState(null, '', '#' + pid); } catch (e) { location.hash = pid; }
+    try { history.replaceState(history.state, '', '#' + pid); } catch (e) { location.hash = pid; }
   });
   peer.on('disconnected', () => {
     if (!conn?.open) window.PrismaParty?.connection('reconnecting');
@@ -1135,7 +1133,6 @@ function openInviteScreen(c) {
   $('invite-badge').classList.toggle('hide', !c);
   $('invite-status').textContent = ''; $('join-btn').disabled = false;
   showScreen('invite');
-  setTimeout(() => (c ? $('invite-name') : $('invite-code')).focus(), 50);
 }
 
 function attemptGuestConnect(cd, attempt) {
@@ -1171,7 +1168,7 @@ function joinOnlineRoom(restoring = null) {
   }, 9000);
   peer.on('open', () => {
     clearTimeout(openTimer); openTimer = null;
-    try { history.replaceState(null, '', '#' + cd); } catch (e) {}
+    try { history.replaceState(history.state, '', '#' + cd); } catch (e) {}
     attemptGuestConnect(cd, 1);
   });
   peer.on('error', err => {
@@ -1634,7 +1631,9 @@ else if (/^pontinhos-[a-z0-9]+$/.test(h0)) openInviteScreen(h0); else showScreen
 
 }
 </script>
-<script src="../prisma-tutorial.js" defer></script>
+<script src="../prisma-tutorial.js" defer>
+window.PrismaNavigation?.register({screens:["screen-home","screen-setup","screen-lobby","screen-invite","screen-game"],menu:'screen-home',fallback:'screen-setup',snapshot:id=>({waiting:id==='screen-lobby'}),dispose:()=>{window.PrismaMatch?.reset();window.PrismaParty?.leave();clearTimeout(aiTimer);stopAutoFill();home();},restore:route=>showScreen(route.id.replace('screen-',''))});
+</script>
 <script src="../prisma-preferences.js" defer></script>
 <script src="../prisma-qr.js" defer></script>
 </body>

@@ -247,8 +247,7 @@ canvas#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-in
 <script src="../prisma-privacy.js"></script>
 <link rel="stylesheet" href="../prisma-party.css">
 <script src="../prisma-party.js"></script>
-<link rel="stylesheet" href="../prisma-journal.css">
-<script src="../prisma-journal.js"></script>
+<script src="../prisma-navigation.js"></script>
 </head>
 <body>
 <main>
@@ -1000,7 +999,6 @@ function selectMode(m) {
   $('n2-wrap').classList.toggle('hide', m !== 'local');
   $('lvl-wrap').classList.toggle('hide', m !== 'ai');
   showScreen('setup');
-  setTimeout(() => { if (!$('n1').value.trim()) $('n1').focus(); }, 60);
 }
 
 document.querySelectorAll('.mc').forEach(card => {
@@ -1743,7 +1741,7 @@ function cleanupNetwork(preserveReturn = false) {
 }
 
 function clearHash() {
-  try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+  try { history.replaceState(history.state, '', location.pathname + location.search); } catch (e) {}
 }
 
 function inviteLink() {
@@ -1991,7 +1989,7 @@ function createOnlineRoom(retry = 0, restoring = null) {
     code = pid;
     $('lobby-status').textContent = 'Sala pronta';
     $('copy-link').disabled = $('share-wa').disabled = false;
-    try { history.replaceState(null, '', '#' + pid); } catch (e) {}
+    try { history.replaceState(history.state, '', '#' + pid); } catch (e) {}
   });
   peer.on('connection', c => {
     const key = c.metadata?.resume;
@@ -2041,7 +2039,6 @@ function openInviteScreen(presetCode = '') {
   $('invite-status').textContent = '';
   $('join-btn').disabled = false;
   showScreen('invite');
-  setTimeout(() => (presetCode ? $('invite-name') : $('invite-code')).focus(), 60);
 }
 
 function attemptGuestJoin(targetCode, attempt) {
@@ -2100,7 +2097,7 @@ function joinOnlineRoom(restoring = null) {
 
   peer.on('open', () => {
     clearTimeout(openTimer); openTimer = null;
-    try { history.replaceState(null, '', '#' + cleanCode); } catch (e) {}
+    try { history.replaceState(history.state, '', '#' + cleanCode); } catch (e) {}
     attemptGuestJoin(cleanCode, 1);
   });
   peer.on('disconnected', () => {
@@ -2273,6 +2270,8 @@ else if (/^naval-[a-z0-9]+$/.test(initialHash)) {
 }
 
 }
+
+window.PrismaNavigation?.register({screens:["screen-home","screen-setup","screen-place","screen-lobby","screen-invite","screen-game"],menu:'screen-home',fallback:'screen-setup',snapshot:id=>({waiting:id==='screen-lobby'}),dispose:()=>{window.PrismaMatch?.reset();window.PrismaParty?.leave();goHome();},restore:route=>showScreen(route.id.replace('screen-',''))});
 </script>
 <script src="../prisma-preferences.js" defer></script>
 <script src="../prisma-qr.js" defer></script>

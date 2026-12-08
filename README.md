@@ -26,7 +26,7 @@ No Blackjack online, cada pessoa joga uma mão e enfrenta diretamente a outra: v
 - No online, pedido e aceite de revanche entre os participantes.
 - Nome e opções de configuração lembrados neste navegador.
 - QR Code de convite gerado localmente, sem enviar o link a serviços externos.
-- Atalho para o último jogo usado, sem histórico de partidas.
+- Navegação entre etapas pelo Voltar do celular, sem abrir automaticamente o teclado nos formulários de nome. Sem histórico de partidas ou atalho de último jogo.
 - Troca de jogo com o mesmo amigo após convite e aceite dos dois, sem compartilhar outro link; indicador de conexão nas salas online.
 - Desafios contra a IA em Connect Four e Memória; temas de animais, comidas e objetos nas cartas da Memória.
 - Proteção ao passar o aparelho nas partidas locais de Naval e Blackjack.

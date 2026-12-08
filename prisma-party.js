@@ -189,7 +189,7 @@
           params.get('party') !== (ticket.host ? 'host' : 'guest')) return false;
       try { sessionStorage.removeItem(TICKET); } catch {}
       params.delete('party'); params.delete('party-id');
-      history.replaceState(null,'',location.pathname+(params.size ? '?'+params : '')+location.hash);
+      history.replaceState(history.state,'',location.pathname+(params.size ? '?'+params : '')+location.hash);
       ticket.name = cleanName(ticket.name);
       let attempts = 0;
       const open = () => {

@@ -343,7 +343,6 @@ function configureOffline(selected) {
   $('second-player').hidden = selected !== 'local';
   $('first-label').textContent = selected === 'local' ? 'Jogador 1' : 'Seu nome';
   show('setup');
-  $('first-name').focus();
 }
 
 function setWaiting(waiting) {
@@ -367,7 +366,6 @@ function resetLobby(join = false, fromInvite = '') {
   $('room-action').textContent = join ? 'Entrar' : 'Criar sala';
   $('room-action').disabled = false;
   show('lobby');
-  $(join && !fromInvite ? 'join-code' : 'player-name').focus();
 }
 
 function connect(asHost, restore = null) {
@@ -539,7 +537,7 @@ function goMenu() {
   closeTable();
   clearHostRoom();
   roomReturn.clear();
-  history.replaceState(null,'',location.pathname+location.search);
+  history.replaceState(history.state,'',location.pathname+location.search);
   show('menu');
   $('online').focus();
 }
@@ -584,3 +582,5 @@ if (roomCode(saved?.code) && typeof saved?.name === 'string' && (!invited || inv
 document.documentElement.classList.remove('invite-link');
 
 }
+
+window.PrismaNavigation?.register({screens:['menu','setup','lobby','game'],menu:'menu',fallback:'setup',snapshot:id=>id==='lobby'?({join:joining,code:$('join-code').value,waiting:!$('waiting-room').hidden}):{},dispose:()=>{window.PrismaMatch?.reset();window.PrismaParty?.leave();closeTable();clearHostRoom();roomReturn.clear();},restore:route=>{if(route.id==='lobby')resetLobby(Boolean(route.join),route.code||'');else show(route.id);}});

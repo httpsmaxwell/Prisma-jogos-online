@@ -49,7 +49,7 @@
     },
     update(config){
       current=config;if(!started)reset(false);else if(ended&&!config.over)reset();
-      if(!remembered){window.PrismaJournal?.remember();remembered=true;}
+
       const message=document.getElementById(config.message);if(!message)return;
       message.classList.remove('pm-status','pm-playing');delete message.dataset.turn;
       create();

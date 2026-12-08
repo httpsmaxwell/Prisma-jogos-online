@@ -358,7 +358,6 @@ function lobby(join, fromInvite = false) {
   $('join-badge').textContent = fromInvite ? $('code').value : '';
   waitingRoom(false);
   status(''); $('lobby-status').textContent='Sala pronta';
-  if (join) (fromInvite ? $('join-name') : $('code')).focus();
 }
 
 function connect(host, saved = null) {
@@ -521,7 +520,7 @@ document.querySelectorAll('.back-menu').forEach(button => {
     $('score').replaceChildren();
     $('setup').classList.add('hide');
     document.querySelector('.modes').classList.remove('hide');
-    history.replaceState(null,'',location.pathname+location.search);
+    history.replaceState(history.state,'',location.pathname+location.search);
     show('menu');
   };
 });
@@ -545,3 +544,5 @@ if (validRoom(saved?.room) && typeof saved?.name === 'string' && (!invited || in
 document.documentElement.classList.remove('invite-link');
 
 }
+
+window.PrismaNavigation?.register({screens:['menu','setup','lobby','game'],menu:'menu',fallback:'setup',snapshot:id=>id==='lobby'?({join:!$('join').classList.contains('hide'),waiting:!$('invite').classList.contains('hide')}):{},dispose:()=>{window.PrismaMatch?.reset();window.PrismaParty?.leave();cleanup();clearHostRoom();roomReturn.clear();roundActive=false;},restore:route=>{if(route.id==='lobby')lobby(Boolean(route.join));else show(route.id);}});

@@ -3,6 +3,7 @@
   const session = new Map();
   const read = key => { try { return localStorage.getItem(key); } catch { return session.get(key) ?? null; } };
   const save = (key, value) => { session.set(key,value); try { localStorage.setItem(key, value); } catch {} };
+  try{localStorage.removeItem('prisma_last_game');localStorage.removeItem('prisma_history');}catch{}
   const root = document.documentElement;
   root.classList.remove('prisma-reduce-motion','prisma-high-contrast');
   function init() {

@@ -140,8 +140,7 @@ canvas#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-in
 <script src="../prisma-challenges.js"></script>
 <link rel="stylesheet" href="../prisma-party.css">
 <script src="../prisma-party.js"></script>
-<link rel="stylesheet" href="../prisma-journal.css">
-<script src="../prisma-journal.js"></script>
+<script src="../prisma-navigation.js"></script>
 </head>
 <body>
 <main>
@@ -736,7 +735,7 @@ function createRoom(retry = 0, restoring = null) {
     $('lobby-code').textContent = pid;
     $('lobby-status').textContent = 'Sala pronta';
     $('copy-link').disabled = false; $('share-wa').disabled = false;
-    try { history.replaceState(null, '', '#' + pid); } catch (e) { location.hash = pid; }
+    try { history.replaceState(history.state, '', '#' + pid); } catch (e) { location.hash = pid; }
   });
   peer.on('disconnected', () => {
     if (!conn?.open) window.PrismaParty?.connection('reconnecting');
@@ -786,7 +785,6 @@ function openInvite(code) {
   $('invite-status').textContent = '';
   $('join-btn').disabled = false;
   showScreen('invite');
-  setTimeout(() => (code ? $('invite-name') : $('invite-code')).focus(), 50);
 }
 
 function attemptConnect(cd, attempt) {
@@ -826,7 +824,7 @@ function joinRoom(restoring = null) {
   }, 9000);
   peer.on('open', () => {
     clearTimeout(openTimer); openTimer = null;
-    try { history.replaceState(null, '', '#' + cd); } catch (e) {}
+    try { history.replaceState(history.state, '', '#' + cd); } catch (e) {}
     attemptConnect(cd, 1);
   });
   peer.on('error', err => {
@@ -856,7 +854,6 @@ document.querySelectorAll('.mc').forEach(b => b.addEventListener('click', () => 
   $('names-grid').classList.toggle('r2', isPvp);
   $('lvl-wrap').classList.toggle('hide', !isAi);
   showScreen('setup');
-  setTimeout(() => { if (!$('n1').value.trim()) $('n1').focus(); }, 60);
 }));
 
 document.querySelectorAll('.lvl').forEach(b => b.addEventListener('click', () => {
@@ -943,7 +940,7 @@ $('invite-name').addEventListener('keydown', e => { if (e.key === 'Enter') joinR
 $('cancel-invite').onclick = leaveToHome;
 $('cancel-lobby').onclick = leaveToHome;
 
-function clearHash() { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} }
+function clearHash() { try { history.replaceState(history.state, '', location.pathname + location.search); } catch (e) {} }
 function leaveToHome() {
   window.PrismaParty?.leave();
   clearTimeout(timer); timer = null;
@@ -1114,6 +1111,8 @@ else if (/^memoria-[a-z0-9]+$/.test(h0)) openInvite(h0);
 else showScreen('home');
 
 }
+
+window.PrismaNavigation?.register({screens:["s-home","s-setup","s-lobby","s-invite","s-game"],menu:'s-home',fallback:'s-setup',snapshot:id=>({waiting:id==='s-lobby'}),dispose:()=>{window.PrismaMatch?.reset();window.PrismaParty?.leave();leaveToHome();},restore:route=>showScreen(route.id.replace('s-',''))});
 </script>
 <script src="../prisma-preferences.js" defer></script>
 <script src="../prisma-qr.js" defer></script>

@@ -191,7 +191,6 @@ function configure(next) {
   for (const id of ['difficulty-field','solo-symbol']) $(id).hidden = local;
   for (const id of ['second-player','local-symbols']) $(id).hidden = !local;
   show('setup');
-  $('first-name').focus();
 }
 
 $('setup-form').onsubmit = event => {
@@ -218,7 +217,6 @@ function roomForm(join, code = '') {
   waiting(false);
   status('');
   show('lobby');
-  $(join && !code ? 'join-code' : 'player-name').focus();
 }
 
 function waiting(value) {
@@ -230,7 +228,7 @@ function waiting(value) {
 }
 
 function remember() {
-  try { history.replaceState(null,'',inviteLink()); } catch {}
+  try { history.replaceState(history.state,'',inviteLink()); } catch {}
   storage.save(session);
 }
 
@@ -361,7 +359,7 @@ function leave() {
   connection = session = series = position = null;
   storage.clear();
   waitingStorage.clear();
-  try { history.replaceState(null,'',location.pathname + location.search); } catch {}
+  try { history.replaceState(history.state,'',location.pathname + location.search); } catch {}
   show('menu');
   $('online').focus();
 }
@@ -428,3 +426,5 @@ if (saved && validCode(saved.code) && (saved.guest || isSymbol(saved.symbol))) {
 } else if (validCode(code)) roomForm(true,code);
 
 }
+
+window.PrismaNavigation?.register({screens:['menu','setup','lobby','game'],menu:'menu',fallback:'setup',snapshot:id=>id==='lobby'?({join:joining,code:$('join-code').value,waiting:!$('waiting-room').hidden}):{},dispose:()=>{window.PrismaMatch?.reset();window.PrismaParty?.leave();leave();},restore:route=>{if(route.id==='lobby')roomForm(Boolean(route.join),route.code||'');else show(route.id);}});
