@@ -133,6 +133,12 @@ section:not(.hide){animation:in .28s ease}
 canvas#fx{background:transparent;border:0;border-radius:0}
 .foot{text-align:center;color:var(--muted);font-size:.76rem;margin:16px 0 0;opacity:.75}
 .hub-back{display:inline-flex;align-items:center;gap:4px;min-height:32px;margin:0 0 8px;color:var(--muted);font-size:.86rem;font-weight:600;text-decoration:none}.hub-back:hover{color:var(--fg)}
+
+/* Mantém o tabuleiro estável quando muda a mensagem ou o jogador da vez. */
+#msg{height:2.8em;min-height:2.8em;line-height:1.4;display:flex;align-items:center;justify-content:center;overflow-wrap:anywhere}
+#screen-game .bump{animation:none}
+#screen-game .pl.on{transform:none}
+html{overflow-x:clip}
 </style>
 <link rel="stylesheet" href="../prisma-accessibility.css">
 <script src="../prisma-recovery.js" defer></script>
@@ -1209,7 +1215,7 @@ setInterval(() => {
 /* ---------- Interface e desenho ---------- */
 function setScore(id, v) {
   const el = $(id);
-  if (el.textContent !== String(v)) { el.textContent = v; el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
+  if (el.textContent !== String(v)) el.textContent = v;
 }
 function updateMsg() {
   let m;
@@ -1233,7 +1239,7 @@ function updateMsg() {
     send:packet=>{if(!conn?.open)return false;conn.send(packet);return true;},restart:()=>{starter=1-starter;blank();pushState();ui();draw();}});
   if ($('msg').textContent !== m) {
     $('msg').textContent = m;
-    $('msg').classList.remove('bump'); void $('msg').offsetWidth; $('msg').classList.add('bump');
+
   }
 }
 function ui() {
@@ -1286,6 +1292,7 @@ function boom(r, c, o) {
   kick();
 }
 function confetti() {
+  if(window.PrismaMatch)return; // O encerramento compartilhado respeita o tempo da última jogada.
   if (document.documentElement.classList.contains('prisma-reduce-motion') || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const ks = [css('--p1'), css('--p2'), '#f59e0b', '#16a34a', '#a855f7'];
   resizeFx();

@@ -118,12 +118,14 @@
       indicator = document.createElement('p'); indicator.className = 'pp-connection';
       indicator.setAttribute('role','status'); main.append(indicator);
     }
-    indicator.hidden = !onlineActive || Boolean(config && !visible());
-    indicator.dataset.state = state;
-    indicator.textContent = state === 'connected' ? '● Conectado com seu amigo'
+    const hide=!onlineActive || Boolean(config && !visible());
+    if(indicator.hidden!==hide)indicator.hidden=hide;
+    if(indicator.dataset.state!==state)indicator.dataset.state=state;
+    const label = state === 'connected' ? '● Conectado com seu amigo'
       : state === 'reconnecting' ? '↻ Reconectando com seu amigo…'
       : state === 'waiting' ? '○ Aguardando seu amigo se conectar'
       : explicitlyLeft ? '○ Seu amigo saiu da sala' : '○ Sem conexão com seu amigo';
+    if(indicator.textContent!==label)indicator.textContent=label;
   }
   window.PrismaParty = {
     connection(next) {

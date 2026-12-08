@@ -106,7 +106,7 @@
   function refresh() {
     if (!root) return;
     const visible = config?.isVisible ? config.isVisible() : true;
-    root.hidden = !visible;
+    if(root.hidden === visible) root.hidden = !visible;
     if (!visible && tray) tray.hidden = true;
   }
 

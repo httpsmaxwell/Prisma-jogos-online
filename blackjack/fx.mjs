@@ -83,6 +83,7 @@ export function stopConfetti() {
 }
 
 export function confetti(amount = 90) {
+  if(window.PrismaMatch)return;
   if (calm()) return;
   stopConfetti();
   const canvas = document.createElement('canvas');

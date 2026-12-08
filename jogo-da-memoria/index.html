@@ -429,6 +429,7 @@ function burstTile(i, color) {
   kickFx();
 }
 function confetti() {
+  if(window.PrismaMatch)return; // O encerramento compartilhado respeita o tempo da última jogada.
   if (document.documentElement.classList.contains('prisma-reduce-motion') || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   resizeFx();
   const ks = ['#2563eb', '#dc2626', '#f59e0b', '#16a34a', '#a855f7'];

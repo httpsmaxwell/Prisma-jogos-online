@@ -3,8 +3,23 @@
   let current, panel, notice, title, endNode, reopen, exitOnly, started=0,elapsed=0,ended=false,knownStart=false;
   let historyRound=crypto.randomUUID(),remembered=false,presented=false;
   let mine=false,theirs=false,launching=false;
+  let endingTimer=null,popupTimer=null,celebration=null;
+  function cancelEnding(){clearTimeout(endingTimer);clearTimeout(popupTimer);endingTimer=popupTimer=null;celebration?.remove();celebration=null;}
+  function finishSequence(){
+    const token=historyRound;
+    endingTimer=setTimeout(()=>{
+      if(token!==historyRound||!current?.over||!active(current)){presented=false;return;}
+      celebration=document.createElement('div');
+      const outcome=['win','loss','draw'].includes(current.outcome)?current.outcome:'local';
+      celebration.className='pm-celebration pm-'+outcome;celebration.setAttribute('role','status');
+      const symbol=document.createElement('span');symbol.className='pm-emblem';symbol.setAttribute('aria-hidden','true');symbol.textContent={win:'★',loss:'◇',draw:'＝',local:'★'}[outcome];
+      const label=document.createElement('strong');label.textContent={win:'Você venceu!',loss:'Você perdeu',draw:'Empate',local:current.result||'Fim de partida'}[outcome];
+      celebration.append(symbol,label);document.body.append(celebration);
+      popupTimer=setTimeout(()=>{celebration?.remove();celebration=null;if(token===historyRound&&current?.over&&active(current))panel.showModal();},2000);
+    },1400);
+  }
   const clock=()=>performance.now();
-  function reset(known=true){historyRound=crypto.randomUUID();remembered=false;knownStart=known;started=clock();elapsed=0;ended=mine=theirs=launching=presented=false;if(panel?.open)panel.close();}
+  function reset(known=true){cancelEnding();historyRound=crypto.randomUUID();remembered=false;knownStart=known;started=clock();elapsed=0;ended=mine=theirs=launching=presented=false;if(panel?.open)panel.close();}
   function paintRequest(){
     if(!current?.over||!current.online||!current.send||!current.again)return;
     const button=document.getElementById(current.again);if(!button)return;
@@ -45,11 +60,11 @@
       exitOnly.hidden=!(config.lost&&!config.over);
       window.PrismaParty?.update(config,panel);
       if(config.over&&!ended){elapsed=Math.max(0,clock()-started);ended=true;}
-      if(config.over){window.PrismaJournal?.record(config,elapsed,knownStart,config.key||historyRound);title.textContent=config.result||message.textContent;notice.textContent='';paintRequest();}
+      if(config.over){title.textContent=config.result||message.textContent;notice.textContent='';paintRequest();}
       else if(config.lost)title.textContent='Conexão interrompida';
       if(config.lost&&config.again){const button=document.getElementById(config.again);if(button)button.disabled=true;}
-      if((config.over||config.lost)&&active(config)&&!presented){presented=true;reopen.hidden=true;panel.showModal();}
-      else if(!config.over&&!config.lost){presented=false;if(panel.open)panel.close();}
+      if((config.over||config.lost)&&active(config)&&!presented){presented=true;reopen.hidden=true;if(config.over)finishSequence();else panel.showModal();}
+      else if(!config.over&&!config.lost){cancelEnding();presented=false;if(panel.open)panel.close();}
     }
   };
   let allowingExit=false;
@@ -60,6 +75,7 @@
     const exit=event.target.closest('button');
     if(!exit||allowingExit)return;
     const isExit=exit.matches('#exit-game,#exit-btn')||(exit.classList.contains('back-menu')&&exit.textContent.includes('Sair'));
+    if(isExit||exit.closest('.end'))cancelEnding();
     if(isExit&&current&&!current.over&&!current.lost&&active(current)){
       event.preventDefault();event.stopImmediatePropagation();
       const confirm=document.createElement('dialog');confirm.className='pm-dialog';
