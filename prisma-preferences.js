@@ -4,11 +4,7 @@
   const read = key => { try { return localStorage.getItem(key); } catch { return session.get(key) ?? null; } };
   const save = (key, value) => { session.set(key,value); try { localStorage.setItem(key, value); } catch {} };
   const root = document.documentElement;
-  function apply() {
-    root.classList.toggle('prisma-reduce-motion', read('prisma_reduce_motion') === '1');
-    root.classList.toggle('prisma-high-contrast', read('prisma_high_contrast') === '1');
-  }
-  apply();
+  root.classList.remove('prisma-reduce-motion','prisma-high-contrast');
   function init() {
     const segments = location.pathname.split('/').filter(Boolean);
     const page = (segments.at(-1)?.endsWith('.html') ? segments.at(-2) : segments.at(-1)) || 'home';
@@ -54,16 +50,7 @@
       }
       input.addEventListener('change', () => { if (input.type !== 'radio' || input.checked) save(key,input.type === 'checkbox' ? (input.checked ? '1' : '0') : input.value); });
     }
-    const panel = document.createElement('details');
-    panel.className = 'prisma-preferences';
-    panel.innerHTML = '<summary>Acessibilidade</summary><label><input type="checkbox" data-pref="prisma_reduce_motion"> Reduzir animações</label><label><input type="checkbox" data-pref="prisma_high_contrast"> Alto contraste</label><p>Suas escolhas ficam salvas neste aparelho.</p>';
-    const parent = menu || document.querySelector('main');
-    parent?.append(panel);
-    for (const input of panel.querySelectorAll('input')) {
-      input.checked = read(input.dataset.pref) === '1';
-      input.onchange = () => { save(input.dataset.pref,input.checked ? '1' : '0'); apply(); };
-    }
-    addEventListener('storage',apply);
+
   }
   if (document.readyState !== 'complete') document.addEventListener('DOMContentLoaded',init,{once:true}); else init();
 })();

@@ -1,12 +1,3 @@
-.prisma-preferences{margin-top:16px;text-align:left;color:var(--muted);font-size:.85rem}
-.prisma-preferences summary{cursor:pointer;padding:10px 0;min-height:44px;font-weight:600}
-.prisma-preferences label{display:flex;align-items:center;gap:10px;min-height:44px;color:var(--fg);font-size:.9rem}
-.prisma-preferences input[type=checkbox]{width:20px;min-height:20px;height:20px;accent-color:var(--p1);flex-shrink:0}
-.prisma-preferences p{font-size:.8rem;margin:8px 0;line-height:1.5}
-:root.prisma-high-contrast[data-theme],:root.prisma-high-contrast:not([data-theme]){--muted:var(--fg);--line:var(--fg)}
-html.prisma-high-contrast button.sec,html.prisma-high-contrast input{border-width:2px}
-html.prisma-reduce-motion *,html.prisma-reduce-motion *::before,html.prisma-reduce-motion *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
-@media(prefers-reduced-motion:reduce){.prisma-preferences{scroll-behavior:auto}}
 /* Marcas nas peças e nos pares permitem identificar o jogador sem depender da cor. */
 .board .disc.p1,.board .disc.p2{display:grid;place-items:center}
 .board .disc.p1::after{content:'●';color:#fff;font-size:clamp(.65rem,2vw,1.1rem);text-shadow:0 1px 3px #000}

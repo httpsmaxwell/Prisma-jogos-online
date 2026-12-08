@@ -122,7 +122,8 @@ function render() {
   $('again').classList.toggle('hide',finished === null || lost);
   $('again').textContent = mode === 'online' ? (wantMine ? 'Aguardando adversário...' : wantTheirs ? 'Aceitar revanche' : 'Pedir revanche') : 'Jogar novamente';
   $('again').disabled = wantMine;
-  window.PrismaMatch?.update({message:'message',end:'end-bar',over:finished !== null,
+  window.PrismaMatch?.update({mode,outcome:finished === 0 ? 'draw' : mode === 'local' ? 'local' : finished === own ? 'win' : 'loss',historyId:mode === 'online' ? room+':'+roundId : undefined,party:mode === 'online' ? {host:onlineSession.host,connected:Boolean(conn?.open) && !lost,round:room+':'+roundId,name:onlineNames.mine,send:packet=>conn?.send(packet) ?? false} : null,
+    message:'message',end:'end-bar',over:finished !== null,
     lost,turnLabel:finished !== null || lost ? '' : '▶ '+label(rules.turn()),
     result:finished === 0 ? 'Empate' : label(finished)+' venceram',score:'Série: '+score[0]+' × '+score[1]});
 }
@@ -419,6 +420,7 @@ function connect(host, saved = null) {
     },
     onMessage(message) {
       if (window.PrismaEmoji?.handleMessage(message)) return;
+      if (window.PrismaParty?.receive(message)) return;
       if (!host && message.type === 'position') {
         restorePosition(message.position,false);
       } else if (host && message.type === 'hello' && !onlineSession.position) {
@@ -523,6 +525,8 @@ document.querySelectorAll('.back-menu').forEach(button => {
     show('menu');
   };
 });
+const partyOpening=window.PrismaParty?.bootstrap(family,t=>{document.documentElement.classList.remove('invite-link');$('code').value=t.code;lobby(!t.host,!t.host);connect(t.host,{host:t.host,room:t.code,name:t.name,key:t.host?null:crypto.randomUUID()});});
+if(!partyOpening){
 const invited = location.hash.slice(1);
 const fromTab = readHostRoom();
 const saved = fromTab && (!invited || invited === fromTab.room) ? fromTab : roomReturn.read(invited);
@@ -539,3 +543,5 @@ if (validRoom(saved?.room) && typeof saved?.name === 'string' && (!invited || in
   lobby(true,true);
 }
 document.documentElement.classList.remove('invite-link');
+
+}

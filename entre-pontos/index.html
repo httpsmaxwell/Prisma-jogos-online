@@ -142,6 +142,10 @@ canvas#fx{background:transparent;border:0;border-radius:0}
 <script src="../tabuleiro/match-ui.js"></script>
 <link rel="stylesheet" href="../prisma-preferences.css">
 <link rel="stylesheet" href="../prisma-qr.css">
+<link rel="stylesheet" href="../prisma-party.css">
+<script src="../prisma-party.js"></script>
+<link rel="stylesheet" href="../prisma-journal.css">
+<script src="../prisma-journal.js"></script>
 </head>
 <body>
 <main>
@@ -964,6 +968,7 @@ function setupConnection(c, isHost) {
   let connected = false;
   conn = c;
   c.on('open', () => {
+    window.PrismaParty?.connection('connected');
     if (conn !== c) return;
     connected = true;
     clearTimeout(connTimer); connTimer = null;
@@ -977,6 +982,7 @@ function setupConnection(c, isHost) {
   c.on('data', msg => {
     if (conn !== c || !msg || typeof msg !== 'object') return;
     if (window.PrismaEmoji?.handleMessage(msg)) return;
+    if (window.PrismaParty?.receive(msg)) return;
     if (window.PrismaMatch?.receive(msg)) return;
     if (msg.type === 'hello' && isHost) {
         if (activeRoom.position) { room = {p1:true}; resetTurnTimer(); showScreen('game'); pushState(); ui(); draw(); return; }
@@ -1021,6 +1027,7 @@ function setupConnection(c, isHost) {
     }
   });
   c.on('close', () => {
+    window.PrismaParty?.connection('reconnecting');
     if (conn !== c) return;
     if (connected && !isHost && activeRoom?.guest) {
       const current = peer;
@@ -1040,6 +1047,7 @@ function setupConnection(c, isHost) {
     }
   });
   c.on('error', () => {
+    window.PrismaParty?.connection('reconnecting');
     clearTimeout(connTimer); connTimer = null;
     stopAutoFill();
     clearTimeout(syncTimer); syncTimer = null;
@@ -1050,6 +1058,7 @@ function setupConnection(c, isHost) {
 }
 
 function createOnlineRoom(retry = 0, restoring = null) {
+  window.PrismaParty?.connection('waiting');
   if (typeof Peer === 'undefined') { alert('A biblioteca de conexão não carregou. Verifique a internet e recarregue.'); return; }
   cleanupNetwork(Boolean(restoring)); online = true; vsPC = false; n = +$('size').value;
   activeRoom = restoring;
@@ -1075,6 +1084,7 @@ function createOnlineRoom(retry = 0, restoring = null) {
     try { history.replaceState(null, '', '#' + pid); } catch (e) { location.hash = pid; }
   });
   peer.on('disconnected', () => {
+    if (!conn?.open) window.PrismaParty?.connection('reconnecting');
     if (!peer || peer.destroyed) return;
     $('lobby-status').textContent = 'Reconectando ao servidor de salas...';
     try { peer.reconnect(); } catch (e) { $('lobby-status').textContent = 'A conexão com as salas caiu. Confira a internet e tente novamente.'; }
@@ -1216,7 +1226,8 @@ function updateMsg() {
   } else {
     m = `Vez de ${names[turn]}`;
   }
-  window.PrismaMatch?.update({message:'msg',end:'end-bar',again:'rematch-btn',over,key:matchRoundKey,lost:online && !conn?.open,
+  window.PrismaMatch?.update({mode:online ? 'online' : vsPC ? 'ai' : 'local',outcome:score[0] === score[1] ? 'draw' : !online && !vsPC ? 'local' : (score[0] > score[1] ? 0 : 1) === (online ? me : 0) ? 'win' : 'loss',party:online ? {host:me === 0,connected:Boolean(conn?.open),round:matchRoundKey,name:names[me],send:packet=>{if(!conn?.open)return false;conn.send(packet);return true;}} : null,
+    message:'msg',end:'end-bar',again:'rematch-btn',over,key:matchRoundKey,lost:online && !conn?.open,
     turnLabel:over ? '' : ['● ','◆ '][turn]+names[turn],result:over ? m : '',
     score:'Série: '+names.map((name,i)=>name+' '+wins[i]).join(' × '),online,host:me === 0,
     send:packet=>{if(!conn?.open)return false;conn.send(packet);return true;},restart:()=>{starter=1-starter;blank();pushState();ui();draw();}});
@@ -1598,6 +1609,8 @@ syncThemeMeta(); paintTap(); paintAutoFill(); paintSound();
 const hostRoom = prismaHostRoom('pontinhos');
 const roomReturn = prismaRoomReturn('pontinhos');
 let activeRoom = null;
+const partyOpening = window.PrismaParty?.bootstrap('entre-pontos',t=>{if(t.host){$('n1').value=t.name;createOnlineRoom(0,{code:t.code,name:t.name});}else{openInviteScreen(t.code);$('invite-name').value=t.name;joinOnlineRoom({code:t.code,name:t.name,guest:true,key:crypto.randomUUID()});}});
+if(!partyOpening){
 const h0 = location.hash.slice(1).toLowerCase();
 const savedRoom = hostRoom.read(h0) || roomReturn.read(h0);
 if (savedRoom?.guest) {
@@ -1611,6 +1624,8 @@ if (savedRoom?.guest) {
   createOnlineRoom(0, savedRoom);
 }
 else if (/^pontinhos-[a-z0-9]+$/.test(h0)) openInviteScreen(h0); else showScreen('home');
+
+}
 </script>
 <script src="../prisma-tutorial.js" defer></script>
 <script src="../prisma-preferences.js" defer></script>

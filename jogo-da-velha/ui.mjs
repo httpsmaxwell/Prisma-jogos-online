@@ -77,7 +77,7 @@ function enableBoardKeys() {
 }
 
 const namesFor = (first, second, symbol) => symbol === 'X' ? {X:first,O:second} : {X:second,O:first};
-const newSeries = names => ({names, wins:{X:0,O:0}, draws:0, moves:[], round:1});
+const newSeries = names => ({historySeries:crypto.randomUUID(),names, wins:{X:0,O:0}, draws:0, moves:[], round:1});
 const replaySeries = value => replay(value.moves, starterOf(value.round));
 const canMove = () => Boolean(position && !position.outcome &&
   (mode === 'local' || (position.turn === perspective && (mode !== 'online' || connected && !pending))));
@@ -122,7 +122,8 @@ function render(animatedCell = null) {
   const waiting = mode === 'online' && ready[session.guest ? 1 : 0];
   $('again').disabled = waiting;
   $('again').textContent = waiting ? 'Aguardando adversário...' : mode === 'online' && ready[session.guest ? 0 : 1] ? 'Aceitar revanche' : mode === 'online' ? 'Pedir revanche' : 'Jogar novamente';
-  window.PrismaMatch?.update({message:'message',end:'end-bar',over:Boolean(outcome),lost,
+  window.PrismaMatch?.update({mode:mode === 'solo' ? 'ai' : mode,outcome:!winner ? 'draw' : mode === 'local' ? 'local' : winner === perspective ? 'win' : 'loss',historyId:(mode === 'online' ? session?.code : series.historySeries)+':'+series.round,party:mode === 'online' ? {host:!session.guest,connected:Boolean(connection?.open) && !lost,round:session.code+':'+series.round,name:series.names[perspective],send:packet=>connection?.send(packet) ?? false} : null,
+    message:'message',end:'end-bar',over:Boolean(outcome),lost,
     turnLabel:outcome || lost ? '' : turn+' · '+series.names[turn],result:outcome ? winner ? series.names[winner]+' venceu' : 'Empate' : '',
     score:'Rodada '+series.round+' · Série: '+series.wins.X+' × '+series.wins.O+' · Empates: '+(series.draws ?? 0)});
 }
@@ -290,6 +291,7 @@ function connect(restore = null) {
     },
     onMessage(message) {
       if (window.PrismaEmoji?.handleMessage(message)) return;
+      if (window.PrismaParty?.receive(message)) return;
       if (!guest && message.type === 'hello') {
         session.key = incomingKey;
         waitingStorage.clear();
@@ -352,6 +354,7 @@ async function copy(text) {
 }
 
 function leave() {
+  window.PrismaParty?.leave();
   clearTimeout(timer);
   stopConfetti();
   connection?.close();
@@ -413,6 +416,8 @@ soundButton.onclick = () => {
 };
 syncSound();
 
+const partyOpening=window.PrismaParty?.bootstrap("jogo-da-velha",t=>{document.documentElement.classList.remove('invite-link');roomForm(!t.host,t.host?'':t.code);$('player-name').value=t.name;connect({code:t.code,name:t.name,guest:!t.host,key:t.host?null:crypto.randomUUID(),symbol:t.host?'X':null});});
+if(!partyOpening){
 const code = location.hash.slice(1).toLowerCase();
 const saved = storage.read(code) || waitingStorage.read(code);
 root.classList.remove('invite-link');
@@ -421,3 +426,5 @@ if (saved && validCode(saved.code) && (saved.guest || isSymbol(saved.symbol))) {
   $('player-name').value = saved.name;
   connect(saved);
 } else if (validCode(code)) roomForm(true,code);
+
+}

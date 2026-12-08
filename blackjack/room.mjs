@@ -9,8 +9,11 @@ export function connectTable({Peer, code, roomId = '', prefix = 'blackjack', pro
   let peer, channel, timer, closed = false, started = false;
   let attempts = 0, collisions = 0, opened = false;
   const transport = {
+    get open() { return channel?.open === true; },
     send(message) {
-      if (channel?.open) channel.send(message);
+      if (!channel?.open) return false;
+      channel.send(message);
+      return true;
     },
     close() {
       closed = true;
@@ -21,6 +24,7 @@ export function connectTable({Peer, code, roomId = '', prefix = 'blackjack', pro
   };
 
   function fail(message) {
+    globalThis.window?.PrismaParty?.connection('left');
     transport.close();
     onFailure(message);
   }
@@ -30,6 +34,7 @@ export function connectTable({Peer, code, roomId = '', prefix = 'blackjack', pro
     const end = () => {
       if (channel !== connection) return;
       channel = null;
+      globalThis.window?.PrismaParty?.connection('reconnecting');
       clearTimeout(timer);
       connection.close();
       if (started) {
@@ -49,6 +54,7 @@ export function connectTable({Peer, code, roomId = '', prefix = 'blackjack', pro
       if (channel !== connection) return;
       clearTimeout(timer);
       started = true;
+      globalThis.window?.PrismaParty?.connection('connected');
       attempts = 0;
       onStatus('');
       onOpen();
@@ -76,6 +82,7 @@ export function connectTable({Peer, code, roomId = '', prefix = 'blackjack', pro
   }
 
   function start() {
+    globalThis.window?.PrismaParty?.connection(hosting ? 'waiting' : 'reconnecting');
     opened = false;
     onStatus(hosting ? 'Registrando sala…' : 'Conectando ao servidor…');
     const id = roomId || prefix + '-' + crypto.randomUUID().replaceAll('-','').slice(0,7);

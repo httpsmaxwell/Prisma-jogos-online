@@ -1,0 +1,10 @@
+.pp-party{border-top:1px solid var(--line);padding-top:14px;margin-top:14px}
+.pp-party[hidden],.pp-party button[hidden],.pp-connection[hidden]{display:none}
+.pp-party h3{font-size:1rem;margin:0 0 10px}
+.pp-party label{display:block;font-size:.85rem;color:var(--muted);margin-bottom:6px}
+.pp-party select{display:block;width:100%;min-height:44px;margin-bottom:10px;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font:inherit}
+.pp-party button{width:100%;margin-bottom:8px;min-height:44px}
+.pp-party p{font-size:.85rem;line-height:1.5;margin:4px 0 0}
+.pp-connection{text-align:center;font-size:.82rem;color:var(--muted);margin:12px 0;line-height:1.4}
+.pp-connection[data-state="connected"]{color:var(--ok,#15803d)}
+.pp-connection[data-state="reconnecting"]{color:var(--p1)}

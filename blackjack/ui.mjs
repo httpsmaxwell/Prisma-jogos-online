@@ -17,11 +17,26 @@ const screens = ['menu','setup','lobby','game'];
 let mode, match, state, table, seat, code, awaiting = false, connectionLost = false;
 let offlineMode = 'solo', joining = false;
 let savedOnline = null;
+let historySeries = crypto.randomUUID();
 let wins = [0,0], counted = -1, exitTimer;
 let reveal = null, revealTimer, bannerTimer;
 const shown = new Map(); // cartas que já estão na mesa, para animar só as novas
+const privacy = window.PrismaPrivacy.create({
+  onLock() {
+    $('hands').replaceChildren();
+    $('banner').hidden = true;
+    $('hit').disabled = $('stand').disabled = true;
+  },
+  onReveal() { render(); },
+  onExit() { goMenu(); },
+});
+function localPrivacy() {
+  if (mode !== 'local' || !state || state.done) { privacy.release(); return true; }
+  return privacy.protect({key:'hand:'+state.turn,player:state.players[state.turn].name,action:'ver minha mão',focus:'#hit'});
+}
 
 function show(screen) {
+  if (screen !== 'game') privacy.release();
   screens.forEach(id => $(id).classList.toggle('hide', id !== screen));
   window.PrismaEmoji?.refresh();
 }
@@ -175,13 +190,16 @@ function renderScore() {
 }
 
 function render() {
+  if (!localPrivacy()) return;
   $('mode-label').textContent = labels[mode];
   const revealing = reveal !== null && !connectionLost;
   const queue = {count:0};
   const dealer = !revealing ? state.dealer
     : reveal < 2 ? [state.dealer[0],null] : state.dealer.slice(0,reveal);
-  const hands = state.players.map(({name,cards,result},i) =>
+  const hands = state.players.map(({name,cards:dealt,result},i) =>
 {
+    // Even after confirmation, the other local player's cards and total stay absent from the DOM.
+    const cards = mode === 'local' && !state.done && i !== state.turn ? dealt.map(() => null) : dealt;
     const motions = motionsFor(`p${i}`,cards,queue);
     const view = handView(i === seat && mode === 'online' ? `${name} (você)` : name,cards,state.turn === i,
       revealing ? null : result,`p${i+1}`,motions,mode === 'online' ? duelOutcomes : outcomes);
@@ -214,7 +232,8 @@ function render() {
   $('end-bar').hidden = (!state.done || revealing) && !connectionLost;
   $('again').hidden = !state.done || connectionLost;
   $('again').disabled = awaiting;
-  window.PrismaMatch?.update({message:'table-status',end:'end-bar',again:'again',key:String(state.version),over:state.done && !revealing,
+  window.PrismaMatch?.update({mode:mode === 'solo' ? 'ai' : mode,outcome:mode === 'solo' ? ({win:'win',loss:'loss',tie:'draw'}[state.players[0].result]) : state.duelWinner === null ? 'draw' : mode === 'local' ? 'local' : state.duelWinner === seat ? 'win' : 'loss',historyId:(mode === 'online' ? savedOnline?.code : historySeries)+':'+state.version,party:mode === 'online' ? {host:seat === 0,connected:Boolean(table?.open) && !connectionLost,round:code+':'+state.version,name:state.players[seat].name,send:packet=>table?.send(packet) ?? false} : null,
+    message:'table-status',end:'end-bar',again:'again',key:String(state.version),over:state.done && !revealing,
     lost:connectionLost,turnLabel:state.done || connectionLost ? '' : '▶ '+(state.players[state.turn]?.name || 'Dealer'),
     result:message,score:'Série: '+wins[0]+' × '+wins[1],online:mode === 'online' && !connectionLost,host:seat === 0,
     send:packet=>{if(connectionLost || !table)return false;table.send(packet);return true;},restart:()=>action('again')});
@@ -236,6 +255,7 @@ function showState(snapshot) {
   }
   state = snapshot;
   awaiting = false;
+  localPrivacy(); // apply the opaque handoff before exposing or rendering the next player's hand
   if (ended) {
     if (calm() || !snapshot.againstDealer) countRound(state);
     else reveal = 1;
@@ -268,6 +288,7 @@ function pushState() {
 }
 
 function action(actionName) {
+  if (privacy.locked) return;
   if (awaiting || connectionLost) return;
   if (reveal !== null) return;
   if (actionName === 'stand') play('stand');
@@ -282,6 +303,7 @@ function action(actionName) {
 }
 
 function closeTable() {
+  privacy.release();
   table?.close();
   table = match = state = null;
   awaiting = connectionLost = false;
@@ -310,6 +332,7 @@ function offline(selected, names) {
   closeTable();
   mode = selected;
   seat = 0;
+  historySeries=crypto.randomUUID();
   match = createMatch(names);
   pushState();
 }
@@ -419,6 +442,7 @@ function connect(asHost, restore = null) {
     },
     onMessage(message) {
       if (window.PrismaEmoji?.handleMessage(message)) return;
+      if (window.PrismaParty?.receive(message)) return;
       if (window.PrismaMatch?.receive(message)) return;
       if (asHost && message.type === 'hello' && !match) {
         savedOnline.guestKey = connectingKey;
@@ -511,6 +535,7 @@ $('share-link').onclick = async () => {
   window.open('https://api.whatsapp.com/send?text='+encodeURIComponent('Vamos jogar 21 no Prisma? '+inviteLink()),'_blank','noopener');
 };
 function goMenu() {
+  window.PrismaParty?.leave();
   closeTable();
   clearHostRoom();
   roomReturn.clear();
@@ -546,6 +571,8 @@ function syncTheme() {
 }
 preferredTheme.addEventListener('change',syncTheme);
 syncTheme();
+const partyOpening=window.PrismaParty?.bootstrap("blackjack",t=>{document.documentElement.classList.remove('invite-link');resetLobby(!t.host,t.host?'':t.code);$('player-name').value=t.name;connect(t.host,{code:t.code,name:t.name,guest:!t.host,guestKey:t.host?null:crypto.randomUUID()});});
+if(!partyOpening){
 const invited = roomCode(location.hash.slice(1).toLowerCase());
 const fromTab = readHostRoom();
 const saved = fromTab && (!invited || invited === fromTab.code) ? fromTab : roomReturn.read(invited);
@@ -555,3 +582,5 @@ if (roomCode(saved?.code) && typeof saved?.name === 'string' && (!invited || inv
   connect(!saved.guest,saved);
 } else if (invited) resetLobby(true,invited);
 document.documentElement.classList.remove('invite-link');
+
+}

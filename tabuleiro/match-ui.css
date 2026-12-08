@@ -1,11 +1,13 @@
-.pm-status.pm-playing{border-left:3px solid var(--p1);border-radius:10px;background:var(--card);padding:10px 12px;transition:background .18s ease-out}
-.pm-status[data-turn]:not([data-turn=""])::before{content:attr(data-turn);display:block;font-size:.8rem;font-weight:600;color:var(--muted);margin-bottom:4px}
-.pm-summary{margin:14px 0;padding:16px;background:var(--card);border:1px solid var(--line);border-radius:14px;text-align:left}
-.pm-summary[hidden]{display:none}
-.pm-summary h2{font-size:1rem;text-align:left;margin:0 0 8px;letter-spacing:0}
-.pm-summary p{font-size:.9rem;line-height:1.5;color:var(--fg);margin:0 0 10px;overflow-wrap:anywhere}
-.pm-summary .pm-notice{color:var(--muted)}
-.pm-summary .pm-notice:empty{display:none}
-.pm-summary a{display:inline-flex;align-items:center;min-height:44px;color:var(--p1);font-size:.9rem;font-weight:600;text-decoration:underline;text-underline-offset:3px}
-.pm-summary a:focus-visible{outline:3px solid var(--p1);outline-offset:3px;border-radius:4px}
-@media(prefers-reduced-motion:reduce){.pm-status.pm-playing{transition:none}}
+.pm-dialog{margin:auto;width:calc(100% - 32px);max-width:420px;max-height:85dvh;overflow:auto;padding:26px 22px;border:1px solid var(--line);border-radius:20px;background:var(--card);color:var(--fg);font:inherit;text-align:center}
+.pm-dialog::backdrop{background:#000a}
+.pm-dialog h2{font-size:1.3rem;line-height:1.4;margin:0 0 18px;text-align:center}
+.pm-dialog .end{display:flex;flex-direction:column;gap:10px;margin:0}
+.pm-dialog .end.hide,.pm-dialog .end[hidden]{display:none!important}
+.pm-dialog button{width:100%;min-height:44px;margin:6px 0}
+.pm-dialog .pm-notice{font-size:.9rem;color:var(--muted);line-height:1.5;margin:10px 0}
+.pm-dialog .pm-notice:empty{display:none}
+.pm-dialog .pm-board{font-size:.85rem;color:var(--muted);justify-content:center}
+.pm-dialog :focus-visible{outline:3px solid var(--p1);outline-offset:3px}
+.pm-reopen{display:block;margin:4px auto 8px;min-height:40px;font-size:.85rem}
+.pm-reopen[hidden]{display:none!important}
+.pm-dialog button[hidden]{display:none!important}

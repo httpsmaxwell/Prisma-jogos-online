@@ -126,6 +126,12 @@ canvas#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-in
 <script src="../tabuleiro/match-ui.js"></script>
 <link rel="stylesheet" href="../prisma-preferences.css">
 <link rel="stylesheet" href="../prisma-qr.css">
+<link rel="stylesheet" href="../prisma-challenges.css">
+<script src="../prisma-challenges.js"></script>
+<link rel="stylesheet" href="../prisma-party.css">
+<script src="../prisma-party.js"></script>
+<link rel="stylesheet" href="../prisma-journal.css">
+<script src="../prisma-journal.js"></script>
 </head>
 <body>
 <main>
@@ -186,6 +192,11 @@ canvas#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-in
       <button type="button" class="lvl active" data-lvl="hard">Difícil</button>
     </div>
   </div>
+  <div id="challenge-wrap" class="challenge-choice hide">
+    <label for="challenge-select">Tipo de partida</label>
+    <select id="challenge-select"><option value="normal">Partida normal</option><option value="comeback">Desafio: vire o jogo</option></select>
+    <p>Comece em desvantagem contra o computador: bloqueie a ameaça de três peças e vença a partida.</p>
+  </div>
   <button id="start-btn" class="full" type="button">Jogar</button>
 </section>
 
@@ -237,6 +248,7 @@ canvas#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-in
     <div class="pl" id="s2"><span id="l2"></span><b id="v2">0</b></div>
   </div>
   <div id="msg" aria-live="polite"></div>
+  <p id="challenge-status" class="challenge-status" role="status" hidden></p>
   <div class="preview" id="preview"></div>
   <div class="board" id="board"></div>
   <div class="end hide" id="end">
@@ -433,6 +445,8 @@ function newGame() {
   endShown = false; lastCount = 0;
   clearTimeout(aiTimer); aiTimer = null; thinking = false;
   st = {roundKey:crypto.randomUUID(), b: blank(), cur: starter, over: false, draw: false, winner: 0, win: null, last: null };
+  challengeActive = mode === 'ai' && $('challenge-select').value === 'comeback';
+  if (challengeActive) { st.b = window.PrismaChallenges.connectPosition(); st.cur = 1; }
 }
 
 function avail(b, c) {
@@ -519,6 +533,11 @@ function render() {
   renderScore();
   renderMsg();
   renderBoard();
+  const banner = $('challenge-status');
+  banner.hidden = !challengeActive || mode !== 'ai';
+  const challengeWon = st.over && st.winner === 1;
+  banner.dataset.result = st.over ? challengeWon ? 'won' : 'lost' : '';
+  banner.textContent = st.over ? challengeWon ? 'Desafio concluído! Você virou o jogo e venceu o computador.' : 'Desafio não concluído. Vença o computador para completar. Use Jogar novamente para tentar outra vez.' : 'Desafio: vire o jogo. Você começa com duas peças contra três do computador. Bloqueie a ameaça na base e vença.';
   $('end').classList.toggle('hide', !st.over);
   effectsFor();
 }
@@ -544,7 +563,8 @@ function renderMsg() {
     text = `Vez de ${names[st.cur - 1]}`;
   }
   $('msg').textContent = text;
-  window.PrismaMatch?.update({message:'msg',end:'end',again:'rematch-btn',over:st.over,key:st.roundKey || JSON.stringify(scores),lost:mode === 'on' && !conn?.open,
+  window.PrismaMatch?.update({mode:mode === 'on' ? 'online' : mode === 'ai' ? 'ai' : 'local',outcome:st.draw ? 'draw' : mode === 'pvp' ? 'local' : st.winner === (mode === 'on' ? me : 1) ? 'win' : 'loss',party:mode === 'on' ? {host:isHost,connected:Boolean(conn?.open),round:st.roundKey || JSON.stringify(scores),name:names[me-1],send:packet=>{if(!conn?.open)return false;conn.send(packet);return true;}} : null,
+    message:'msg',end:'end',again:'rematch-btn',over:st.over,key:st.roundKey || JSON.stringify(scores),lost:mode === 'on' && !conn?.open,
     turnLabel:st.over ? '' : '▶ '+names[st.cur-1],result:st.draw ? 'Empate' : names[st.winner-1]+' venceu',
     score:names.map((name,i)=>name+': '+scores[i]).join(' × '),online:mode === 'on',host:isHost,
     send:packet=>{if(!conn?.open)return false;conn.send(packet);return true;},restart:()=>{starter=3-starter;newGame();render();
@@ -712,6 +732,7 @@ function wire(c) {
   conn = c;
   c.on('open', () => {
     if (conn !== c) return;
+    window.PrismaParty?.connection('connected');
     connected = true;
     clearTimeout(connTimer); connTimer = null;
     if (!isHost) {
@@ -723,6 +744,7 @@ function wire(c) {
   c.on('data', msg => {
     if (conn !== c || !msg || typeof msg !== 'object') return;
     if (window.PrismaEmoji?.handleMessage(msg)) return;
+    if (window.PrismaParty?.receive(msg)) return;
     if (window.PrismaMatch?.receive(msg)) return;
     if (isHost) {
       if (msg.t === 'hello') {
@@ -749,6 +771,7 @@ function wire(c) {
   });
   c.on('close', () => {
     if (conn !== c) return;
+    window.PrismaParty?.connection('reconnecting');
     if (connected && !isHost && activeRoom?.guest) {
       const current = peer;
       setTimeout(() => { if (peer === current && !conn) attemptConnect(activeRoom.code,1); },1500);
@@ -759,6 +782,7 @@ function wire(c) {
     $('rematch-btn').classList.add('hide');
   });
   c.on('error', () => {
+    window.PrismaParty?.connection('reconnecting');
     $('invite-status').textContent = 'Erro na conexão entre os jogadores.';
     $('join-btn').disabled = false;
   });
@@ -776,6 +800,7 @@ function cleanupNetwork(preserveReturn = false) {
 }
 
 function createRoom(retry = 0, restoring = null) {
+  window.PrismaParty?.connection('waiting');
   if (typeof Peer === 'undefined') { alert('A biblioteca de conexão não carregou. Verifique a internet e recarregue.'); return; }
   cleanupNetwork(Boolean(restoring));
   activeRoom = restoring;
@@ -804,6 +829,7 @@ function createRoom(retry = 0, restoring = null) {
     try { history.replaceState(null, '', '#' + pid); } catch (e) { location.hash = pid; }
   });
   peer.on('disconnected', () => {
+    if (!conn?.open) window.PrismaParty?.connection('reconnecting');
     if (!peer || peer.destroyed) return;
     $('lobby-status').textContent = 'Reconectando ao servidor de salas...';
     try { peer.reconnect(); } catch (e) { $('lobby-status').textContent = 'Conexão perdida. Tente novamente.'; }
@@ -854,6 +880,7 @@ function openInvite(code) {
 }
 
 function attemptConnect(cd, attempt) {
+  window.PrismaParty?.connection('reconnecting');
   if (!peer || peer.destroyed) return;
   if (conn) { try { conn.close(); } catch (e) {} conn = null; }
   $('invite-status').textContent = attempt === 1 ? 'Conectando à sala...' : `Tentando novamente (${attempt}/3)...`;
@@ -909,9 +936,11 @@ function rematch() {
 }
 
 /* ---------- Início de partida (escolha no menu) ---------- */
+let challengeActive = false;
 let chosen = 'pvp';
 document.querySelectorAll('.mc').forEach(b => b.addEventListener('click', () => {
   chosen = b.dataset.mode;
+  $('challenge-wrap').classList.toggle('hide',chosen !== 'ai');
   if (chosen === 'on') {
     $('setup-title').textContent = 'Partida Online';
     $('start-btn').textContent = 'Criar sala';
@@ -1001,6 +1030,7 @@ $('cancel-lobby').onclick = leaveToHome;
 
 function clearHash() { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} }
 function leaveToHome() {
+  window.PrismaParty?.leave();
   clearTimeout(aiTimer); aiTimer = null; thinking = false;
   cleanupNetwork(); clearHash();
   mode = 'pvp'; me = null;
@@ -1032,6 +1062,8 @@ paintSound();
 const hostRoom = prismaHostRoom('connect');
 const roomReturn = prismaRoomReturn('connect');
 let activeRoom = null;
+const partyOpening = window.PrismaParty?.bootstrap('connect-four',t=>{if(t.host){$('n1').value=t.name;createRoom(0,{code:t.code,name:t.name});}else{openInvite(t.code);$('invite-name').value=t.name;joinRoom({code:t.code,name:t.name,guest:true,key:crypto.randomUUID()});}});
+if(!partyOpening){
 const h0 = location.hash.slice(1).toLowerCase();
 const savedRoom = hostRoom.read(h0) || roomReturn.read(h0);
 if (savedRoom?.guest) {
@@ -1044,6 +1076,8 @@ if (savedRoom?.guest) {
 }
 else if (/^connect-[a-z0-9]+$/.test(h0)) openInvite(h0);
 else showScreen('home');
+
+}
 </script>
 <script src="../prisma-tutorial.js" defer></script>
 <script src="../prisma-preferences.js" defer></script>

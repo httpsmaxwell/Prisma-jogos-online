@@ -1,0 +1,15 @@
+/* O fundo opaco e a máscara do conteúdo impedem que frota/cartas apareçam na passagem. */
+html.prisma-private-locked body>*:not(.pp-dialog){visibility:hidden!important}
+html.prisma-private-locked body>.pp-dialog{visibility:visible!important}
+.pp-dialog{position:fixed;inset:0;margin:0;width:100vw;max-width:none;height:100dvh;max-height:none;border:0;padding:max(20px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left));background:var(--bg,#181817);color:var(--fg,#f2f0eb);font:inherit;overflow:auto}
+.pp-dialog[open]{display:grid;place-items:center}
+.pp-dialog::backdrop{background:var(--bg,#181817)}
+.pp-card{width:100%;max-width:420px;text-align:center}
+.pp-icon{display:grid;place-items:center;width:64px;height:64px;margin:0 auto 20px;border:2px solid var(--p1,#60a5fa);border-radius:18px;color:var(--p1,#60a5fa);font-size:2rem;background:var(--card,#232321)}
+.pp-dialog h2{font-size:1.5rem;letter-spacing:-.02em;margin:0 0 14px}
+.pp-player{font-size:1.15rem;font-weight:700;margin:0 0 14px;overflow-wrap:anywhere}
+.pp-hint,.pp-note{font-size:.9rem;line-height:1.6;color:var(--muted,#aaa);margin:0 0 20px}
+.pp-dialog button{display:block;width:100%;min-height:48px;padding:12px 16px;margin:10px 0;border:1px solid var(--p1,#2563eb);border-radius:12px;background:#2563eb;color:white;font:inherit;font-weight:650;line-height:1.4;cursor:pointer;white-space:normal;overflow-wrap:anywhere}
+.pp-dialog button.sec{background:var(--card,#232321);border-color:var(--line,#363532);color:var(--fg,#f2f0eb)}
+.pp-dialog button:focus-visible{outline:3px solid var(--p1,#60a5fa);outline-offset:4px}
+.pp-note{margin-top:20px;font-size:.8rem}

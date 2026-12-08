@@ -243,6 +243,12 @@ canvas#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-in
 <link rel="stylesheet" href="../prisma-preferences.css">
 <link rel="stylesheet" href="../prisma-qr.css">
 <link rel="stylesheet" href="../prisma-tutorial.css">
+<link rel="stylesheet" href="../prisma-privacy.css">
+<script src="../prisma-privacy.js"></script>
+<link rel="stylesheet" href="../prisma-party.css">
+<script src="../prisma-party.js"></script>
+<link rel="stylesheet" href="../prisma-journal.css">
+<script src="../prisma-journal.js"></script>
 </head>
 <body>
 <main>
@@ -555,6 +561,30 @@ let connTimer = null;
 let awaitingFire = false;
 let wakeLock = null;
 
+// Cada pessoa confirma a própria identidade antes de ver a frota local.
+let privateTimerRemaining = null;
+const localPrivacy = window.PrismaPrivacy.create({
+  onLock() {
+    if (!timerPaused && turnDeadline > 0) privateTimerRemaining = Math.max(0,turnDeadline - Date.now());
+    timerPaused = true;
+    $('place-grid').replaceChildren();
+    $('game-grid').replaceChildren();
+    $('ship-list').replaceChildren();
+    clearFx();
+  },
+  onReveal() {
+    if (!$('screen-place').classList.contains('hide')) renderPlacement();
+    else if (!$('screen-game').classList.contains('hide')) {
+      timerPaused = false;
+      if (privateTimerRemaining !== null && turnLimit > 0) turnDeadline = Date.now() + privateTimerRemaining;
+      else resetTurnTimer();
+      privateTimerRemaining = null;
+      renderGame();
+    }
+  },
+  onExit() { goHome(); },
+});
+
 // Motor de partículas & efeitos em Canvas (#fx)
 const fxc = $('fx');
 const fctx = fxc.getContext('2d');
@@ -840,6 +870,7 @@ function resetExitBtn() {
 }
 
 function showScreen(name) {
+  if (mode !== 'local' || !['place','game'].includes(name)) { localPrivacy.release(); privateTimerRemaining = null; }
   resetExitBtn();
   ['home', 'setup', 'place', 'lobby', 'invite', 'game'].forEach(s => {
     $('screen-' + s).classList.toggle('hide', s !== name);
@@ -1076,6 +1107,7 @@ function openPlacement(playerIdx) {
     hostRoom.save(activeRoom);
   }
   setupPlayer = playerIdx;
+  if (mode === 'local') localPrivacy.protect({key:'place:'+playerIdx,player:names[playerIdx],action:'posicionar minha frota',focus:'#rotate-btn'});
   ownGrid[playerIdx] = makeGrid(-1);
   ownShips[playerIdx] = [];
   selectedShip = 0;
@@ -1087,6 +1119,7 @@ function openPlacement(playerIdx) {
 }
 
 function renderPlacement() {
+  if (mode === 'local' && !localPrivacy.protect({key:'place:'+setupPlayer,player:names[setupPlayer],action:'posicionar minha frota',focus:'#rotate-btn'})) return;
   const p = setupPlayer;
   const isLocalTwo = mode === 'local';
   $('place-title').textContent = isLocalTwo ? `Frota de ${names[p]}` : 'Posicione sua frota';
@@ -1218,19 +1251,7 @@ $('confirm-fleet-btn').onclick = () => {
 
   if (mode === 'local') {
     if (setupPlayer === 0) {
-      showModal(`
-        <h2>Passar para ${names[1]}</h2>
-        <p>Entregue o aparelho para <strong>${names[1]}</strong> posicionar a frota sem ver o seu mapa.</p>
-        <div class="modal-actions">
-          <button type="button" class="sec" id="m-cancel">Cancelar</button>
-          <button type="button" id="m-go">Continuar</button>
-        </div>
-      `);
-      $('m-cancel').onclick = hideModal;
-      $('m-go').onclick = () => {
-        hideModal();
-        openPlacement(1);
-      };
+      openPlacement(1);
     } else {
       startBattle();
     }
@@ -1260,6 +1281,7 @@ $('confirm-fleet-btn').onclick = () => {
 
 /* ---------- Combate & Troca de Foco por Turno ---------- */
 function startBattle() {
+  privateTimerRemaining = null;
   battleKey = crypto.randomUUID();
   window.PrismaMatch?.reset();
   turn = 0;
@@ -1281,19 +1303,6 @@ function startBattle() {
     turnDeadline = 0;
     showScreen('game');
     renderGame();
-    showModal(`
-      <h2>Turno de ${names[0]}</h2>
-      <p>É a sua vez de atacar o mapa de <strong>${names[1]}</strong>.</p>
-      <div class="modal-actions" style="grid-template-columns:1fr">
-        <button type="button" id="m-start-p1">Começar ataque</button>
-      </div>
-    `);
-    $('m-start-p1').onclick = () => {
-      hideModal();
-      timerPaused = false;
-      resetTurnTimer();
-      renderGame();
-    };
     return;
   }
 
@@ -1322,6 +1331,7 @@ function activePlayerIndex() {
 }
 
 function isMyTurnToFire() {
+  if (localPrivacy.locked) return false;
   if (over || timerPaused) return false;
   if (mode === 'local') return true;
   if (mode === 'ai') return turn === 0 && !aiTimer;
@@ -1464,23 +1474,14 @@ function handleAttack(r, c) {
     renderGame();
     spawnImpactFx(outcome.result, r, c, outcome.sunkShip?.cells);
 
+    const handoffBattle = battleKey;
     setTimeout(() => {
-      if (over) return;
-      showModal(`
-        <h2>Passar para ${names[defender]}</h2>
-        <p>${lastShotText}. Entregue o aparelho para <strong>${names[defender]}</strong>.</p>
-        <div class="modal-actions" style="grid-template-columns:1fr">
-          <button type="button" id="m-next-turn">Assumir turno</button>
-        </div>
-      `);
-      $('m-next-turn').onclick = () => {
-        hideModal();
-        turn = defender;
-        timerPaused = false;
-        activeBoardView = 'enemy';
-        resetTurnTimer();
-        renderGame();
-      };
+      if (over || mode !== 'local' || battleKey !== handoffBattle || $('screen-game').classList.contains('hide')) return;
+      turn = defender;
+      activeBoardView = 'enemy';
+      turnDeadline = 0;
+      privateTimerRemaining = null;
+      renderGame(); // masks and removes the old view before exposing the next turn
     }, 750);
   }
 }
@@ -1599,8 +1600,12 @@ function renderMeta() {
 }
 
 function renderGame() {
+  if (mode === 'local' && !over) {
+    if (!localPrivacy.protect({key:'battle:'+battleKey+':'+turn,player:names[turn],action:'assumir meu turno',focus:'#peek-btn'})) return;
+  } else localPrivacy.release();
   if (over && battleKey !== navalCounted && winner >= 0) { navalWins[winner]++; navalRounds++; navalCounted=battleKey; }
-  window.PrismaMatch?.update({message:'msg',end:'end-bar',again:'rematch-btn',over,key:battleKey || 'restored',score:'Rodadas: '+navalRounds+' · Série: '+names.map((name,i)=>name+' '+navalWins[i]).join(' × '),lost:mode === 'on' && !conn?.open,
+  window.PrismaMatch?.update({mode:mode === 'on' ? 'online' : mode === 'ai' ? 'ai' : 'local',outcome:mode !== 'on' && mode !== 'ai' ? 'local' : winner === (mode === 'on' ? me : 0) ? 'win' : 'loss',party:mode === 'on' ? {host:me === 0,connected:Boolean(conn?.open),round:battleKey || 'restored',name:names[me],send:packet=>{if(!conn?.open)return false;conn.send(packet);return true;}} : null,
+    message:'msg',end:'end-bar',again:'rematch-btn',over,key:battleKey || 'restored',score:'Rodadas: '+navalRounds+' · Série: '+names.map((name,i)=>name+' '+navalWins[i]).join(' × '),lost:mode === 'on' && !conn?.open,
     turnLabel:over ? '' : ['● ','◆ '][turn]+names[turn],result:over ? names[winner]+' venceu' : '',
     online:mode === 'on',host:me === 0,send:packet=>{if(!conn?.open)return false;conn.send(packet);return true;},restart:()=>{
       fleetReady=[false,false];turnDeadline=0;clearFx();conn.send({type:'rematch-request'});openPlacement(me);
@@ -1837,6 +1842,7 @@ function attachPeerEvents(c, isHost) {
   let connected = false;
   conn = c;
   c.on('open', () => {
+    window.PrismaParty?.connection('connected');
     if (conn !== c) return;
     connected = true;
     clearTimeout(connTimer); connTimer = null;
@@ -1853,6 +1859,7 @@ function attachPeerEvents(c, isHost) {
   c.on('data', msg => {
     if (conn !== c || !msg || typeof msg !== 'object') return;
     if (window.PrismaEmoji?.handleMessage(msg)) return;
+    if (window.PrismaParty?.receive(msg)) return;
     if (window.PrismaMatch?.receive(msg)) return;
 
     if (msg.type === 'hello' && isHost) {
@@ -1917,6 +1924,7 @@ function attachPeerEvents(c, isHost) {
   });
 
   c.on('close', () => {
+    window.PrismaParty?.connection('reconnecting');
     if (conn !== c) return;
     if (connected && !isHost && activeRoom?.guest) {
       const current = peer;
@@ -1943,6 +1951,7 @@ function attachPeerEvents(c, isHost) {
   });
 
   c.on('error', () => {
+    window.PrismaParty?.connection('reconnecting');
     clearTimeout(connTimer); connTimer = null;
     awaitingFire = false;
     $('invite-status').textContent = 'Erro na conexão P2P entre os jogadores.';
@@ -1951,6 +1960,7 @@ function attachPeerEvents(c, isHost) {
 }
 
 function createOnlineRoom(retry = 0, restoring = null) {
+  window.PrismaParty?.connection('waiting');
   if (typeof Peer === 'undefined') {
     alert('Não foi possível carregar o PeerJS. Verifique sua conexão com a internet.');
     return;
@@ -1998,6 +2008,7 @@ function createOnlineRoom(retry = 0, restoring = null) {
     attachPeerEvents(c, true);
   });
   peer.on('disconnected', () => {
+    if (!conn?.open) window.PrismaParty?.connection('reconnecting');
     if (!peer || peer.destroyed) return;
     $('lobby-status').textContent = 'Reconectando ao servidor de salas...';
     try { peer.reconnect(); } catch (e) { $('lobby-status').textContent = 'Conexão com servidor perdida. Crie outra sala.'; }
@@ -2142,6 +2153,7 @@ $('cancel-invite').onclick = () => { goHome(); };
 $('back-home-btn').onclick = () => { goHome(); };
 
 function goHome() {
+  window.PrismaParty?.leave();
   navalWins=[0,0];navalRounds=0;navalCounted='';
   clearTimeout(aiTimer); aiTimer = null;
   turnDeadline = 0;
@@ -2240,6 +2252,8 @@ document.addEventListener('visibilitychange', () => {
 const hostRoom = prismaHostRoom('naval');
 const roomReturn = prismaRoomReturn('naval');
 let activeRoom = null, pendingShot = null, lastReply = null;
+const partyOpening = window.PrismaParty?.bootstrap('batalha-naval',t=>{if(t.host){$('n1').value=t.name;createOnlineRoom(0,{code:t.code,name:t.name});}else{openInviteScreen(t.code);$('invite-name').value=t.name;joinOnlineRoom({code:t.code,name:t.name,guest:true,key:crypto.randomUUID()});}});
+if(!partyOpening){
 const initialHash = location.hash.slice(1).toLowerCase();
 const savedRoom = hostRoom.read(initialHash) || roomReturn.read(initialHash);
 if (savedRoom?.guest) {
@@ -2255,6 +2269,8 @@ else if (/^naval-[a-z0-9]+$/.test(initialHash)) {
   openInviteScreen(initialHash);
 } else {
   showScreen('home');
+}
+
 }
 </script>
 <script src="../prisma-preferences.js" defer></script>

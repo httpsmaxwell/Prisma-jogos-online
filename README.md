@@ -22,10 +22,14 @@ No Blackjack online, cada pessoa joga uma mão e enfrenta diretamente a outra: v
 ## Recursos de uso
 
 - Tutoriais com regras e demonstração prática nos oito jogos.
-- Indicação textual da vez, resumo da rodada e acesso para escolher outro jogo.
+- Indicação simples da vez e popup de fim de partida com revanche e saída.
 - No online, pedido e aceite de revanche entre os participantes.
-- Nome e opções de configuração lembrados neste navegador. O painel Acessibilidade permite alto contraste e redução de animações.
+- Nome e opções de configuração lembrados neste navegador.
 - QR Code de convite gerado localmente, sem enviar o link a serviços externos.
+- Histórico local de até 200 resultados por navegador, com filtro por jogo e opção de apagar, e atalho para o último jogo usado.
+- Troca de jogo com o mesmo amigo após convite e aceite dos dois, sem compartilhar outro link; indicador de conexão nas salas online.
+- Desafios contra a IA em Connect Four e Memória; temas de animais, comidas e objetos nas cartas da Memória.
+- Proteção ao passar o aparelho nas partidas locais de Naval e Blackjack.
 
 ## Instalar no Android
 
