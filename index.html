@@ -172,31 +172,22 @@ main{position:relative}
 /* Para adicionar um jogo novo: crie uma pasta com o index.html dele e inclua mais um item aqui. */
 const GAMES = [
   {
-    nome: 'Entre Pontos',
-    desc: 'Ligue os pontos e feche mais quadrados que o adversário.',
-    url: 'entre-pontos/index.html',
-    cor: 'var(--p1)',
-    capa: 'entre-pontos/img/og.jpg',
-    modos: ['Online', 'Contra o computador', '2 jogadores'],
-    icone: '<svg viewBox="0 0 32 32" fill="none"><line x1="7" y1="7" x2="25" y2="7" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><line x1="25" y1="7" x2="25" y2="25" stroke="var(--p2)" stroke-width="3" stroke-linecap="round"/><line x1="7" y1="7" x2="7" y2="25" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><circle cx="7" cy="7" r="3.2" fill="var(--fg)"/><circle cx="25" cy="7" r="3.2" fill="var(--fg)"/><circle cx="7" cy="25" r="3.2" fill="var(--fg)"/><circle cx="25" cy="25" r="3.2" fill="var(--fg)"/></svg>'
-  },
-  {
-    nome: 'Batalha Naval',
-    desc: 'Posicione sua frota, encontre e afunde todos os navios inimigos.',
-    url: 'batalha-naval/index.html',
+    nome: 'Stop (Adedonha)',
+    desc: 'Uma letra, 12 categorias. Pense rápido e chame STOP!',
+    url: 'stop/index.html',
     cor: 'var(--p2)',
-    capa: 'batalha-naval/img/og.jpg',
-    modos: ['Online', 'Contra o computador', '2 jogadores'],
-    icone: '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h24l-3 6H7z"/><path d="M16 20V6l7 9h-7"/><path d="M3 29c3-1.5 5 1.5 8 0s5 1.5 8 0 5 1.5 8 0" stroke-width="1.8"/></svg>'
+    capa: 'stop/img/capa-v2.jpg',
+    modos: ['Online em grupo'],
+    icone: '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="5" width="19" height="24" rx="3"/><path d="M12 3h9v5h-9zM12 14h9M12 19h9M12 24h5"/></svg>'
   },
   {
-    nome: 'Connect Four',
-    desc: 'Alinhe quatro peças na horizontal, vertical ou diagonal antes do adversário.',
-    url: 'connect-four/index.html',
-    cor: 'var(--p3)',
-    capa: 'connect-four/img/og.jpg',
+    nome: 'Jogo da Velha',
+    desc: 'Faça 3 em linha, coluna ou diagonal para vencer.',
+    url: 'jogo-da-velha/',
+    cor: 'var(--p4)',
+    capa: 'jogo-da-velha/img/og.jpg',
     modos: ['Online', 'Contra o computador', '2 jogadores'],
-    icone: '<svg viewBox="0 0 32 32" fill="none"><rect x="3" y="6" width="26" height="22" rx="3" stroke="currentColor" stroke-width="2.4"/><circle cx="10" cy="13" r="2.4" fill="var(--p1)"/><circle cx="16" cy="13" r="2.4" fill="var(--p2)"/><circle cx="22" cy="13" r="2.4" fill="var(--p1)"/><circle cx="10" cy="20" r="2.4" fill="var(--p2)"/><circle cx="16" cy="20" r="2.4" fill="var(--p1)"/><circle cx="22" cy="20" r="2.4" fill="var(--p2)"/></svg>'
+    icone: '<span aria-hidden="true">×○</span>'
   },
   {
     nome: 'Jogo da Memória',
@@ -217,6 +208,24 @@ const GAMES = [
     icone: '<span aria-hidden="true">●</span>'
   },
   {
+    nome: 'Batalha Naval',
+    desc: 'Posicione sua frota, encontre e afunde todos os navios inimigos.',
+    url: 'batalha-naval/index.html',
+    cor: 'var(--p2)',
+    capa: 'batalha-naval/img/og.jpg',
+    modos: ['Online', 'Contra o computador', '2 jogadores'],
+    icone: '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h24l-3 6H7z"/><path d="M16 20V6l7 9h-7"/><path d="M3 29c3-1.5 5 1.5 8 0s5 1.5 8 0 5 1.5 8 0" stroke-width="1.8"/></svg>'
+  },
+  {
+    nome: 'Connect Four',
+    desc: 'Alinhe quatro peças na horizontal, vertical ou diagonal antes do adversário.',
+    url: 'connect-four/index.html',
+    cor: 'var(--p3)',
+    capa: 'connect-four/img/og.jpg',
+    modos: ['Online', 'Contra o computador', '2 jogadores'],
+    icone: '<svg viewBox="0 0 32 32" fill="none"><rect x="3" y="6" width="26" height="22" rx="3" stroke="currentColor" stroke-width="2.4"/><circle cx="10" cy="13" r="2.4" fill="var(--p1)"/><circle cx="16" cy="13" r="2.4" fill="var(--p2)"/><circle cx="22" cy="13" r="2.4" fill="var(--p1)"/><circle cx="10" cy="20" r="2.4" fill="var(--p2)"/><circle cx="16" cy="20" r="2.4" fill="var(--p1)"/><circle cx="22" cy="20" r="2.4" fill="var(--p2)"/></svg>'
+  },
+  {
     nome: 'Xadrez',
     desc: 'Proteja seu rei, desenvolva suas peças e dê xeque-mate.',
     url: 'xadrez/index.html',
@@ -226,6 +235,15 @@ const GAMES = [
     icone: '<span aria-hidden="true">♞</span>'
   },
   {
+    nome: 'Entre Pontos',
+    desc: 'Ligue os pontos e feche mais quadrados que o adversário.',
+    url: 'entre-pontos/index.html',
+    cor: 'var(--p1)',
+    capa: 'entre-pontos/img/og.jpg',
+    modos: ['Online', 'Contra o computador', '2 jogadores'],
+    icone: '<svg viewBox="0 0 32 32" fill="none"><line x1="7" y1="7" x2="25" y2="7" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><line x1="25" y1="7" x2="25" y2="25" stroke="var(--p2)" stroke-width="3" stroke-linecap="round"/><line x1="7" y1="7" x2="7" y2="25" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><circle cx="7" cy="7" r="3.2" fill="var(--fg)"/><circle cx="25" cy="7" r="3.2" fill="var(--fg)"/><circle cx="7" cy="25" r="3.2" fill="var(--fg)"/><circle cx="25" cy="25" r="3.2" fill="var(--fg)"/></svg>'
+  },
+  {
     nome: 'Blackjack (21)',
     desc: 'Chegue mais perto de 21 sem passar.',
     url: 'blackjack/index.html',
@@ -233,24 +251,6 @@ const GAMES = [
     capa: 'blackjack/img/capa.jpg',
     modos: ['Online', 'Contra o computador', '1v1 local'],
     icone: '<span aria-hidden="true">♠</span>'
-  },
-  {
-    nome: 'Jogo da Velha',
-    desc: 'Faça 3 em linha, coluna ou diagonal para vencer.',
-    url: 'jogo-da-velha/',
-    cor: 'var(--p4)',
-    capa: 'jogo-da-velha/img/og.jpg',
-    modos: ['Online', 'Contra o computador', '2 jogadores'],
-    icone: '<span aria-hidden="true">×○</span>'
-  },
-  {
-    nome: 'Stop (Adedonha)',
-    desc: 'Uma letra, 12 categorias. Pense rápido e chame STOP!',
-    url: 'stop/index.html',
-    cor: 'var(--p2)',
-    capa: 'stop/img/capa-v2.jpg',
-    modos: ['Online em grupo'],
-    icone: '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="5" width="19" height="24" rx="3"/><path d="M12 3h9v5h-9zM12 14h9M12 19h9M12 24h5"/></svg>'
   }
 ];
 

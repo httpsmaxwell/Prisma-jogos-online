@@ -8,7 +8,7 @@ function fixture() {
   let clock=1000,nextTimer=0;const timers=new Map(),saved=new Map(),nodes=new Map(),sent=[];
   const document={hidden:false,activeElement:null};
   class Element {
-    constructor(tag='div'){this.tagName=tag.toUpperCase();this.children=[];this.events={};this.value='';this.disabled=false;this.hidden=false;this.open=false;this.attrs={};this.classes=new Set();this.style={setProperty(){}};this.classList={add:(...v)=>v.forEach(x=>this.classes.add(x)),remove:(...v)=>v.forEach(x=>this.classes.delete(x)),contains:v=>this.classes.has(v),toggle:(v,on)=>{on ??= !this.classes.has(v);on?this.classes.add(v):this.classes.delete(v);return on;}};}
+    constructor(tag='div'){this.tagName=tag.toUpperCase();this.children=[];this.events={};this.value='';this.disabled=false;this.hidden=false;this.open=false;this.attrs={};this.dataset={};this.classes=new Set();this.style={setProperty(){}};this.classList={add:(...v)=>v.forEach(x=>this.classes.add(x)),remove:(...v)=>v.forEach(x=>this.classes.delete(x)),contains:v=>this.classes.has(v),toggle:(v,on)=>{on ??= !this.classes.has(v);on?this.classes.add(v):this.classes.delete(v);return on;}};}
     set textContent(value){this._text=String(value);}
     get textContent(){return this._text||'';}
     set id(value){this._id=value;nodes.set(value,this);}

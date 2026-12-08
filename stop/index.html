@@ -25,6 +25,7 @@
   <link rel="stylesheet" href="../prisma-qr.css">
   <link rel="stylesheet" href="../tabuleiro/match-ui.css">
   <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./review.css">
   <script>
     try { const theme=localStorage.getItem('prisma_theme'); if(theme==='dark'||theme==='light')document.documentElement.dataset.theme=theme; } catch {}
     if(/^#stop-[a-z0-9]{7}$/i.test(location.hash))document.documentElement.classList.add('stop-invite');
@@ -61,7 +62,8 @@
   </section>
   <section class="card hide" id="join">
     <div class="nav-row"><button class="ghost back-menu" type="button">← Voltar</button></div>
-    <h1 class="setup-title">Entrar na sala</h1>
+    <h1 class="setup-title">Entre para a turma</h1>
+    <p class="join-intro muted">Seu nome aparece para os outros jogadores.</p>
     <p id="join-badge" class="join-badge hide"></p>
     <form id="join-form" autocomplete="off">
       <div id="code-field"><label class="fld" for="join-code">Código da sala</label><input id="join-code" maxlength="12" placeholder="stop-xxxxxxx" autocomplete="off" autocapitalize="none" spellcheck="false" required></div>
@@ -74,13 +76,11 @@
     <h1>Aguardando a turma</h1>
     <p class="sub" id="leader-name">Preparando a sala</p>
     <button class="room" type="button" id="copy-code"><strong id="room-code"></strong><small id="copy-label">Toque para copiar o código</small></button>
-    <div class="stack"><button class="wa" type="button" id="share-link">Enviar convite</button><button class="sec" type="button" id="copy-link" disabled>Copiar link</button></div>
-    <h2 class="section-title" id="roster-title">Participantes</h2>
+    <div class="invite-actions"><button class="wa" type="button" id="share-link">Enviar convite</button><button class="sec" type="button" id="copy-link" disabled>Copiar link</button></div>
+    <h2 class="section-title" id="roster-title">Quem já chegou</h2>
     <ul id="roster" class="roster"></ul>
     <p id="room-event" class="hint" role="status"></p>
-    <p id="settings-summary" class="hint"></p>
-    <button class="ghost edit-settings" id="edit-settings" type="button">⚙ Configurar partida</button>
-    <p class="hint fair-play-compact">Durante o preenchimento, cada saída da tela desconta 2 pontos. O teclado e uma queda de internet não geram desconto.</p>
+    <details class="lobby-rules"><summary>Regras desta partida</summary><p id="settings-summary" class="hint"></p><button class="ghost edit-settings" id="edit-settings" type="button">⚙ Configurar partida</button><p class="hint">Durante o preenchimento, cada saída da tela desconta 2 pontos. O teclado e uma queda de internet não geram desconto.</p></details>
     <button class="full" type="button" id="start" disabled>Iniciar partida</button>
     <p id="start-hint" class="hint">Aguardando pelo menos duas pessoas.</p>
   </section>

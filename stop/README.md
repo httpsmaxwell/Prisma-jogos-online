@@ -18,6 +18,10 @@ Jogo online em grupo do Prisma, servido como site estático. Usa PeerJS e a conf
 
 A criação reúne nome e configuração antes da sala de convites. O lobby apresenta participantes e resumo das regras; o líder pode abrir a configuração separadamente e voltar sem desconectar o grupo. Na partida, os campos ficam em duas colunas também no celular, com rótulos completos, cabeçalho compacto, progresso recolhido e STOP acessível junto ao rodapé.
 
+Na revisão, uma categoria aparece por vez, com seletor e navegação anterior/próxima. Respostas maiores usam cores e rótulos: verde exclusiva, azul repetida, vermelho inválida e amarelo em votação. A escolha da categoria e o foco do voto permanecem durante atualizações. No celular, o resultado da rodada aparece em cartões com valores identificados, sem depender de rolagem horizontal.
+
+O lobby reúne participantes em cartões com iniciais e indicação de conexão/liderança, botões de convite compactos e regras recolhidas. Avisos temporários somem após 3,5 segundos e na troca de fase; avisos de problema permanecem.
+
 A capa atual é `img/capa-v2.jpg` (960×720), gerada com ImageGen usando as capas de Connect Four e Damas como referência visual. O prompt final está em `img/capa-v2-prompt.md`; a capa SVG anterior foi preservada.
 
 ## Privacidade, saídas e retomada
