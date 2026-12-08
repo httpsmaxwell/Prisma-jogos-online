@@ -45,7 +45,7 @@ test('12 categories per round, unique letters, distinct category sets even with 
     const v=g.view('a');assert.equal(v.round,round);assert.equal(v.categories.length,12);assert.equal(new Set(v.categories.map(c=>c.id)).size,12);
     assert.ok(!letters.has(v.letter));letters.add(v.letter);
     const ids=v.categories.map(c=>c.id).sort().join();assert.notEqual(ids,previous);previous=ids;
-    command(g,'a','stop',{},now);command(g,'a','finish-review',{},now+1000);assert.equal(g.view('a').phase,'results');
+    command(g,'a','stop',{},now);command(g,'a','finish-review',{},now+1000);assert.equal(g.view('a').phase,round===26?'finished':'results');
     assert.equal(command(g,'b','next',{},now+1000).ok,false);
     command(g,'a','next',{},now+=1000);if(g.view('a').phase==='drawing'){now+=4000;begin(g,now);}
   }
@@ -185,3 +185,6 @@ test('shared drawing survives restore, only leader rerolls/confirms, stale spins
   v=h.view('a');assert.equal(v.phase,'writing');assert.equal(v.startedAt,12000);assert.equal(v.deadline,132000);
   assert.deepEqual(v.usedLetters,[v.letter]);assert.equal(v.categories.length,12);
 });
+
+
+test('players cannot dispute their own response',()=>{const g=fixture();const v=g.view('a');command(g,'a','stop',{},31000);assert.equal(command(g,'a','dispute',{playerId:'a',categoryId:v.categories[0].id},31001).ok,false);});

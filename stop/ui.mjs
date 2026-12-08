@@ -18,7 +18,7 @@ let rosterSignature='', progressSignature='', reviewSignature='', reviewRound=''
 let editingSettings=false,savingConfig=null,creationConfig=null;
 let navReady=false,navApplying=false,navIndex=0,navRoute=null,navTrail=[];
 let drawKey='',drawTimer=null;
-let noticeTimer=null,renderPhase='';
+let noticeTimer=null,renderPhase='',connectionNotice='';
 const navToken=crypto.randomUUID();
 const now = () => Date.now() + offset;
 const roundKey = view => (view?.matchId || 'match')+':'+(view?.roundId || view?.round || 0);
@@ -105,6 +105,10 @@ function reconcileOwn() {
   pendingAudits = pendingAudits.filter(audit => audit.key !== key || !accepted.has(audit.eventId));
   persistOwn();
 }
+function connectionRecovered(){
+  if(connectionNotice && $('notice').textContent===connectionNotice)notice('');
+  connectionNotice='';
+}
 function setConnection(value) {
   connected = Boolean(value);
   $('retry').classList.toggle('hide',connected || !room);
@@ -113,7 +117,7 @@ function setConnection(value) {
   text('connection-status',!room ? '' : connected ? '' : recovery);
   $('copy-link').disabled = !code || !connected;
   $('share-link').disabled=$('copy-code').disabled=!code || !connected;
-  if (connected) { connecting=false;flush();submitCreationConfig(); }
+  if (connected) { connectionRecovered();connecting=false;flush();submitCreationConfig(); }
   if(model)render();else renderButtons();
 }
 function connect(name,roomCode = '',saved = null) {
@@ -147,10 +151,11 @@ function connect(name,roomCode = '',saved = null) {
       reconcileOwn();render();flush();submitCreationConfig();
       if (!document.hidden && visibility.away) returned();
     },
+    onRecovered(){if(generation===sessionGeneration)connectionRecovered();},
     onStatus(message) { if(generation===sessionGeneration) {reconnectNotice=message;text('connection-status',connected && !message.startsWith('Um jogador')?'':message);} },
     onError(message) {
       if(generation!==sessionGeneration)return;
-      connecting=false;savingConfig=null;text('room-status',connected?'Sala pronta':'Não conectado');notice(message,true);$('create-button').disabled=$('join-button').disabled=false;
+      connectionNotice=message;connecting=false;savingConfig=null;text('room-status',connected?'Sala pronta':'Não conectado');notice(message,true);$('create-button').disabled=$('join-button').disabled=false;
       renderButtons();
       $('retry').classList.toggle('hide',!room);
     },
@@ -389,10 +394,10 @@ function renderCategoryRows(container,category) {
     row.append(node('p','review-answer-note',note));
     if(voting && answer.basicValid){
       const actions=node('div','vote-actions');
-      if(!answer.disputed){
+      if(!answer.disputed && answer.playerId!==identity.id){
         const challenge=node('button','sec vote-challenge','Contestar resposta');challenge.type='button';challenge.disabled=!connected;
         challenge.dataset.voteKey=answer.playerId+':'+category.id+':dispute';challenge.onclick=()=>command('dispute',{playerId:answer.playerId,categoryId:category.id});actions.append(challenge);
-      }else if(answer.playerId!==identity.id){
+      }else if(answer.disputed && answer.playerId!==identity.id){
         for(const [valid,label]of [[true,'✓ Válida'],[false,'× Inválida']]){
           const vote=node('button','sec '+(valid?'vote-valid':'vote-invalid')+(answer.myVote===valid?' active':''),label);vote.type='button';vote.disabled=!connected;
           vote.setAttribute('aria-pressed',String(answer.myVote===valid));vote.dataset.voteKey=answer.playerId+':'+category.id+':'+valid;
@@ -502,6 +507,7 @@ function queueOuting() {
 function returned() {
   if(document.hidden)return;
   visibility.show();
+  room?.resume?.();
   if(model?.phase==='finished')renderFinal();
   if(model?.phase==='drawing')renderDraw();
   updateClock();

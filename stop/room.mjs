@@ -55,7 +55,7 @@ export function clearStopSession(code,storage = storageOrNull()) {
 export function connectStop(options = {}) {
   const {Peer = globalThis.Peer, onState = noop, onStatus = noop, onError = noop,
     onRoom = noop, onIdentity = noop, onSession = noop, onLeadership = noop,
-    onConnection = noop, storage = storageOrNull()} = options;
+    onConnection = noop, onRecovered = noop, storage = storageOrNull()} = options;
   const localClock = options.now || Date.now;
   const activityClock = options.activityNow || Date.now;
   let clockOffset = Number.isFinite((options.saved || options.session)?.clockOffset) ? (options.saved || options.session).clockOffset : 0;
@@ -87,6 +87,7 @@ export function connectStop(options = {}) {
   const status = text => { if (!closed) onStatus(text); };
   const error = text => { if (!closed && lastError !== text) {lastError=text;onError(text);} };
   const setConnected = value => { if (connected !== value) {connected=value;onConnection(value);} };
+  const recovered=()=>{if(lastError){lastError='';onRecovered();}};
   const rosterList = () => [...roster.values()].sort((a,b) => a.order-b.order || a.id.localeCompare(b.id));
   const phase = () => authority && engine ? engine.view(identity.id,now()).phase : lastView?.phase || recovery?.phase || 'lobby';
   function persist() {
@@ -168,6 +169,7 @@ export function connectStop(options = {}) {
           recovery:checkpoint,view,ack:roster.get(id)?.lastSeq || 0});
         if(delivered && activeGeneration===generation && channels.get(id)===channel && channel.open)lastSent.set(id,{phase:view.phase,roundId:view.roundId,ownRevision:view.ownRevision,ownRecoveryPending:view.ownRecoveryPending,ownSalt:view.ownSalt,networkVersion});
       }));
+      if(anchor?.open && !anchor.disconnected && nodePeer?.open && !nodePeer.disconnected)recovered();
     } catch { error('Não consegui sincronizar a sala. A conexão será tentada novamente.'); }
     finally {
       pendingSnapshot=false;
@@ -303,7 +305,7 @@ export function connectStop(options = {}) {
   function claimAnchor() {
     if (closed || anchor || authority) return;
     const peer=anchor=new Peer(room,PEER_CONFIG);
-    peer.on('open',() => {if (closed || anchor!==peer)return;anchorOpen=true;void becomeLeader().catch(() => error('Não consegui restaurar a liderança desta sala.'));});
+    peer.on('open',() => {if (closed || anchor!==peer)return;anchorOpen=true;if(authority && engine){schedulePublish(true);return;}void becomeLeader().catch(() => error('Não consegui restaurar a liderança desta sala.'));});
     peer.on('connection',accept);
     peer.on('disconnected',() => {if(anchor===peer && !closed)try{peer.reconnect();}catch{}});
     peer.on('error',event => {
@@ -391,7 +393,7 @@ export function connectStop(options = {}) {
     useView(body.view);persist();
     connection.send({type:'state-ack',term:body.term,seq:body.seq});
     cancel(joinTimer);joinTimer=null;joinFailed=false;
-    setConnected(true);lastError='';status('Conectado à sala.');
+    setConnected(true);recovered();status('Conectado à sala.');
   }
   function connectToLeader() {
     if (closed || joinFailed || authority || !nodePeer?.open || server?.open) return;
@@ -496,12 +498,16 @@ export function connectStop(options = {}) {
       if (authority && anchorOpen) accept(connection);
       else {connection.on('open',() => {connection.send({type:'redirect',room});connection.close();});}
     });
-    peer.on('disconnected',() => {if (!closed && nodePeer===peer) {status('Reconectando ao servidor de salas…');if(!booted){retrySignal();return;}try{peer.reconnect();}catch{error('Confira sua conexão e tente reconectar.');}}});
+    peer.on('disconnected',() => {if (!closed && nodePeer===peer) {status('Reconectando ao servidor de salas…');if(!booted){retrySignal();return;}try{peer.reconnect();}catch{}delay(()=>{if(!closed && nodePeer===peer && (!peer.open || peer.disconnected))error('Não consegui restabelecer a conexão. Confira a internet e tente reconectar.');},4000);}});
     peer.on('error',event => {
       if (closed || nodePeer!==peer) return;
       if(!booted){retrySignal();return;}
       if (event?.type==='peer-unavailable') {retryJoin();scheduleElection();}
-      else error('Não consegui conectar. Se a página foi reaberta, aguarde alguns segundos e tente reconectar.');
+      else {
+        status('Restabelecendo a conexão com o servidor de salas…');
+        if(peer.disconnected)try{peer.reconnect();}catch{}
+        delay(()=>{if(!closed && nodePeer===peer && (!peer.open || peer.disconnected))error('Não consegui restabelecer a conexão. Confira a internet e tente reconectar.');},4000);
+      }
     });
   }
   const api={
@@ -514,6 +520,17 @@ export function connectStop(options = {}) {
       server.send({type:'command',seq:++sequence,command});persist();return true;
     },
     leave(){close({leave:true});},close,
+    resume(){
+      if(closed || leaving || !sign)return;
+      if(authority){
+        if(anchor?.disconnected)try{anchor.reconnect();}catch{}
+        if(nodePeer?.disconnected)try{nodePeer.reconnect();}catch{}
+        if(!anchor || anchor.destroyed){api.reconnect();return;}
+        schedulePublish(true);return;
+      }
+      if(connected && server?.open && activityClock()-lastServerActivity<15000)return;
+      api.reconnect();
+    },
     reconnect(){
       if(closed || leaving || !sign)return;
       armJoinTimeout();lastError='';

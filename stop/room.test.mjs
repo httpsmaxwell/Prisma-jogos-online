@@ -132,14 +132,14 @@ test('abrupt leader loss after deadline elects one anchor and recovers only comm
   assert.equal(next.state.view.phase,'review','review stays open past the former deadline after migration');
   assert.equal(next.room.send({type:'finish-review',...context(next.state.view),roundId:'old-round'}),false);
   assert.equal(next.room.send({type:'finish-review',...context(next.state.view)}),true);
-  await until(()=>other.state.view.phase==='results','leader manually completes migrated review');
+  await until(()=>other.state.view.phase==='finished','leader manually completes migrated review');
   const ranking=structuredClone(other.state.view.ranking);
   assert.equal(next.room.send({type:'finish-review',...context(next.state.view)}),false);
   assert.deepEqual(next.state.view.ranking,ranking,'duplicate finish cannot add points again');
   const saved=readStopSession(other.room.code,other.storage),id=other.room.identity.id;
   other.room.close({leave:false});
   const returned=participant({name:'Outro',code:next.room.code,saved,storage:other.storage,now:()=>clock});clients.push(returned);
-  await until(()=>returned.room.connected && returned.state.view.phase==='results','results restored after manual review');
+  await until(()=>returned.room.connected && returned.state.view.phase==='finished','results restored after manual review');
   assert.equal(returned.room.identity.id,id);assert.deepEqual(returned.state.view.ranking,ranking);
 });
 
@@ -224,7 +224,7 @@ test('rematch immediately followed by leader leave publishes the new lobby befor
   host.room.send({type:'start'});await beginDrawing(host,clients,value=>clock=value);
   host.room.send({type:'stop',...context(host.state.view)});
   await until(()=>guest.state.view.phase==='review','review');clock+=1100;
-  host.room.send({type:'finish-review',...context(host.state.view)});await until(()=>host.state.view.phase==='results','results');host.room.send({type:'next'});
+  host.room.send({type:'finish-review',...context(host.state.view)});await until(()=>host.state.view.phase==='finished','final result');
   await until(()=>guest.state.view.phase==='finished','final ranking');
   const oldMatch=guest.state.view.matchId,code=host.room.code;
   const oldSession=readStopSession(code,host.storage);
@@ -253,7 +253,7 @@ test('anchor error and silent open channel recover the finished table without a 
   host.room.send({type:'configure',config:{rounds:1,roundMs:1000,stopLockMs:0,reviewMs:1000}});
   host.room.send({type:'start'});await beginDrawing(host,clients,value=>clock=value);
   host.room.send({type:'stop',...context(host.state.view)});await until(()=>guest.state.view.phase==='review','review');
-  clock+=1100;host.room.send({type:'finish-review',...context(host.state.view)});await until(()=>host.state.view.phase==='results','results');host.room.send({type:'next'});
+  clock+=1100;host.room.send({type:'finish-review',...context(host.state.view)});await until(()=>host.state.view.phase==='finished','final result');
   await until(()=>guest.state.view.phase==='finished','finished');
   const matchId=host.state.view.matchId,code=host.room.code;
   FakePeer.peers.get(code).emit('error',{type:'network'});
@@ -322,7 +322,7 @@ test('complete two-round match: shared reroll, drafts, voting, penalty, reconnec
     }
     clock+=86400000;await new Promise(resolve=>setTimeout(resolve,280));assert.equal(host.state.view.phase,'review','no review timeout');
     host.room.send({type:'finish-review',...context(v)});
-    await until(()=>clients.every(c=>c.state.view?.phase==='results'),'scored');
+    await until(()=>clients.every(c=>c.state.view?.phase===(round===1?'results':'finished')),'scored');
     assert.deepEqual(host.state.view.players.map(p=>p.score),round===1?[5,3,0]:[15,13,10]);
     if(round===1){clients[1].room.reconnect();await until(()=>clients[1].room.connected && clients[1].state.view?.phase==='results','reconnect results');}
     host.room.send({type:'next'});
@@ -350,4 +350,16 @@ test('missing room has a bounded timeout and explicit error; manual retry remain
   await until(()=>guest.state.errors.some(message=>message.includes('Verifique o código')),'visible timeout');
   assert.equal(guest.room.connected,false);assert.equal(guest.room.isLeader,false);
   guest.room.reconnect();await until(()=>guest.state.errors.filter(message=>message.includes('Verifique o código')).length===2,'second attempt timeout');
+});
+
+
+test('return from invitation preserves the healthy leader and connected participants',async t=>{
+  const host=participant(),clients=[host];cleanup(t,clients);await until(()=>host.room.connected,'host');
+  const guest=participant({code:host.room.code});clients.push(guest);await until(()=>guest.room.connected,'guest');
+  const match=host.state.view.matchId,peerId=guest.room.peerId;
+  FakePeer.peers.get(host.room.code).emit('open',host.room.code);
+  host.room.resume();guest.room.resume();
+  await new Promise(resolve=>setTimeout(resolve,100));
+  assert.equal(host.state.view.matchId,match);assert(host.state.view.players.every(p=>p.online));
+  assert.equal(guest.room.peerId,peerId);assert(guest.room.connected);
 });

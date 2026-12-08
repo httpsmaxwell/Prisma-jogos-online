@@ -124,7 +124,7 @@ function build(state, random) {
       p.score+=total;p.penalties+=penalty;
       return {playerId:p.id,points,penalty,total};
     });
-    state.phase='results';
+    state.phase=state.round>=state.config.rounds?'finished':'results';
   }
   function tick(now=Date.now()) {
     let changed=false;
@@ -202,7 +202,7 @@ function build(state, random) {
       if(state.phase!=='review')return bad('A revisão já foi encerrada.');
       if(!getPlayer(cmd.playerId) || !state.categories.some(cat=>cat.id===cmd.categoryId))return bad('Resposta não encontrada.');
       const key=answerKey(cmd.playerId,cmd.categoryId);
-      if(cmd.type==='dispute')state.disputes[key]=true;
+      if(cmd.type==='dispute'){if(actorId===cmd.playerId)return bad('Você não pode contestar a própria resposta.');state.disputes[key]=true;}
       else{
         if(actorId===cmd.playerId)return bad('Você não pode votar na própria resposta.');
         if(!state.disputes[key] || typeof cmd.valid!=='boolean')return bad('Conteste a resposta antes de votar.');

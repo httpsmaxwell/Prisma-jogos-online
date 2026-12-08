@@ -29,6 +29,7 @@ test('category review preserves selection and vote focus while showing distinct 
   vm.runInNewContext(code+'\nglobalThis.render=renderReview;',context);
   context.render();const container=nodes.get('review-categories'),review=container.stopReview;
   assert.deepEqual(review.answers.children.map(row=>row.className),['review-answer answer-exclusive','review-answer answer-repeated','review-answer answer-invalid','review-answer answer-disputed']);
+  assert.equal(review.answers.children[0].querySelectorAll('[data-vote-key]').length,0,'own response has no contest or vote control');
   const validVote=review.answers.querySelectorAll('[data-vote-key]').find(button=>button.dataset.voteKey==='d:c0:true');
   validVote.focus();model.answers[3].votes.valid=2;context.render();
   assert.equal(document.activeElement.dataset.voteKey,'d:c0:true','snapshot restores the same vote control');
