@@ -53,7 +53,8 @@
       <fieldset id="settings-fields">
         <legend>Configuração da partida</legend>
         <div class="r2"><div><label class="fld" for="rounds">Rodadas</label><input id="rounds" type="number" inputmode="numeric" min="1" max="26" value="3" required></div><div><label class="fld" for="round-seconds">Tempo da rodada (s)</label><input id="round-seconds" type="number" inputmode="numeric" min="30" max="600" value="120" required></div></div>
-        <div class="r2"><div><label class="fld" for="lock-seconds">Liberar STOP após (s)</label><input id="lock-seconds" type="number" inputmode="numeric" min="0" max="600" value="30" required></div><div><label class="fld" for="review-seconds">Tempo de revisão (s)</label><input id="review-seconds" type="number" inputmode="numeric" min="15" max="300" value="60" required></div></div>
+        <div class="r2"><div><label class="fld" for="lock-seconds">Liberar STOP após (s)</label><input id="lock-seconds" type="number" inputmode="numeric" min="0" max="600" value="30" required></div></div>
+        <p class="hint align-left">A revisão é sem tempo. O líder encerra quando a turma terminar de avaliar.</p>
       </fieldset>
       <p class="hint align-left" id="setup-help">Você será o líder. A turma entra por convite e a partida só começa quando você confirmar, com pelo menos duas pessoas.</p>
       <div class="fair-play"><strong>Fique no jogo durante a rodada</strong><p>Cada saída detectada da tela desconta 2 pontos. Trocar de aba, abrir outro aplicativo ou bloquear a tela conta como saída. Queda de internet e uso normal do teclado não geram desconto.</p></div>
@@ -97,7 +98,7 @@
     <div id="round-banner" class="round-banner"><div class="letter-box"><span class="muted">Letra da rodada</span><strong id="letter">A</strong></div><div class="round-clock"><span id="phase-label">Preencha as categorias</span><strong id="clock" aria-label="Tempo restante">2:00</strong><span class="muted" id="filled">0 de 12 preenchidas</span></div></div>
     <p id="round-message" class="round-message" role="status"></p>
     <div id="writing"><form id="answers-form" autocomplete="off"><div id="answer-fields" class="answer-fields"></div></form><div class="stop-actions"><button id="stop" type="button" disabled>STOP</button><span class="muted" id="stop-hint">Liberado em 30s</span></div><p class="hint" id="draft-status" role="status"></p></div>
-    <div id="review" class="hide"><h2 id="review-title" class="section-title">Confira as respostas</h2><p id="review-help" class="muted">Conteste uma resposta duvidosa e vote. A revisão termina no tempo indicado.</p><div id="review-categories"></div></div>
+    <div id="review" class="hide"><h2 id="review-title" class="section-title">Confira as respostas</h2><p id="review-help" class="muted">Conteste uma resposta duvidosa e vote. A revisão é sem tempo e termina quando o líder encerrar.</p><div id="review-categories"></div><div class="review-finish"><button id="finish-review" class="full" type="button">Encerrar revisão e ver pontos</button><p id="finish-review-hint" class="hint"></p></div></div>
     <div id="round-results" class="hide"><h2 class="section-title">Resultado da rodada</h2><div class="table-scroll"><table><thead><tr><th>Jogador</th><th>Respostas</th><th>Desconto</th><th>Rodada</th><th>Acumulado</th></tr></thead><tbody id="result-rows"></tbody></table></div><button class="full" id="next-round" type="button">Próxima rodada</button><p class="hint" id="next-hint"></p></div>
     <details id="players-progress" class="players-progress"><summary id="progress-title">Progresso da turma</summary><ul id="progress-list" class="roster"></ul></details>
   </section>

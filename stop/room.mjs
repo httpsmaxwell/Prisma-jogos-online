@@ -5,7 +5,7 @@ const PROTOCOL = 'prisma-stop-1';
 const SESSION = 'prisma_stop_session_';
 const VALID_ROOM = /^stop-[a-z0-9]{7}$/;
 const UUID = /^[a-f0-9-]{36}$/;
-const COMMANDS = new Set(['configure','start','spin','begin','draft','stop','outing','dispute','vote','next','rematch']);
+const COMMANDS = new Set(['configure','start','spin','begin','draft','stop','outing','dispute','vote','finish-review','next','rematch']);
 const copy = value => structuredClone(value);
 const nameOf = value => String(value || '').trim().slice(0,20) || 'Jogador';
 const noop = () => {};
@@ -181,7 +181,7 @@ export function connectStop(options = {}) {
     return true;
   }
   function roundCommandValid(command) {
-    if (!['spin','begin','draft','stop','outing','dispute','vote'].includes(command?.type)) return true;
+    if (!['spin','begin','draft','stop','outing','dispute','vote','finish-review'].includes(command?.type)) return true;
     const current=engine.view(identity.id,now());
     if (['spin','begin'].includes(command.type)) return command.matchId===current.matchId && command.roundId===current.roundId && command.drawId===current.draw?.id;
     return command.matchId===current.matchId && command.roundId===current.roundId && command.round===current.round;
@@ -190,7 +190,7 @@ export function connectStop(options = {}) {
     if (!command || !COMMANDS.has(command.type)) return null;
     // No score, leader, actor, roster or checkpoint supplied by a client reaches engine.
     const fields={configure:['config'],start:[],spin:['drawId'],begin:['drawId'],draft:['round','revision','answers','salt'],stop:['round'],
-      outing:['round','eventId','at'],dispute:['round','playerId','categoryId'],vote:['round','playerId','categoryId','valid'],next:[],rematch:[]};
+      outing:['round','eventId','at'],dispute:['round','playerId','categoryId'],vote:['round','playerId','categoryId','valid'],'finish-review':['round'],next:[],rematch:[]};
     const out={type:command.type};
     for(const key of ['matchId','roundId']) if (typeof command[key]==='string')out[key]=command[key];
     for (const key of fields[command.type]) if (Object.hasOwn(command,key)) out[key]=copy(command[key]);

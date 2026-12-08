@@ -34,3 +34,5 @@
 .review-answer .vote-actions button.active{background:var(--fg);color:var(--bg);border-color:var(--fg);outline:none;box-shadow:inset 0 0 0 1px var(--fg)}
 @media(min-width:620px){.review-answer-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:360px){.review-step-controls{gap:8px}.review-step-controls button{font-size:.82rem;padding:8px}.review-answer{padding:14px}.review-legend{gap:8px 12px}}
+
+.review-finish{margin-top:22px;padding-top:6px;border-top:1px solid var(--line)}.review-finish button{background:var(--p1);color:var(--bg)}

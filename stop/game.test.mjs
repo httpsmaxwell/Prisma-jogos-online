@@ -13,7 +13,7 @@ function fixture(config={}) {
   return game;
 }
 function begin(game,now){const v=game.view('a');assert.equal(game.dispatch(v.leaderId,{type:'begin',matchId:v.matchId,roundId:v.roundId,drawId:v.draw.id},now).ok,true);}
-function command(game,id,type,extra={},now=1001){return game.dispatch(id,{type,round:game.view(id).round,matchId:game.view(id).matchId,...extra},now);}
+function command(game,id,type,extra={},now=1001){return game.dispatch(id,{type,round:game.view(id).round,matchId:game.view(id).matchId,roundId:game.view(id).roundId,...extra},now);}
 function answer(game,id,values,now=1001,revision=1){return command(game,id,'draft',{answers:Object.fromEntries(values.map((value,index)=>[game.view(id).categories[index].id,value])),revision},now);}
 
 test('60 categories, 26 unique letters; Unicode normalization and SHA-256 standard vectors',()=>{
@@ -45,7 +45,7 @@ test('12 categories per round, unique letters, distinct category sets even with 
     const v=g.view('a');assert.equal(v.round,round);assert.equal(v.categories.length,12);assert.equal(new Set(v.categories.map(c=>c.id)).size,12);
     assert.ok(!letters.has(v.letter));letters.add(v.letter);
     const ids=v.categories.map(c=>c.id).sort().join();assert.notEqual(ids,previous);previous=ids;
-    command(g,'a','stop',{},now);g.tick(now+1000);assert.equal(g.view('a').phase,'results');
+    command(g,'a','stop',{},now);command(g,'a','finish-review',{},now+1000);assert.equal(g.view('a').phase,'results');
     assert.equal(command(g,'b','next',{},now+1000).ok,false);
     command(g,'a','next',{},now+=1000);if(g.view('a').phase==='drawing'){now+=4000;begin(g,now);}
   }
@@ -64,10 +64,35 @@ test('STOP locked for 30s; no full sheet required, answers private and fixed at 
   assert.equal(g.view('a').answers.find(r=>r.playerId==='a').text,letter+' secreto');
 });
 
-test('timeout is absolute during absence and review is time-limited, scoring is applied once',()=>{
-  const g=fixture();g.tick(121000);assert.equal(g.view('a').phase,'review');assert.equal(g.view('a').endedAt,121000);assert.equal(g.view('a').reviewDeadline,181000);
-  g.tick(181000);assert.equal(g.view('a').phase,'results');const scores=g.view('a').ranking;g.tick(999999);assert.deepEqual(g.view('a').ranking,scores);
-  const h=fixture();h.tick(200000);assert.equal(h.view('a').phase,'results');
+test('writing timeout is absolute; review waits indefinitely for the leader and scores only once',()=>{
+  const g=fixture();g.tick(121000);assert.equal(g.view('a').phase,'review');assert.equal(g.view('a').endedAt,121000);assert.equal(g.view('a').reviewDeadline,0);
+  g.tick(999999999);assert.equal(g.view('a').phase,'review');assert.equal(command(g,'b','finish-review',{},999999999).ok,false);
+  assert.equal(command(g,'a','finish-review',{round:0},999999999).ok,false);
+  assert.equal(command(g,'a','finish-review',{roundId:'old'},999999999).ok,false);
+  assert.equal(command(g,'a','finish-review',{matchId:'old'},999999999).ok,false);
+  assert.equal(command(g,'a','finish-review',{},999999999).ok,true);const scores=g.view('a').ranking;
+  assert.equal(command(g,'a','finish-review',{},999999999).ok,false);g.tick(9999999999);assert.deepEqual(g.view('a').ranking,scores);
+  const h=fixture();h.tick(200000);assert.equal(h.view('a').phase,'review');
+});
+
+test('legacy review timers are discarded on restore and the new leader finishes the open review manually',()=>{
+  const g=fixture({reviewMs:-1});
+  assert.equal(Object.hasOwn(g.view('a').config,'reviewMs'),false,'obsolete configuration is ignored');
+  const letter=g.view('a').letter,category=g.view('a').categories[0].id;
+  answer(g,'a',[letter+' resposta']);command(g,'a','stop',{},31000);
+  const old=g.checkpoint();old.config.reviewMs=1000;old.reviewDeadline=32000;
+  const restored=restoreStop(old);restored.tick(999999999);
+  assert.equal(restored.view('a').phase,'review');assert.equal(restored.view('a').reviewDeadline,0);
+  assert.equal(Object.hasOwn(restored.view('a').config,'reviewMs'),false);
+  restored.dispatch('a',{type:'presence',online:false},999999999);
+  assert.equal(restored.view('b').leaderId,'b');
+  assert.equal(command(restored,'b','dispute',{playerId:'a',categoryId:category},999999999).ok,true);
+  assert.equal(command(restored,'b','vote',{playerId:'a',categoryId:category,valid:false},999999999).ok,true);
+  assert.equal(command(restored,'b','finish-review',{},999999999).ok,true);
+  assert.equal(restored.view('b').phase,'results');
+  const score=restored.view('b').ranking;
+  assert.equal(command(restored,'b','finish-review',{},999999999).ok,false);
+  assert.deepEqual(restored.view('b').ranking,score);
 });
 
 test('10 unique, 5 normalized repeated, 0 invalid; -2 each distinct outing, no disconnect penalty',()=>{
@@ -79,11 +104,11 @@ test('10 unique, 5 normalized repeated, 0 invalid; -2 each distinct outing, no d
   command(g,'a','stop',{},31000);
   assert.equal(command(g,'a','outing',{eventId:'late',at:32000},32000).ok,false);
   assert.equal(command(g,'b','outing',{eventId:'offline-report',at:25000},32000).ok,true);
-  g.tick(91000);const scores=g.view('a').roundResults;
+  command(g,'a','finish-review',{},91000);const scores=g.view('a').roundResults;
   assert.deepEqual(scores.map(r=>[r.playerId,r.points,r.penalty,r.total]),[['a',15,4,11],['b',15,2,13]]);
 });
 
-test('review: dispute, one vote per actor, no own vote, majority and cutoff; wrong letter never rescued',()=>{
+test('review: dispute, one vote per actor, no own vote, majority and manual finish; wrong letter never rescued',()=>{
   const g=fixture();const l=g.view('a').letter,cat=g.view('a').categories[0].id;
   answer(g,'a',[l+' resposta']);answer(g,'b',['ZZZ']);command(g,'a','stop',{},31000);
   assert.equal(command(g,'b','dispute',{playerId:'a',categoryId:cat},31001).ok,true);
@@ -91,7 +116,7 @@ test('review: dispute, one vote per actor, no own vote, majority and cutoff; wro
   command(g,'b','vote',{playerId:'a',categoryId:cat,valid:false},31003);command(g,'b','vote',{playerId:'a',categoryId:cat,valid:false},31004);
   const row=g.view('a').answers.find(r=>r.playerId==='a'&&r.categoryId===cat);assert.deepEqual(row.votes,{valid:0,invalid:1});assert.equal(row.points,0);
   command(g,'a','dispute',{playerId:'b',categoryId:cat},31005);command(g,'a','vote',{playerId:'b',categoryId:cat,valid:true},31006);
-  g.tick(91000);assert.equal(command(g,'b','vote',{playerId:'a',categoryId:cat,valid:true},91000).ok,false);assert.ok(g.view('a').roundResults.every(r=>r.points===0));
+  command(g,'a','finish-review',{},91000);assert.equal(command(g,'b','vote',{playerId:'a',categoryId:cat,valid:true},91000).ok,false);assert.ok(g.view('a').roundResults.every(r=>r.points===0));
 });
 
 test('leader transfer, private restore and recovery commitments preserve identity, penalties and scores',()=>{
@@ -112,7 +137,10 @@ test('leader transfer, private restore and recovery commitments preserve identit
   assert.equal(h.view('b').ownRecoveryPending,false);assert.equal(h.view('b').ownRevision,1);assert.equal(h.view('b').ownSalt,saltB);
   assert.equal(h.view('b').ownAnswers[cats[0].id],l+' salvo');assert.deepEqual(h.view('b').ownOutingIds,['one']);
   const restored=restoreStop(privateSaved);assert.equal(restored.view('a').ownAnswers[cats[0].id],l+' segredo');
-  h.tick(181000);assert.equal(h.recoverDraft('a',{round:1,revision:1,salt:saltA,answers:{[cats[0].id]:l+' segredo'}},181000).ok,false);
+  h.tick(999999999);assert.equal(h.view('b').phase,'review');
+  assert.equal(h.recoverDraft('a',{round:1,revision:1,salt:saltA,answers:{[cats[0].id]:l+' segredo'}},999999999).ok,true);
+  assert.equal(command(h,'b','finish-review',{},999999999).ok,true);
+  assert.equal(h.recoverDraft('a',{round:1,revision:1,salt:saltA,answers:{[cats[0].id]:l+' segredo'}},999999999).ok,false);
   assert.deepEqual(h.view('b').roundResults.find(r=>r.playerId==='b'),{playerId:'b',points:10,penalty:2,total:8});
 });
 
@@ -130,10 +158,10 @@ test('scores accumulate, validation changes duplicate points, ties share rank; n
   let letter=g.view('a').letter,cat=g.view('a').categories[0].id;
   answer(g,'a',[letter+' igual']);answer(g,'b',[letter+' IGUAL']);
   command(g,'a','stop',{},1002);command(g,'a','dispute',{playerId:'b',categoryId:cat},1003);command(g,'a','vote',{playerId:'b',categoryId:cat,valid:false},1004);
-  g.tick(2002);assert.equal(g.view('a').roundResults.find(r=>r.playerId==='a').points,10);
-  command(g,'a','next',{},2002);begin(g,6002);letter=g.view('a').letter;answer(g,'b',[letter+' válida'],6003);command(g,'a','stop',{},6004);g.tick(7004);command(g,'a','next',{},7004);
+  command(g,'a','finish-review',{},2002);assert.equal(g.view('a').roundResults.find(r=>r.playerId==='a').points,10);
+  command(g,'a','next',{},2002);begin(g,6002);letter=g.view('a').letter;answer(g,'b',[letter+' válida'],6003);command(g,'a','stop',{},6004);command(g,'a','finish-review',{},7004);command(g,'a','next',{},7004);
   assert.equal(g.view('a').phase,'finished');assert.deepEqual(g.view('a').ranking.map(r=>[r.score,r.rank]),[[10,1],[10,1]]);
-  const h=fixture();command(h,'a','outing',{eventId:'one'},2000);command(h,'a','stop',{},31000);h.tick(91000);assert.equal(h.view('a').ranking.find(r=>r.id==='a').score,-2);
+  const h=fixture();command(h,'a','outing',{eventId:'one'},2000);command(h,'a','stop',{},31000);command(h,'a','finish-review',{},91000);assert.equal(h.view('a').ranking.find(r=>r.id==='a').score,-2);
 });
 
 

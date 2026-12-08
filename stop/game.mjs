@@ -1,7 +1,7 @@
 import {CATEGORIES, LETTERS} from './categories.mjs';
 
 export const DRAW_DURATION_MS = 4000;
-export const DEFAULT_CONFIG = Object.freeze({rounds:3, roundMs:120000, stopLockMs:30000, reviewMs:60000});
+export const DEFAULT_CONFIG = Object.freeze({rounds:3, roundMs:120000, stopLockMs:30000});
 export const normalizeAnswer = value => typeof value === 'string' ? value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().replace(/\s+/g,' ').toUpperCase() : '';
 const clone = value => structuredClone(value);
 const idOK = id => typeof id === 'string' && /^[\w-]{1,128}$/.test(id);
@@ -36,8 +36,7 @@ function configuration(input = {}, old = DEFAULT_CONFIG) {
   const cfg = {...old,...input};
   if (!Number.isInteger(cfg.rounds) || cfg.rounds<1 || cfg.rounds>LETTERS.length ||
       !Number.isSafeInteger(cfg.roundMs) || cfg.roundMs<1000 || cfg.roundMs>3600000 ||
-      !Number.isSafeInteger(cfg.stopLockMs) || cfg.stopLockMs<0 || cfg.stopLockMs>cfg.roundMs ||
-      !Number.isSafeInteger(cfg.reviewMs) || cfg.reviewMs<1000 || cfg.reviewMs>3600000) throw new Error('Configuração inválida.');
+      !Number.isSafeInteger(cfg.stopLockMs) || cfg.stopLockMs<0 || cfg.stopLockMs>cfg.roundMs) throw new Error('Configuração inválida.');
   return Object.fromEntries(Object.keys(DEFAULT_CONFIG).map(key=>[key,cfg[key]]));
 }
 
@@ -52,7 +51,7 @@ export function createStop({leader, config, now = Date.now(), random = Math.rand
 
 export function restoreStop(checkpoint, {random = Math.random} = {}) {
   if (checkpoint?.schema!==1 || !Array.isArray(checkpoint.players) || !checkpoint.players.length || !checkpoint.players.every(p=>idOK(p.id)) || !checkpoint.matchId || !['lobby','drawing','writing','review','results','finished'].includes(checkpoint.phase)) throw new Error('Estado de recuperação inválido.');
-  const state = clone(checkpoint); state.config=configuration(state.config);
+  const state = clone(checkpoint); state.config=configuration(state.config);state.reviewDeadline=0;
   if (!state.players.some(p=>p.id===state.leaderId) || new Set(state.players.map(p=>p.id)).size!==state.players.length) throw new Error('Participantes inválidos.');
   return build(state,random);
 }
@@ -114,7 +113,7 @@ function build(state, random) {
     return rows;
   }
   function endWriting(at, reason, actorId=null) {
-    state.phase='review';state.endedAt=at;state.reviewDeadline=at+state.config.reviewMs;state.reason=reason;state.stoppedBy=actorId;
+    state.phase='review';state.endedAt=at;state.reviewDeadline=0;state.reason=reason;state.stoppedBy=actorId;
   }
   function scoreRound() {
     const rows=answerRows();
@@ -130,7 +129,6 @@ function build(state, random) {
   function tick(now=Date.now()) {
     let changed=false;
     if(state.phase==='writing' && now>=state.deadline){endWriting(state.deadline,'timeout');changed=true;}
-    if(state.phase==='review' && now>=state.reviewDeadline){scoreRound();changed=true;}
     if(changed)change();
     return changed;
   }
@@ -154,9 +152,13 @@ function build(state, random) {
       change();return {ok:true,changed:true};
     }
     if(!player.online)return bad('Reconecte para continuar.');
-    if(['configure','start','next','rematch','spin','begin'].includes(cmd.type)){
+    if(['configure','start','next','rematch','spin','begin','finish-review'].includes(cmd.type)){
       if(actorId!==state.leaderId)return bad('Somente o líder pode fazer isso.');
-      if(['spin','begin'].includes(cmd.type)){
+      if(cmd.type==='finish-review'){
+        if(state.phase!=='review')return bad('A revisão não está aberta.');
+        if(cmd.round!==state.round || cmd.matchId!==state.matchId || cmd.roundId!==state.roundId)return bad('Rodada desatualizada.');
+        scoreRound();
+      }else if(['spin','begin'].includes(cmd.type)){
         if(state.phase!=='drawing' || !state.draw || now<state.draw.endsAt)return bad('Aguarde o sorteio terminar.');
         if(cmd.matchId!==state.matchId || cmd.roundId!==state.roundId || cmd.drawId!==state.draw.id)return bad('Sorteio desatualizado.');
         if(cmd.type==='spin')spin(now);else{
@@ -231,7 +233,7 @@ function build(state, random) {
   }
   function recoverDraft(actorId, cmd, now=Date.now()) {
     const commitment=state.commitments[actorId];
-    if(!getPlayer(actorId) || !commitment || !saltOK(cmd.salt) || cmd.round!==state.round || cmd.matchId && cmd.matchId!==state.matchId || cmd.roundId && cmd.roundId!==state.roundId || cmd.revision!==commitment.revision || now>=((state.reviewDeadline || state.deadline+state.config.reviewMs)) || !['writing','review'].includes(state.phase) || draftDigest(cmd.answers,state.categories,cmd.salt)!==commitment.hash)return {ok:false,error:'Rascunho não corresponde à última versão confirmada.'};
+    if(!getPlayer(actorId) || !commitment || !saltOK(cmd.salt) || cmd.round!==state.round || cmd.matchId && cmd.matchId!==state.matchId || cmd.roundId && cmd.roundId!==state.roundId || cmd.revision!==commitment.revision || !['writing','review'].includes(state.phase) || draftDigest(cmd.answers,state.categories,cmd.salt)!==commitment.hash)return {ok:false,error:'Rascunho não corresponde à última versão confirmada.'};
     state.drafts[actorId]={revision:cmd.revision,salt:cmd.salt,answers:sanitize(cmd.answers,state.categories)};delete state.commitments[actorId];change();tick(now);return {ok:true,changed:true};
   }
   return {dispatch,tick,view,checkpoint:()=>clone(state),recoveryCheckpoint,recoverDraft,migrateLeader(id,now=Date.now()){if(!getPlayer(id)?.online)return false;const changed=elect(id,now);if(changed)change();return changed;}};

@@ -93,3 +93,15 @@ test('letter roulette keeps its strip through snapshots and gates leader control
   f.ui.seed({...view,leaderId:'other'});f.ui.renderDraw();assert(f.nodes.get('draw-actions').classList.contains('hide'));assert(f.nodes.get('begin-round').disabled);
   f.ui.seed({...view,draw:{...draw,id:'completed-return'}});f.ui.renderDraw();assert.equal(f.ui.drawTimer,null,'return after the finish shows the result without replay');
 });
+
+
+test('manual review hides the clock and only its connected leader can finish it',()=>{
+  const f=fixture(),view={...f.view,phase:'review',reviewDeadline:0};
+  f.ui.seed(view);f.ui.updateClock();f.ui.renderButtons();
+  assert(f.nodes.get('clock').classList.contains('hide'));
+  assert.equal(f.nodes.get('filled').textContent,'Sem limite de tempo');
+  assert.equal(f.nodes.get('finish-review').disabled,false);
+  f.ui.seed({...view,leaderId:'other'});f.ui.renderButtons();
+  assert(f.nodes.get('finish-review').disabled);assert(f.nodes.get('finish-review').classList.contains('hide'));
+  f.ui.seed(view,false);f.ui.renderButtons();assert(f.nodes.get('finish-review').disabled);
+});

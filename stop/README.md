@@ -7,10 +7,10 @@ Jogo online em grupo do Prisma, servido como site estático. Usa PeerJS e a conf
 - O criador é o líder. Só ele configura e inicia, com pelo menos duas pessoas conectadas; não há início automático nem limite artificial de participantes.
 - Antes de cada rodada, todos acompanham uma roleta horizontal sincronizada de 4 segundos. Só o líder pode girar novamente após o término ou confirmar a letra com pelo menos duas pessoas conectadas. O relógio do preenchimento começa na confirmação. Giros rejeitados não consomem letras; o sorteio e seus horários são preservados na retomada/troca de líder.
 - Cada rodada sorteia 12 categorias distintas do catálogo de 60 e uma letra ainda não usada. Categorias podem reaparecer em rodadas futuras, mas o conjunto não é idêntico ao anterior. As 26 letras limitam a configuração de rodadas.
-- Padrões: 3 rodadas, 120 segundos de preenchimento, STOP liberado após 30 segundos e 60 segundos de revisão. Os valores ficam em `DEFAULT_CONFIG` no motor e no formulário do líder.
-- STOP ou fim do prazo bloqueiam as respostas. A autoridade da sala aplica os prazos; o relógio continua durante quedas e reconexões.
+- Padrões: 3 rodadas, 120 segundos de preenchimento, STOP liberado após 30 segundos e revisão sem limite de tempo. Os tempos de preenchimento e liberação do STOP ficam em `DEFAULT_CONFIG` no motor e no formulário do líder.
+- STOP ou fim do prazo bloqueiam as respostas. A autoridade da sala aplica o prazo do preenchimento; o relógio continua durante quedas e reconexões.
 - Resposta não vazia que começa com a letra sorteada é provisoriamente válida. Não há dicionário automático capaz de validar as 60 categorias, especialmente as subjetivas.
-- Na revisão, qualquer participante pode contestar. Cada outro participante pode votar na validade; o autor não vota na própria resposta. Há um voto por pessoa por resposta, alterável até o prazo. Mais votos de invalidação que de validação anulam a resposta; empate mantém a validação básica.
+- Na revisão, qualquer participante pode contestar. Cada outro participante pode votar na validade; o autor não vota na própria resposta. Há um voto por pessoa por resposta, alterável enquanto a revisão estiver aberta. Só o líder encerra a avaliação e confirma os pontos; não há avanço por tempo. Mais votos de invalidação que de validação anulam a resposta; empate mantém a validação básica.
 - Válida exclusiva: 10 pontos; válida repetida na mesma categoria: 5; vazia ou inválida: 0. A comparação normaliza acentos, caixa e espaços. Penalidades de 2 pontos por saída se acumulam e o total pode ser negativo.
 - O líder avança após os resultados e pode preparar revanche ao final. Participantes novos não entram depois de iniciada a partida; os existentes podem reconectar.
 

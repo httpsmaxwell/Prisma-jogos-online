@@ -39,6 +39,8 @@ test('category review preserves selection and vote focus while showing distinct 
   assert.equal(review.answers.children[0].children[1].textContent,'Belém');
   assert.equal(review.previous.disabled,false);assert.equal(review.next.disabled,true);
   assert.match(nodes.get('review-help').textContent,/provisórios/);
+  context.now=()=>99999999;context.render();
+  assert(review.answers.querySelectorAll('[data-vote-key]').some(button=>!button.disabled),'review actions remain available after the old deadline');
   container.replaceChildren();context.render();
   assert(container.children.length>0,'return to the same round rebuilds the review after session cleanup');
 });

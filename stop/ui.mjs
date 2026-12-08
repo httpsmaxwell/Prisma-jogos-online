@@ -74,7 +74,7 @@ function flush() {
   pendingAudits = pendingAudits.filter(audit => {
     if (audit.key !== key) { stale = true; expiredOutings++; return false; }
     if (acknowledgements.has(audit.eventId)) return false;
-    if (!['writing','review'].includes(model.phase) || (model.phase === 'review' && now() >= model.reviewDeadline)) { stale = true; expiredOutings++; return false; }
+    if (!['writing','review'].includes(model.phase)) { stale = true; expiredOutings++; return false; }
     auditCommand(audit);
     return true;
   });
@@ -109,7 +109,7 @@ function setConnection(value) {
   connected = Boolean(value);
   $('retry').classList.toggle('hide',connected || !room);
   text('room-status',connected ? 'Sala pronta' : 'Reconectando…');
-  const recovery=model?.phase==='drawing'?'Reconectando com a turma… O sorteio será preservado.':model?.phase==='finished'?'Reconectando à sala… O resultado está preservado. Aguarde para preparar a revanche.':['writing','review'].includes(model?.phase)?'Reconectando com a turma… O cronômetro continua correndo.':'Reconectando com a turma… Mantenha esta tela aberta.';
+  const recovery=model?.phase==='drawing'?'Reconectando com a turma… O sorteio será preservado.':model?.phase==='finished'?'Reconectando à sala… O resultado está preservado. Aguarde para preparar a revanche.':model?.phase==='review'?'Reconectando com a turma… A revisão continua aberta.':model?.phase==='writing'?'Reconectando com a turma… O cronômetro continua correndo.':'Reconectando com a turma… Mantenha esta tela aberta.';
   text('connection-status',!room ? '' : connected ? '' : recovery);
   $('copy-link').disabled = !code;
   if (connected) { connecting=false;flush();submitCreationConfig(); }
@@ -225,7 +225,7 @@ function renderLobby() {
     lastConfig=signature;if(!editingSettings && !creationConfig && !savingConfig)writeConfig(model.config);
   }
   $('edit-settings').classList.toggle('hide',!leader());$('edit-settings').disabled=!connected || Boolean(savingConfig);
-  text('settings-summary',model.config.rounds+' rodadas · '+model.config.roundMs/1000+'s por rodada · STOP após '+model.config.stopLockMs/1000+'s · revisão de '+model.config.reviewMs/1000+'s');
+  text('settings-summary',model.config.rounds+' rodadas · '+model.config.roundMs/1000+'s por rodada · STOP após '+model.config.stopLockMs/1000+'s · revisão sem tempo');
   const event=(model.events || []).at(-1);
   if(event && event.id!==lastEvent){
     lastEvent=event.id;
@@ -355,7 +355,7 @@ function renderReview() {
   text('review-help',model.phase==='review'?'Compare uma categoria por vez. Conteste uma resposta para abrir a votação. Os pontos são provisórios até o fim da revisão.':'Confira as respostas e os pontos de cada categoria. Os descontos por saída aparecem no resultado da rodada.');
   review.select.value=String(review.index);review.previous.disabled=review.index===0;review.next.disabled=review.index>=model.categories.length-1;
   review.counter.textContent=(review.index+1)+' de '+model.categories.length;review.heading.textContent=category.label;
-  const signature=JSON.stringify([connected,model.phase,now()<model.reviewDeadline,category.id,(model.answers || []).filter(answer=>answer.categoryId===category.id),model.players.map(player=>[player.id,player.name])]);
+  const signature=JSON.stringify([connected,model.phase,category.id,(model.answers || []).filter(answer=>answer.categoryId===category.id),model.players.map(player=>[player.id,player.name])]);
   if(review.signature===signature)return;
   review.signature=signature;reviewSignature=signature;
   const active=document.activeElement?.dataset.voteKey;
@@ -366,7 +366,7 @@ function renderCategoryRows(container,category) {
   const names=new Map(model.players.map(player=>[player.id,player.name]));
   const answers=(model.answers || []).filter(item=>item.categoryId===category.id);
   for(const answer of answers){
-    const voting=model.phase==='review' && now()<model.reviewDeadline;
+    const voting=model.phase==='review';
     const state=voting && answer.disputed?'disputed':!answer.basicValid || !answer.valid?'invalid':answer.repeated?'repeated':'exclusive';
     const row=node('article','review-answer answer-'+state),heading=node('div','review-answer-heading');
     decoratePlayer(row,answer.playerId);
@@ -390,7 +390,7 @@ function renderCategoryRows(container,category) {
           vote.setAttribute('aria-pressed',String(answer.myVote===valid));vote.dataset.voteKey=answer.playerId+':'+category.id+':'+valid;
           vote.onclick=()=>command('vote',{playerId:answer.playerId,categoryId:category.id,valid});actions.append(vote);
         }
-        if(answer.myVote!==null && answer.myVote!==undefined)actions.append(node('span','review-answer-note','Seu voto: '+(answer.myVote?'válida':'inválida')+'. Você pode alterar até o prazo.'));
+        if(answer.myVote!==null && answer.myVote!==undefined)actions.append(node('span','review-answer-note','Seu voto: '+(answer.myVote?'válida':'inválida')+'. Você pode alterar enquanto a revisão estiver aberta.'));
       }else actions.append(node('span','review-answer-note','A turma avalia sua resposta. Você não vota nela.'));
       row.append(actions);
     }
@@ -446,6 +446,9 @@ function renderButtons() {
   const online=model?.players?.filter(player=>player.online).length || 0;
   $('start').disabled=!connected || !leader() || online<2 || model?.phase!=='lobby' || Boolean(creationConfig || savingConfig);
   text('start-hint',!model?'Preparando a sala…':online<2?'Aguardando pelo menos duas pessoas.':leader()?'A turma está pronta. Você decide quando começar.':'Aguardando o líder iniciar a partida.');
+  $('finish-review').classList.toggle('hide',!leader());
+  $('finish-review').disabled=!connected || !leader() || model?.phase!=='review';
+  text('finish-review-hint',!connected?'Reconectando à sala. A revisão não tem limite de tempo.':leader()?'Encerre quando todos terminarem de avaliar. Isso confirma os pontos da rodada.':'Sem limite de tempo. Aguarde o líder encerrar a revisão.');
   $('next-round').disabled=!connected || !leader() || model?.phase!=='results';
   $('rematch').disabled=!connected || !leader() || online<2 || model?.phase!=='finished';
   updateDrawControls();
@@ -460,9 +463,10 @@ function updateClock() {
   if(!model || model.phase==='lobby')return;
   if(model.phase==='drawing'){updateDrawControls();return;}
   const active=model.phase==='writing',review=model.phase==='review';
-  const remaining=Math.max(0,Math.ceil(((active?model.deadline:review?model.reviewDeadline:now())-now())/1000));
-  text('clock',active||review?Math.floor(remaining/60)+':'+String(remaining%60).padStart(2,'0'):'—');
-  $('clock').parentElement.classList.toggle('warn',(active||review)&&remaining<=10);
+  const remaining=active?Math.max(0,Math.ceil((model.deadline-now())/1000)):0;
+  $('clock').classList.toggle('hide',!active);
+  text('clock',active?Math.floor(remaining/60)+':'+String(remaining%60).padStart(2,'0'):'—');
+  $('clock').parentElement.classList.toggle('warn',active&&remaining<=10);
   text('phase-label',active?'Preencha as categorias':review?'Revisão e votação':model.phase==='finished'?'Partida encerrada':'Rodada encerrada');
   if(active){
     const unlock=Math.max(0,Math.ceil((model.stopUnlockAt-now())/1000));
@@ -474,7 +478,7 @@ function updateClock() {
     const stopper=model.players.find(player=>player.id===model.stoppedBy);
     text('round-message',model.reason==='stop' && stopper ? stopper.name+' apertou STOP. Respostas bloqueadas.':model.reason==='timeout'?'O tempo acabou. Respostas bloqueadas.':'Confira as respostas e os pontos da turma.');
   }
-  if(review && remaining<=0)for(const button of $('review-categories').querySelectorAll('.vote-actions button'))button.disabled=true;
+  if(review)text('filled','Sem limite de tempo');
 }
 function recordOuting() { visibility.hide(); }
 function queueOuting() {
@@ -516,10 +520,10 @@ function leaveSession() {
 function goMenu(){leaveSession();show('menu');}
 function writeConfig(config){
   $('rounds').value=config.rounds;$('round-seconds').value=config.roundMs/1000;
-  $('lock-seconds').value=config.stopLockMs/1000;$('review-seconds').value=config.reviewMs/1000;
+  $('lock-seconds').value=config.stopLockMs/1000;
 }
 function readConfig(){
-  return {rounds:Number($('rounds').value),roundMs:Number($('round-seconds').value)*1000,stopLockMs:Number($('lock-seconds').value)*1000,reviewMs:Number($('review-seconds').value)*1000};
+  return {rounds:Number($('rounds').value),roundMs:Number($('round-seconds').value)*1000,stopLockMs:Number($('lock-seconds').value)*1000};
 }
 function openSetup(edit=false){
   editingSettings=Boolean(edit && model?.phase==='lobby' && leader());savingConfig=null;
@@ -583,6 +587,7 @@ $('join-form').onsubmit=event=>{
   if(!connecting)connect($('join-name').value.trim(),roomCode);
 };
 $('start').onclick=()=>{if(leader())command('start');};
+$('finish-review').onclick=()=>{if(leader() && model?.phase==='review')command('finish-review');};
 $('next-round').onclick=()=>{if(leader())command('next');};
 $('spin-again').onclick=()=>{if(leader() && connected && model?.phase==='drawing' && now()>=model.draw?.endsAt)command('spin',{drawId:model.draw.id});};
 $('begin-round').onclick=()=>{if(leader() && connected && model?.phase==='drawing' && now()>=model.draw?.endsAt)command('begin',{drawId:model.draw.id});};

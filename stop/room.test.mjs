@@ -57,6 +57,7 @@ test('group lobby, leader-only manual start, private snapshots, bound commands a
   assert.equal(guests[0].room.send({type:'start',actorId:host.room.identity.id}),true);
   await new Promise(resolve=>setTimeout(resolve,80));assert.equal(host.state.view.phase,'lobby');
   assert(host.room.send({type:'configure',config:{rounds:2,roundMs:120000,stopLockMs:30000,reviewMs:60000}}));
+  assert.equal(Object.hasOwn(host.state.view.config,'reviewMs'),false);
   assert(host.room.send({type:'start'}));
   await beginDrawing(host,clients,value=>clock=value);
   await until(()=>clients.every(client=>client.state.view?.phase==='writing'),'writing');
@@ -114,7 +115,7 @@ test('abrupt leader loss after deadline elects one anchor and recovers only comm
   await until(()=>next.room.isLeader && other.room.connected && other.state.view?.phase==='review','one successor and review',11000);
   await until(()=>other.state.view.answers.some(row=>row.playerId===other.room.identity.id && row.text===answer),'committed draft restored after cutoff');
   assert.equal(other.state.view.deadline,round.deadline);
-  assert.equal(other.state.view.reviewDeadline,round.deadline+12000);
+  assert.equal(other.state.view.reviewDeadline,0);
   assert.equal(other.state.view.ownRevision,1);
   assert.equal(other.state.view.ownSalt,salt);
   assert.equal(other.state.view.players.find(player=>player.id===other.room.identity.id).roundPenalty,0,'internet loss is not an outing');
@@ -124,6 +125,21 @@ test('abrupt leader loss after deadline elects one anchor and recovers only comm
   other.room.send({type:'draft',...context(round),revision:2,answers:{[category]:round.letter+' alterada'},salt});
   await new Promise(resolve=>setTimeout(resolve,80));
   assert(other.state.view.answers.some(row=>row.playerId===other.room.identity.id && row.text===answer),'cannot change after cutoff');
+  clock+=86400000;
+  other.room.send({type:'finish-review',...context(other.state.view)});
+  await until(()=>other.state.errors.some(error=>error.includes('líder')),'nonleader cannot finish review');
+  assert.equal(next.state.view.phase,'review','review stays open past the former deadline after migration');
+  assert.equal(next.room.send({type:'finish-review',...context(next.state.view),roundId:'old-round'}),false);
+  assert.equal(next.room.send({type:'finish-review',...context(next.state.view)}),true);
+  await until(()=>other.state.view.phase==='results','leader manually completes migrated review');
+  const ranking=structuredClone(other.state.view.ranking);
+  assert.equal(next.room.send({type:'finish-review',...context(next.state.view)}),false);
+  assert.deepEqual(next.state.view.ranking,ranking,'duplicate finish cannot add points again');
+  const saved=readStopSession(other.room.code,other.storage),id=other.room.identity.id;
+  other.room.close({leave:false});
+  const returned=participant({name:'Outro',code:next.room.code,saved,storage:other.storage,now:()=>clock});clients.push(returned);
+  await until(()=>returned.room.connected && returned.state.view.phase==='results','results restored after manual review');
+  assert.equal(returned.room.identity.id,id);assert.deepEqual(returned.state.view.ranking,ranking);
 });
 
 test('explicit lobby leave/rejoin keeps identity and no ghost; wrong secret cannot impersonate existing member',async t=>{
@@ -164,7 +180,7 @@ test('returning former leader and a second migration never roll back a later rou
   await until(()=>second.room.isLeader,'second takes leadership',11000);
   second.room.send({type:'stop',...context(second.state.view)});
   await until(()=>second.state.view.phase==='review','review one');
-  clock+=1100;
+  clock+=1100;second.room.send({type:'finish-review',...context(second.state.view)});
   await until(()=>second.state.view.phase==='results','results one');
   second.room.send({type:'next'});
   await until(()=>second.state.view.round===2 && second.state.view.phase==='drawing','draw round two');
@@ -207,7 +223,7 @@ test('rematch immediately followed by leader leave publishes the new lobby befor
   host.room.send({type:'start'});await beginDrawing(host,clients,value=>clock=value);
   host.room.send({type:'stop',...context(host.state.view)});
   await until(()=>guest.state.view.phase==='review','review');clock+=1100;
-  await until(()=>host.state.view.phase==='results','results');host.room.send({type:'next'});
+  host.room.send({type:'finish-review',...context(host.state.view)});await until(()=>host.state.view.phase==='results','results');host.room.send({type:'next'});
   await until(()=>guest.state.view.phase==='finished','final ranking');
   const oldMatch=guest.state.view.matchId,code=host.room.code;
   const oldSession=readStopSession(code,host.storage);
@@ -236,7 +252,7 @@ test('anchor error and silent open channel recover the finished table without a 
   host.room.send({type:'configure',config:{rounds:1,roundMs:1000,stopLockMs:0,reviewMs:1000}});
   host.room.send({type:'start'});await beginDrawing(host,clients,value=>clock=value);
   host.room.send({type:'stop',...context(host.state.view)});await until(()=>guest.state.view.phase==='review','review');
-  clock+=1100;await until(()=>host.state.view.phase==='results','results');host.room.send({type:'next'});
+  clock+=1100;host.room.send({type:'finish-review',...context(host.state.view)});await until(()=>host.state.view.phase==='results','results');host.room.send({type:'next'});
   await until(()=>guest.state.view.phase==='finished','finished');
   const matchId=host.state.view.matchId,code=host.room.code;
   FakePeer.peers.get(code).emit('error',{type:'network'});
