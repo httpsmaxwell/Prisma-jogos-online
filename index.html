@@ -41,7 +41,7 @@ h1{margin:0;font-size:2rem;letter-spacing:-.03em}
 .spectrum{display:flex;justify-content:center;gap:6px;margin-top:14px}
 .spectrum i{width:28px;height:4px;border-radius:999px;display:block}
 .games{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
-.games[hidden],.soon-note[hidden]{display:none}
+.games[hidden]{display:none}
 .game{display:flex;flex-direction:column;gap:12px;padding:20px;border-radius:20px;background:var(--card);border:1px solid var(--line);color:inherit;text-decoration:none;transition:transform .18s cubic-bezier(.22,1,.36,1),border-color .18s,box-shadow .18s;animation:cardReveal .42s cubic-bezier(.22,1,.36,1) backwards;animation-delay:calc(var(--i,0) * 32ms)}
 @keyframes cardReveal{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:none}}
 .game:hover{transform:translateY(-2px);border-color:var(--accent);box-shadow:0 8px 22px -10px color-mix(in srgb,var(--accent) 45%,transparent)}
@@ -55,7 +55,6 @@ h1{margin:0;font-size:2rem;letter-spacing:-.03em}
 .modes span{font-size:.74rem;font-weight:600;padding:3px 9px;border-radius:999px;background:var(--bg);border:1px solid var(--line);color:var(--muted)}
 .play{display:flex;align-items:center;justify-content:space-between;font-weight:700;font-size:.9rem;color:var(--accent)}
 .foot{text-align:center;color:var(--muted);font-size:.76rem;margin:28px 0 0;opacity:.75}
-.soon-note{margin:14px 0 0;padding:10px 14px;border:1px dashed var(--line);border-radius:14px;background:var(--card);color:var(--muted);font-size:.82rem;text-align:center}
 .app-actions{display:flex;justify-content:center;flex-wrap:wrap;gap:8px;margin:0 auto 16px}
 .app-actions--bottom{margin:14px auto 0}
 .app-actions--bottom a{font-size:.86rem;color:var(--muted);min-height:40px;padding:6px 16px}
@@ -109,20 +108,23 @@ header{text-align:left;margin-bottom:16px}
 h1{font-size:1.8rem}
 .tag{font-size:.85rem;margin-top:8px}
 .spectrum{display:none}
-.app-actions{justify-content:flex-start;margin-bottom:16px}
+.app-actions{justify-content:center;margin-bottom:16px}
 .app-actions .pick-btn{font-size:.9rem;padding:9px 16px}
-.games{grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.games{grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
 .game{padding:0;gap:0;overflow:hidden;border-radius:14px;min-width:0}
 .game .cover{margin:0;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:0}
 .game h2{display:flex;align-items:center;justify-content:center;text-align:center;padding:9px 6px;font-size:.88rem;line-height:1.25;min-height:52px}
-.soon-note{padding:8px 10px;font-size:.8125rem}
+.game-soon{display:flex;flex-direction:column;overflow:hidden;border:1px dashed var(--line);border-radius:14px;background:var(--card);color:var(--muted);min-width:0}
+.game-soon-art{display:flex;align-items:center;justify-content:center;aspect-ratio:4/3;background:var(--bg)}
+.game-soon-art svg{width:38%;max-width:56px;stroke:var(--muted);opacity:.65}
+.game-soon h2{display:flex;align-items:center;justify-content:center;text-align:center;margin:0;padding:9px 6px;font-size:.88rem;line-height:1.25;min-height:52px;font-weight:500}
 .app-actions--bottom{justify-content:center;margin:10px auto 0}
 .foot{margin-top:14px}
 @media (max-width:600px){
   main{padding-top:0}
   .bar{top:0}
   .games{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-  .game h2{font-size:.8125rem;min-height:49px;padding:7px 4px}
+  .game h2,.game-soon h2{font-size:.8125rem;min-height:49px;padding:7px 4px}
   .tag{font-size:.8125rem}
 }
 </style>
@@ -177,7 +179,6 @@ h1{font-size:1.8rem}
   </section>
 
   <div class="games" id="games"></div>
-  <p class="soon-note">Mais jogos em breve · novos jogos vão aparecer aqui.</p>
   <div class="app-actions app-actions--bottom">
     <a href="/downloads/Prisma-1.0.2.apk" download>Baixar Prisma para Android</a>
   </div>
@@ -286,7 +287,16 @@ wrap.innerHTML = GAMES.map((g, i) => `
   <a class="game" href="${g.url}" style="--accent:${g.cor};--i:${i}">
     <img class="cover" src="${g.capa}" alt="" loading="lazy" decoding="async">
     <h2>${g.nome}</h2>
-  </a>`).join('');
+  </a>`).join('') + [0, 1].map(() => `
+  <div class="game-soon">
+    <div class="game-soon-art" aria-hidden="true">
+      <svg viewBox="0 0 64 64" fill="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="10" y="10" width="44" height="44" rx="12"/>
+        <path d="M32 22v20M22 32h20"/>
+      </svg>
+    </div>
+    <h2>Novo jogo<br>em breve</h2>
+  </div>`).join('');
 
 /* Roleta de escolha aleatória (FLIP fluido sem vazar da janela) */
 const pickBtn = document.getElementById('pick-random-btn');
@@ -297,7 +307,6 @@ const rStatus = document.getElementById('roulette-status');
 const rClose = document.getElementById('roulette-close');
 const rPointer = document.querySelector('.roulette-pointer');
 const soundBtn = document.getElementById('sound-btn');
-const soonNote = document.querySelector('.soon-note');
 let homeSound = true;
 try { homeSound = localStorage.getItem('prisma_home_sound') !== '0'; } catch (e) {}
 function syncSoundBtn() {
@@ -400,7 +409,6 @@ function spinRoulette() {
   const reduced = (document.documentElement.classList.contains('prisma-reduce-motion') || matchMedia('(prefers-reduced-motion: reduce)').matches);
 
   wrap.hidden = true;
-  if (soonNote) soonNote.hidden = true;
   rPanel.hidden = false;
   rStatus.textContent = 'Formando a roleta...';
 
@@ -519,7 +527,6 @@ rClose.addEventListener('click', () => {
   cancelRoulette();
   rPanel.hidden = true;
   wrap.hidden = false;
-  if (soonNote) soonNote.hidden = false;
 });
 
 /* Tema */
