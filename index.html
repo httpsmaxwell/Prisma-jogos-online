@@ -54,7 +54,7 @@ h1{margin:0;font-size:2rem;letter-spacing:-.03em}
 .modes{display:flex;flex-wrap:wrap;gap:6px}
 .modes span{font-size:.74rem;font-weight:600;padding:3px 9px;border-radius:999px;background:var(--bg);border:1px solid var(--line);color:var(--muted)}
 .play{display:flex;align-items:center;justify-content:space-between;font-weight:700;font-size:.9rem;color:var(--accent)}
-.foot{text-align:center;color:var(--muted);font-size:.76rem;margin:28px 0 0;opacity:.75}
+.foot{text-align:center;color:var(--muted);font-size:.76rem;margin:28px 0 0}
 .app-actions{display:flex;justify-content:center;flex-wrap:wrap;gap:8px;margin:0 auto 16px}
 .app-actions--bottom{margin:14px auto 0}
 .app-actions--bottom a{font-size:.86rem;color:var(--muted);min-height:40px;padding:6px 16px}
@@ -115,8 +115,8 @@ h1{font-size:1.8rem}
 .game:hover,.game:active{transform:none;box-shadow:none}
 .game .cover{margin:0;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:0}
 .game h2{display:flex;align-items:center;justify-content:center;text-align:center;padding:9px 6px;font-size:.88rem;line-height:1.25;min-height:52px}
-.game-soon{display:flex;flex-direction:column;overflow:hidden;border:1px dashed var(--line);border-radius:14px;background:transparent;color:var(--muted);min-width:0}
-.game-soon-art{display:flex;align-items:center;justify-content:center;aspect-ratio:4/3;font-size:2rem;opacity:.35}
+.game-soon{display:flex;flex-direction:column;overflow:hidden;border:1px dashed var(--line);border-radius:14px;background:transparent;color:var(--muted);min-width:0;grid-column:span 2}
+.game-soon-art{display:flex;align-items:center;justify-content:center;flex:1;min-height:0;font-size:2rem;opacity:.35}
 .game-soon h2{display:flex;align-items:center;justify-content:center;text-align:center;margin:0;padding:9px 6px;font-size:.88rem;line-height:1.25;min-height:52px;font-weight:500}
 .app-actions--bottom{justify-content:center;margin:24px auto 0}
 .app-actions--bottom a{background:transparent;border-color:transparent;border-radius:6px;font-size:.8125rem;font-weight:400;color:var(--muted);padding:8px 10px;box-shadow:none;transition:color .15s}
@@ -272,7 +272,7 @@ const GAMES = [
     desc: 'Ligue os pontos e feche mais quadrados que o adversário.',
     url: 'entre-pontos/index.html',
     cor: 'var(--p1)',
-    capa: 'entre-pontos/img/og.jpg',
+    capa: 'entre-pontos/img/capa.svg',
     modos: ['Online', 'Contra o computador', '2 jogadores'],
     icone: '<svg viewBox="0 0 32 32" fill="none"><line x1="7" y1="7" x2="25" y2="7" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><line x1="25" y1="7" x2="25" y2="25" stroke="var(--p2)" stroke-width="3" stroke-linecap="round"/><line x1="7" y1="7" x2="7" y2="25" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><circle cx="7" cy="7" r="3.2" fill="var(--fg)"/><circle cx="25" cy="7" r="3.2" fill="var(--fg)"/><circle cx="7" cy="25" r="3.2" fill="var(--fg)"/><circle cx="25" cy="25" r="3.2" fill="var(--fg)"/></svg>'
   },
@@ -293,13 +293,13 @@ wrap.innerHTML = GAMES.map((g, i) => `
   <a class="game" href="${g.url}" style="--accent:${g.cor};--i:${i}">
     <img class="cover" src="${g.capa}" alt="" loading="lazy" decoding="async">
     <h2>${g.nome}</h2>
-  </a>`).join('') + [0, 1].map(() => `
+  </a>`).join('') + `
   <div class="game-soon">
     <div class="game-soon-art" aria-hidden="true">
       …
     </div>
     <h2>Novo jogo<br>em breve</h2>
-  </div>`).join('');
+  </div>`;
 
 /* Roleta de escolha aleatória (FLIP fluido sem vazar da janela) */
 const pickBtn = document.getElementById('pick-random-btn');

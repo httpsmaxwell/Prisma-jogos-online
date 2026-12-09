@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1376" height="768" viewBox="0 0 1376 768">
+  <defs>
+    <pattern id="dots" x="92" y="93" width="99.3" height="97" patternUnits="userSpaceOnUse">
+      <circle cx="0" cy="0" r="12" fill="#233c56"/>
+      <circle cx="99.3" cy="0" r="12" fill="#233c56"/>
+      <circle cx="0" cy="97" r="12" fill="#233c56"/>
+      <circle cx="99.3" cy="97" r="12" fill="#233c56"/>
+    </pattern>
+    <filter id="paper">
+      <feTurbulence type="fractalNoise" baseFrequency=".7" numOctaves="3" stitchTiles="stitch"/>
+      <feColorMatrix type="saturate" values="0"/>
+      <feComponentTransfer><feFuncA type="linear" slope=".04"/></feComponentTransfer>
+      <feBlend in="SourceGraphic" mode="multiply"/>
+    </filter>
+  </defs>
+  <rect width="1376" height="768" fill="#f5efdf"/>
+  <g filter="url(#paper)">
+    <rect x="78" y="79" width="1220" height="610" fill="url(#dots)"/>
+    <g fill="none" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M92 384V93h198v194H92m99 0v194h99M688 0v93h99M543 529V239h290M986 190V93h100v194H986m198 97H986v291M290 675h398v93" stroke="#245f93"/>
+      <path d="M290 190h200M290 481h100v194M833 239v290H543M886 93h398v194h-99v291H886m299-291v-97m0 388v97" stroke="#c53736"/>
+    </g>
+    <g fill="#245f93">
+      <circle cx="92" cy="93" r="14"/><circle cx="191" cy="93" r="14"/><circle cx="290" cy="93" r="14"/>
+      <circle cx="92" cy="287" r="14"/><circle cx="191" cy="287" r="14"/><circle cx="290" cy="287" r="14"/>
+      <circle cx="92" cy="384" r="14"/><circle cx="191" cy="384" r="14"/><circle cx="191" cy="481" r="14"/><circle cx="290" cy="481" r="14"/>
+      <circle cx="543" cy="239" r="14"/><circle cx="543" cy="529" r="14"/><circle cx="688" cy="93" r="14"/>
+      <circle cx="986" cy="93" r="14"/><circle cx="1086" cy="93" r="14"/><circle cx="1086" cy="287" r="14"/>
+      <circle cx="986" cy="287" r="14"/><circle cx="986" cy="384" r="14"/><circle cx="1185" cy="384" r="14"/>
+      <circle cx="986" cy="481" r="14"/><circle cx="986" cy="578" r="14"/><circle cx="986" cy="675" r="14"/>
+      <circle cx="490" cy="675" r="14"/><circle cx="589" cy="675" r="14"/><circle cx="688" cy="675" r="14"/>
+    </g>
+    <g fill="#c53736">
+      <circle cx="290" cy="190" r="14"/><circle cx="390" cy="190" r="14"/><circle cx="490" cy="190" r="14"/>
+      <circle cx="390" cy="384" r="14"/><circle cx="390" cy="481" r="14"/><circle cx="390" cy="578" r="14"/>
+      <circle cx="290" cy="675" r="14"/><circle cx="390" cy="675" r="14"/>
+      <circle cx="833" cy="239" r="14"/><circle cx="833" cy="529" r="14"/>
+      <circle cx="886" cy="93" r="14"/><circle cx="1185" cy="93" r="14"/><circle cx="1284" cy="93" r="14"/>
+      <circle cx="1185" cy="190" r="14"/><circle cx="1185" cy="287" r="14"/><circle cx="1284" cy="287" r="14"/>
+      <circle cx="1185" cy="481" r="14"/><circle cx="1185" cy="578" r="14"/><circle cx="1086" cy="578" r="14"/>
+      <circle cx="886" cy="578" r="14"/><circle cx="1185" cy="675" r="14"/>
+    </g>
+  </g>
+</svg>
