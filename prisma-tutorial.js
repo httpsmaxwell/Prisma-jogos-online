@@ -36,6 +36,13 @@
       ['Complete uma linha', 'Vence quem colocar três símbolos iguais na horizontal, na vertical ou na diagonal. Se as nove casas forem preenchidas sem uma linha vencedora, a rodada empata.', 'X X X'],
       ['Bloqueie e tente de novo', 'Antes de jogar, veja se o adversário já tem dois símbolos numa linha. Bloqueie a terceira casa. O símbolo que começa alterna a cada rodada: X nas ímpares e O nas pares.', '🛡️']
     ]],
+    uno: ['Uno', [
+      ['Termine suas cartas', 'Cada pessoa começa com sete cartas. Combine a cor ou o símbolo da carta da mesa. Toque numa carta e confirme com outro toque. Os coringas permitem escolher a próxima cor.', '7 → 0'],
+      ['Mude o rumo da mesa', 'Bloquear pula o próximo jogador. Inverter muda o sentido; com duas pessoas, também pula o adversário. O coringa comum troca a cor e o +4 troca a cor e soma quatro à compra.', '⊘ ⇄'],
+      ['Acumule as compras', 'Nesta regra da casa, +2 pode responder a +2. +4 pode responder a +2 ou +4. +2 nunca responde a +4. Sem responder, compre o total acumulado e perca a vez. O +4 pode ser usado sem desafio.', '+2 → +4'],
+      ['Compre ou chame UNO', 'Se não jogar, compre uma carta. Se ela servir, você pode jogá-la ou passar. Com uma carta restante, toque em UNO! antes da próxima ação. Quem esquecer pode ser denunciado e compra duas cartas.', 'UNO!'],
+      ['Convide e jogue novamente', 'Online comporta de duas a seis pessoas por link, código ou QR Code. O líder inicia a partida. No final, todos precisam aceitar a revanche. Contra o computador, você joga com três adversários.', '2–6']
+    ]],
     forca: ['Forca', [
       ['Jogue com a turma', 'Jogue solo, passe o aparelho no modo local ou convide duas ou mais pessoas por código ou link. No online, o líder inicia a partida.', 'A → Z'],
       ['Escolha a palavra', 'A cada rodada, uma pessoa prepara a palavra e a categoria em segredo. Quem escolheu a palavra não dá palpites. No solo, o jogo sorteia a palavra.', 'PALAVRA'],
@@ -70,6 +77,7 @@
     xadrez: ['Mova a torre', 'Selecione a torre em A1 e escolha A4 para avançar em linha reta. As casas entre elas estão livres neste recorte.'],
     'jogo-da-memoria': ['Vire um par', 'Vire duas cartas para encontrar um par. Se forem diferentes, use Virar para baixo para continuar esta demonstração no seu ritmo.'],
     'jogo-da-velha': ['Complete a linha de X', 'Você é X. Escolha uma casa vazia para completar a linha do topo e vencer esta demonstração.'],
+    uno: ['Responda à compra acumulada', 'A mesa tem um +4. Escolha a carta que pode responder, seguindo a regra da casa. Esta demonstração não altera a partida.'],
     forca: ['Experimente uma letra', 'A palavra é GATO. Toque em A no teclado para completar G _ T O. Este exercício não altera a partida.'],
     stop: ['Experimente uma resposta', 'Neste exercício, a letra é B e a categoria é Animal. Digite Baleia para conhecer o preenchimento. Não altera uma partida real.'],
     blackjack: ['Experimente pedir e parar', 'Você começa com 16. Peça uma carta ou pare para comparar sua mão com um dealer de 19. Esta é só uma demonstração, sem alterar suas partidas.']
@@ -291,6 +299,8 @@
           feedback.textContent = i === 2 ? 'Três X na horizontal: você venceu! Linhas verticais e diagonais também valem.' : 'Você marcou uma casa, mas não completou três. Tente novamente: a casa livre no topo à direita fecha a linha de X.';
         };
       });
+    } else if(game === 'uno') {
+      stage.append(button('+2', () => { feedback.textContent = 'O +2 não pode responder a +4. Escolha outro +4 ou compre o total acumulado.'; }), button('+4', () => { feedback.textContent = 'Isso! +4 pode responder a +4: a compra acumulada agora é de oito cartas.'; }));
     } else if(game === 'forca') {
       stage.className='pt-forca';
       const word=document.createElement('strong');word.textContent='G _ T O';

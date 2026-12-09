@@ -18,12 +18,15 @@ Hub de jogos para jogar com amigos ou contra o computador. Jogue pelo navegador,
 | **Jogo da Velha** | Faça três em linha, coluna ou diagonal. | Online (P2P), contra o computador e 2 jogadores locais |
 | **Forca** | Descubra palavras com teclado de A a Z na tela e escolha de palavra em rodízio. | Solo, 2 jogadores locais e online em grupo |
 | **Stop (Adedonha)** | Uma letra e 12 categorias por rodada, com revisão e votação. | Online em grupo |
+| **Uno** | Combine cores e símbolos, acumule +2/+4 e termine suas cartas. | Online em grupo (2–6) e contra o computador |
 
 No Blackjack online, cada pessoa joga uma mão e enfrenta diretamente a outra: vence quem chegar mais perto de 21 sem estourar; o dealer não participa. No 2 jogadores locais, as duas mãos enfrentam o dealer e também são comparadas entre si. Contra o computador, você joga contra o dealer. Nos modos com dealer, ele compra até chegar a 17 e para com qualquer 17, inclusive com ás valendo 11.
 
+Regras e limites do Uno: [uno/README.md](uno/README.md). A compra acumulada segue a regra da casa definida para o Prisma.
+
 ## Telas antes da partida
 
-Os dez jogos usam `prisma-pregame.css` para menus, configuração e convites: mesmas dimensões de cartões, campos e botões, tipografia e organização de ações. A ordem é Online, Contra o computador e 2 jogadores; a Forca usa Solo no lugar de computador, e Stop oferece somente Online. Formulários e convites usam os mesmos nomes, preservando opções específicas de cada jogo. Os estilos são limitados à classe `prisma-pregame`, sem alcançar os tabuleiros ou resultados.
+Os onze jogos usam `prisma-pregame.css` para menus, configuração e convites: mesmas dimensões de cartões, campos e botões, tipografia e organização de ações. A ordem é Online, Contra o computador e 2 jogadores; a Forca usa Solo no lugar de computador, e Stop oferece somente Online. Formulários e convites usam os mesmos nomes, preservando opções específicas de cada jogo. Os estilos são limitados à classe `prisma-pregame`, sem alcançar os tabuleiros ou resultados.
 
 ## Padrões comuns
 
@@ -31,7 +34,7 @@ Nomenclatura, conexão, retomada e efeitos seguem [Padrões do Prisma](docs/padr
 
 ## Recursos de uso
 
-- Tutoriais com regras e demonstração prática nos dez jogos.
+- Tutoriais com regras e demonstração prática nos onze jogos.
 - Indicação simples da vez; a última jogada permanece visível por 1,4 s antes da animação de resultado (2 s) e do popup de revanche/saída.
 - No online, pedido e aceite de revanche entre os participantes.
 - Nome e opções de configuração lembrados neste navegador.

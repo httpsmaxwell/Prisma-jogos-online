@@ -115,7 +115,7 @@ h1{font-size:1.8rem}
 .game:hover,.game:active{transform:none;box-shadow:none}
 .game .cover{margin:0;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:0}
 .game h2{display:flex;align-items:center;justify-content:center;text-align:center;padding:9px 6px;font-size:.88rem;line-height:1.25;min-height:52px}
-.game-soon{display:flex;flex-direction:column;overflow:hidden;border:1px dashed var(--line);border-radius:14px;background:transparent;color:var(--muted);min-width:0;grid-column:span 2}
+.game-soon{display:flex;flex-direction:column;overflow:hidden;border:1px dashed var(--line);border-radius:14px;background:transparent;color:var(--muted);min-width:0}
 .game-soon-art{display:flex;align-items:center;justify-content:center;flex:1;min-height:0;font-size:2rem;opacity:.35}
 .game-soon h2{display:flex;align-items:center;justify-content:center;text-align:center;margin:0;padding:9px 6px;font-size:.88rem;line-height:1.25;min-height:52px;font-weight:500}
 .app-actions--bottom{justify-content:center;margin:24px auto 0}
@@ -203,6 +203,15 @@ const GAMES = [
     capa: 'stop/img/capa-v2.jpg',
     modos: ['Online'],
     icone: '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="5" width="19" height="24" rx="3"/><path d="M12 3h9v5h-9zM12 14h9M12 19h9M12 24h5"/></svg>'
+  },
+  {
+    nome: 'Uno',
+    desc: 'Combine cores e números para terminar suas cartas.',
+    url: 'uno/index.html',
+    cor: 'var(--p2)',
+    capa: 'uno/img/capa.svg',
+    modos: ['Online', 'Contra o computador'],
+    icone: '<span aria-hidden="true">▱</span>'
   },
   {
     nome: 'Forca',

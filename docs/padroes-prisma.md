@@ -1,6 +1,6 @@
 # Padrões do Prisma
 
-Referência de implementação dos dez jogos. Atualizada em 2026-12-09. As regras e o conteúdo de cada jogo continuam próprios; apresentação e comportamento de conexão devem seguir o mesmo contrato de experiência.
+Referência de implementação dos onze jogos. Atualizada em 2026-12-09. As regras e o conteúdo de cada jogo continuam próprios; apresentação e comportamento de conexão devem seguir o mesmo contrato de experiência.
 
 ## Nomes exibidos
 
@@ -35,7 +35,7 @@ Stop oferece apenas Online; Forca oferece Online, Solo e 2 jogadores. O catálog
 |---|---|
 | Blackjack, Damas, Xadrez, Jogo da Velha | `blackjack/room.mjs`, compartilhado pelos quatro |
 | Entre Pontos, Connect Four, Memória, Batalha Naval | Adaptadores PeerJS nos respectivos `index.html` |
-| Stop e Forca | `stop/room.mjs` e `forca/room.mjs`, com autenticação e snapshots individuais |
+| Stop, Forca e Uno | `stop/room.mjs`, `forca/room.mjs` e `uno/room.mjs`, com autenticação e snapshots individuais |
 
 Os três caminhos devem cumprir o contrato acima. Não unificar seus protocolos à força: salas em grupo, palavras secretas, frotas e mãos privadas exigem tratamento próprio. Todos usam as configurações ICE existentes. WebRTC e sinalização dependem da rede e dos serviços externos; o projeto não garante conectividade em qualquer NAT/rede móvel.
 
