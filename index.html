@@ -100,16 +100,31 @@ main{position:relative}
   .bar{position:absolute;top:0;right:0;margin:0}
   main{padding-top:0}
 }
-/* Layout compacto: duas colunas, capas 4:3 e modos visíveis */
-.games{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.game{padding:0;gap:0;overflow:hidden;border-radius:18px}
+/* Catálogo compacto: capa e nome, com o cartão inteiro clicável. */
+main{max-width:960px}
+.bar{position:absolute;top:8px;right:0;margin:0}
+header{text-align:left;margin-bottom:16px}
+.brand{display:flex;align-items:center;gap:10px;padding-right:104px;min-height:40px}
+.logo{width:38px;height:38px;margin:0;flex-shrink:0}
+h1{font-size:1.8rem}
+.tag{font-size:.85rem;margin-top:8px}
+.spectrum{display:none}
+.app-actions{justify-content:flex-start;margin-bottom:16px}
+.app-actions .pick-btn{font-size:.9rem;padding:9px 16px}
+.games{grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.game{padding:0;gap:0;overflow:hidden;border-radius:14px;min-width:0}
 .game .cover{margin:0;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:0}
-.game .ico,.game p{display:none}
-.game .modes{display:flex;flex-wrap:wrap;gap:4px;padding:6px 12px 8px}
-.game .modes span{font-size:.66rem;padding:2px 7px}
-.game h2{padding:10px 12px 0;font-size:.98rem;line-height:1.2}
-.game .play{margin-top:auto;padding:4px 12px 12px;font-size:.84rem}
-@media (max-width:360px){.game h2{font-size:.9rem}}
+.game h2{display:flex;align-items:center;justify-content:center;text-align:center;padding:9px 6px;font-size:.88rem;line-height:1.25;min-height:52px}
+.soon-note{padding:8px 10px;font-size:.8125rem}
+.app-actions--bottom{justify-content:center;margin:10px auto 0}
+.foot{margin-top:14px}
+@media (max-width:600px){
+  main{padding-top:0}
+  .bar{top:0}
+  .games{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+  .game h2{font-size:.8125rem;min-height:49px;padding:7px 4px}
+  .tag{font-size:.8125rem}
+}
 </style>
 <link rel="stylesheet" href="./prisma-preferences.css">
 </head>
@@ -121,6 +136,7 @@ main{position:relative}
   </div>
 
   <header>
+    <div class="brand">
     <svg class="logo" viewBox="0 0 128 128" fill="none" aria-hidden="true">
       <path d="M64 20 112 102H16Z" stroke="var(--fg)" stroke-width="7" stroke-linejoin="round"/>
       <path d="M8 74 44 62" stroke="var(--fg)" stroke-width="5" stroke-linecap="round"/>
@@ -128,6 +144,7 @@ main{position:relative}
       <path d="M64 20 40 102" stroke="var(--p2)" stroke-width="7" stroke-linecap="round"/>
     </svg>
     <h1>Prisma</h1>
+    </div>
     <p class="tag">Jogos para jogar com amigos ou contra o computador</p>
     <div class="spectrum" aria-hidden="true">
       <i style="background:var(--p2)"></i><i style="background:var(--p3)"></i><i style="background:var(--p4)"></i><i style="background:var(--p1)"></i>
@@ -144,7 +161,7 @@ main{position:relative}
         <circle cx="8.5" cy="15.5" r="1.4" fill="var(--p4)"/>
         <circle cx="15.5" cy="15.5" r="1.4" fill="var(--p1)"/>
       </svg>
-      <span>Escolher aleatoriamente</span>
+      <span>Aleatório</span>
     </button>
   </div>
 
@@ -268,11 +285,7 @@ const wrap = document.getElementById('games');
 wrap.innerHTML = GAMES.map((g, i) => `
   <a class="game" href="${g.url}" style="--accent:${g.cor};--i:${i}">
     <img class="cover" src="${g.capa}" alt="" loading="lazy" decoding="async">
-    <div class="ico">${g.icone}</div>
     <h2>${g.nome}</h2>
-    <p>${g.desc}</p>
-    <div class="modes">${g.modos.map(m => `<span>${m}</span>`).join('')}</div>
-    <div class="play"><span>Jogar</span><span aria-hidden="true">›</span></div>
   </a>`).join('');
 
 /* Roleta de escolha aleatória (FLIP fluido sem vazar da janela) */
