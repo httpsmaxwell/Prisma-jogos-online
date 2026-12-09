@@ -5,7 +5,7 @@ const PROTOCOL = 'prisma-uno-1';
 const SESSION = 'prisma_uno_session_';
 const VALID_ROOM = /^uno-[a-z0-9]{7}$/;
 const UUID = /^[a-f0-9-]{36}$/;
-const COMMANDS = new Set(['configure','start','play','draw','pass','uno','catch','rematch']);
+const COMMANDS = new Set(['configure','start','play','draw','pass','uno','catch','rematch','remove']);
 const copy = value => structuredClone(value);
 const nameOf = value => String(value || '').trim().slice(0,20) || 'Jogador';
 const noop = () => {};
@@ -78,7 +78,7 @@ export function connectUno(options = {}) {
   let recoveryPending=false;
   let lastError = '', pendingSnapshot = false, urgentQueued = false, generation = 0;
   let roster = new Map((saved?.roster || []).filter(entry => UUID.test(entry.id || '')).map(entry => [entry.id,entry]));
-  const channels = new Map(), timers = new Set();
+  const channels = new Map(), channelSeen = new Map(), timers = new Set();
   const publishWaiters = new Set();
   const appliedAcks = new Map(), ackWaiters = new Set();
   let tickTimer, heartbeatTimer, retryTimer, electionTimer, publishTimer, watchdogTimer;
@@ -169,7 +169,7 @@ export function connectUno(options = {}) {
   }
   function normalizeCommand(command) {
     if (!command || !COMMANDS.has(command.type))return null;
-    const fields={configure:['config'],start:[],play:['round','cardId','color','uno'],draw:['round'],pass:['round'],uno:['round'],catch:['round'],rematch:[]};
+    const fields={configure:['config'],start:[],play:['round','cardId','color','uno'],draw:['round'],pass:['round'],uno:['round'],catch:['round'],rematch:[],remove:['playerId']};
     const out={type:command.type};
     for(const key of ['matchId','roundId'])if(typeof command[key]==='string')out[key]=command[key];
     for(const key of fields[command.type])if(Object.hasOwn(command,key))out[key]=copy(command[key]);
@@ -183,7 +183,7 @@ export function connectUno(options = {}) {
     const remove=() => {
       alive=false;cancel(authTimer);if(!bound)status('');
       if (!bound || channels.get(bound)!==connection) return;
-      channels.delete(bound);
+      channels.delete(bound);channelSeen.delete(bound);
       for(const check of ackWaiters)check();
       const entry=roster.get(bound); if (entry) entry.online=false;
       apply(bound,{type:'presence',online:false});
@@ -212,12 +212,13 @@ export function connectUno(options = {}) {
             roster.set(packet.id,{id:packet.id,name:nameOf(packet.name),peerId:packet.peerId,publicKey:packet.publicKey,
               authHash,order:Math.max(-1,...rosterList().map(member=>member.order))+1,lastSeq:0,online:true});
           }
-          bound=packet.id;cancel(authTimer);
+          bound=packet.id;channelSeen.set(bound,activityClock());cancel(authTimer);
           const previous=channels.get(bound);channels.set(bound,connection);appliedAcks.delete(bound);previous?.close();
           const member=roster.get(bound);member.online=true;member.peerId=packet.peerId;
           engine.dispatch(bound,{type:'presence',online:true},now());status('');
           schedulePublish(true);return;
         }
+        channelSeen.set(bound,activityClock());
         if (packet.type==='bye') {
           const member=roster.get(bound);if(member)member.online=false;
           apply(bound,{type:'leave'});connection.close();return;
@@ -247,7 +248,11 @@ export function connectUno(options = {}) {
   function armLeader() {
     clearInterval(tickTimer);clearInterval(heartbeatTimer);
     tickTimer=setInterval(() => {if (!closed && authority && engine.tick(now())) schedulePublish(true);},250);
-    heartbeatTimer=setInterval(() => schedulePublish(true),4500);
+    heartbeatTimer=setInterval(() => {
+      if(closed || !authority)return;
+      for(const [id,channel] of channels){if(activityClock()-(channelSeen.get(id)??activityClock())>15000){channels.delete(id);channelSeen.delete(id);const member=roster.get(id);if(member)member.online=false;engine.dispatch(id,{type:'presence',online:false},now());channel.close();for(const check of ackWaiters)check();}}
+      schedulePublish(true);
+    },4500);
   }
   async function becomeLeader() {
     authority=true;leaderId=identity.id;term++;
@@ -396,7 +401,7 @@ export function connectUno(options = {}) {
     for (const timer of timers)clearTimeout(timer);timers.clear();
     clearInterval(tickTimer);clearInterval(heartbeatTimer);clearInterval(watchdogTimer);
     for(const resolve of publishWaiters)resolve();publishWaiters.clear();
-    for (const channel of channels.values())channel.close();channels.clear();
+    for (const channel of channels.values())channel.close();channels.clear();channelSeen.clear();
     server?.close();anchor?.destroy();nodePeer?.destroy();setConnected(false);
     if (clear) clearUnoSession(room,storage);
     onStatus('Você saiu da sala.');

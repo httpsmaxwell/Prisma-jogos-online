@@ -75,3 +75,9 @@ dialog{background:var(--card);color:var(--fg);border:1px solid var(--line);borde
 @media(max-height:620px){.piles{margin:8px 0}.table{padding-top:8px}}
 .colors button{min-height:56px;border:3px solid #fbfaf6;font-weight:800;box-shadow:0 2px 6px #0003}
 .colors [data-color=red]{background:#ad292b;color:#fff}.colors [data-color=blue]{background:#205ba4;color:#fff}.colors [data-color=green]{background:#236b48;color:#fff}.colors [data-color=yellow]{background:#e7b83e;color:#211d12}
+/* Mesa compacta e sinais estáticos: destaque apenas onde há uma ação. */
+.opponents{flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;padding:3px 3px 8px;gap:8px;scroll-snap-type:x proximity}
+.opponent{flex:0 0 100px;min-width:0;max-width:120px;scroll-snap-align:start}.opponent strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.opponent.active,.card-back.draw-hint:not(:disabled),#uno.pulse,#catch:not(.hide){animation:none}.discard-wrap{box-shadow:none}.opponent.active{box-shadow:none;border-width:2px;padding:7px 9px}
+.absences:empty{display:none}.absence-row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:10px;border:1px solid var(--line);border-radius:12px;margin:10px 0;font-size:.8rem}.absence-row button{font-size:.8rem;min-height:44px}.house-rules{margin-top:20px;padding:14px 0;border-block:1px solid var(--line);font-size:.85rem;color:var(--muted)}.house-rules summary{cursor:pointer;color:var(--fg)}.house-rules p{line-height:1.55;margin-top:12px}#computer-options select{width:100%}#result-dialog .hint{overflow-wrap:anywhere}
+.opponent{flex-basis:120px}.opponent strong{font-size:.82rem}

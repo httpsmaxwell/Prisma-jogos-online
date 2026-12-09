@@ -39,9 +39,9 @@
     uno: ['Uno', [
       ['Termine suas cartas', 'Cada pessoa começa com sete cartas. Combine a cor ou o símbolo da carta da mesa. Toque numa carta e confirme com outro toque. Os coringas permitem escolher a próxima cor.', '7 → 0'],
       ['Mude o rumo da mesa', 'Bloquear pula o próximo jogador. Inverter muda o sentido; com duas pessoas, também pula o adversário. O coringa comum troca a cor e o +4 troca a cor e soma quatro à compra.', '⊘ ⇄'],
-      ['Acumule as compras', 'Nesta regra da casa, +2 pode responder a +2. +4 pode responder a +2 ou +4. +2 nunca responde a +4. Sem responder, compre o total acumulado e perca a vez. O +4 pode ser usado sem desafio.', '+2 → +4'],
-      ['Compre ou chame UNO', 'Se não jogar, compre uma carta. Se ela servir, você pode jogá-la ou passar. Com uma carta restante, toque em UNO! antes da próxima ação. Quem esquecer pode ser denunciado e compra duas cartas.', 'UNO!'],
-      ['Convide e jogue novamente', 'Online comporta de duas a seis pessoas por link, código ou QR Code. O líder inicia a partida. No final, todos precisam aceitar a revanche. Contra o computador, você joga com três adversários.', '2–6']
+      ['Acumule as compras', 'Nesta regra da casa, +2 pode responder a +2. +4 pode responder a +2 ou +4. +2 nunca responde a +4. Sem responder, compre o total acumulado e perca a vez. O +4 pode ser usado sem desafio. A última carta vence imediatamente, inclusive +2 ou +4.', '+2 → +4'],
+      ['Compre ou chame UNO', 'Se não jogar, compre uma carta. Se ela servir, você pode jogá-la ou passar. Com duas cartas, você pode armar UNO! antes de jogar. Ou toque no botão ao ficar com uma, antes da próxima ação. Quem esquecer pode ser denunciado e compra duas cartas.', 'UNO!'],
+      ['Convide e jogue novamente', 'Online comporta de duas a seis pessoas por link, código ou QR Code. O líder inicia a partida. No final, todos precisam aceitar a revanche. Uma queda pausa a mesa; após 30 segundos, o líder pode encerrar a participação do ausente. Contra o computador, escolha de um a cinco adversários e a dificuldade.', '2–6']
     ]],
     forca: ['Forca', [
       ['Jogue com a turma', 'Jogue solo, passe o aparelho no modo local ou convide duas ou mais pessoas por código ou link. No online, o líder inicia a partida.', 'A → Z'],

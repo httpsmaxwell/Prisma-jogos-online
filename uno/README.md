@@ -1,6 +1,6 @@
 # Uno — Prisma
 
-Modos Online (2–6 pessoas) e Contra o computador (três adversários). Sem build, servido por HTTP. Interface e motor independentes dos outros jogos.
+Modos Online (2–6 pessoas) e Contra o computador (um a cinco adversários; Fácil, Médio ou Difícil). Sem build, servido por HTTP. Interface e motor independentes dos outros jogos.
 
 ## Regras implementadas
 
@@ -17,7 +17,7 @@ Transporte de grupo adaptado de forca/room.mjs, com protocolo prisma-uno-1, pref
 
 Cada convidado recebe somente sua mão e contagens dos demais. Checkpoint público não contém mãos nem ordem de compra. O anfitrião executa o motor e, por isso, é confiável por pressuposto; isso não protege contra anfitrião modificado. Snapshot privado fica somente no armazenamento de sessão do anfitrião.
 
-Reconexão do convidado preserva a partida; enquanto houver participante desconectado, a jogada aguarda retomada ou saída explícita. Recarregar o anfitrião recupera seu checkpoint privado. Se o líder abandonar a sala e a liderança migrar para um convidado sem checkpoint privado, a turma volta ao lobby para iniciar outra partida: não se inventam cartas nem se divulgam mãos para permitir migração.
+Reconexão do convidado preserva a partida; enquanto houver participante desconectado, a jogada aguarda retomada ou saída explícita. Após 30 segundos de desconexão durante partida/resultado, o líder pode encerrar manualmente sua participação; no lobby, pode removê-lo antes de iniciar. Ninguém é removido automaticamente por trocar de aplicativo. O motor e o botão de início exigem todos os participantes conectados. Recarregar o anfitrião recupera seu checkpoint privado. Se o líder abandonar a sala e a liderança migrar para um convidado sem checkpoint privado, a turma volta ao lobby para iniciar outra partida: não se inventam cartas nem se divulgam mãos para permitir migração.
 
 ## Interface e computadores (2026-12-09)
 
@@ -27,7 +27,7 @@ Reconexão do convidado preserva a partida; enquanto houver participante descone
 - Linha de dica acima da mão diz o que fazer (jogar, comprar, responder à compra acumulada, passar).
 - UNO! pode ser armado com duas cartas, na sua vez, e a jogada já sai com UNO. Com uma carta e ainda sem chamar, o botão pulsa. O protocolo online já aceitava o campo `uno` na jogada.
 - Adversários mostram um leque com a quantidade de cartas e destacam UNO; o monte mostra quantas cartas restam. Vibração curta e título da aba avisam a sua vez. Movimento respeita a preferência por reduzir animações.
-- Computadores (bot.mjs): guardam coringas, usam +2/+4/bloquear sob ameaça de UNO, escolhem a cor que mais têm e às vezes esquecem de chamar UNO (85% de acerto), o que torna a denúncia útil. Pensam entre 0,9 e 1,5 s.
+- Computadores (bot.mjs), no nível Médio: guardam coringas, usam +2/+4/bloquear sob ameaça de UNO, escolhem a cor que mais têm e às vezes esquecem de chamar UNO (85% de acerto), o que torna a denúncia útil. Pensam entre 0,9 e 1,5 s.
 - Correção: quem saía na própria vez fazia a vez voltar ao primeiro jogador da lista em vez do seguinte.
 
 ## Arquivos
@@ -40,3 +40,16 @@ Reconexão do convidado preserva a partida; enquanto houver participante descone
 - img/capa.svg: capa vetorial no estilo do catálogo.
 
 Tutorial integrado ao prisma-tutorial.js.
+
+## Melhorias de continuidade e UX — 2026-12-09
+
+- Voltar encerra também engine e timers do computador, mantendo a etapa anterior sem retorno forçado à partida.
+- Revanche informa aceites e nomes pendentes. O jogador inicial alterna. Ausente pode ser removido pelo líder após o prazo de reconexão, permitindo continuar; se restar uma pessoa, o resultado explica vitória por saída.
+- As cartas de quem sai são devolvidas e embaralhadas no monte. Jogador removido não pode voltar durante a mesma partida.
+- Adversários em faixa horizontal compacta; pulsos repetidos substituídos por destaques estáticos. Última jogada por 1,4s, celebração por 2s e só então popup, usando os tempos compartilhados.
+- Computador permite de 1 a 5 bots, com opções lembradas no navegador. Fácil escolhe cartas legais aleatórias e esquece UNO com maior frequência; Médio mantém a estratégia; Difícil usa estratégia e denuncia/chama UNO com maior consistência. Todos enxergam somente a própria mão.
+- Regras da casa disponíveis no lobby e tutorial atualizado para UNO antecipado, +4 livre e vitória com carta de compra.
+- Hash malformado não impede abrir o jogo. Checkpoints privados têm validação de cartas/IDs e formato.
+- Se o monte não puder ser reabastecido, a compra informa a quantidade real; não reutiliza uma carta antiga como comprada. Se todos passarem consecutivamente sem conseguir comprar, encerra em empate.
+- Migração sem checkpoint privado continua voltando ao lobby com explicação. Continuidade perfeita sem expor mãos requer uma solução própria e não é prometida por esta atualização.
+- O líder acompanha confirmações de estado dos convidados: um canal sem resposta por mais de 15 segundos é marcado como desconectado. O prazo de 30 segundos para saída manual começa após essa detecção, sem expulsão automática.
