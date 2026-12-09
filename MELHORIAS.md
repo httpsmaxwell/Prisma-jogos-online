@@ -25,3 +25,12 @@
 - Testes da lógica em `jogo-da-velha/game.test.mjs` (`node --test jogo-da-velha/game.test.mjs`).
 - Testado localmente nos modos 2 jogadores e contra o computador (lógica); o modo online (PeerJS) não foi testado nesta rodada. Não publicado.
 - Capa do Jogo da Velha refeita no padrão dos demais (ilustração plana em fundo creme, 1376×768, `img/og.jpg`), com metas Open Graph/Twitter e apple-touch-icon no `index.html`; o catálogo usa o novo arquivo e o `capa.svg` provisório foi removido.
+
+## Uno — 2026-12-09
+- Visual das cartas refeito (índices nos cantos, símbolo de cor, coringa de quatro cores), cor ativa em destaque, mão ordenada com cartas jogáveis elevadas, dicas de jogada, leque de cartas dos adversários e contagem do monte.
+- UNO! armável antes da penúltima carta; protocolo online inalterado.
+- Computadores mais estratégicos (`uno/bot.mjs`), com chance de esquecer UNO.
+- Correção da vez quando o jogador da vez sai da partida.
+- Testes do motor e dos bots em `uno/game.test.mjs` (11 testes, incluindo 40 partidas simuladas).
+- Não testado no navegador nem online (PeerJS) nesta rodada. Não publicado.
+

@@ -15,7 +15,7 @@ function build(s,random){
  if(cmd.type==='join'){if(p){p.online=true;p.left=false;bump();return {ok:true,changed:true};}if(s.phase!=='lobby'||active().length>=6)return bad('A sala está cheia ou a partida já começou.');s.players.push({id,name:clean(cmd.name),online:true});bump();return {ok:true,changed:true};}
  if(!p)return bad('Jogador não encontrado.');
  if(cmd.type==='presence'){if(p.online!==!!cmd.online){p.online=!!cmd.online;bump();}return {ok:true,changed:true};}
- if(cmd.type==='leave'){p.online=false;p.left=true;if(s.phase==='playing'){if(s.turnId===id){s.drawn=null;advance();}if(active().length<2){s.phase='finished';s.winnerId=active()[0]?.id||null;s.message='A partida terminou após a saída de um jogador.';}}bump();return {ok:true,changed:true};}
+ if(cmd.type==='leave'){if(s.phase==='playing'&&s.turnId===id){s.drawn=null;advance();}if(s.unoId===id)s.unoId=null;p.online=false;p.left=true;if(s.phase==='playing'&&active().length<2){s.phase='finished';s.winnerId=active()[0]?.id||null;s.message='A partida terminou após a saída de um jogador.';}bump();return {ok:true,changed:true};}
  if(cmd.type==='configure'){if(id!==s.leaderId||s.phase!=='lobby')return bad('Só o líder configura a sala.');s.config={mode:cmd.config?.mode==='computer'?'computer':'online'};bump();return {ok:true,changed:true};}
  if(cmd.type==='start'){if(id!==s.leaderId||s.phase!=='lobby'||active().filter(p=>p.online).length<2)return bad('São necessários pelo menos dois jogadores conectados.');start();bump();return {ok:true,changed:true};}
  if(cmd.type==='rematch'){if(s.phase!=='finished')return bad('A partida ainda não terminou.');if(!s.rematchVotes.includes(id))s.rematchVotes.push(id);if(active().length>=2&&active().every(p=>p.online&&s.rematchVotes.includes(p.id)))start();bump();return {ok:true,changed:true};}
@@ -31,8 +31,11 @@ function build(s,random){
  if(card.value==='draw2'||card.value==='draw4'){s.pending+=card.value==='draw2'?2:4;s.pendingType=card.value;}
  if(card.value==='reverse')s.direction*=-1;
  s.message=p.name+' jogou '+({skip:'bloquear',reverse:'inverter',draw2:'+2',draw4:'+4',wild:'coringa'}[card.value]||card.value)+'.';
- if(!hand.length){s.phase='finished';s.winnerId=id;s.message=p.name+' venceu!';}else{if(hand.length===1&&!cmd.uno)s.unoId=id;advance(card.value==='skip'||(card.value==='reverse'&&active().length===2)?2:1);}bump();return {ok:true,changed:true};
+ if(!hand.length){s.phase='finished';s.winnerId=id;s.message=p.name+' venceu!';}else{if(hand.length===1){if(cmd.uno)s.message+=' UNO!';else s.unoId=id;}advance(card.value==='skip'||(card.value==='reverse'&&active().length===2)?2:1);}bump();return {ok:true,changed:true};
  }
  function view(id,now=Date.now()){const hand=copy(s.hands[id]||[]),v={...copy(s),now,hand,top:copy(s.discard.at(-1)||null),deckCount:s.deck.length,players:active().map(p=>({...copy(p),count:s.hands[p.id]?.length||0})),playableIds:hand.filter(c=>playable(c)&&(!s.drawn||s.drawn===c.id)).map(c=>c.id)};delete v.hands;delete v.deck;delete v.discard;return v;}
  return {dispatch,view,tick:()=>false,checkpoint:()=>copy(s),recoveryCheckpoint:()=>{const out=copy(s);delete out.hands;delete out.deck;delete out.discard;out.redacted=true;return out;},migrateLeader(id){s.leaderId=id;bump();}};
 }
+
+const VALUE_ORDER=['0','1','2','3','4','5','6','7','8','9','skip','reverse','draw2','wild','draw4'];
+export function sortHand(hand){const rank=c=>COLORS.indexOf(c.color)<0?COLORS.length:COLORS.indexOf(c.color);return [...hand].sort((a,b)=>rank(a)-rank(b)||VALUE_ORDER.indexOf(a.value)-VALUE_ORDER.indexOf(b.value));}
