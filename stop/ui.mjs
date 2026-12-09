@@ -447,8 +447,8 @@ function renderFinal() {
         celebration?.remove();celebration=null;
         if(stillFinal() && !document.hidden){finalShown=true;$('reopen-result').classList.remove('hide');if(!$('result-dialog').open)$('result-dialog').showModal();}
         else finalKey='';
-      },2000);
-    },1400);
+      },window.PrismaFeedback?.celebrationMs ?? 2000);
+    },window.PrismaFeedback?.lastMoveMs ?? 1400);
   }
 }
 function cancelFinal(reset=false){

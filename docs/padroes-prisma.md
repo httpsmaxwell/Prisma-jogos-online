@@ -1,0 +1,57 @@
+# Padrões do Prisma
+
+Referência de implementação dos dez jogos. Atualizada em 2026-12-09. As regras e o conteúdo de cada jogo continuam próprios; apresentação e comportamento de conexão devem seguir o mesmo contrato de experiência.
+
+## Nomes exibidos
+
+| Função | Nome |
+|---|---|
+| Jogar por convite | Online |
+| Adversário controlado pelo jogo | Contra o computador |
+| Nome do adversário automático no placar | Computador |
+| Duas pessoas no mesmo aparelho | 2 jogadores |
+| Palavra sorteada sem adversário na Forca | Solo |
+| Registrar sala | Criar sala |
+| Usar um convite | Entrar na sala |
+| Compartilhar convite | Enviar convite |
+| Copiar URL | Copiar link |
+| Jogador inicial do aparelho | Seu nome ou Jogador 1 no modo local |
+
+Stop oferece apenas Online; Forca oferece Online, Solo e 2 jogadores. O catálogo usa os mesmos nomes completos, sem Contra IA, 2P ou Multiplayer. Identificadores internos, protocolos existentes e nomes escolhidos pelo próprio usuário não devem ser reescritos por essa regra.
+
+## Conexão
+
+- Entrada e retomada têm prazo total de 25 segundos. Abrir o canal de dados não basta: o primeiro estado da partida precisa chegar. Cada tentativa pode ter um prazo menor.
+- Ao vencer o prazo, encerrar tentativas pendentes e apresentar erro claro com nova tentativa disponível. Não permanecer em Conectando indefinidamente.
+- Retornar do aplicativo de convite tenta recuperar sinalização/canal; canal saudável não é recriado e partida não é reiniciada.
+- Callbacks de pares/canais antigos devem ser ignorados. Uma autenticação encerrada durante uma operação assíncrona não pode acrescentar participante fantasma.
+- Só confirmar recuperação após estado válido ou publicação bem-sucedida. Limpar o aviso de conexão correspondente, preservando avisos diferentes, como penalidades.
+- Reutilizar código e identidade/chave da mesma sessão ao tentar novamente. Finalizar temporizadores e observadores ao sair.
+- Canal silencioso: nos duelos modulares, heartbeat é negociado antes de aplicar watchdog, preservando compatibilidade com clientes antigos. Stop/Forca usam snapshots autenticados e seu próprio watchdog.
+
+### Implementações atuais
+
+| Jogos | Transporte |
+|---|---|
+| Blackjack, Damas, Xadrez, Jogo da Velha | `blackjack/room.mjs`, compartilhado pelos quatro |
+| Entre Pontos, Connect Four, Memória, Batalha Naval | Adaptadores PeerJS nos respectivos `index.html` |
+| Stop e Forca | `stop/room.mjs` e `forca/room.mjs`, com autenticação e snapshots individuais |
+
+Os três caminhos devem cumprir o contrato acima. Não unificar seus protocolos à força: salas em grupo, palavras secretas, frotas e mãos privadas exigem tratamento próprio. Todos usam as configurações ICE existentes. WebRTC e sinalização dependem da rede e dos serviços externos; o projeto não garante conectividade em qualquer NAT/rede móvel.
+
+## Apresentação e efeitos
+
+- `prisma-pregame.css` limita a padronização a menus, formulários e convites.
+- `prisma-feedback.js` define `lastMoveMs: 1400` e `celebrationMs: 2000`. A última jogada permanece visível, depois vem a celebração e então o popup de resultado/revanche.
+- Oito jogos usam `tabuleiro/match-ui.js`; Stop/Forca usam os mesmos tempos nas suas sequências. Não disparar confete, abalo ou resultado extra antes da sequência compartilhada. Efeitos de uma jogada correta/incorreta continuam próprios de cada jogo.
+- Respeitar `prefers-reduced-motion`. Movimento não pode ser condição para a partida funcionar.
+- Campos de nome não recebem foco automático; palpites da Forca usam apenas o teclado A–Z da tela.
+- Testar temas claro/escuro e ausência de rolagem horizontal. Não alterar o significado das opções para obter aparência igual.
+
+## Verificação reproduzível
+
+- Testes Node: `node --test` com os arquivos `*.test.mjs` do projeto. Não é necessário instalar dependências para essas suítes.
+- `scripts/audit-browser.cjs`: servidor local temporário, navegação nos dez jogos, capturas, erros JavaScript e geometria. Bloqueia serviços externos: não valida online.
+- `scripts/audit-online.cjs`: PeerJS real em dois contextos isolados; cria sala, entra por link e recarrega convidado. Para entrada manual, use `PRISMA_ENTRY=code`; `PRISMA_GAMES` aceita lista de pastas separadas por vírgula. No Naval, confirma as duas frotas antes de avaliar a partida.
+- Ambos recebem três argumentos: caminho do módulo Playwright instalado, executável Chromium instalado e diretório de artefatos. Não instalar pacotes nem codificar caminhos pessoais no programa. Em ambientes que bloqueiam loopback, a execução local exige autorização para sair dessa restrição.
+- Evidência em navegador no mesmo computador não equivale a aparelhos diferentes em redes diferentes. Separar os dois resultados no plano e nas respostas ao usuário.

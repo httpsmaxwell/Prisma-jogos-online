@@ -19,8 +19,9 @@ const plain=value=>String(value).normalize('NFD').replace(/[\u0300-\u036f]/g,'')
 function notice(message,warning=false){clearTimeout(noticeTimer);text('notice',message);$('notice').classList.toggle('hide',!message);$('notice').classList.toggle('warning',warning);if(message&&!warning)noticeTimer=setTimeout(()=>notice(''),3500);}
 function recovered(){if(connectionError && $('notice').textContent===connectionError)notice('');connectionError='';}
 function show(id){
+  const inviteCode=roomCode || (id==='join' && /^forca-[a-z0-9]{7}$/.test($('join-code').value)?$('join-code').value:'');
   screen=id;screens.forEach(value=>$(value).classList.toggle('hide',value!==id));document.querySelector('main').classList.toggle('playing',id==='game');
-  if(navReady&&!navApplying){const old=history.state?.forcaScreen;if(old?.token===navToken&&old.id===id)return;const replace=old?.id==='lobby'&&id==='game';if(!replace)navIndex++;try{history[replace?'replaceState':'pushState']({forcaScreen:{token:navToken,index:navIndex,id}},'',location.pathname+location.search+(roomCode?'#'+roomCode:''));}catch{navReady=false;}}
+  if(navReady&&!navApplying){const old=history.state?.forcaScreen;if(old?.token===navToken&&old.id===id)return;const replace=old?.id==='lobby'&&id==='game';if(!replace)navIndex++;try{history[replace?'replaceState':'pushState']({forcaScreen:{token:navToken,index:navIndex,id}},'',location.pathname+location.search+(inviteCode?'#'+inviteCode:''));}catch{navReady=false;}}
 }
 function setup(value){mode=value;$('second-player').classList.toggle('hide',value!=='local');$('name-two').required=value==='local';text('setup-title',value==='online'?'Partida online':value==='solo'?'Solo':'2 jogadores');text('create-button',value==='online'?'Criar sala':'Jogar');text('setup-help',value==='solo'?'Palavras sorteadas por categoria. Seis erros por palavra.':value==='local'?'Quem escolhe a palavra muda a cada rodada. Passe o aparelho quando o jogo pedir.':'Quem escolhe a palavra muda a cada rodada. Os demais jogam uma letra por turno.');show('setup');}
 function send(type,extra={}){
@@ -116,7 +117,7 @@ function cancelEnding(reset=false){clearTimeout(endingTimer);clearTimeout(popupT
 function renderEnding(){
   const finished=model.phase==='finished',key=model.matchId+':'+model.roundId+':'+model.phase;
   text('result-title',finished?'Ranking final':model.outcome==='won'?'Palavra descoberta!':'Fim das tentativas');text('result-word',model.word||'');
-  text('result-description',finished?'Confira o placar da partida.':model.outcome==='won'?'A turma descobriu a palavra antes dos seis erros.':'Quem escolheu a palavra ganhou 3 pontos.');
+  text('result-description',finished?'Confira o placar da partida.':model.outcome==='won'?'A turma descobriu a palavra antes dos seis erros.':mode==='solo'?'As seis tentativas acabaram. Você pode continuar na próxima palavra.':'Quem escolheu a palavra ganhou 3 pontos.');
   const ranking=model.ranking||[...model.players].sort((a,b)=>b.score-a.score).map((p,i)=>({...p,rank:i+1}));
   $('ranking').replaceChildren(...ranking.map((player,index)=>{const row=el('li','');row.append(el('span','rank',(player.rank||index+1)+'º'),el('span','rank-name',player.name),el('strong','',(player.score||0)+' pts'));return row;}));
   text('next',finished?'Jogar novamente':'Próxima palavra');text('next-hint',room&&!leader()?'Aguardando o líder continuar.':finished?'Comece outra partida com a mesma turma.':'Quem escolhe a palavra muda na próxima rodada.');
@@ -126,8 +127,8 @@ function renderEnding(){
   endingTimer=setTimeout(()=>{
     if(!model||!['result','finished'].includes(model.phase)||document.hidden){endingKey='';return;}
     celebration=el('div','pm-celebration '+(model.outcome==='won'?'pm-win':'pm-loss'));celebration.setAttribute('role','status');celebration.append(el('span','pm-emblem',model.outcome==='won'?'★':'◇'),el('strong','',model.outcome==='won'?'Palavra descoberta!':'A palavra era '+(model.word||'')));document.body.append(celebration);
-    popupTimer=setTimeout(()=>{celebration?.remove();celebration=null;if(!model||!['result','finished'].includes(model.phase))return;resultReady=true;$('reopen-result').classList.remove('hide');if(!document.hidden&&!$('result-dialog').open)$('result-dialog').showModal();},1600);
-  },1400);
+    popupTimer=setTimeout(()=>{celebration?.remove();celebration=null;if(!model||!['result','finished'].includes(model.phase))return;resultReady=true;$('reopen-result').classList.remove('hide');if(!document.hidden&&!$('result-dialog').open)$('result-dialog').showModal();},window.PrismaFeedback?.celebrationMs ?? 2000);
+  },window.PrismaFeedback?.lastMoveMs ?? 1400);
 }
 function closeSession(leave=true){
   ++sessionGeneration;cancelEnding(true);unlocked='';

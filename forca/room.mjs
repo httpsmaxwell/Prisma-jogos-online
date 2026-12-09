@@ -75,6 +75,7 @@ export function connectHangman(options = {}) {
   let joinTimer=null,joinFailed=false;
   const handshakes=new WeakSet();
   let signalRetry=null,signalTimeout=null,signalAttempts=0;
+  let recoveryPending=false;
   let lastError = '', pendingSnapshot = false, urgentQueued = false, generation = 0;
   let roster = new Map((saved?.roster || []).filter(entry => UUID.test(entry.id || '')).map(entry => [entry.id,entry]));
   const channels = new Map(), timers = new Set();
@@ -85,9 +86,9 @@ export function connectHangman(options = {}) {
   const delay = (fn,ms) => { const id = setTimeout(() => {timers.delete(id);fn();},ms); timers.add(id); return id; };
   const cancel = timer => { if (timer) {clearTimeout(timer);timers.delete(timer);} };
   const status = text => { if (!closed) onStatus(text); };
-  const error = text => { if (!closed && lastError !== text) {lastError=text;onError(text);} };
+  const error = text => { if (!closed && lastError !== text) {lastError=text;recoveryPending=true;onError(text);} };
   const setConnected = value => { if (connected !== value) {connected=value;onConnection(value);} };
-  const recovered=()=>{if(lastError){lastError='';onRecovered();}};
+  const recovered=()=>{if(lastError || recoveryPending){lastError='';recoveryPending=false;onRecovered();}};
   const rosterList = () => [...roster.values()].sort((a,b) => a.order-b.order || a.id.localeCompare(b.id));
   const phase = () => authority && engine ? engine.view(identity.id,now()).phase : lastView?.phase || recovery?.phase || 'lobby';
   function persist() {
@@ -198,9 +199,11 @@ export function connectHangman(options = {}) {
           if (packet.type!=='hello' || packet.room!==room || packet.nonce!==nonce || !UUID.test(packet.id || '') ||
               packet.peerId!==connection.peer || typeof packet.key!=='string' || !/^[a-f0-9]{64}$/.test(packet.key) ||
               !packet.publicKey || !await verify(packet.proof,packet.publicKey)) {connection.close();return;}
+          if(!alive || closed || !authority || !connection.open)return;
           const proof=packet.proof.payload;
           if (proof.kind!=='hello' || proof.room!==room || proof.id!==packet.id || proof.nonce!==nonce || proof.peerId!==packet.peerId) {connection.close();return;}
           const authHash=await digest(packet.key), existing=roster.get(packet.id);
+          if(!alive || closed || !authority || !connection.open)return;
           if (existing && (existing.authHash!==authHash || pubFingerprint(existing.publicKey)!==pubFingerprint(packet.publicKey))) {connection.close();return;}
           if (phase()!=='lobby' && (!existing || !engine.view(identity.id,now()).players.some(player=>player.id===packet.id))) {
             await signedSend(connection,{kind:'rejected',message:'A partida já começou. Só quem já estava na sala pode retornar.'});delay(()=>connection.close(),120);return;
@@ -263,6 +266,7 @@ export function connectHangman(options = {}) {
     const self=roster.get(identity.id);if (self)self.online=true;
     engine.tick(now());armLeader();
     useView(engine.view(identity.id,now()));persist();
+    cancel(joinTimer);joinTimer=null;joinFailed=false;
     setConnected(true);onLeadership(true);lastError='';status('Você é o líder da sala.');onRoom(room);
     schedulePublish(true);
   }
@@ -291,7 +295,7 @@ export function connectHangman(options = {}) {
     });
   }
   function scheduleElection() {
-    if (closed || authority || !recovery || !roster.has(identity?.id) || electionTimer) return;
+    if (closed || joinFailed || authority || !recovery || !roster.has(identity?.id) || electionTimer) return;
     const members=rosterList().filter(member=>member.id!==leaderId && (member.online!==false || member.id===identity.id));
     let rank=members.findIndex(member=>member.id===identity.id);if(rank<0)rank=members.length;
     // The fixed signalling anchor is the authority lock. Deterministic backoff
@@ -360,6 +364,7 @@ export function connectHangman(options = {}) {
     connection.on('data',packet => {inbox=inbox.then(() => clientEnvelope(connection,packet,session)).catch(()=>{});});
     const ended=() => {
       if (!active()) return;cancel(timer);server=null;setConnected(false);connection.close();
+      if(!joinTimer && !joinFailed)armJoinTimeout();
       status('Reconectando à sala. Seu progresso será retomado.');retryJoin();scheduleElection();
     };
     connection.on('close',ended);connection.on('error',ended);
@@ -399,11 +404,12 @@ export function connectHangman(options = {}) {
     onStatus('Você saiu da sala.');
   }
   function armJoinTimeout(){
-    cancel(joinTimer);joinFailed=false;
-    if(creating || connected)return;
+    cancel(joinTimer);joinTimer=null;joinFailed=false;
+    if((creating && !recovery) || connected)return;
     joinTimer=delay(()=>{
+      joinTimer=null;
       if(closed || connected)return;
-      joinFailed=true;cancel(retryTimer);retryTimer=null;cancel(signalRetry);signalRetry=null;cancel(signalTimeout);
+      joinFailed=true;cancel(electionTimer);electionTimer=null;cancel(retryTimer);retryTimer=null;cancel(signalRetry);signalRetry=null;cancel(signalTimeout);
       const old=server;server=null;old?.close();setConnected(false);
       status('Não foi possível entrar na sala.');
       error('Não foi possível entrar na sala. Verifique o código, confirme se o anfitrião está com a sala aberta e tente de novo.');
@@ -485,16 +491,16 @@ export function connectHangman(options = {}) {
     },
     reconnect(){
       if(closed || leaving || !sign)return;
-      armJoinTimeout();lastError='';
-      if(!booted || nodePeer?.destroyed){signalAttempts=0;void openPlayer().catch(()=>retrySignal());return;}
+      lastError='';
+      if(!booted || nodePeer?.destroyed){armJoinTimeout();signalAttempts=0;void openPlayer().catch(()=>retrySignal());return;}
       if(authority){
-        if(anchor && !anchor.destroyed){if(anchor.disconnected)try{anchor.reconnect();}catch{}return;}
+        if(anchor && !anchor.destroyed){if(anchor.disconnected)try{anchor.reconnect();}catch{}schedulePublish(true);return;}
         if(engine){recovery=engine.recoveryCheckpoint();persist();}
         authority=false;anchor=null;anchorOpen=false;setConnected(false);onLeadership(false);
         clearInterval(tickTimer);clearInterval(heartbeatTimer);
       }
       if(nodePeer?.disconnected)try{nodePeer.reconnect();}catch{}
-      server?.close();server=null;setConnected(false);connectToLeader();scheduleElection();
+      server?.close();server=null;setConnected(false);armJoinTimeout();connectToLeader();scheduleElection();
     }
   };
   void boot().catch(() => error('Não consegui recuperar sua identidade. Volte ao menu e crie uma nova sala.'));

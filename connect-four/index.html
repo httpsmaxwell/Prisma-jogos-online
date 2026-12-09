@@ -132,6 +132,7 @@ canvas#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-in
 <script src="../prisma-party.js"></script>
 <script src="../prisma-navigation.js"></script>
 <link rel="stylesheet" href="../prisma-pregame.css">
+<script src="../prisma-feedback.js"></script>
 </head>
 <body>
 <main>
@@ -427,15 +428,7 @@ function effectsFor() {
     vibe(12);
   }
   lastCount = total;
-  if (st.over && !endShown) {
-    endShown = true;
-    if (st.draw) { sfxDraw(); vibe([30, 30, 30]); }
-    else if (!me || st.winner === me) {
-      sfxWin(); confetti(); vibe([45, 35, 70]);
-      boardEl.classList.add('shake');
-      setTimeout(() => boardEl.classList.remove('shake'), 600);
-    } else { sfxLose(); vibe(40); }
-  }
+  if (st.over && !endShown) endShown = true; // A sequência final é apresentada pelo componente compartilhado.
 }
 
 /* ---------- Tabuleiro ---------- */
@@ -728,13 +721,45 @@ function sendState() {
   });
 }
 
+/* Prazo total cobre sinalização, abertura do canal e primeiro estado da sala. */
+let guestEntryTimer = null, guestEntryExpired = false;
+function clearGuestEntry() { clearTimeout(guestEntryTimer); guestEntryTimer = null; }
+function beginGuestEntry() {
+  clearGuestEntry(); guestEntryExpired = false;
+  guestEntryTimer = setTimeout(() => {
+    guestEntryTimer = null; guestEntryExpired = true;
+    clearTimeout(connTimer); clearTimeout(openTimer); connTimer = openTimer = null;
+    const oldConnection = conn, oldPeer = peer; conn = null; peer = null;
+    try { oldConnection?.close(); } catch (e) {}
+    try { oldPeer?.destroy(); } catch (e) {}
+    $('invite-status').textContent = 'Não foi possível entrar na sala. Verifique o código e se o anfitrião continua na sala, e tente novamente.';
+    $('join-btn').disabled = false;
+    window.PrismaParty?.connection('left');
+  },25000);
+}
+function guestEntryReady() {
+  clearGuestEntry(); guestEntryExpired = false;
+  $('invite-status').textContent = ''; $('lobby-status').textContent = 'Sala pronta';
+  window.PrismaParty?.connection('connected');
+}
+function resumeClassicConnection() {
+  if (!peer || peer.destroyed) return;
+  if (peer.disconnected) { try { peer.reconnect(); } catch (e) {} }
+  if (!conn?.open && activeRoom?.guest && !guestEntryExpired && peer.open && !guestEntryTimer) attemptConnect(activeRoom.code,1);
+}
+addEventListener('pageshow',resumeClassicConnection);
+addEventListener('online',resumeClassicConnection);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')resumeClassicConnection();});
+
 function wire(c) {
   let connected = false;
   conn = c;
   c.on('open', () => {
+    if (conn !== c || connected) return;
     if (conn !== c) return;
     window.PrismaParty?.connection('connected');
     connected = true;
+    $('invite-status').textContent = ''; $('lobby-status').textContent = 'Sala pronta';
     clearTimeout(connTimer); connTimer = null;
     if (!isHost) {
       const g = ($('invite-name').value || '').trim() || 'Convidado(a)';
@@ -763,6 +788,7 @@ function wire(c) {
         rematch();
       }
     } else if (msg.t === 'state') {
+      guestEntryReady();
       clearTimeout(connTimer);
       st = msg.s; scores = msg.sc; names = msg.names;
       $('join-btn').disabled = false;
@@ -783,6 +809,7 @@ function wire(c) {
     $('rematch-btn').classList.add('hide');
   });
   c.on('error', () => {
+    if (conn !== c) return;
     window.PrismaParty?.connection('reconnecting');
     $('invite-status').textContent = 'Erro na conexão entre os jogadores.';
     $('join-btn').disabled = false;
@@ -790,13 +817,15 @@ function wire(c) {
 }
 
 function cleanupNetwork(preserveReturn = false) {
+  clearGuestEntry(); guestEntryExpired = false;
   if (!preserveReturn) roomReturn.clear();
   activeRoom = null;
   hostRoom.clear();
   clearTimeout(connTimer); clearTimeout(openTimer);
   connTimer = openTimer = null;
-  if (conn) { try { conn.close(); } catch (e) {} }
-  if (peer) { try { peer.destroy(); } catch (e) {} }
+  const oldConnection = conn, oldPeer = peer; conn = null; peer = null;
+  try { oldConnection?.close(); } catch (e) {}
+    try { oldPeer?.destroy(); } catch (e) {}
   conn = null; peer = null; isHost = false;
 }
 
@@ -820,7 +849,17 @@ function createRoom(retry = 0, restoring = null) {
 
   if (restoring?.position) { ({st,scores,names,starter} = restoring.position); }
   peer = new Peer(roomCode, PEER_CONFIG);
+  const currentPeer = peer;
+  openTimer = setTimeout(() => {
+    if (peer !== currentPeer || currentPeer.open) return;
+    peer = null; try { currentPeer.destroy(); } catch (e) {}
+    $('lobby-status').textContent = 'Não foi possível criar a sala. Confira a internet e tente novamente.';
+    $('copy-link').disabled = $('share-wa').disabled = true;
+  },9000);
   peer.on('open', pid => {
+    if (peer !== currentPeer) return;
+    clearTimeout(openTimer); openTimer = null;
+    if (conn?.open) { $('lobby-status').textContent = 'Sala pronta'; return; }
     activeRoom ??= {code:pid,name:hn};
     hostRoom.save(activeRoom);
     roomCode = pid;
@@ -830,12 +869,14 @@ function createRoom(retry = 0, restoring = null) {
     try { history.replaceState(history.state, '', '#' + pid); } catch (e) { location.hash = pid; }
   });
   peer.on('disconnected', () => {
+    if (peer !== currentPeer) return;
     if (!conn?.open) window.PrismaParty?.connection('reconnecting');
     if (!peer || peer.destroyed) return;
     $('lobby-status').textContent = 'Reconectando ao servidor de salas...';
     try { peer.reconnect(); } catch (e) { $('lobby-status').textContent = 'Conexão perdida. Tente novamente.'; }
   });
   peer.on('connection', c => {
+    if (peer !== currentPeer) return;
     const key = c.metadata?.resume;
     if (typeof key !== 'string' || !/^[a-f0-9-]{36}$/.test(key) ||
         (activeRoom?.key && activeRoom.key !== key) ||
@@ -851,6 +892,7 @@ function createRoom(retry = 0, restoring = null) {
     wire(c);
   });
   peer.on('error', err => {
+    if (peer !== currentPeer) return;
     if (err?.type === 'unavailable-id' && retry < 4) {
       const failedPeer = peer;
       if (restoring) {
@@ -881,11 +923,14 @@ function openInvite(code) {
 
 function attemptConnect(cd, attempt) {
   window.PrismaParty?.connection('reconnecting');
-  if (!peer || peer.destroyed) return;
-  if (conn) { try { conn.close(); } catch (e) {} conn = null; }
+  if (!peer || peer.destroyed || guestEntryExpired) return;
+  if (!guestEntryTimer) beginGuestEntry();
+  if (conn) { const old = conn; conn = null; try { old.close(); } catch (e) {} }
   $('invite-status').textContent = attempt === 1 ? 'Conectando à sala...' : `Tentando novamente (${attempt}/3)...`;
   wire(peer.connect(cd, {reliable:true,metadata:{resume:activeRoom?.key}}));
+  const attemptPeer = peer;
   connTimer = setTimeout(() => {
+    if (peer !== attemptPeer || guestEntryExpired) return;
     if (conn && conn.open) return;
     if (attempt < 3) attemptConnect(cd, attempt + 1);
     else { $('invite-status').textContent = 'Não consegui entrar. Confirme se o anfitrião ainda está na sala e tente o mesmo convite novamente.'; $('join-btn').disabled = false; }
@@ -896,17 +941,20 @@ function joinRoom(restoring = null) {
   const raw = ($('invite-code').value || roomCode || '');
   const cd = raw.trim().toLowerCase().replace(/[^a-z0-9-]/g, '');
   const gn = ($('invite-name').value || '').trim();
-  if (!cd) { $('invite-status').textContent = 'Digite o código da sala.'; $('invite-code').focus(); return; }
+  if (!/^connect-[a-z0-9]{7}$/.test(cd)) { $('invite-status').textContent = 'Confira o código da sala e tente novamente.'; $('invite-code').focus(); return; }
   if (!gn) { $('invite-status').textContent = 'Digite seu nome.'; $('invite-name').focus(); return; }
   if (typeof Peer === 'undefined') { $('invite-status').textContent = 'Sem conexão com o servidor.'; return; }
   saveName(gn);
+  const returning = restoring?.guest ? restoring : activeRoom?.guest && activeRoom.code === cd ? activeRoom : null;
   cleanupNetwork();
   mode = 'on'; me = 2; isHost = false; roomCode = cd;
-  activeRoom = restoring?.guest ? restoring : {code:cd,name:gn,guest:true,key:crypto.randomUUID()};
+  activeRoom = returning || {code:cd,name:gn,guest:true,key:crypto.randomUUID()};
   hostRoom.save(activeRoom);
   $('join-btn').disabled = true;
   $('invite-status').textContent = 'Conectando...';
   peer = new Peer(PEER_CONFIG);
+  const currentPeer = peer;
+  beginGuestEntry();
   openTimer = setTimeout(() => {
     if (peer && !peer.open) {
       cleanupNetwork();
@@ -915,11 +963,20 @@ function joinRoom(restoring = null) {
     }
   }, 9000);
   peer.on('open', () => {
+    if (peer !== currentPeer) return;
     clearTimeout(openTimer); openTimer = null;
     try { history.replaceState(history.state, '', '#' + cd); } catch (e) {}
+    if (conn?.open) return;
     attemptConnect(cd, 1);
   });
+  peer.on('disconnected', () => {
+    if (peer !== currentPeer) return;
+    if (!conn?.open && !guestEntryTimer) beginGuestEntry();
+    try { currentPeer.reconnect(); } catch (e) {}
+  });
   peer.on('error', err => {
+    if (peer !== currentPeer) return;
+    if (conn?.open) { resumeClassicConnection(); return; }
     if (err?.type === 'peer-unavailable' && connTimer) return;
     clearTimeout(openTimer); clearTimeout(connTimer);
     $('join-btn').disabled = false;
@@ -987,7 +1044,7 @@ $('start-btn').onclick = () => {
   }
   scores = [0, 0]; starter = 1;
   newGame();
-  $('meta').textContent = mode === 'ai' ? `Computador · ${({easy: 'Fácil', mid: 'Médio', hard: 'Difícil'})[level]}` : 'Local';
+  $('meta').textContent = mode === 'ai' ? `Contra o computador · ${({easy: 'Fácil', mid: 'Médio', hard: 'Difícil'})[level]}` : '2 jogadores';
   showScreen('game');
   render();
 };

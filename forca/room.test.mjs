@@ -12,7 +12,7 @@ class MemoryStorage {
 class Channel extends EventEmitter {
   open=false;closed=false;
   constructor(owner,peer,metadata){super();this.owner=owner;this.peer=peer;this.metadata=metadata;}
-  send(packet){if(!this.open)return;this.owner.sent.push({to:this.peer,packet:structuredClone(packet)});if(this.silent)return;queueMicrotask(()=>{if(this.other?.open)this.other.emit('data',structuredClone(packet));});}
+  send(packet){if(!this.open)return;this.owner.sent.push({to:this.peer,packet:structuredClone(packet)});if(this.silent)return;queueMicrotask(()=>{if(this.other?.open)this.other.emit('data',structuredClone(packet));if(packet.type==='hello' && Channel.closeHelloOnce){Channel.closeHelloOnce=false;queueMicrotask(()=>this.close());}});}
   close(){if(this.closed)return;this.closed=true;this.open=false;this.emit('close');this.other?.close();}
 }
 class FakePeer extends EventEmitter {
@@ -102,4 +102,72 @@ test('leader departure transfers the room without leaking the active secret',asy
   await until(()=>guests.filter(c=>c.room.isLeader).length===1 && guests.every(c=>c.room.connected && c.state.view?.phase==='choosing'),'sucessão segura',11000);
   assert(guests.every(c=>c.state.view.roundId!==oldRound));
   assert(guests.every(c=>!JSON.stringify(c.state.session.recovery).includes('JANELA')));
+});
+
+
+test('three online players complete rotating words, a loss, in-round reconnect and rematch',async t=>{
+ const host=participant({name:'Ana'}),clients=[host];cleanup(t,clients);await until(()=>host.room.connected,'líder');
+ clients.push(participant({name:'Beto',code:host.room.code}),participant({name:'Caio',code:host.room.code}));
+ await until(()=>clients.every(c=>c.state.view?.players.length===3),'grupo');
+ host.room.send({type:'configure',config:{rounds:3}});host.room.send({type:'start'});
+ const authors=[];
+ for(let round=1;round<=3;round++){
+  await until(()=>clients.every(c=>c.state.view?.phase==='choosing'&&c.state.view.round===round),'rodada');
+  const author=clients.find(c=>c.room.identity.id===host.state.view.authorId);authors.push(author.room.identity.id);
+  assert(author.room.send({type:'set-word',...context(author.state.view),word:'ÁGUA',category:'Natureza'}));
+  await until(()=>clients.every(c=>c.state.view?.phase==='guessing'),'palpites');
+  const letters=round===2?['B','C','D','E','F','H']:['A','G','U'];
+  for(let i=0;i<letters.length;i++){
+   const view=host.state.view,turn=clients.find(c=>c.room.identity.id===view.turnId);
+   if(round===1&&i===1){
+    const savedRound=view.roundId;turn.room.reconnect();await until(()=>turn.room.connected&&host.state.view.players.every(p=>p.online),'retorno');
+    assert.equal(host.state.view.roundId,savedRound);assert(host.state.view.guessedLetters.includes('A'));
+   }
+   const current=host.state.view,active=clients.find(c=>c.room.identity.id===current.turnId);
+   assert(active.room.send({type:'guess',...context(current),letter:letters[i]}));
+   await until(()=>clients.every(c=>c.state.view.guessedLetters.includes(letters[i])),'letra sincronizada');
+  }
+  assert(clients.every(c=>c.state.view.outcome===(round===2?'lost':'won')));
+  if(round<3)assert(host.room.send({type:'next',...context(host.state.view)}));
+ }
+ assert.equal(new Set(authors).size,3);assert(clients.every(c=>c.state.view.phase==='finished'));
+ const scores=host.state.view.ranking.map(p=>p.score);assert(clients.every(c=>JSON.stringify(c.state.view.ranking.map(p=>p.score))===JSON.stringify(scores)));
+ const old=host.state.view.matchId;assert(host.room.send({type:'rematch'}));await until(()=>clients.every(c=>c.state.view.phase==='lobby'&&c.state.view.matchId!==old),'revanche');
+ assert(clients.every(c=>c.state.view.players.length===3&&c.state.view.players.every(p=>p.score===0)));
+});
+
+
+test('manual and automatic reconnection have a finite deadline and retry the same identity',async t=>{
+  const clients=[];cleanup(t,clients);
+  for(const manual of [true,false]){
+    const host=participant(),guestOptions={joinTimeoutMs:600};clients.push(host);await until(()=>host.room.connected,'líder');
+    const guest=participant({...guestOptions,code:host.room.code});clients.push(guest);await until(()=>guest.room.connected,'convidado');
+    const id=guest.room.identity.id,code=guest.room.code,node=FakePeer.peers.get(guest.room.peerId),connect=node.connect;
+    node.connect=()=>new Channel(node,code,{});
+    if(manual)guest.room.reconnect();else node.channels.find(channel=>channel.open&&channel.peer===code).close();
+    await until(()=>guest.state.errors.some(message=>message.includes('Verifique o código')),'prazo de retomada');
+    assert.equal(guest.room.connected,false);assert.equal(guest.room.isLeader,false);
+    node.connect=connect;guest.room.reconnect();await until(()=>guest.room.connected,'nova tentativa');
+    assert.equal(guest.room.identity.id,id);assert.equal(guest.room.code,code);assert.equal(host.state.view.players.length,2);
+    guest.room.close({leave:false});host.room.close({leave:false});
+  }
+});
+
+
+test('closed authentication does not add a ghost participant and retry authenticates normally',async t=>{
+  const host=participant(),clients=[host];cleanup(t,clients);await until(()=>host.room.connected,'líder');
+  Channel.closeHelloOnce=true;t.after(()=>{Channel.closeHelloOnce=false;});
+  const guest=participant({code:host.room.code});clients.push(guest);
+  await until(()=>!Channel.closeHelloOnce,'autenticação interrompida');
+  await new Promise(resolve=>setTimeout(resolve,80));assert.equal(host.state.view.players.length,1,'canal fechado não entra na lista');
+  guest.room.reconnect();await until(()=>guest.room.connected,'tentativa válida');assert.equal(host.state.view.players.length,2);
+});
+
+test('leader manual recovery confirms success even when connection remains open',async t=>{
+  let restored=0;const host=participant({onRecovered:()=>restored++}),clients=[host];cleanup(t,clients);await until(()=>host.room.connected,'líder');
+  const guest=participant({code:host.room.code});clients.push(guest);await until(()=>guest.room.connected,'convidado');
+  const anchor=FakePeer.peers.get(host.room.code),channel=anchor.channels.find(c=>c.open),send=channel.send;
+  channel.send=()=>{throw Error('falha simulada');};host.room.send({type:'configure',config:{rounds:3}});
+  await until(()=>host.state.errors.some(text=>text.includes('sincronizar')),'erro transitório');assert(host.room.connected);
+  channel.send=send;host.room.reconnect();await until(()=>restored>0,'recuperação confirmada');assert(guest.room.connected);
 });

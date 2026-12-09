@@ -73,7 +73,7 @@ function start(nextMode, side = 1) {
   if (!roundActive) score = [0,0];
   roundActive = true;
   resetSelection();
-  $('mode').textContent = {local:'2 jogadores',ai:'Computador',online:'Online · '+label(own)}[mode];
+  $('mode').textContent = {local:'2 jogadores',ai:'Contra o computador',online:'Online · '+label(own)}[mode];
   show('game');
   renderScore();
   render();

@@ -15,8 +15,8 @@
       const symbol=document.createElement('span');symbol.className='pm-emblem';symbol.setAttribute('aria-hidden','true');symbol.textContent={win:'★',loss:'◇',draw:'＝',local:'★'}[outcome];
       const label=document.createElement('strong');label.textContent={win:'Você venceu!',loss:'Você perdeu',draw:'Empate',local:current.result||'Fim de partida'}[outcome];
       celebration.append(symbol,label);document.body.append(celebration);
-      popupTimer=setTimeout(()=>{celebration?.remove();celebration=null;if(token===historyRound&&current?.over&&active(current))panel.showModal();},2000);
-    },1400);
+      popupTimer=setTimeout(()=>{celebration?.remove();celebration=null;if(token===historyRound&&current?.over&&active(current))panel.showModal();},window.PrismaFeedback?.celebrationMs??2000);
+    },window.PrismaFeedback?.lastMoveMs??1400);
   }
   const clock=()=>performance.now();
   function reset(known=true){cancelEnding();historyRound=crypto.randomUUID();remembered=false;knownStart=known;started=clock();elapsed=0;ended=mine=theirs=launching=presented=false;if(panel?.open)panel.close();}

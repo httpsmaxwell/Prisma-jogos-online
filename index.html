@@ -177,7 +177,7 @@ const GAMES = [
     url: 'stop/index.html',
     cor: 'var(--p2)',
     capa: 'stop/img/capa-v2.jpg',
-    modos: ['Online em grupo'],
+    modos: ['Online'],
     icone: '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="5" width="19" height="24" rx="3"/><path d="M12 3h9v5h-9zM12 14h9M12 19h9M12 24h5"/></svg>'
   },
   {
@@ -186,7 +186,7 @@ const GAMES = [
     url: 'forca/index.html',
     cor: 'var(--p1)',
     capa: 'forca/img/capa.svg',
-    modos: ['Online em grupo', 'Solo', '2 jogadores'],
+    modos: ['Online', 'Solo', '2 jogadores'],
     icone: '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M7 27V5h15v5M3 28h15"/><circle cx="22" cy="14" r="4"/><path d="M22 18v7m0-5-4 3m4-3 4 3"/></svg>'
   },
   {
@@ -258,12 +258,12 @@ const GAMES = [
     url: 'blackjack/index.html',
     cor: 'var(--p3)',
     capa: 'blackjack/img/capa.jpg',
-    modos: ['Online', 'Contra o computador', '1v1 local'],
+    modos: ['Online', 'Contra o computador', '2 jogadores'],
     icone: '<span aria-hidden="true">♠</span>'
   }
 ];
 
-const SHORT_MODE = { 'Contra o computador': 'Contra IA', '2 jogadores': '2P', '1v1 local': '1v1' };
+
 const wrap = document.getElementById('games');
 wrap.innerHTML = GAMES.map((g, i) => `
   <a class="game" href="${g.url}" style="--accent:${g.cor};--i:${i}">
@@ -271,7 +271,7 @@ wrap.innerHTML = GAMES.map((g, i) => `
     <div class="ico">${g.icone}</div>
     <h2>${g.nome}</h2>
     <p>${g.desc}</p>
-    <div class="modes">${g.modos.map(m => `<span>${SHORT_MODE[m] || m}</span>`).join('')}</div>
+    <div class="modes">${g.modos.map(m => `<span>${m}</span>`).join('')}</div>
     <div class="play"><span>Jogar</span><span aria-hidden="true">›</span></div>
   </a>`).join('');
 

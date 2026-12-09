@@ -249,6 +249,7 @@ canvas#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-in
 <script src="../prisma-party.js"></script>
 <script src="../prisma-navigation.js"></script>
 <link rel="stylesheet" href="../prisma-pregame.css">
+<script src="../prisma-feedback.js"></script>
 </head>
 <body>
 <main>
@@ -1590,7 +1591,7 @@ function chooseAiCoord() {
 
 /* ---------- Renderização do Jogo ---------- */
 function renderMeta() {
-  const tag = mode === 'on' ? 'Online' : mode === 'ai' ? `IA (${{easy:'Fácil',mid:'Médio',hard:'Difícil'}[level]})` : 'Local';
+  const tag = mode === 'on' ? 'Online' : mode === 'ai' ? `Contra o computador · ${{easy:'Fácil',mid:'Médio',hard:'Difícil'}[level]})` : '2 jogadores';
   let timerHtml = '';
   if (turnLimit > 0) {
     const rem = over || turnDeadline <= 0 ? 0 : Math.max(0, Math.ceil((turnDeadline - Date.now()) / 1000));
@@ -1725,6 +1726,7 @@ $('peek-btn').onclick = () => {
 
 /* ---------- Multiplayer P2P (PeerJS) ---------- */
 function cleanupNetwork(preserveReturn = false) {
+  clearGuestEntry(); guestEntryExpired = false;
   if (!preserveReturn) roomReturn.clear();
   activeRoom = pendingShot = lastReply = null;
   hostRoom.clear();
@@ -1838,13 +1840,45 @@ function onShotResult(msg) {
   setTimeout(() => { if (!over) { updateAutoFocus(); renderGame(); } }, 650);
 }
 
+/* Prazo total cobre sinalização, abertura do canal e primeiro estado da sala. */
+let guestEntryTimer = null, guestEntryExpired = false;
+function clearGuestEntry() { clearTimeout(guestEntryTimer); guestEntryTimer = null; }
+function beginGuestEntry() {
+  clearGuestEntry(); guestEntryExpired = false;
+  guestEntryTimer = setTimeout(() => {
+    guestEntryTimer = null; guestEntryExpired = true;
+    clearTimeout(connTimer); clearTimeout(openTimer); connTimer = openTimer = null;
+    const oldConnection = conn, oldPeer = peer; conn = null; peer = null;
+    try { oldConnection?.close(); } catch (e) {}
+    try { oldPeer?.destroy(); } catch (e) {}
+    $('invite-status').textContent = 'Não foi possível entrar na sala. Verifique o código e se o anfitrião continua na sala, e tente novamente.';
+    $('join-btn').disabled = false;
+    window.PrismaParty?.connection('left');
+  },25000);
+}
+function guestEntryReady() {
+  clearGuestEntry(); guestEntryExpired = false;
+  $('invite-status').textContent = ''; $('lobby-status').textContent = 'Sala pronta';
+  window.PrismaParty?.connection('connected');
+}
+function resumeClassicConnection() {
+  if (!peer || peer.destroyed) return;
+  if (peer.disconnected) { try { peer.reconnect(); } catch (e) {} }
+  if (!conn?.open && activeRoom?.guest && !guestEntryExpired && peer.open && !guestEntryTimer) attemptGuestJoin(activeRoom.code,1);
+}
+addEventListener('pageshow',resumeClassicConnection);
+addEventListener('online',resumeClassicConnection);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')resumeClassicConnection();});
+
 function attachPeerEvents(c, isHost) {
   let connected = false;
   conn = c;
   c.on('open', () => {
+    if (conn !== c || connected) return;
     window.PrismaParty?.connection('connected');
     if (conn !== c) return;
     connected = true;
+    $('invite-status').textContent = ''; $('lobby-status').textContent = 'Sala pronta';
     clearTimeout(connTimer); connTimer = null;
     peerConnected = true;
     if (!isHost) {
@@ -1877,8 +1911,10 @@ function attachPeerEvents(c, isHost) {
       c.send({ type: 'welcome', names, turnLimit });
       openPlacement(0);
     } else if (msg.type === 'resume-battle' && !isHost) {
+      guestEntryReady();
       if (activeRoom.position) resumeBattle();
     } else if (msg.type === 'welcome' && !isHost) {
+      guestEntryReady();
       names = Array.isArray(msg.names) ? msg.names : ['Anfitrião', names[1]];
       turnLimit = msg.turnLimit || 0;
       fleetReady = [false, false];
@@ -1924,8 +1960,12 @@ function attachPeerEvents(c, isHost) {
   });
 
   c.on('close', () => {
-    window.PrismaParty?.connection('reconnecting');
     if (conn !== c) return;
+    window.PrismaParty?.connection('reconnecting');
+    if (mode === 'on' && !$('screen-place').classList.contains('hide')) {
+      $('place-sub').textContent = 'A conexão caiu. Aguardando o retorno do outro jogador.';
+      $('confirm-fleet-btn').disabled = true;
+    }
     if (connected && !isHost && activeRoom?.guest) {
       const current = peer;
       setTimeout(() => { if (peer === current && !conn) attemptGuestJoin(activeRoom.code,1); },1500);
@@ -1943,18 +1983,14 @@ function attachPeerEvents(c, isHost) {
     }
   });
 
-  c.on('close', () => {
-    if (mode === 'on' && !$('screen-place').classList.contains('hide')) {
-      $('place-sub').textContent = 'O outro jogador saiu. Volte ao menu.';
-      $('confirm-fleet-btn').disabled = true;
-    }
-  });
+
 
   c.on('error', () => {
+    if (conn !== c) return;
     window.PrismaParty?.connection('reconnecting');
     clearTimeout(connTimer); connTimer = null;
     awaitingFire = false;
-    $('invite-status').textContent = 'Erro na conexão P2P entre os jogadores.';
+    $('invite-status').textContent = 'A conexão com o outro jogador falhou. Tentando retomar a sala.';
     $('join-btn').disabled = false;
   });
 }
@@ -1983,7 +2019,17 @@ function createOnlineRoom(retry = 0, restoring = null) {
   showScreen('lobby');
 
   peer = new Peer(roomCode, PEER_CONFIG);
+  const currentPeer = peer;
+  openTimer = setTimeout(() => {
+    if (peer !== currentPeer || currentPeer.open) return;
+    peer = null; try { currentPeer.destroy(); } catch (e) {}
+    $('lobby-status').textContent = 'Não foi possível criar a sala. Confira a internet e tente novamente.';
+    $('copy-link').disabled = $('share-wa').disabled = true;
+  },9000);
   peer.on('open', pid => {
+    if (peer !== currentPeer) return;
+    clearTimeout(openTimer); openTimer = null;
+    if (conn?.open) { $('lobby-status').textContent = 'Sala pronta'; return; }
     activeRoom ??= {code:pid,name:hostName,timed:Boolean(turnLimit)};
     hostRoom.save(activeRoom);
     me = 0;
@@ -1993,6 +2039,7 @@ function createOnlineRoom(retry = 0, restoring = null) {
     try { history.replaceState(history.state, '', '#' + pid); } catch (e) {}
   });
   peer.on('connection', c => {
+    if (peer !== currentPeer) return;
     const key = c.metadata?.resume;
     if (typeof key !== 'string' || !/^[a-f0-9-]{36}$/.test(key) ||
         (activeRoom?.key && activeRoom.key !== key) ||
@@ -2008,12 +2055,14 @@ function createOnlineRoom(retry = 0, restoring = null) {
     attachPeerEvents(c, true);
   });
   peer.on('disconnected', () => {
+    if (peer !== currentPeer) return;
     if (!conn?.open) window.PrismaParty?.connection('reconnecting');
     if (!peer || peer.destroyed) return;
     $('lobby-status').textContent = 'Reconectando ao servidor de salas...';
-    try { peer.reconnect(); } catch (e) { $('lobby-status').textContent = 'Conexão com servidor perdida. Crie outra sala.'; }
+    try { peer.reconnect(); } catch (e) { $('lobby-status').textContent = 'A conexão com o servidor caiu. Confira a internet e tente o mesmo convite novamente.'; }
   });
   peer.on('error', err => {
+    if (peer !== currentPeer) return;
     if (err?.type === 'unavailable-id' && retry < 4) {
       const failedPeer = peer;
       if (restoring) {
@@ -2043,13 +2092,16 @@ function openInviteScreen(presetCode = '') {
 }
 
 function attemptGuestJoin(targetCode, attempt) {
-  if (!peer || peer.destroyed) return;
-  if (conn) { try { conn.close(); } catch (e) {} conn = null; }
+  if (!peer || peer.destroyed || guestEntryExpired) return;
+  if (!guestEntryTimer) beginGuestEntry();
+  if (conn) { const old = conn; conn = null; try { old.close(); } catch (e) {} }
   $('invite-status').textContent = attempt === 1 ? 'Conectando à sala...' : `Tentando novamente (${attempt}/3)...`;
   const c = peer.connect(targetCode, {reliable:true,metadata:{resume:activeRoom?.key}});
   attachPeerEvents(c, false);
 
+  const attemptPeer = peer;
   connTimer = setTimeout(() => {
+    if (peer !== attemptPeer || guestEntryExpired) return;
     if (peerConnected) return;
     if (attempt < 3) attemptGuestJoin(targetCode, attempt + 1);
     else {
@@ -2063,8 +2115,8 @@ function joinOnlineRoom(restoring = null) {
   const raw = $('invite-code-wrap').classList.contains('hide') ? code : $('invite-code').value;
   const cleanCode = raw.trim().toLowerCase().replace(/[^a-z0-9-]/g, '');
   const guestName = $('invite-name').value.trim();
-  if (!cleanCode) {
-    $('invite-status').textContent = 'Digite o código da sala.';
+  if (!/^naval-[a-z0-9]{7}$/.test(cleanCode)) {
+    $('invite-status').textContent = 'Confira o código da sala e tente novamente.';
     $('invite-code').focus();
     return;
   }
@@ -2078,16 +2130,19 @@ function joinOnlineRoom(restoring = null) {
     return;
   }
   saveName(guestName);
+  const returning = restoring?.guest ? restoring : activeRoom?.guest && activeRoom.code === cleanCode ? activeRoom : null;
   cleanupNetwork();
   mode = 'on';
   code = cleanCode;
   names = ['Anfitrião', guestName];
-  activeRoom = restoring?.guest ? restoring : {code:cleanCode,name:guestName,guest:true,key:crypto.randomUUID()};
+  activeRoom = returning || {code:cleanCode,name:guestName,guest:true,key:crypto.randomUUID()};
   hostRoom.save(activeRoom);
   $('join-btn').disabled = true;
   $('invite-status').textContent = 'Iniciando conexão...';
 
   peer = new Peer(PEER_CONFIG);
+  const currentPeer = peer;
+  beginGuestEntry();
   openTimer = setTimeout(() => {
     if (peer && !peer.open) {
       cleanupNetwork();
@@ -2097,17 +2152,22 @@ function joinOnlineRoom(restoring = null) {
   }, 9000);
 
   peer.on('open', () => {
+    if (peer !== currentPeer) return;
     clearTimeout(openTimer); openTimer = null;
     try { history.replaceState(history.state, '', '#' + cleanCode); } catch (e) {}
+    if (conn?.open) return;
     attemptGuestJoin(cleanCode, 1);
   });
   peer.on('disconnected', () => {
+    if (peer !== currentPeer) return;
     if (!peer || peer.destroyed) return;
     $('invite-status').textContent = 'Reconectando ao servidor...';
     try { peer.reconnect(); } catch (e) { $('invite-status').textContent = 'Conexão perdida. Tente entrar novamente.'; }
   });
 
   peer.on('error', err => {
+    if (peer !== currentPeer) return;
+    if (conn?.open) { resumeClassicConnection(); return; }
     if (err?.type === 'peer-unavailable' && connTimer) return;
     clearTimeout(openTimer); openTimer = null;
     clearTimeout(connTimer);

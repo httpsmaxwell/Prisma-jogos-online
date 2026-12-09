@@ -14,16 +14,20 @@ Hub de jogos para jogar com amigos ou contra o computador. Jogue pelo navegador,
 | **Jogo da Memória** | Encontre os pares antes do adversário e lembre onde cada carta estava. | Online (P2P), contra o computador e 2 jogadores locais |
 | **Damas** | Capture peças em sequência e promova suas peças a damas. | Online (P2P), contra o computador e 2 jogadores locais |
 | **Xadrez** | Proteja seu rei e dê xeque-mate. | Online (P2P), contra o computador e 2 jogadores locais |
-| **Blackjack (21)** | Peça cartas ou pare para chegar perto de 21, sem apostas. | Online (duelo direto), contra o dealer e 1v1 local |
+| **Blackjack (21)** | Peça cartas ou pare para chegar perto de 21, sem apostas. | Online (duelo direto), contra o computador (dealer) e 2 jogadores locais |
 | **Jogo da Velha** | Faça três em linha, coluna ou diagonal. | Online (P2P), contra o computador e 2 jogadores locais |
 | **Forca** | Descubra palavras com teclado de A a Z na tela e escolha de palavra em rodízio. | Solo, 2 jogadores locais e online em grupo |
 | **Stop (Adedonha)** | Uma letra e 12 categorias por rodada, com revisão e votação. | Online em grupo |
 
-No Blackjack online, cada pessoa joga uma mão e enfrenta diretamente a outra: vence quem chegar mais perto de 21 sem estourar; o dealer não participa. No 1v1 local, as duas mãos enfrentam o dealer e também são comparadas entre si. Contra o computador, você joga contra o dealer. Nos modos com dealer, ele compra até chegar a 17 e para com qualquer 17, inclusive com ás valendo 11.
+No Blackjack online, cada pessoa joga uma mão e enfrenta diretamente a outra: vence quem chegar mais perto de 21 sem estourar; o dealer não participa. No 2 jogadores locais, as duas mãos enfrentam o dealer e também são comparadas entre si. Contra o computador, você joga contra o dealer. Nos modos com dealer, ele compra até chegar a 17 e para com qualquer 17, inclusive com ás valendo 11.
 
 ## Telas antes da partida
 
 Os dez jogos usam `prisma-pregame.css` para menus, configuração e convites: mesmas dimensões de cartões, campos e botões, tipografia e organização de ações. A ordem é Online, Contra o computador e 2 jogadores; a Forca usa Solo no lugar de computador, e Stop oferece somente Online. Formulários e convites usam os mesmos nomes, preservando opções específicas de cada jogo. Os estilos são limitados à classe `prisma-pregame`, sem alcançar os tabuleiros ou resultados.
+
+## Padrões comuns
+
+Nomenclatura, conexão, retomada e efeitos seguem [Padrões do Prisma](docs/padroes-prisma.md). Os tempos comuns de apresentação ficam em `prisma-feedback.js`; os adaptadores preservam os protocolos e a privacidade de cada jogo.
 
 ## Recursos de uso
 
@@ -34,7 +38,7 @@ Os dez jogos usam `prisma-pregame.css` para menus, configuração e convites: me
 - QR Code de convite gerado localmente, sem enviar o link a serviços externos.
 - Navegação entre etapas pelo Voltar do celular, sem abrir automaticamente o teclado nos formulários de nome. Sem histórico de partidas ou atalho de último jogo.
 - Troca de jogo com o mesmo amigo após convite e aceite dos dois, sem compartilhar outro link; indicador de conexão nas salas online.
-- Desafios contra a IA em Connect Four e Memória; temas de animais, comidas e objetos nas cartas da Memória.
+- Desafios contra o computador em Connect Four e Memória; temas de animais, comidas e objetos nas cartas da Memória.
 - Proteção ao passar o aparelho nas partidas locais de Naval e Blackjack.
 
 ## Stop (Adedonha)
@@ -85,7 +89,7 @@ prisma/
 │   ├── img/
 │   └── vendor/             # chess.js incluído localmente
 ├── blackjack/             # Mesa de 21, regras e conexão online
-├── jogo-da-velha/          # Tabuleiro 3×3, IA, salas por convite e capa (og.jpg)
+├── jogo-da-velha/          # Tabuleiro 3×3, computador, salas por convite e capa (og.jpg)
 ├── stop/                  # Stop em grupo, catálogo de categorias, regras e reconexão
 ├── prisma-accessibility.css # Ajustes comuns de acessibilidade e toque
 ├── prisma-recovery.js     # Ações comuns para recuperar convites

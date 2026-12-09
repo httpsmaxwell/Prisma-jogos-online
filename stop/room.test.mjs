@@ -12,7 +12,7 @@ class MemoryStorage {
 class Channel extends EventEmitter {
   open=false;closed=false;
   constructor(owner,peer,metadata){super();this.owner=owner;this.peer=peer;this.metadata=metadata;}
-  send(packet){if(!this.open)return;this.owner.sent.push({to:this.peer,packet:structuredClone(packet)});if(this.silent)return;queueMicrotask(()=>{if(this.other?.open)this.other.emit('data',structuredClone(packet));});}
+  send(packet){if(!this.open)return;this.owner.sent.push({to:this.peer,packet:structuredClone(packet)});if(this.silent)return;queueMicrotask(()=>{if(this.other?.open)this.other.emit('data',structuredClone(packet));if(packet.type==='hello' && Channel.closeHelloOnce){Channel.closeHelloOnce=false;queueMicrotask(()=>this.close());}});}
   close(){if(this.closed)return;this.closed=true;this.open=false;this.emit('close');this.other?.close();}
 }
 class FakePeer extends EventEmitter {
@@ -362,4 +362,40 @@ test('return from invitation preserves the healthy leader and connected particip
   await new Promise(resolve=>setTimeout(resolve,100));
   assert.equal(host.state.view.matchId,match);assert(host.state.view.players.every(p=>p.online));
   assert.equal(guest.room.peerId,peerId);assert(guest.room.connected);
+});
+
+
+test('manual and automatic reconnection have a finite deadline and retry the same identity',async t=>{
+  const clients=[];cleanup(t,clients);
+  for(const manual of [true,false]){
+    const host=participant(),guestOptions={joinTimeoutMs:600};clients.push(host);await until(()=>host.room.connected,'líder');
+    const guest=participant({...guestOptions,code:host.room.code});clients.push(guest);await until(()=>guest.room.connected,'convidado');
+    const id=guest.room.identity.id,code=guest.room.code,node=FakePeer.peers.get(guest.room.peerId),connect=node.connect;
+    node.connect=()=>new Channel(node,code,{});
+    if(manual)guest.room.reconnect();else node.channels.find(channel=>channel.open&&channel.peer===code).close();
+    await until(()=>guest.state.errors.some(message=>message.includes('Verifique o código')),'prazo de retomada');
+    assert.equal(guest.room.connected,false);assert.equal(guest.room.isLeader,false);
+    node.connect=connect;guest.room.reconnect();await until(()=>guest.room.connected,'nova tentativa');
+    assert.equal(guest.room.identity.id,id);assert.equal(guest.room.code,code);assert.equal(host.state.view.players.length,2);
+    guest.room.close({leave:false});host.room.close({leave:false});
+  }
+});
+
+
+test('closed authentication does not add a ghost participant and retry authenticates normally',async t=>{
+  const host=participant(),clients=[host];cleanup(t,clients);await until(()=>host.room.connected,'líder');
+  Channel.closeHelloOnce=true;t.after(()=>{Channel.closeHelloOnce=false;});
+  const guest=participant({code:host.room.code});clients.push(guest);
+  await until(()=>!Channel.closeHelloOnce,'autenticação interrompida');
+  await new Promise(resolve=>setTimeout(resolve,80));assert.equal(host.state.view.players.length,1,'canal fechado não entra na lista');
+  guest.room.reconnect();await until(()=>guest.room.connected,'tentativa válida');assert.equal(host.state.view.players.length,2);
+});
+
+test('leader manual recovery confirms success even when connection remains open',async t=>{
+  let restored=0;const host=participant({onRecovered:()=>restored++}),clients=[host];cleanup(t,clients);await until(()=>host.room.connected,'líder');
+  const guest=participant({code:host.room.code});clients.push(guest);await until(()=>guest.room.connected,'convidado');
+  const anchor=FakePeer.peers.get(host.room.code),channel=anchor.channels.find(c=>c.open),send=channel.send;
+  channel.send=()=>{throw Error('falha simulada');};host.room.send({type:'configure',config:{rounds:3}});
+  await until(()=>host.state.errors.some(text=>text.includes('sincronizar')),'erro transitório');assert(host.room.connected);
+  channel.send=send;host.room.reconnect();await until(()=>restored>0,'recuperação confirmada');assert(guest.room.connected);
 });

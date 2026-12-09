@@ -7,7 +7,7 @@ const suitGlyph = {S:'♠', H:'♥', D:'♦', C:'♣'};
 const rankLabel = {A:'ás',J:'valete',Q:'dama',K:'rei'};
 const outcomes = {win:'Ganhou do dealer',loss:'Perdeu para o dealer',tie:'Empatou com o dealer'};
 const duelOutcomes = {win:'Venceu o duelo',loss:'Perdeu o duelo',tie:'Empate no duelo'};
-const labels = {solo:'Computador',local:'1v1 local',online:'Online'};
+const labels = {solo:'Contra o computador',local:'2 jogadores',online:'Online'};
 const hostRoomKey = 'prisma_blackjack_host_room';
 const roomReturn = window.prismaRoomReturn('blackjack');
 const readHostRoom = () => { try { return JSON.parse(sessionStorage.getItem(hostRoomKey) || 'null'); } catch { return null; } };

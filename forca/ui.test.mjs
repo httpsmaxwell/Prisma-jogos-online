@@ -14,7 +14,7 @@ function fixture(){
  const keys=new Map('ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map(letter=>[letter,new Node()]));
  const ctx={createHangman,document,keys,window:{Peer:class{}},crypto,location:{origin:'http://localhost',pathname:'/forca/',search:''},history:{},setTimeout:(fn,ms)=>{const key=++id;timers.set(key,{fn,at:clock+ms});return key;},clearTimeout:key=>timers.delete(key)};
  const source=fs.readFileSync(new URL('./ui.mjs',import.meta.url),'utf8').replace(/^import .*;\r?\n/gm,'').split('const keys=new Map();')[0];
- vm.runInNewContext(source+`\nglobalThis.ui={startLocal,send,submitWord,openRoom,render,renderButtons,ready(){unlocked=model.roundId+':'+model.phase+':'+identity.id;render();},get view(){return model;},get checkpoint(){return engine?.checkpoint();}}`,ctx);
+ vm.runInNewContext(source+`\nglobalThis.ui={openJoin,enableNavigation(){navReady=true;},startLocal,send,submitWord,openRoom,render,renderButtons,ready(){unlocked=model.roundId+':'+model.phase+':'+identity.id;render();},get view(){return model;},get checkpoint(){return engine?.checkpoint();}}`,ctx);
  function tick(ms){clock+=ms;for(;;){const next=[...timers].find(([,t])=>t.at<=clock);if(!next)break;timers.delete(next[0]);next[1].fn();}}
  return {ui:ctx.ui,nodes,keys,body,ctx,tick};
 }
@@ -25,7 +25,7 @@ test('local privacy hides the secret before passing the device and the last lett
  f.ui.ready();assert(!f.nodes.get('word-display').text.includes('GATO'));
  for(const letter of 'GATO')assert(f.ui.send('guess',{letter}));
  assert.equal(f.ui.view.phase,'finished');assert.equal(f.nodes.get('result-dialog').open,false);assert.equal(f.nodes.get('word-display').text,'GATO');
- f.tick(1399);assert.equal(f.nodes.get('result-dialog').open,false);f.tick(1);assert.equal(f.nodes.get('result-dialog').open,false);f.tick(1600);assert.equal(f.nodes.get('result-dialog').open,true);
+ f.tick(1399);assert.equal(f.nodes.get('result-dialog').open,false);f.tick(1);assert.equal(f.nodes.get('result-dialog').open,false);f.tick(2000);assert.equal(f.nodes.get('result-dialog').open,true);
 });
 test('solo uses only A-Z buttons for guesses and marks used letters without exposing the word',()=>{
  const f=fixture();f.ui.startLocal('Ana','',1);assert.equal(f.ui.view.phase,'guessing');assert.equal(f.keys.size,26);assert.equal(f.nodes.get('author-word').textContent,'');
@@ -52,4 +52,25 @@ test('word preparation validates locally and retains online input until the auth
  f.nodes.get('secret-word').value='123';assert.equal(f.ui.submitWord(),false);assert.equal(f.nodes.get('secret-word').value,'123');assert.equal(queued,undefined);
  f.nodes.get('secret-word').value='GATO';f.nodes.get('category').value='Animal';assert.equal(f.ui.submitWord(),true);assert.equal(f.nodes.get('secret-word').value,'GATO');
  assert(game.dispatch('p1',queued).ok);options.onState(game.view('p1'));assert.equal(f.nodes.get('secret-word').value,'');assert.equal(f.nodes.get('category').value,'');
+});
+
+
+test('opening an invitation preserves its code in browser navigation',()=>{const f=fixture();let url='';f.ctx.history.pushState=(state,unused,value)=>{f.ctx.history.state=state;url=value;};f.ui.enableNavigation();f.ui.openJoin('forca-abc1234');assert.equal(url,'/forca/#forca-abc1234');assert.equal(f.nodes.get('join-code').value,'forca-abc1234');});
+
+
+test('solo and local complete three rounds with win, loss, rotation and rematch',()=>{
+ for(const local of [false,true]){
+  const f=fixture();f.ui.startLocal('Ana',local?'Beto':'',3);const authors=[];
+  for(let round=1;round<=3;round++){
+   if(local){authors.push(f.ui.view.authorId);f.ui.ready();assert(f.ui.send('set-word',{word:'ÁGUA',category:'Natureza'}));f.ui.ready();}
+   const secret=f.ui.checkpoint.word.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase();
+   const letters=round===2?[...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].filter(l=>!secret.includes(l)).slice(0,6):[...new Set([...secret].filter(l=>/[A-Z]/.test(l)))];
+   for(const letter of letters)assert(f.ui.send('guess',{letter}));
+   assert.equal(f.ui.view.outcome,round===2?'lost':'won');assert.equal(f.ui.view.phase,round===3?'finished':'result');
+   f.tick(1400);f.tick(2000);assert(f.nodes.get('result-dialog').open);
+   if(round<3)assert(f.ui.send('next'));
+  }
+  if(local)assert.deepEqual(authors,['p1','p2','p1']);
+  const old=f.ui.view.matchId;assert(f.ui.send('rematch'));assert(f.ui.send('start'));assert.notEqual(f.ui.view.matchId,old);assert(f.ui.view.players.every(p=>p.score===0));
+ }
 });

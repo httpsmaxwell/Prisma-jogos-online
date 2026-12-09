@@ -112,7 +112,7 @@ function render(animatedCell = null) {
       : winner === perspective ? 'Você ganhou!' : 'Você perdeu!'
     : mode === 'local' ? `Vez de ${series.names[turn]}`
     : turn === perspective ? 'Sua vez.'
-    : mode === 'solo' ? 'Computador pensando...' : `Vez de ${series.names[turn]}`;
+    : mode === 'solo' ? 'Computador pensando…' : `Vez de ${series.names[turn]}`;
   if ($('message').textContent !== message) $('message').textContent = message;
   $('message').classList.toggle('result', Boolean(outcome || lost));
   $('mode').textContent = mode === 'local' ? labels.local : `${labels[mode]} · Você é ${perspective}`;
