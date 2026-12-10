@@ -34,6 +34,11 @@ let noticeTimer=null,renderPhase='',connectionNotice='';
 const navToken=crypto.randomUUID();
 const now = () => Date.now() + offset;
 const roundKey = view => (view?.matchId || 'match')+':'+(view?.roundId || view?.round || 0);
+const configSignature = config => JSON.stringify([
+  Number(config?.rounds),Number(config?.roundMs),Number(config?.stopLockMs),
+  config?.categoryMode==='custom'?'custom':'random',
+  config?.categoryMode==='custom' && Array.isArray(config?.categoryIds)?[...config.categoryIds].sort():[],
+]);
 const me = () => model?.players?.find(player => player.id === identity?.id);
 const leader = () => identity?.id === model?.leaderId;
 const text = (id,value) => { if ($(id).textContent !== String(value ?? '')) $(id).textContent = value ?? ''; };
@@ -181,7 +186,7 @@ function connect(name,roomCode = '',saved = null) {
       if (Number.isFinite(view.now)) offset=view.now-Date.now();
       model=view;
       if(view.phase!=='lobby' || creationConfig && view.leaderId!==identity?.id)creationConfig=null;
-      if(savingConfig && view.phase==='lobby' && view.version>savingConfig.version && JSON.stringify(view.config)===savingConfig.signature){
+      if(savingConfig && view.phase==='lobby' && view.version>savingConfig.version && configSignature(view.config)===savingConfig.signature){
         savingConfig=null;editingSettings=false;notice('Configuração salva. A sala continua aberta para a turma.');
       }
       reconcileOwn();render();flush();submitCreationConfig();
@@ -669,7 +674,7 @@ function openSetup(edit=false){
 }
 function saveConfiguration(config){
   if(!connected || !leader() || model?.phase!=='lobby')return false;
-  savingConfig={signature:JSON.stringify(config),version:model.version};renderButtons();
+  savingConfig={signature:configSignature(config),version:model.version};renderButtons();
   if(!command('configure',{config})){savingConfig=null;notice('Não consegui salvar a configuração. Confira a conexão e tente novamente.',true);renderButtons();return false;}
   return true;
 }
