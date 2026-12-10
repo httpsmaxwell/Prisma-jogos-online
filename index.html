@@ -118,7 +118,7 @@ h1{font-size:1.8rem}
 .game{padding:0;gap:0;overflow:hidden;border-radius:14px;min-width:0;transition:border-color 150ms,background-color 150ms}
 .game:hover,.game:active{transform:none;box-shadow:none}
 .game:active{background:color-mix(in srgb,var(--accent) 9%,var(--card))}
-.game .cover{margin:0;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:0}
+.game .cover{display:block;margin:0;width:100%;height:auto;aspect-ratio:4/3;object-fit:cover;border-radius:0}
 .game h2{display:flex;align-items:center;justify-content:center;text-align:center;padding:9px 6px;font-size:.88rem;line-height:1.25;min-height:52px}
 .app-actions--bottom{justify-content:center;margin:24px auto 0}
 .app-actions--bottom a{background:transparent;border-color:transparent;border-radius:6px;font-size:.8125rem;font-weight:400;color:var(--fg);text-decoration:underline;text-underline-offset:3px;padding:8px 10px;box-shadow:none;transition:color .15s}
@@ -323,7 +323,7 @@ wrap.innerHTML = GAMES.map(g => `
     <h2>${g.nome}</h2>
   </a>`).join('') + `
   <a class="game game-external" href="https://grandtheftgta.com/" style="--accent:#c13f9f">
-    <img class="cover" src="img/gta-6.png" alt="" width="800" height="600" loading="lazy" decoding="async">
+    <img class="cover" src="img/gta-6.png" alt="" loading="lazy" decoding="async">
     <h2>GTA 6</h2>
   </a>`;
 
