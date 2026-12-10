@@ -351,18 +351,28 @@ function configureOffline(selected) {
   show('setup');
 }
 
+function setRoomStatus(message, state = 'pending') {
+  const badge = $('room-badge');
+  if (badge.textContent !== message) badge.textContent = message;
+  badge.dataset.state = state;
+  for (const id of ['copy-code', 'share-link', 'copy-link']) $(id).disabled = state !== 'ready';
+}
+
 function setWaiting(waiting) {
   $('lobby').classList.toggle('waiting',waiting);
+  $('lobby').classList.toggle('prisma-lobby',waiting);
+  $('lobby-title').classList.toggle('prisma-lobby-title',waiting);
   $('waiting-room').hidden = $('room-badge').hidden = !waiting;
   $('online-form').hidden = waiting;
-  $('lobby-title').textContent = waiting ? 'Aguardando jogador' : joining ? 'Entrar na sala' : 'Partida online';
-  $('lobby-back').textContent = waiting ? '← Cancelar' : '← Voltar';
+  $('lobby-title').textContent = waiting ? 'Aguardando amigo' : joining ? 'Entrar na sala' : 'Partida online';
+  $('lobby-back').textContent = waiting ? '← Sair da sala' : '← Voltar';
 }
 
 function resetLobby(join = false, fromInvite = '') {
   closeTable();
   joining = join;
   setWaiting(false);
+  setRoomStatus('Criando sala…');
   $('copy-fallback').hidden = true;
   $('network-status').textContent = '';
   $('code-field').hidden = !join || Boolean(fromInvite);
@@ -410,6 +420,7 @@ function connect(asHost, restore = null) {
       retry.textContent = 'Reabrir a mesma sala';
       retry.onclick = () => connect(true,restore);
       setWaiting(true);
+      setRoomStatus('Sala indisponível', 'error');
       $('room-code').textContent = restore.code;
       $('lobby-info').textContent = name;
       status(text);
@@ -435,7 +446,7 @@ function connect(asHost, restore = null) {
       savedOnline.code = id;
       saveHostRoom(savedOnline);
       setWaiting(true);
-      $('copy-code').focus();
+      setRoomStatus('Sala pronta', 'ready');
     },
     onOpen() {
       status('Conectado. Preparando a mesa…');
@@ -484,12 +495,21 @@ function connectPersistent(asHost,restore=null){
   if(!asHost&&!target){status('Confira o código da sala.');return;}
   closeTable();cloudPeer=true;mode='online';seat=asHost?0:1;
   const name=$('player-name').value.trim()||restore?.name||(asHost?'Anfitrião':'Convidado');
-  const saved=(restore?.code||target)?readCloudSession('blackjack',restore?.code||target):null;savedOnline={code:restore?.code||target,name,guest:!asHost};$('room-action').disabled=true;
+  const saved=(restore?.code||target)?readCloudSession('blackjack',restore?.code||target):null;
+  savedOnline={code:restore?.code||target,name,guest:!asHost};
+  $('room-action').disabled=true;
+  if (asHost) {
+    setRoomStatus(restore ? 'Recuperando sala…' : 'Criando sala…');
+    $('room-code').textContent = restore?.code || '…';
+    $('lobby-info').textContent = name;
+    setWaiting(true);
+    status('');
+  } else status('Entrando na sala…');
   cloud=connectCloudTable({prefix:'blackjack',endpoint:'blackjack',name,saved,create:asHost&&!saved,roomCode:asHost?(restore?.code||''):target,
-    onRoom(id){code=id;savedOnline.code=id;$('room-code').textContent=id;$('lobby-info').textContent=name;history.replaceState(history.state,'','#'+id);if(asHost)setWaiting(true);},
+    onRoom(id){code=id;savedOnline.code=id;$('room-code').textContent=id;$('lobby-info').textContent=name;history.replaceState(history.state,'','#'+id);},
     onStatus:status,onRecovered(){status('');},
-    onError(text){status(text);awaiting=false;$('room-action').disabled=false;if(state)render();},
-    onConnection(ok){connectionLost=!ok||!cloudPeer;window.PrismaParty?.connection(ok?'connected':'reconnecting');if(state)render();},
+    onError(text){if(asHost && !state)setRoomStatus('Sala indisponível', 'error');status(text);awaiting=false;$('room-action').disabled=false;if(state)render();},
+    onConnection(ok){if(asHost&&!state)setRoomStatus(ok?'Sala pronta':'Reconectando…',ok?'ready':'pending');connectionLost=!ok||!cloudPeer;window.PrismaParty?.connection(ok?'connected':'reconnecting');if(state)render();},
     onState(v){if(v.removed){goMenu();return;}seat=v.seat;savedOnline.guest=seat!==0;cloudPeer=!v.players[1-seat]||(!v.players[1-seat].left&&v.players[1-seat].online);connectionLost=!cloudPeer;
       if(!v.snapshot)return;showState(v.snapshot);wins=v.wins.slice();renderScore();$('room-action').disabled=false;},
     onMessage(packet){if(window.PrismaEmoji?.handleMessage(packet))return;if(window.PrismaParty?.receive(packet))return;window.PrismaMatch?.receive(packet);}
@@ -512,12 +532,11 @@ function validSnapshot(snapshot) {
     Array.isArray(snapshot.dealer) && snapshot.dealer.length === 0;
 }
 
-async function copy(text, label, done) {
-  const original = label.textContent;
+async function copy(text, label, done, original) {
   try {
     await navigator.clipboard.writeText(text);
     label.textContent = done;
-    setTimeout(() => { label.textContent = original === done ? label.textContent : original; },2000);
+    setTimeout(() => { label.textContent = original; },2000);
   } catch {
     const field = $('copy-fallback');
     field.value = text;
@@ -544,18 +563,21 @@ $('online-form').onsubmit = event => { event.preventDefault(); connect(!joining)
 $('hit').onclick = () => action('hit');
 $('stand').onclick = () => action('stand');
 $('again').onclick = () => action('again');
-$('copy-code').onclick = () => copy(code,$('room-label'),'Copiado!');
-$('copy-link').onclick = () => {
-  roomReturn.save(savedOnline);
-  copy(inviteLink(),$('copy-link'),'Link copiado!');
+$('copy-code').onclick = () => {
+  if (!code || $('copy-code').disabled) return;
+  return copy(code, $('room-label'), 'Copiado!', 'Copiar código da sala');
 };
-$('share-link').onclick = async () => {
+const copyInviteLink = url => copy(url, $('copy-link'), 'Link copiado!', 'Copiar link');
+$('copy-link').onclick = () => {
+  if (!code || $('copy-link').disabled) return;
   roomReturn.save(savedOnline);
-  if (navigator.share) {
-    try { await navigator.share({title:'Blackjack (21)',text:'Vamos jogar 21 no Prisma?',url:inviteLink()}); return; }
-    catch (error) { if (error?.name === 'AbortError') return; }
-  }
-  window.open('https://api.whatsapp.com/send?text='+encodeURIComponent('Vamos jogar 21 no Prisma? '+inviteLink()),'_blank','noopener');
+  return copyInviteLink(inviteLink());
+};
+$('share-link').onclick = () => {
+  if (!code || $('share-link').disabled) return;
+  roomReturn.save(savedOnline);
+  const url = inviteLink();
+  return window.PrismaInvite?.share({url, title: 'Blackjack (21)', text: 'Vamos jogar 21 no Prisma?', copy: copyInviteLink}) ?? copyInviteLink(url);
 };
 function goMenu() {
   cloud?.leave();cloud=null;

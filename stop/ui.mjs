@@ -1,5 +1,10 @@
 import {playerPresenceLabel} from '../prisma-connection.mjs';
 function lobbyPresence(player){return player.left||!player.online?playerPresenceLabel(player):player.ready?'Pronto':'Aguardando confirmação';}
+function lobbyStatus(label,state){
+  const badge=$('room-status');
+  badge.textContent=label;
+  badge.dataset.state=state;
+}
 
 import {connectStop,readStopSession,clearStopSession,requiresPeer} from './online.mjs';
 import {createStopVisibility} from './visibility.mjs';
@@ -115,7 +120,7 @@ function connectionRecovered(){
 function setConnection(value) {
   connected = Boolean(value);
   $('retry').classList.toggle('hide',connected || !room);
-  text('room-status',connected ? 'Sala pronta' : 'Reconectando…');
+  lobbyStatus(connected?'Sala pronta':'Reconectando…',connected?'ready':'connecting');
   const recovery=model?.phase==='drawing'?'Reconectando com a turma… O sorteio será preservado.':model?.phase==='finished'?'Reconectando à sala… O resultado está preservado. Aguarde para preparar a revanche.':model?.phase==='review'?'Reconectando com a turma… A revisão continua aberta.':model?.phase==='writing'?'Reconectando com a turma… O cronômetro continua correndo.':'Reconectando com a turma… Mantenha esta tela aberta.';
   text('connection-status',!room ? '' : connected ? '' : recovery);
   $('copy-link').disabled = !code || !connected;
@@ -139,7 +144,7 @@ function connect(name,roomCode = '',saved = null) {
   connecting=true;connected=false;
   const generation=++sessionGeneration;
   show('lobby');
-  text('room-status','Conectando…');text('connection-status','Preparando a conexão…');text('room-code',code);
+  lobbyStatus('Conectando…','connecting');text('invite-feedback','');text('leader-name','Preparando a sala…');text('roster-title','Quem já chegou');$('roster').replaceChildren();text('room-event','');text('connection-status','Preparando a conexão…');text('room-code',code);
   $('copy-link').disabled=$('share-link').disabled=$('copy-code').disabled=true;
   const current = connectStop({
     Peer:window.Peer,roomCode,name,saved,
@@ -161,7 +166,7 @@ function connect(name,roomCode = '',saved = null) {
     onStatus(message) { if(generation===sessionGeneration) {reconnectNotice=message;text('connection-status',connected && !message.startsWith('Um jogador')?'':message);} },
     onError(message) {
       if(generation!==sessionGeneration)return;
-      connectionNotice=message;connecting=false;savingConfig=null;text('room-status',connected?'Sala pronta':'Não conectado');notice(message,true);$('create-button').disabled=$('join-button').disabled=false;
+      connectionNotice=message;connecting=false;savingConfig=null;lobbyStatus(connected?'Sala pronta':'Não conectado',connected?'ready':'error');notice(message,true);$('create-button').disabled=$('join-button').disabled=false;
       renderButtons();
       $('retry').classList.toggle('hide',!room);
     },
@@ -230,9 +235,9 @@ function renderLobby() {
     const item=node('li','lobby-player'+(player.online?'':' offline'));decoratePlayer(item,player.id);
     const initial=node('span','player-avatar',player.name.trim().slice(0,1).toLocaleUpperCase('pt-BR'));initial.setAttribute('aria-hidden','true');
     const info=node('div','player-info'),name=node('strong','player-name',player.name+(player.id===identity.id?' (você)':''));
-    const state=node('span','player-presence'+(player.online&&player.ready?' is-online':''),lobbyPresence(player));
+    const state=node('span','player-presence'+(player.online&&player.ready?' is-ready':''),lobbyPresence(player));
     info.append(name,state);
-    if(player.id===model.leaderId)info.append(node('small','player-leader','★ Líder da sala'));
+    if(player.id===model.leaderId)info.append(node('small','player-leader','Líder da sala'));
     if(leader()&&!player.online&&player.id!==identity.id){const remove=node('button','sec lobby-remove','Remover');remove.type='button';remove.disabled=!connected;remove.onclick=()=>{if(connected&&model?.phase==='lobby'&&leader()&&confirm('Remover '+player.name+' da sala?'))command('remove',{playerId:player.id});};info.append(remove);}
     item.append(initial,info);return item;
   });
@@ -468,7 +473,7 @@ function renderButtons() {
   const players=(model?.players||[]).filter(player=>!player.left),own=players.find(player=>player.id===identity?.id),confirmed=players.filter(player=>player.online&&player.ready).length,configuring=Boolean(creationConfig||savingConfig);
   $('ready-toggle').disabled=!connected||model?.phase!=='lobby'||!own?.online||configuring;
   $('ready-toggle').setAttribute('aria-pressed',String(Boolean(own?.ready&&own.online)));text('ready-toggle',own?.ready&&own.online?'Pronto ✓':'Estou pronto');
-  text('ready-count',confirmed+' de '+players.length+' jogadores prontos');
+  text('ready-count',players.length?confirmed+' de '+players.length+' jogadores prontos':'Aguardando participantes…');
   $('start').disabled=!connected || !leader() || players.length<2 || players.some(player=>!player.online||!player.ready) || model?.phase!=='lobby' || configuring;
   text('start-hint',!model?'Preparando a sala…':!connected?'Reconectando à sala…':configuring?'Salvando as regras da partida…':players.length<2?'Aguardando pelo menos duas pessoas.':players.some(player=>!player.online)?'Aguarde os participantes voltarem à sala.':confirmed<players.length?'Cada pessoa precisa confirmar que está pronta.':leader()?'Todos prontos. Você pode iniciar a partida.':'Todos prontos. Aguardando o líder iniciar a partida.');
   $('review-finish').hidden=model?.phase!=='review';
@@ -577,11 +582,16 @@ function submitCreationConfig(){
 }
 function openJoin(invite=''){
   $('join-code').value=invite;$('code-field').classList.toggle('hide',Boolean(invite));$('join-code').required=!invite;
-  text('join-badge',invite);$('join-badge').classList.toggle('hide',!invite);show('join');
+  text('join-badge','Convite: '+invite);$('join-badge').classList.toggle('hide',!invite);show('join');
 }
-async function copy(value){
-  try{await navigator.clipboard.writeText(value);notice('Copiado!');}
-  catch{window.prompt('Copie o convite:',value);}
+async function copy(value, success='Link copiado!'){
+  try{
+    await navigator.clipboard.writeText(value);
+    $('invite-feedback').textContent=success;
+  }catch{
+    $('invite-feedback').textContent='Cópia automática indisponível.';
+    window.prompt('Copie e compartilhe:',value);
+  }
 }
 function applyTheme(){
   const dark=(document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'))==='dark';
@@ -624,11 +634,12 @@ $('begin-round').onclick=()=>{if(leader() && connected && model?.phase==='drawin
 $('rematch').onclick=()=>{if(leader())command('rematch');};
 $('answers-form').onsubmit=event=>event.preventDefault();
 $('stop').onclick=()=>{if(writing() && now()>=model.stopUnlockAt && connected){flush();command('stop');}};
-$('copy-code').onclick=()=>{if(code && connected)copy(code);};$('copy-link').onclick=()=>{if(code && connected)copy(link());};
+$('copy-code').onclick=()=>{if(code && connected)copy(code,'Código copiado!');};$('copy-link').onclick=()=>{if(code && connected)copy(link());};
 $('share-link').onclick=async()=>{
-  if(!code || !connected)return;
-  if(navigator.share){try{await navigator.share({title:'Stop · Prisma',text:'Vamos jogar Stop?',url:link()});return;}catch(error){if(error?.name==='AbortError')return;}}
-  window.open('https://api.whatsapp.com/send?text='+encodeURIComponent('Vamos jogar Stop? '+link()),'_blank','noopener');
+  if(!connected||!code)return;
+  const invitation={title:'Stop · Prisma',text:'Vamos jogar Stop?',url:link(),copy};
+  if(window.PrismaInvite?.share)await window.PrismaInvite.share(invitation);
+  else await copy(invitation.url);
 };
 $('retry').onclick=()=>{if(room)room.reconnect();else if(lastAttempt)connect(lastAttempt.name,lastAttempt.roomCode,lastAttempt.saved);};
 document.querySelectorAll('.leave-room').forEach(button=>button.onclick=()=>{

@@ -43,42 +43,7 @@
   <script type="module" src="./ui.mjs"></script>
 <link rel="stylesheet" href="../prisma-pregame.css">
 <script src="../prisma-feedback.js"></script>
-<!-- prisma-invite-loader -->
-<style id="prisma-invite-loader-style">
-html.prisma-invite-loading body > *:not(#prisma-invite-loader){visibility:hidden!important}
-#prisma-invite-loader{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--bg,#faf8f3);color:var(--fg,#1f1f1e);font-family:system-ui,-apple-system,sans-serif;font-size:16px;font-weight:600;text-align:center}
-</style>
-<script>
-(function(){
-  if(!location.hash||location.hash.length<2)return;
-  var root=document.documentElement;
-  root.classList.add('prisma-invite-loading');
-  var done=false,obs=null,timer=null;
-  function clear(){
-    if(done)return;done=true;
-    root.classList.remove('prisma-invite-loading');
-    var el=document.getElementById('prisma-invite-loader');
-    if(el)el.remove();
-    if(obs)obs.disconnect();
-    if(timer)clearTimeout(timer);
-  }
-  function mount(){
-    if(done||!document.body)return;
-    if(!document.getElementById('prisma-invite-loader')){
-      var d=document.createElement('div');
-      d.id='prisma-invite-loader';
-      d.setAttribute('role','status');
-      d.textContent='Carregando sala...';
-      document.body.appendChild(d);
-    }
-    var target=document.querySelector('main')||document.body;
-    obs=new MutationObserver(function(){setTimeout(clear,60);});
-    obs.observe(target,{childList:true,subtree:true,attributes:true,attributeFilter:['class','hidden','style']});
-  }
-  if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',mount,{once:true});}else{mount();}
-  timer=setTimeout(clear,6000);
-})();
-</script>
+<script src="../prisma-invite.js" data-room-prefix="stop"></script>
 </head>
 <body>
 <main>
@@ -90,21 +55,21 @@ html.prisma-invite-loading body > *:not(#prisma-invite-loader){visibility:hidden
       <button class="mc" type="button" id="create-menu"><span class="mi" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a18 18 0 0 1 0 18 18 18 0 0 1 0-18"/></svg></span><span class="mc-txt"><strong>Online</strong><span class="d">Com amigos por link ou código</span></span><span class="chev" aria-hidden="true">›</span></button>
 
     </div>
-    <button class="lk" type="button" id="join-menu">Tenho um código de sala</button>
+    <button class="lk" type="button" id="join-menu">Entrar com código</button>
     <button class="pt-trigger" type="button" data-tutorial="stop">ⓘ Tutorial · Como jogar</button>
   </section>
   <section class="card hide prisma-pregame" id="setup">
     <div class="nav-row"><button class="ghost" id="setup-back" type="button">← Voltar</button></div>
     <h1 class="setup-title" id="setup-title">Partida online</h1>
     <form id="create-form" autocomplete="off">
-      <div id="setup-name-fields"><label class="fld" for="player-name">Seu nome</label><input id="player-name" maxlength="20" autocomplete="nickname" placeholder="Como quer ser chamado(a)?" required></div>
+      <div id="setup-name-fields"><label class="fld" for="player-name">Seu nome</label><input id="player-name" maxlength="20" autocomplete="nickname" placeholder="Ex.: Max" required></div>
       <fieldset id="settings-fields">
         <legend>Configuração da partida</legend>
         <div class="r2"><div><label class="fld" for="rounds">Rodadas</label><input id="rounds" type="number" inputmode="numeric" min="1" max="26" value="3" required></div><div><label class="fld" for="round-seconds">Tempo da rodada (s)</label><input id="round-seconds" type="number" inputmode="numeric" min="30" max="600" value="120" required></div></div>
         <div class="r2"><div><label class="fld" for="lock-seconds">Liberar STOP após (s)</label><input id="lock-seconds" type="number" inputmode="numeric" min="0" max="600" value="30" required></div></div>
         <p class="hint align-left">A revisão é sem tempo. O líder encerra quando a turma terminar de avaliar.</p>
       </fieldset>
-      <p class="hint align-left" id="setup-help">Você será o líder. A turma entra por convite e a partida só começa quando você confirmar, com pelo menos duas pessoas.</p>
+      <p class="hint align-left" id="setup-help">Convide pelo menos uma pessoa. Todos precisam confirmar que estão prontos.</p>
       <div class="fair-play"><strong>Fique no jogo durante a rodada</strong><p>Cada saída detectada da tela desconta 2 pontos. Trocar de aba, abrir outro aplicativo ou bloquear a tela conta como saída. Queda de internet e uso normal do teclado não geram desconto.</p></div>
       <button class="full" type="submit" id="create-button">Criar sala</button>
     </form>
@@ -112,25 +77,25 @@ html.prisma-invite-loading body > *:not(#prisma-invite-loader){visibility:hidden
   <section class="card hide prisma-pregame" id="join">
     <div class="nav-row"><button class="ghost back-menu" type="button">← Voltar</button></div>
     <h1 class="setup-title">Entrar na sala</h1>
-    <p class="join-intro muted">Seu nome aparece para os outros jogadores.</p>
-    <p id="join-badge" class="join-badge hide"></p>
+    <p id="join-badge" class="prisma-invite-code hide"></p>
     <form id="join-form" autocomplete="off">
-      <div id="code-field"><label class="fld" for="join-code">Código da sala</label><input id="join-code" maxlength="12" placeholder="stop-xxxxxxx" autocomplete="off" autocapitalize="none" spellcheck="false" required></div>
-      <label class="fld" for="join-name">Seu nome</label><input id="join-name" maxlength="20" autocomplete="nickname" placeholder="Como quer ser chamado(a)?" required>
+      <div id="code-field"><label class="fld" for="join-code">Código da sala</label><input id="join-code" maxlength="12" placeholder="Ex.: stop-abc1234" autocomplete="off" autocapitalize="none" spellcheck="false" required></div>
+      <label class="fld" for="join-name">Seu nome</label><input id="join-name" maxlength="20" autocomplete="nickname" placeholder="Ex.: Max" required>
       <button class="full" type="submit" id="join-button">Entrar na sala</button>
     </form>
   </section>
-  <section class="card hide prisma-pregame" id="lobby">
-    <div class="nav-row"><button class="ghost leave-room" type="button">← Sair da sala</button><span class="room-status" id="room-status">Conectando…</span></div>
+  <section class="card hide prisma-pregame prisma-lobby" id="lobby">
+    <div class="nav-row"><button class="ghost leave-room" type="button">← Sair da sala</button><span class="prisma-room-status" id="room-status" data-state="connecting">Conectando…</span></div>
     <h1>Aguardando a turma</h1>
-    <p class="sub" id="leader-name">Preparando a sala</p>
-    <button class="room" type="button" id="copy-code"><strong id="room-code"></strong><small id="copy-label">Toque para copiar o código</small></button>
-    <div class="invite-actions prisma-invite-actions"><button class="wa" type="button" id="share-link">Enviar convite</button><button class="sec" type="button" id="copy-link" disabled>Copiar link</button></div>
-    <h2 class="section-title" id="roster-title">Quem já chegou</h2>
-    <ul id="roster" class="roster"></ul>
+    <p class="sub" id="leader-name">Preparando a sala…</p>
+    <button class="room" type="button" id="copy-code" disabled><strong id="room-code"></strong><small id="copy-label">Copiar código da sala</small></button>
+    <div class="prisma-invite-actions"><button class="wa" type="button" id="share-link" disabled>Compartilhar convite</button><button class="sec" type="button" id="copy-link" disabled>Copiar link</button></div>
+    <p class="prisma-invite-feedback" id="invite-feedback" role="status"></p>
+    <h2 class="prisma-lobby-heading" id="roster-title">Quem já chegou</h2>
+    <ul id="roster" class="prisma-lobby-roster"></ul>
     <p id="room-event" class="hint" role="status"></p>
-    <details class="lobby-rules"><summary>Regras desta partida</summary><p id="settings-summary" class="hint"></p><button class="ghost edit-settings" id="edit-settings" type="button">⚙ Configurar partida</button><p class="hint">Durante o preenchimento, cada saída da tela desconta 2 pontos. O teclado e uma queda de internet não geram desconto.</p></details>
-    <div class="lobby-ready"><button type="button" id="ready-toggle" class="sec full" aria-pressed="false" disabled>Estou pronto</button><p id="ready-count" class="hint" role="status">0 de 0 jogadores prontos</p></div><button class="full" type="button" id="start" disabled>Iniciar partida</button>
+    <details class="prisma-lobby-rules"><summary>Regras desta partida</summary><p id="settings-summary" class="hint"></p><button class="ghost edit-settings" id="edit-settings" type="button">⚙ Configurar partida</button><p class="hint">Durante o preenchimento, cada saída da tela desconta 2 pontos. O teclado e uma queda de internet não geram desconto.</p></details>
+    <div class="lobby-ready"><button type="button" id="ready-toggle" class="sec" aria-pressed="false" disabled>Estou pronto</button><p id="ready-count" class="hint" role="status">Aguardando participantes…</p></div><button class="full" type="button" id="start" disabled>Iniciar partida</button>
     <p id="start-hint" class="hint">Aguardando pelo menos duas pessoas.</p>
   </section>
   <section class="hide" id="game">

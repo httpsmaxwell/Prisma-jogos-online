@@ -126,7 +126,7 @@ canvas{width:100%;display:block;touch-action:none;background:var(--card);border-
 canvas:focus-visible{outline:2px solid var(--p1);outline-offset:3px}
 .end{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
 :root[data-theme="dark"]{--bg:#181817;--fg:#f2f0eb;--muted:#9e9a90;--line:#363532;--card:#232321;--p1:#60a5fa;--p2:#f87171;--dot:#e5e2dc;--ac:#f2f0eb;--acf:#181817;--ok:#4ade80;--wa:#22c55e}
-section:not(.hide){animation:in .28s ease}
+section:not(.hide):not(.prisma-pregame){animation:in .28s ease}
 @keyframes in{from{opacity:0;transform:translateY(6px)}}
 .bump{animation:bump .45s ease}
 @keyframes bump{40%{transform:scale(1.4)}}
@@ -153,48 +153,13 @@ html{overflow-x:clip}
 <script src="../prisma-navigation.js"></script>
 <link rel="stylesheet" href="../prisma-pregame.css">
 <script src="../prisma-feedback.js"></script>
-<!-- prisma-invite-loader -->
-<style id="prisma-invite-loader-style">
-html.prisma-invite-loading body > *:not(#prisma-invite-loader){visibility:hidden!important}
-#prisma-invite-loader{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--bg,#faf8f3);color:var(--fg,#1f1f1e);font-family:system-ui,-apple-system,sans-serif;font-size:16px;font-weight:600;text-align:center}
-</style>
-<script>
-(function(){
-  if(!location.hash||location.hash.length<2)return;
-  var root=document.documentElement;
-  root.classList.add('prisma-invite-loading');
-  var done=false,obs=null,timer=null;
-  function clear(){
-    if(done)return;done=true;
-    root.classList.remove('prisma-invite-loading');
-    var el=document.getElementById('prisma-invite-loader');
-    if(el)el.remove();
-    if(obs)obs.disconnect();
-    if(timer)clearTimeout(timer);
-  }
-  function mount(){
-    if(done||!document.body)return;
-    if(!document.getElementById('prisma-invite-loader')){
-      var d=document.createElement('div');
-      d.id='prisma-invite-loader';
-      d.setAttribute('role','status');
-      d.textContent='Carregando sala...';
-      document.body.appendChild(d);
-    }
-    var target=document.querySelector('main')||document.body;
-    obs=new MutationObserver(function(){setTimeout(clear,60);});
-    obs.observe(target,{childList:true,subtree:true,attributes:true,attributeFilter:['class','hidden','style']});
-  }
-  if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',mount,{once:true});}else{mount();}
-  timer=setTimeout(clear,6000);
-})();
-</script>
+<script src="../prisma-invite.js" data-room-prefix="pontinhos"></script>
 </head>
 <body>
 <main>
 <!-- TELA 1: Escolha do modo -->
 <section id="screen-home" class="card prisma-pregame prisma-menu">
-  <a class="hub-back" href="../index.html">← Prisma</a>
+  <div class="nav-row"><a class="back" href="../index.html">← Prisma</a></div>
   <div class="brand">
     <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
       <line x1="7" y1="7" x2="25" y2="7" stroke="var(--p1)" stroke-width="3" stroke-linecap="round"/>
@@ -211,41 +176,41 @@ html.prisma-invite-loading body > *:not(#prisma-invite-loader){visibility:hidden
   <p class="sub">Ligue os pontos e feche mais quadrados</p>
 
   <div class="modes prisma-mode-menu">
-    <div class="mc" data-mode="on" role="button" tabindex="0">
-      <div class="mi">
+    <button class="mc" data-mode="on" type="button">
+      <span class="mi">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
-      </div>
-      <div class="mc-txt">
+      </span>
+      <span class="mc-txt">
         <strong>Online</strong>
-        <span>Com amigos por link ou código</span>
-      </div>
+        <span class="d">Com um amigo por link ou código</span>
+      </span>
       <span class="chev" aria-hidden="true">›</span>
-    </div>
+    </button>
 
-    <div class="mc" data-mode="1" role="button" tabindex="0">
-      <div class="mi">
+    <button class="mc" data-mode="1" type="button">
+      <span class="mi">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="12" rx="3"/><path d="M12 2v6"/><circle cx="12" cy="2" r="1"/><circle cx="9" cy="14" r="1"/><circle cx="15" cy="14" r="1"/></svg>
-      </div>
-      <div class="mc-txt">
+      </span>
+      <span class="mc-txt">
         <strong>Contra o computador</strong>
-        <span>Jogue contra o computador</span>
-      </div>
+        <span class="d">Escolha a dificuldade</span>
+      </span>
       <span class="chev" aria-hidden="true">›</span>
-    </div>
+    </button>
 
-    <div class="mc" data-mode="2" role="button" tabindex="0">
-      <div class="mi">
+    <button class="mc" data-mode="2" type="button">
+      <span class="mi">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-      </div>
-      <div class="mc-txt">
+      </span>
+      <span class="mc-txt">
         <strong>2 jogadores</strong>
-        <span>No mesmo aparelho</span>
-      </div>
+        <span class="d">No mesmo aparelho</span>
+      </span>
       <span class="chev" aria-hidden="true">›</span>
-    </div>
+    </button>
   </div>
 
-  <button id="open-manual-join" class="lk" type="button">Tenho um código de sala</button>
+  <button id="open-manual-join" class="lk" type="button">Entrar com código</button>
   <button class="pt-trigger" type="button" data-tutorial="entre-pontos">ⓘ Tutorial · Como jogar</button>
 </section>
 
@@ -259,11 +224,11 @@ html.prisma-invite-loading body > *:not(#prisma-invite-loader){visibility:hidden
   <div id="names-grid">
     <div>
       <label class="fld" for="n1" id="n1-label"><span class="dot-tag" style="background:var(--p1)"></span>Seu nome</label>
-      <input id="n1" placeholder="Como quer ser chamado(a)?" maxlength="14">
+      <input id="n1" autocomplete="nickname" placeholder="Como quer ser chamado(a)?" maxlength="14">
     </div>
     <div id="n2-wrap" class="hide">
       <label class="fld" for="n2"><span class="dot-tag" style="background:var(--p2)"></span>Jogador 2</label>
-      <input id="n2" placeholder="Nome do jogador 2" maxlength="14">
+      <input id="n2" autocomplete="nickname" placeholder="Nome do jogador 2" maxlength="14">
     </div>
   </div>
 
@@ -303,43 +268,45 @@ html.prisma-invite-loading body > *:not(#prisma-invite-loader){visibility:hidden
   </div>
 
   <button id="start-btn" class="full">Criar sala</button>
+  <p class="hint" id="setup-feedback" role="status"></p>
 </section>
 
 <!-- TELA 3: Sala de espera online -->
-<section id="screen-lobby" class="card prisma-pregame hide">
+<section id="screen-lobby" class="card prisma-pregame prisma-lobby hide">
   <div class="nav-row">
-    <button id="cancel-lobby" class="ghost" type="button">← Voltar</button>
-    <span class="badge"><span class="pulse"></span><span id="lobby-status" role="status" aria-live="polite">Registrando sala...</span></span>
+    <button id="cancel-lobby" class="ghost" type="button">← Sair da sala</button>
+    <span class="prisma-room-status" id="lobby-status" role="status">Criando sala…</span>
   </div>
-  <h1 style="margin-top:8px">Aguardando jogador</h1>
-  <p class="sub" id="lobby-info" style="margin-bottom:14px"></p>
+  <h1 class="prisma-lobby-title">Aguardando amigo</h1>
+  <p class="sub" id="lobby-info"></p>
 
-  <div class="room" id="copy-room-box" role="button" tabindex="0" title="Toque para copiar o código">
-    <strong id="lobby-code">...</strong>
-    <small id="room-label">Toque para copiar o código</small>
-  </div>
+  <button class="room" id="copy-room-box" type="button" aria-label="Copiar código da sala" disabled>
+    <strong id="lobby-code">…</strong>
+    <small id="room-label">Copiar código da sala</small>
+  </button>
 
   <div class="stack prisma-invite-actions">
-    <button id="share-wa" class="wa" type="button">Enviar convite</button>
-    <button id="copy-link" class="sec" type="button">Copiar link</button>
+    <button id="share-wa" class="wa" type="button" disabled>Compartilhar convite</button>
+    <button id="copy-link" class="sec" type="button" disabled>Copiar link</button>
   </div>
-  <p class="hint">Mantenha esta tela aberta até o outro jogador entrar.</p>
+  <p class="hint">A partida começa assim que seu amigo entrar.</p>
+  <p class="hint" id="lobby-feedback" role="status"></p>
 </section>
 
 <!-- TELA 4: Entrar via convite ou código -->
 <section id="screen-invite" class="card prisma-pregame hide">
   <div class="nav-row">
     <button id="cancel-invite" class="ghost" type="button">← Voltar</button>
-    <span class="badge hide" id="invite-badge"></span>
   </div>
-  <h1 style="margin-top:8px;margin-bottom:14px">Entrar na sala</h1>
+  <h1 class="setup-title">Entrar na sala</h1>
+  <div class="prisma-invite-code hide" id="invite-badge"></div>
 
   <div id="invite-code-wrap" class="hide">
     <label class="fld" for="invite-code">Código da sala</label>
-    <input id="invite-code" placeholder="pontinhos-xxxxxxx" maxlength="24">
+    <input id="invite-code" placeholder="pontinhos-xxxxxxx" maxlength="24" autocomplete="off" autocapitalize="none" spellcheck="false">
   </div>
   <label class="fld" for="invite-name">Seu nome</label>
-  <input id="invite-name" placeholder="Como quer ser chamado(a)?" maxlength="14">
+  <input id="invite-name" autocomplete="nickname" placeholder="Como quer ser chamado(a)?" maxlength="14">
 
   <button id="join-btn" class="full" type="button">Entrar na sala</button>
   <div class="st" id="invite-status" role="status" aria-live="polite"></div>
@@ -549,6 +516,7 @@ const MODE_META = {
 };
 
 function selectMode(m, openSetup = true) {
+  $('setup-feedback').textContent='';
   mode = m;
   const info = MODE_META[m] || MODE_META.on;
   $('setup-title').textContent = info.title;
@@ -568,7 +536,6 @@ function selectMode(m, openSetup = true) {
 
 document.querySelectorAll('.mc').forEach(c => {
   c.addEventListener('click', () => selectMode(c.dataset.mode, true));
-  c.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectMode(c.dataset.mode, true); } });
 });
 $('back-to-modes').onclick = () => showScreen('home');
 
@@ -1141,26 +1108,50 @@ function setupConnection(c, isHost) {
   });
 }
 
+function setInviteActions(ready) {
+  for (const id of ['copy-room-box', 'share-wa', 'copy-link']) $(id).disabled = !ready;
+  $('lobby-status').dataset.state = ready ? 'ready' : '';
+}
+
 function connectPersistent(guest,restoring=null){
   const cd=restoring?.code||(guest?($('invite-code').value||code||'').trim().toLowerCase():'');
   const name=(restoring?.name||(guest?$('invite-name').value:$('n1').value)||'').trim().slice(0,20);
   if(guest&&!/^pontinhos-[a-z0-9]{7}$/.test(cd)){$('invite-status').textContent='Confira o código da sala.';return;}
-  if(!name){$(guest?'invite-status':'lobby-status').textContent='Digite seu nome.';return;}
+  if(!name){$(guest?'invite-status':'setup-feedback').textContent='Digite seu nome.';return;}
+  $('setup-feedback').textContent='';
+  $('lobby-feedback').textContent='';
   cleanupNetwork(Boolean(restoring));online=true;vsPC=false;me=guest?1:0;room={p1:false};saveName(name);
   activeRoom={...restoring,code:cd,name,guest};$('join-btn').disabled=true;
-  if(!guest){n=+($('size').value||5);turnLimit=$('turn-timer-chk').checked?30:0;starter=0;blank();showScreen('lobby');$('lobby-info').textContent=n+'×'+n+' · '+name;$('copy-link').disabled=$('share-wa').disabled=true;}
+  if(!guest){n=+($('size').value||5);turnLimit=$('turn-timer-chk').checked?30:0;starter=0;blank();showScreen('lobby');$('lobby-info').textContent=n+'×'+n+' · '+name;$('lobby-code').textContent=cd||'…';$('lobby-status').textContent='Criando sala…';setInviteActions(false);}
   let signature='';
   conn=connectCloudDuel({game:'entre-pontos',create:!guest&&!restoring?.provider,roomCode:cd,name,saved:restoring?.provider==='supabase'?restoring:null,config:{n:+$('size').value,turnLimit:$('turn-timer-chk').checked?30:0},
     onRoom(id){code=id;activeRoom.code=id;$('lobby-code').textContent=id;try{history.replaceState(history.state,'','#'+id);}catch{}},
     onSession(record){activeRoom={...activeRoom,...record};hostRoom.save(activeRoom);},
-    onStatus(message){$(guest?'invite-status':'lobby-status').textContent=message||'Sala pronta';},
-    onError(message){awaitingSync=false;pendingMove=null;stopAutoFill();$('join-btn').disabled=false;$(guest?'invite-status':'lobby-status').textContent=message;if(H){ui();$('msg').textContent=message;}},
-    onRecovered(){$('invite-status').textContent='';$('lobby-status').textContent='Sala pronta';},
-    onConnection(value){window.PrismaParty?.connection(value?'connected':'reconnecting');if(H&&online)ui();},
+    onStatus(message){
+      if (guest) $('invite-status').textContent=message;
+      else if (message) $('lobby-status').textContent='Conectando…';
+    },
+    onError(message){awaitingSync=false;pendingMove=null;stopAutoFill();$('join-btn').disabled=false;if (guest) $('invite-status').textContent=message;
+      else if ($('screen-lobby').classList.contains('hide') === false) {
+        $('lobby-status').textContent='Conexão indisponível';
+        $('lobby-status').dataset.state='error';
+        const retry=document.createElement('button');
+        retry.type='button';retry.className='sec';retry.textContent='Reconectar';
+        retry.onclick=()=>{retry.disabled=true;conn?.resume();};
+        $('lobby-feedback').replaceChildren(message, ' ', retry);
+      }
+      if(H){ui();$('msg').textContent=message;}},
+    onRecovered(){$('invite-status').textContent='';$('lobby-feedback').textContent='';},
+    onConnection(value){
+      if (!guest) {
+        setInviteActions(value);
+        $('lobby-status').textContent=value?'Sala pronta':'Reconectando…';
+      }
+      window.PrismaParty?.connection(value?'connected':'reconnecting');if(H&&online)ui();},
     onSignal(message){if(window.PrismaEmoji?.handleMessage(message))return;window.PrismaParty?.receive(message);},
     onState(v){
-      me=v.slot;activeRoom.guest=me===1;$('copy-link').disabled=$('share-wa').disabled=false;
-      if(v.phase==='closed'||v.removed){hostRoom.clear();roomReturn.clear();conn?.close();room=null;stopAutoFill();if(H){ui();$('msg').textContent='Seu amigo saiu da sala. Crie uma nova partida.';}return;}
+      me=v.slot;activeRoom.guest=me===1;
+      if(v.phase==='closed'||v.removed){setInviteActions(false);hostRoom.clear();roomReturn.clear();conn?.close();room=null;stopAutoFill();if(H){ui();$('msg').textContent='Seu amigo saiu da sala. Crie uma nova partida.';}return;}
       if(v.phase==='lobby'){$('lobby-status').textContent='Sala pronta';return;}
       room={p1:true};const d=v.data,key=v.roundKey+':'+d.moves+':'+JSON.stringify(v.ready);
       turnDeadline=d.deadline;
@@ -1192,7 +1183,7 @@ function createOnlineRoom(retry = 0, restoring = null) {
   $('lobby-code').textContent = id;
   $('lobby-info').textContent = `${n}×${n}${turnLimit ? ' · 30s/jogada' : ''} · ${hn}`;
   $('lobby-status').textContent = restoring ? 'Restaurando sua sala...' : retry ? `Novo código (${retry}/4)...` : 'Registrando sala...';
-  $('copy-link').disabled = $('share-wa').disabled = true;
+  setInviteActions(false);
   showScreen('lobby');
   if (restoring?.position) { loadState(restoring.position.board); names = restoring.position.names; starter = restoring.position.starter; wins = restoring.position.wins; }
   peer = new Peer(id, PEER_CONFIG);
@@ -1201,7 +1192,7 @@ function createOnlineRoom(retry = 0, restoring = null) {
     if (peer !== currentPeer || currentPeer.open) return;
     peer = null; try { currentPeer.destroy(); } catch (e) {}
     $('lobby-status').textContent = 'Não foi possível criar a sala. Confira a internet e tente novamente.';
-    $('copy-link').disabled = $('share-wa').disabled = true;
+    setInviteActions(false);
   },9000);
   peer.on('open', pid => {
     if (peer !== currentPeer) return;
@@ -1211,7 +1202,7 @@ function createOnlineRoom(retry = 0, restoring = null) {
     hostRoom.save(activeRoom);
     me = 0; room = {p1:false}; code = pid;
     $('lobby-status').textContent = 'Sala pronta';
-    $('copy-link').disabled = $('share-wa').disabled = false;
+    setInviteActions(true);
     try { history.replaceState(history.state, '', '#' + pid); } catch (e) { location.hash = pid; }
   });
   peer.on('disconnected', () => {
@@ -1663,27 +1654,29 @@ $('n2').addEventListener('keydown', e => { if (e.key === 'Enter') $('start-btn')
 $('open-manual-join').onclick = () => openInviteScreen('');
 const link = () => location.origin + location.pathname + '#' + code;
 
-async function copyRoomCode() {
-  if (!code) return;
+async function copyInviteText(text, label) {
   try {
-    await navigator.clipboard.writeText(code);
-    $('room-label').textContent = 'Copiado!';
-    setTimeout(() => { $('room-label').textContent = 'Toque para copiar o código'; }, 2000);
-  } catch (e) { prompt('Copie o código da sala:', code); }
+    await navigator.clipboard.writeText(text);
+    $('lobby-feedback').textContent=label;
+  } catch { prompt('Copie o texto abaixo:', text); }
 }
-$('copy-room-box').onclick = copyRoomCode;
-$('copy-room-box').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); copyRoomCode(); } });
-
-$('copy-link').onclick = async () => {
-  roomReturn.save(activeRoom);
-  try { await navigator.clipboard.writeText(link()); $('copy-link').textContent = 'Link copiado!'; setTimeout(() => $('copy-link').textContent = 'Copiar link', 2000); }
-  catch (e) { prompt('Copie o link abaixo:', link()); }
+$('copy-room-box').onclick = () => {
+  if ($('copy-room-box').disabled || !code) return;
+  copyInviteText(code, 'Código copiado.');
 };
-$('share-wa').onclick = async () => {
+const copyInviteLink = url => copyInviteText(url, 'Link copiado.');
+$('copy-link').onclick = () => {
+  if ($('copy-link').disabled) return;
   roomReturn.save(activeRoom);
-  const text = `Bora jogar Entre Pontos comigo! Entra pelo link: ${link()}`;
-  if (navigator.share) { try { await navigator.share({title:'Entre Pontos', text:'Bora jogar Entre Pontos comigo! 🔵', url:link()}); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
-  window.open('https://api.whatsapp.com/send?text=' + encodeURIComponent(text), '_blank', 'noopener');
+  return copyInviteLink(link());
+};
+$('share-wa').onclick = () => {
+  if ($('share-wa').disabled) return;
+  roomReturn.save(activeRoom);
+  const url = link();
+  return window.PrismaInvite?.share
+    ? window.PrismaInvite.share({url, title:'Entre Pontos', text:'Vamos jogar Entre Pontos no Prisma?', copy:copyInviteLink})
+    : copyInviteLink(url);
 };
 const home = () => { if(conn?.cloud)conn.leave();stopAutoFill(); clearFx(); cleanupNetwork(); clearHash(); online = false; showScreen('home'); };
 $('cancel-lobby').onclick = home;

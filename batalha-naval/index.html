@@ -254,99 +254,55 @@ canvas#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-in
 <script src="../prisma-navigation.js"></script>
 <link rel="stylesheet" href="../prisma-pregame.css">
 <script src="../prisma-feedback.js"></script>
-<!-- prisma-invite-loader -->
-<style id="prisma-invite-loader-style">
-html.prisma-invite-loading body > *:not(#prisma-invite-loader){visibility:hidden!important}
-#prisma-invite-loader{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--bg,#faf8f3);color:var(--fg,#1f1f1e);font-family:system-ui,-apple-system,sans-serif;font-size:16px;font-weight:600;text-align:center}
-</style>
-<script>
-(function(){
-  if(!location.hash||location.hash.length<2)return;
-  var root=document.documentElement;
-  root.classList.add('prisma-invite-loading');
-  var done=false,obs=null,timer=null;
-  function clear(){
-    if(done)return;done=true;
-    root.classList.remove('prisma-invite-loading');
-    var el=document.getElementById('prisma-invite-loader');
-    if(el)el.remove();
-    if(obs)obs.disconnect();
-    if(timer)clearTimeout(timer);
-  }
-  function mount(){
-    if(done||!document.body)return;
-    if(!document.getElementById('prisma-invite-loader')){
-      var d=document.createElement('div');
-      d.id='prisma-invite-loader';
-      d.setAttribute('role','status');
-      d.textContent='Carregando sala...';
-      document.body.appendChild(d);
-    }
-    var target=document.querySelector('main')||document.body;
-    obs=new MutationObserver(function(){setTimeout(clear,60);});
-    obs.observe(target,{childList:true,subtree:true,attributes:true,attributeFilter:['class','hidden','style']});
-  }
-  if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',mount,{once:true});}else{mount();}
-  timer=setTimeout(clear,6000);
-})();
-</script>
+<script src="../prisma-invite.js" data-room-prefix="naval"></script>
 </head>
 <body>
 <main>
   <!-- TELA 1: Menu inicial -->
   <section id="screen-home" class="card prisma-pregame prisma-menu">
-    <a class="hub-back" href="../index.html">← Prisma</a>
+    <div class="nav-row"><a class="back" href="../index.html">← Prisma</a></div>
     <div class="brand">
-      <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
-        <line x1="7" y1="7" x2="25" y2="7" stroke="var(--p1)" stroke-width="3" stroke-linecap="round"/>
-        <line x1="25" y1="7" x2="25" y2="25" stroke="var(--p2)" stroke-width="3" stroke-linecap="round"/>
-        <line x1="7" y1="7" x2="7" y2="25" stroke="var(--p1)" stroke-width="3" stroke-linecap="round"/>
-        <line x1="7" y1="25" x2="25" y2="25" stroke="var(--line)" stroke-width="2.5" stroke-dasharray="3 4" stroke-linecap="round"/>
-        <circle cx="7" cy="7" r="3.2" fill="var(--dot)"/>
-        <circle cx="25" cy="7" r="3.2" fill="var(--dot)"/>
-        <circle cx="7" cy="25" r="3.2" fill="var(--dot)"/>
-        <circle cx="25" cy="25" r="3.2" fill="var(--dot)"/>
-      </svg>
+      <span class="bigicon" aria-hidden="true">⚓</span>
       <h1>Batalha Naval</h1>
     </div>
     <p class="sub">Encontre e afunde toda a frota adversária</p>
 
     <div class="modes prisma-mode-menu">
-      <div class="mc" data-mode="on" role="button" tabindex="0">
-        <div class="mi">
+      <button class="mc" data-mode="on" type="button">
+        <span class="mi">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
-        </div>
-        <div class="mc-txt">
+        </span>
+        <span class="mc-txt">
           <strong>Online</strong>
-          <span>Com amigos por link ou código</span>
-        </div>
+          <span class="d">Com um amigo por link ou código</span>
+        </span>
         <span class="chev" aria-hidden="true">›</span>
-      </div>
+      </button>
 
-      <div class="mc" data-mode="ai" role="button" tabindex="0">
-        <div class="mi">
+      <button class="mc" data-mode="ai" type="button">
+        <span class="mi">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="8" width="18" height="12" rx="3"/><path d="M12 2v6"/><circle cx="12" cy="2" r="1"/><circle cx="9" cy="14" r="1"/><circle cx="15" cy="14" r="1"/></svg>
-        </div>
-        <div class="mc-txt">
+        </span>
+        <span class="mc-txt">
           <strong>Contra o computador</strong>
-          <span>Jogue contra o computador</span>
-        </div>
+          <span class="d">Pratique no seu ritmo</span>
+        </span>
         <span class="chev" aria-hidden="true">›</span>
-      </div>
+      </button>
 
-      <div class="mc" data-mode="local" role="button" tabindex="0">
-        <div class="mi">
+      <button class="mc" data-mode="local" type="button">
+        <span class="mi">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-        </div>
-        <div class="mc-txt">
+        </span>
+        <span class="mc-txt">
           <strong>2 jogadores</strong>
-          <span>No mesmo aparelho</span>
-        </div>
+          <span class="d">No mesmo aparelho</span>
+        </span>
         <span class="chev" aria-hidden="true">›</span>
-      </div>
+      </button>
     </div>
 
-    <button id="open-manual-join" class="lk" type="button">Tenho um código de sala</button>
+    <button id="open-manual-join" class="lk" type="button">Entrar com código</button>
   <button class="pt-trigger" type="button" data-tutorial="batalha-naval">ⓘ Tutorial · Como jogar</button>
   </section>
 
@@ -355,12 +311,12 @@ html.prisma-invite-loading body > *:not(#prisma-invite-loader){visibility:hidden
     <div class="nav-row">
       <button id="back-to-modes" class="ghost" type="button">← Voltar</button>
     </div>
-    <h1 id="setup-title" class="setup-title">Partida online</h1>
+    <h1 id="setup-title" class="setup-title prisma-page-title">Partida online</h1>
 
     <div id="names-grid">
       <div>
         <label class="fld" for="n1" id="n1-label"><span class="dot-tag" style="background:var(--p1)"></span>Seu nome</label>
-        <input id="n1" placeholder="Como quer ser chamado(a)?" maxlength="14">
+        <input id="n1" placeholder="Como quer ser chamado(a)?" maxlength="14" autocomplete="nickname">
       </div>
       <div id="n2-wrap" class="hide">
         <label class="fld" for="n2"><span class="dot-tag" style="background:var(--p2)"></span>Jogador 2</label>
@@ -413,40 +369,41 @@ html.prisma-invite-loading body > *:not(#prisma-invite-loader){visibility:hidden
   </section>
 
   <!-- TELA 4: Lobby online -->
-  <section id="screen-lobby" class="card prisma-pregame hide">
+  <section id="screen-lobby" class="card prisma-pregame hide prisma-lobby">
     <div class="nav-row">
-      <button id="cancel-lobby" class="ghost" type="button">← Voltar</button>
-      <span class="badge"><span class="pulse"></span><span id="lobby-status" role="status" aria-live="polite">Registrando sala...</span></span>
+      <button id="cancel-lobby" class="ghost" type="button">← Sair da sala</button>
+      <span id="lobby-status" class="prisma-room-status" data-state="pending" role="status">Criando sala…</span>
     </div>
-    <h1 style="margin-top:8px">Aguardando jogador</h1>
-    <p class="sub" id="lobby-info" style="margin-bottom:14px"></p>
+    <h1 class="prisma-lobby-title">Aguardando amigo</h1>
+    <p class="sub" id="lobby-info"></p>
 
-    <div class="room" id="copy-room-box" role="button" tabindex="0">
-      <strong id="lobby-code">...</strong>
-      <small id="room-label">Toque para copiar o código</small>
-    </div>
+    <button class="room" id="copy-room-box" type="button" disabled>
+      <strong id="lobby-code">…</strong>
+      <small id="room-label">Copiar código da sala</small>
+    </button>
 
     <div class="stack prisma-invite-actions">
-      <button id="share-wa" class="wa" type="button">Enviar convite</button>
-      <button id="copy-link" class="sec" type="button">Copiar link</button>
+      <button id="share-wa" class="wa" type="button" disabled>Compartilhar convite</button>
+      <button id="copy-link" class="sec" type="button" disabled>Copiar link</button>
     </div>
-    <p class="hint">Quando o outro jogador entrar, cada um posiciona sua frota antes do combate.</p>
+    <p class="hint">Quando seu amigo entrar, vocês poderão posicionar suas frotas.</p>
+    <p class="hint" id="lobby-feedback" role="status" hidden></p>
   </section>
 
   <!-- TELA 5: Entrar via convite ou código -->
   <section id="screen-invite" class="card prisma-pregame hide">
     <div class="nav-row">
       <button id="cancel-invite" class="ghost" type="button">← Voltar</button>
-      <span class="badge hide" id="invite-badge"></span>
     </div>
-    <h1 style="margin-top:8px;margin-bottom:14px">Entrar na sala</h1>
+    <h1 class="setup-title prisma-page-title">Entrar na sala</h1>
+    <p class="prisma-invite-code hide" id="invite-badge"></p>
 
     <div id="invite-code-wrap" class="hide">
       <label class="fld" for="invite-code">Código da sala</label>
-      <input id="invite-code" placeholder="naval-xxxxxxx" maxlength="24">
+      <input id="invite-code" placeholder="naval-xxxxxxx" maxlength="24" autocomplete="off" autocapitalize="none" spellcheck="false">
     </div>
     <label class="fld" for="invite-name">Seu nome</label>
-    <input id="invite-name" placeholder="Como quer ser chamado(a)?" maxlength="14">
+    <input id="invite-name" placeholder="Como quer ser chamado(a)?" maxlength="14" autocomplete="nickname">
 
     <button id="join-btn" class="full" type="button">Entrar na sala</button>
     <div class="st" id="invite-status" role="status" aria-live="polite"></div>
@@ -1048,12 +1005,6 @@ function selectMode(m) {
 
 document.querySelectorAll('.mc').forEach(card => {
   card.addEventListener('click', () => selectMode(card.dataset.mode));
-  card.addEventListener('keydown', e => {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      selectMode(card.dataset.mode);
-    }
-  });
 });
 
 $('back-to-modes').onclick = () => showScreen('home');
@@ -1911,7 +1862,7 @@ function beginGuestEntry() {
 }
 function guestEntryReady() {
   clearGuestEntry(); guestEntryExpired = false;
-  $('invite-status').textContent = ''; $('lobby-status').textContent = 'Sala pronta';
+  $('invite-status').textContent = ''; setLobbyStatus('Sala pronta', 'ready');
   window.PrismaParty?.connection('connected');
 }
 function resumeClassicConnection() {
@@ -1932,7 +1883,7 @@ function attachPeerEvents(c, isHost) {
     window.PrismaParty?.connection('connected');
     if (conn !== c) return;
     connected = true;
-    $('invite-status').textContent = ''; $('lobby-status').textContent = 'Sala pronta';
+    $('invite-status').textContent = ''; setLobbyStatus('Sala pronta', 'ready');
     clearTimeout(connTimer); connTimer = null;
     peerConnected = true;
     if (!isHost) {
@@ -2049,6 +2000,20 @@ function attachPeerEvents(c, isHost) {
   });
 }
 
+function setLobbyStatus(message, state = 'pending') {
+  const status = $('lobby-status');
+  const feedback = $('lobby-feedback');
+  const label = state === 'error' ? 'Sala indisponível' : message;
+  if (status.textContent !== label) status.textContent = label;
+  status.dataset.state = state;
+  feedback.hidden = state !== 'error';
+  if (feedback.textContent !== (feedback.hidden ? '' : message)) feedback.textContent = feedback.hidden ? '' : message;
+  const disabled = state !== 'ready';
+  for (const id of ['copy-room-box', 'share-wa', 'copy-link']) {
+    if ($(id).disabled !== disabled) $(id).disabled = disabled;
+  }
+}
+
 function createOnlineRoom(retry = 0, restoring = null) {
   if(SUPABASE_CONFIG.navalEnabled)return startCloudNaval(true,restoring);
   window.PrismaParty?.connection('waiting');
@@ -2069,8 +2034,7 @@ function createOnlineRoom(retry = 0, restoring = null) {
   code = roomCode;
   $('lobby-code').textContent = roomCode;
   $('lobby-info').textContent = `10×10${turnLimit ? ' · 30s/jogada' : ''} · ${hostName}`;
-  $('lobby-status').textContent = restoring ? 'Restaurando sua sala...' : retry ? `Tentando (${retry}/4)...` : 'Registrando sala...';
-  $('copy-link').disabled = $('share-wa').disabled = true;
+  setLobbyStatus(restoring ? 'Recuperando sua sala…' : retry ? `Tentando (${retry}/4)...` : 'Criando sala…');
   showScreen('lobby');
 
   peer = new Peer(roomCode, PEER_CONFIG);
@@ -2078,19 +2042,17 @@ function createOnlineRoom(retry = 0, restoring = null) {
   openTimer = setTimeout(() => {
     if (peer !== currentPeer || currentPeer.open) return;
     peer = null; try { currentPeer.destroy(); } catch (e) {}
-    $('lobby-status').textContent = 'Não foi possível criar a sala. Confira a internet e tente novamente.';
-    $('copy-link').disabled = $('share-wa').disabled = true;
+    setLobbyStatus('Não foi possível criar a sala. Confira a internet e tente novamente.', 'error');
   },9000);
   peer.on('open', pid => {
     if (peer !== currentPeer) return;
     clearTimeout(openTimer); openTimer = null;
-    if (conn?.open) { $('lobby-status').textContent = 'Sala pronta'; return; }
+    if (conn?.open) { setLobbyStatus('Sala pronta', 'ready'); return; }
     activeRoom ??= {code:pid,name:hostName,timed:Boolean(turnLimit)};
     hostRoom.save(activeRoom);
     me = 0;
     code = pid;
-    $('lobby-status').textContent = 'Sala pronta';
-    $('copy-link').disabled = $('share-wa').disabled = false;
+    setLobbyStatus('Sala pronta', 'ready');
     try { history.replaceState(history.state, '', '#' + pid); } catch (e) {}
   });
   peer.on('connection', c => {
@@ -2106,15 +2068,15 @@ function createOnlineRoom(retry = 0, restoring = null) {
     connTimer = setTimeout(() => {
       if (conn === c && !c.open) c.close();
     },10000);
-    $('lobby-status').textContent = 'Conectando...';
+    setLobbyStatus('Conectando…');
     attachPeerEvents(c, true);
   });
   peer.on('disconnected', () => {
     if (peer !== currentPeer) return;
     if (!conn?.open) window.PrismaParty?.connection('reconnecting');
     if (!peer || peer.destroyed) return;
-    $('lobby-status').textContent = 'Reconectando ao servidor de salas...';
-    try { peer.reconnect(); } catch (e) { $('lobby-status').textContent = 'A conexão com o servidor caiu. Confira a internet e tente o mesmo convite novamente.'; }
+    setLobbyStatus('Reconectando ao servidor de salas…');
+    try { peer.reconnect(); } catch (e) { setLobbyStatus('A conexão com o servidor caiu. Confira a internet e tente o mesmo convite novamente.', 'error'); }
   });
   peer.on('error', err => {
     if (peer !== currentPeer) return;
@@ -2129,7 +2091,7 @@ function createOnlineRoom(retry = 0, restoring = null) {
       }
       return;
     }
-    $('lobby-status').textContent = 'Não consegui criar a sala. Confira a internet e tente novamente.';
+    setLobbyStatus('Não consegui criar a sala. Confira a internet e tente novamente.', 'error');
   });
 }
 
@@ -2318,40 +2280,32 @@ async function copyText(txt, onOk) {
 }
 
 function copyRoomCode() {
-  if (!code) return;
+  if (!code || $('copy-room-box').disabled) return;
   copyText(code, () => {
     $('room-label').textContent = 'Copiado!';
-    setTimeout(() => { $('room-label').textContent = 'Toque para copiar o código'; }, 2000);
+    setTimeout(() => { $('room-label').textContent = 'Copiar código da sala'; }, 2000);
   });
 }
 $('copy-room-box').onclick = copyRoomCode;
-$('copy-room-box').addEventListener('keydown', e => {
-  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); copyRoomCode(); }
-});
 
-$('copy-link').onclick = () => {
-  roomReturn.save(activeRoom);
-  if (!code) return;
-  copyText(inviteLink(), () => {
+function copyInviteLink(url = inviteLink()) {
+  return copyText(url, () => {
     $('copy-link').textContent = 'Link copiado!';
     setTimeout(() => { $('copy-link').textContent = 'Copiar link'; }, 2000);
   });
+}
+
+$('copy-link').onclick = () => {
+  if (!code || $('copy-link').disabled) return;
+  roomReturn.save(activeRoom);
+  return copyInviteLink();
 };
 
-$('share-wa').onclick = async () => {
+$('share-wa').onclick = () => {
+  if (!code || $('share-wa').disabled) return;
   roomReturn.save(activeRoom);
-  if (!code) return;
   const url = inviteLink();
-  const text = `Bora jogar Batalha Naval comigo? Entra pelo link: ${url}`;
-  if (navigator.share) {
-    try {
-      await navigator.share({ title: 'Batalha Naval', text: 'Bora jogar Batalha Naval comigo? 🚢', url });
-      return;
-    } catch (e) {
-      if (e && e.name === 'AbortError') return;
-    }
-  }
-  window.open('https://api.whatsapp.com/send?text=' + encodeURIComponent(text), '_blank', 'noopener');
+  return window.PrismaInvite?.share({url, title: 'Batalha Naval', text: 'Vamos jogar Batalha Naval no Prisma?', copy: copyInviteLink}) ?? copyInviteLink(url);
 };
 
 $('join-btn').onclick = joinOnlineRoom;
@@ -2370,12 +2324,23 @@ function startCloudNaval(host,restore=null,target='',guestName=''){
   cleanupNetwork(Boolean(restore));cloudPeer=true;mode='on';me=host?0:1;code=restore?.code||target||'';
   const name=host?($('n1').value.trim()||restore?.name||'Jogador 1'):(guestName||restore?.name||'Convidado');saveName(name);
   const saved=(restore?.code||target)?readCloudSession('naval',restore?.code||target):null;turnLimit=$('turn-timer-chk').checked?30:0;
-  if(host){showScreen('lobby');$('lobby-info').textContent='10×10 · '+name;$('copy-link').disabled=$('share-wa').disabled=true;}else $('join-btn').disabled=true;
-  const status=text=>{if(text){$('lobby-status').textContent=text;$('invite-status').textContent=text;}else{$('lobby-status').textContent='Sala pronta';$('invite-status').textContent='';}};
+  if (host) {
+    $('lobby-code').textContent = code || '…';
+    $('lobby-info').textContent = '10×10 · '+name;
+    setLobbyStatus(restore ? 'Recuperando sua sala…' : 'Criando sala…');
+    showScreen('lobby');
+  } else {
+    $('invite-status').textContent = 'Entrando na sala…';
+    $('join-btn').disabled = true;
+  }
+  const status = (message, state = 'pending') => {
+    if (host) setLobbyStatus(message || 'Sala pronta', message ? state : 'ready');
+    else $('invite-status').textContent = message;
+  };
   cloud=connectCloudTable({prefix:'naval',endpoint:'batalha-naval',name,saved,create:host&&!saved,roomCode:host?(restore?.code||''):target,config:{timed:Boolean(turnLimit)},
     onRoom(id){code=id;$('lobby-code').textContent=id;history.replaceState(history.state,'','#'+id);},onStatus:status,
-    onError(text){awaitingFire=false;status(text);$('join-btn').disabled=false;if(cloudPhase==='placement'&&!fleetReady[me])$('confirm-fleet-btn').disabled=ownShips[me].length!==FLEET.length;},onRecovered(){status('');},
-    onConnection(ok){peerConnected=ok;window.PrismaParty?.connection(ok?'connected':'reconnecting');if(ok)$('copy-link').disabled=$('share-wa').disabled=false;if(cloudPhase==='game')renderGame();},
+    onError(text){awaitingFire=false;status(text,'error');$('join-btn').disabled=false;if(cloudPhase==='placement'&&!fleetReady[me])$('confirm-fleet-btn').disabled=ownShips[me].length!==FLEET.length;},onRecovered(){status('');},
+    onConnection(ok){peerConnected=ok;window.PrismaParty?.connection(ok?'connected':'reconnecting');if(host)status(ok?'':'Reconectando…');if(cloudPhase==='game')renderGame();},
     onState(v){if(v.removed){goHome();return;}cloudPeer=!v.players[1-v.seat]||(!v.players[1-v.seat].left&&v.players[1-v.seat].online);me=v.seat;activeRoom={code,name,guest:me!==0};conn={get open(){return Boolean(cloud?.connected)&&cloudPeer;},send:packet=>cloud?.send({type:'message',message:packet}),close:()=>{}};
       const changedRound=battleKey!==v.battleKey,wasPhase=cloudPhase,wasReady=fleetReady[me];
       names=v.names;fleetReady=v.fleetReady;turnLimit=v.turnLimit;turnDeadline=v.turnDeadline;turn=v.turn;winner=v.winner;over=v.over;battleKey=v.battleKey;awaitingFire=false;timerPaused=false;navalWins=v.navalWins;navalRounds=v.navalRounds;navalCounted=over?battleKey:'';lastShotText=v.lastShotText;enemySunk=v.enemySunk;

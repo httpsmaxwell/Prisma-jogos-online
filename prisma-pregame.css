@@ -1,14 +1,192 @@
 /* Apresentação compartilhada apenas de menus, configuração e convites. Partidas e resultados mantêm seus estilos. */
 .prisma-pregame{box-sizing:border-box;width:100%;max-width:460px;margin-inline:auto;padding:24px 20px;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:20px;font-size:1rem}
-.prisma-pregame h1,.prisma-pregame .setup-title{font-size:1.5rem;line-height:1.3;font-weight:700;letter-spacing:-.02em;text-align:left;margin-bottom:16px}
+.prisma-pregame h1,.prisma-pregame .setup-title,.prisma-pregame h2.prisma-page-title{font-size:1.5rem;line-height:1.3;font-weight:700;letter-spacing:-.02em;text-align:left;margin-bottom:16px}
 .prisma-menu h1,.prisma-menu .setup-title{text-align:center;margin-bottom:0}.prisma-pregame .brand{display:flex;align-items:center;justify-content:center;flex-direction:row;gap:10px;margin:4px 0 6px}.prisma-pregame .brand svg{width:26px;height:26px;flex-shrink:0}.prisma-pregame .sub{font-size:.88rem;line-height:1.5;text-align:center;color:var(--muted);margin:6px 0 20px}
 .prisma-pregame .nav-row{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:16px}.prisma-pregame .back,.prisma-pregame .ghost{font-size:.85rem;line-height:1.4;font-weight:500;color:var(--muted)}.prisma-pregame .theme-toggle{margin:0;min-height:38px;width:42px;padding:6px}
 .prisma-mode-menu{display:grid;gap:10px;margin-top:0}.prisma-mode-menu .mc{display:flex;align-items:center;gap:13px;min-height:68px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--bg);color:var(--fg);text-align:left;box-shadow:none}.prisma-mode-menu .mi{display:flex;align-items:center;justify-content:center;width:36px;height:36px;flex:0 0 36px;border-radius:10px;background:var(--card);color:var(--p1)}.prisma-mode-menu .mi svg{width:19px;height:19px}.prisma-mode-menu .mc-txt{flex:1;min-width:0}.prisma-mode-menu strong{display:block;font-size:.95rem;line-height:1.35;font-weight:600}.prisma-mode-menu .d{display:block;font-size:.8rem;line-height:1.4;font-weight:400;color:var(--muted);margin-top:2px}.prisma-mode-menu .chev{margin-left:auto;color:var(--muted);font-size:1.15rem}
-.prisma-pregame label.fld{font-size:.85rem;font-weight:500;line-height:1.4;color:var(--muted);margin:14px 0 6px}.prisma-pregame input,.prisma-pregame select{box-sizing:border-box;font-family:inherit;font-size:16px;min-height:44px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--bg);color:var(--fg)}.prisma-pregame input:not([type=checkbox]):not([type=radio]),.prisma-pregame select{width:100%}.prisma-pregame .r2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.prisma-pregame .r2>div{min-width:0}
-.prisma-pregame button.full{width:100%;min-height:46px;padding:12px;font-size:.95rem;font-weight:600;border-radius:12px;background:var(--fg)!important;color:var(--bg)!important;margin-top:18px}.prisma-pregame button.lk{width:100%;font-size:.85rem;min-height:36px;margin-top:14px;color:var(--muted);background:transparent;border:0}.prisma-pregame .seg button,.prisma-pregame .seg-lvl button{min-height:44px;font-size:.88rem;border-radius:12px}
+.prisma-pregame label.fld,.prisma-pregame label.prisma-field{font-size:.85rem;font-weight:500;line-height:1.4;color:var(--muted);margin:14px 0 6px}.prisma-pregame input,.prisma-pregame select{box-sizing:border-box;font-family:inherit;font-size:16px;min-height:44px;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--bg);color:var(--fg)}.prisma-pregame input:not([type=checkbox]):not([type=radio]),.prisma-pregame select{width:100%}.prisma-pregame .r2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.prisma-pregame .r2>div{min-width:0}
+.prisma-pregame button.full:not(.sec){width:100%;min-height:46px;padding:12px;font-size:.95rem;font-weight:650;border-radius:12px;background:var(--fg);color:var(--bg);margin-top:18px}.prisma-pregame button.lk{width:100%;font-size:.85rem;min-height:36px;margin-top:14px;color:var(--muted);background:transparent;border:0}.prisma-pregame .seg button,.prisma-pregame .seg-lvl button{min-height:44px;font-size:.88rem;border-radius:12px}
 .prisma-pregame button.room{width:100%;display:flex;flex-direction:column;align-items:center;gap:4px;margin:16px 0;padding:16px;border:1px dashed var(--line)!important;border-radius:14px;background:var(--bg)!important;color:var(--fg)!important}.prisma-pregame .room strong{font-size:1.2rem;line-height:1.4;color:var(--fg)!important;letter-spacing:.06em;overflow-wrap:anywhere}.prisma-pregame .room small{font-size:.8rem;line-height:1.4;color:var(--muted)}
-.prisma-invite-actions{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}.prisma-invite-actions>button{width:100%;min-width:0;min-height:44px;font-size:.88rem;padding:10px;border-radius:12px}.prisma-invite-actions>button:first-child{grid-column:1/-1;background:var(--wa,#25d366);color:#fff}.prisma-invite-actions>button:nth-child(2):last-child{grid-column:1/-1}
+
 .prisma-pregame .hint,.prisma-pregame .wait-hint{font-size:.82rem;line-height:1.5;color:var(--muted)}.prisma-pregame .pt-trigger{display:flex;margin:14px auto 0}.prisma-pregame input:focus-visible,.prisma-pregame select:focus-visible,.prisma-pregame button:focus-visible{outline:2px solid var(--p1);outline-offset:2px}
-@media(max-width:340px){.prisma-pregame{padding:20px 16px}.prisma-invite-actions{grid-template-columns:1fr}.prisma-invite-actions>button{grid-column:1!important}}
+@media(max-width:340px){.prisma-pregame{padding:20px 16px}}
 
 .prisma-pregame .nav-row{min-height:38px}.prisma-pregame>.back{min-height:38px;margin-bottom:16px}.prisma-pregame .brand .bigicon{font-size:26px;width:26px;height:26px;display:grid;place-items:center}.prisma-pregame .difficulty button{min-height:44px;font-size:.88rem;border-radius:12px}
+
+/* Entrada única por tela visível. Atualizar o conteúdo do lobby não reinicia o efeito. */
+:root {
+  --prisma-ui-time: 180ms;
+  --prisma-ui-ease: cubic-bezier(.22, 1, .36, 1);
+}
+@keyframes prisma-screen-enter {
+  from { opacity: .7; transform: translateY(5px); }
+  to { opacity: 1; transform: none; }
+}
+.prisma-pregame,
+.prisma-lobby:not(.prisma-pregame),
+.prisma-step {
+  animation: prisma-screen-enter var(--prisma-ui-time) var(--prisma-ui-ease);
+}
+.prisma-pregame button,
+.prisma-pregame .back {
+  touch-action: manipulation;
+  transition: background-color 150ms, border-color 150ms, opacity 150ms;
+}
+.prisma-pregame button:disabled { opacity: .56; cursor: default; }
+.prisma-pregame .nav-row .back,
+.prisma-pregame .nav-row .ghost,
+.prisma-pregame > .back,
+.prisma-pregame > .ghost { min-height: 44px; }
+.prisma-pregame .theme-toggle { min-height: 44px; min-width: 44px; }
+.prisma-pregame button.lk { min-height: 44px; }
+.prisma-lobby h1,
+.prisma-lobby .prisma-lobby-title,
+.prisma-lobby > h2:not(.prisma-lobby-heading) {
+  margin: 0;
+  text-align: center;
+  font-size: 1.5rem;
+  line-height: 1.25;
+  letter-spacing: -.02em;
+}
+.prisma-lobby .sub {
+  margin: 6px 0 14px;
+  font-size: .875rem;
+  overflow-wrap: anywhere;
+}
+.prisma-room-status {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: .8125rem;
+  line-height: 1.3;
+  text-align: center;
+}
+.prisma-room-status[hidden], .prisma-invite-actions[hidden] { display: none; }
+.prisma-room-status::before {
+  content: '';
+  flex: 0 0 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.prisma-room-status[data-state='ready']::before { background: var(--ok, #16a34a); }
+.prisma-room-status[data-state='error']::before { background: var(--p2, #dc2626); }
+.prisma-room-status :where(span, i, b)[aria-hidden='true'] { display: none; }
+.prisma-pregame button.room { min-height: 66px; margin: 14px 0 10px; padding: 12px; }
+.prisma-pregame button.room strong { font: 650 clamp(1rem, 4.4vw, 1.18rem)/1.4 ui-monospace, monospace; letter-spacing: .035em; }
+.prisma-pregame button.room small { font-size: .8125rem; }
+.prisma-pregame button.room:disabled small { visibility: hidden; }
+.prisma-invite-code {
+  padding: 10px 12px;
+  margin: 0 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--fg);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.prisma-invite-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0 0 14px;
+}
+.prisma-invite-actions > button {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  margin: 0;
+  padding: 8px 9px;
+  border-radius: 12px;
+  font-size: .875rem;
+  line-height: 1.25;
+  font-weight: 650;
+}
+.prisma-pregame .prisma-invite-actions > button:first-child {
+  grid-column: 1 / -1;
+  background: #146c3e;
+  color: white;
+  border-color: transparent;
+}
+.prisma-pregame .prisma-invite-actions > button:first-child:not(:disabled):hover { background: #105831; }
+.prisma-invite-actions > button:nth-child(2):last-child { grid-column: 1 / -1; }
+.prisma-invite-feedback {
+  margin: -5px 0 12px;
+  color: var(--muted);
+  text-align: center;
+  font-size: .8125rem;
+  line-height: 1.4;
+}
+.prisma-invite-feedback:empty { display: none; }
+.prisma-lobby-heading { margin: 18px 0 8px; font-size: 1rem; line-height: 1.4; }
+.prisma-lobby-roster { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.prisma-lobby-roster > .lobby-player {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+}
+.prisma-lobby-roster .player-avatar {
+  flex: 0 0 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--player-color, var(--p1)) 14%, var(--card));
+  color: var(--fg);
+  font-weight: 700;
+}
+.prisma-lobby-roster .player-info { display: grid; gap: 2px; min-width: 0; }
+.prisma-lobby-roster .player-name { font-size: .9rem; overflow-wrap: anywhere; }
+.prisma-lobby-roster :is(.player-presence, .player-leader) { color: var(--muted); font-size: .8125rem; line-height: 1.35; }
+.prisma-lobby-roster .player-presence.is-ready { font-weight: 650; color: var(--fg); }
+.prisma-lobby-roster .player-presence.is-ready::before { content: '✓ '; }
+.prisma-lobby-roster .lobby-remove { justify-self: start; min-height: 44px; margin-top: 4px; }
+@media (min-width: 370px) {
+  .prisma-lobby-roster { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.prisma-lobby-rules { margin-top: 14px; border-block: 1px solid var(--line); }
+.prisma-lobby-rules > summary { padding: 12px 0; min-height: 44px; cursor: pointer; color: var(--fg); font-size: .875rem; font-weight: 650; }
+.prisma-lobby-rules > p { margin: 0 0 10px; color: var(--muted); font-size: .875rem; line-height: 1.5; }
+.prisma-lobby .lobby-ready { margin: 14px 0 0; }
+.prisma-lobby .lobby-ready button { width: 100%; min-height: 44px; }
+.prisma-lobby .lobby-ready button[aria-pressed='true'] {
+  border-color: var(--p1);
+  color: var(--p1);
+  background: color-mix(in srgb, var(--p1) 8%, var(--card));
+}
+.prisma-lobby .lobby-ready .hint { margin: 6px 0 0; }
+.prisma-lobby :is(.hint, .wait-hint) { overflow-wrap: anywhere; }
+
+/* O carregador protege somente a abertura de um convite válido. */
+.prisma-invite-loading body > :not(.prisma-invite-loader) { visibility: hidden; }
+.prisma-invite-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: grid;
+  place-content: center;
+  padding: 24px;
+  background: var(--bg, #faf8f3);
+  color: var(--fg, #1f1f1e);
+  font: 650 1rem/1.4 system-ui, sans-serif;
+  text-align: center;
+}
+@media (prefers-reduced-motion: reduce) {
+  .prisma-pregame, .prisma-lobby, .prisma-step { animation: none; }
+  .prisma-pregame button, .prisma-pregame .back { transition: none; }
+}
+.prisma-reduce-motion :is(.prisma-pregame, .prisma-lobby, .prisma-step) { animation: none; }
+.prisma-reduce-motion .prisma-pregame :is(button, .back) { transition: none; }

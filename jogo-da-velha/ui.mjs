@@ -225,12 +225,18 @@ function roomForm(join, code = '') {
   show('lobby');
 }
 
+function setInviteActions(ready, text = ready ? 'Sala pronta' : 'Reconectando…', state = ready ? 'ready' : '') {
+  for (const id of ['copy-code','share-link','copy-link']) $(id).disabled = !ready;
+  $('room-badge').textContent = text;
+  $('room-badge').dataset.state = state;
+}
 function waiting(value) {
+  $('lobby').classList.toggle('prisma-lobby',value);
   $('lobby').classList.toggle('waiting',value);
   $('waiting-room').hidden = $('room-badge').hidden = !value;
   $('online-form').hidden = value;
-  $('lobby-title').textContent = value ? 'Aguardando jogador' : joining ? 'Entrar na sala' : 'Partida online';
-  $('lobby-back').textContent = value ? '← Cancelar' : '← Voltar';
+  $('lobby-title').textContent = value ? 'Aguardando amigo' : joining ? 'Entrar na sala' : 'Partida online';
+  $('lobby-back').textContent = value ? '← Sair da sala' : '← Voltar';
 }
 
 function remember() {
@@ -289,7 +295,7 @@ function connect(restore = null) {
       waiting(true);
       $('room-code').textContent = id;
       $('lobby-info').textContent = `${session.name} · Você é ${session.symbol}`;
-      $('copy-code').focus();
+      setInviteActions(true);
     },
     onOpen() {
       if (guest) connection.send({type:'hello',name:session.name});
@@ -341,14 +347,29 @@ function connectPersistent(restore=null){
   connection?.close();mode='online';connected=lost=pending=false;
   session=restore||{guest,code,name:nameOf($('player-name').value,guest?'Jogador 2':'Jogador 1'),symbol:guest?null:selected('host-symbol')};
   $('room-action').disabled=true;ready=[false,false];
+  if (!guest) {
+    waiting(true);setInviteActions(false,'Criando sala…');status('');
+    $('room-code').textContent=code || '…';$('lobby-info').textContent=session.name;
+  }
   connection=connectCloudDuel({game:'jogo-da-velha',create:!guest&&!restore?.provider,roomCode:code,saved:restore?.provider==='supabase'?restore:null,name:session.name,config:{hostSymbol:session.symbol},
-    onRoom(id){session.code=id;remember();},
-    onStatus:status,onError(message){pending=false;status(message);$('room-action').disabled=false;if(position)render();},
-    onConnection(value){connected=value;lost=!value&&Boolean(position);if(position)render();},
+    onRoom(id){session.code=id;remember();if(!guest)$('room-code').textContent=id;},
+    onStatus(message){if(guest || $('waiting-room').hidden)status(message);},
+    onError(message){
+      pending=false;status(message);$('room-action').disabled=false;
+      if (position) render();
+      else if (!guest && !connection?.connected && !$('waiting-room').hidden) {
+        setInviteActions(false,'Conexão indisponível','error');
+        const retry=document.createElement('button');
+        retry.type='button';retry.className='sec';retry.textContent='Reconectar';
+        retry.onclick=()=>{retry.disabled=true;setInviteActions(false,'Reconectando…');connection?.resume();};
+        $('lobby-status-join').append(' ',retry);
+      }
+    },
+    onConnection(value){connected=value;lost=!value&&Boolean(position);if(!guest)setInviteActions(value);if(position)render();},
     onRecovered(){status('');},onSession(record){session={...session,...record};storage.save(session);},
     onSignal(message){if(window.PrismaEmoji?.handleMessage(message))return;window.PrismaParty?.receive(message);},
     onState(v){
-      if(v.removed||v.phase==='closed'){storage.clear();waitingStorage.clear();connection?.close();connected=pending=false;lost=true;status('Seu amigo saiu da sala. Crie uma nova partida.');if(position)render();return;}
+      if(v.removed||v.phase==='closed'){setInviteActions(false,'Sala encerrada','error');storage.clear();waitingStorage.clear();connection?.close();connected=pending=false;lost=true;status('Seu amigo saiu da sala. Crie uma nova partida.');if(position)render();return;}
       session.guest=v.slot===1;session.symbol=v.config.hostSymbol;perspective=v.slot===0?v.config.hostSymbol:other(v.config.hostSymbol);
       ready=v.players.map(p=>v.ready.includes(p.id));connected=true;lost=pending=false;
       if(v.phase==='lobby'){waiting(true);$('room-code').textContent=session.code;$('lobby-info').textContent=session.name+' · Você é '+perspective;return;}
@@ -368,8 +389,8 @@ function receivePosition(message) {
   display(next,animate);
 }
 
-async function copy(text) {
-  try { await navigator.clipboard.writeText(text); status('Copiado!'); }
+async function copy(text, confirmation) {
+  try { await navigator.clipboard.writeText(text); status(confirmation); }
   catch {
     const input = $('copy-fallback');
     input.value = text;
@@ -398,16 +419,20 @@ $('show-join').onclick = () => roomForm(true);
 $('computer').onclick = () => configure('solo');
 $('local').onclick = () => configure('local');
 $('online-form').onsubmit = event => { event.preventDefault(); connect(); };
-$('copy-code').onclick = () => copy(session.code);
-$('copy-link').onclick = () => { waitingStorage.save(session); copy(inviteLink()); };
-$('share-link').onclick = async () => {
+const copyInviteLink = url => copy(url, 'Link copiado.');
+$('copy-code').onclick = () => {if (!$('copy-code').disabled && session) copy(session.code, 'Código copiado.');};
+$('copy-link').onclick = () => {
+  if ($('copy-link').disabled || !session) return;
   waitingStorage.save(session);
-  const url = inviteLink(), text = 'Vamos jogar Jogo da Velha no Prisma?';
-  if (navigator.share) {
-    try { await navigator.share({title:'Jogo da Velha',text,url}); return; }
-    catch (error) { if (error?.name === 'AbortError') return; }
-  }
-  window.open('https://api.whatsapp.com/send?text=' + encodeURIComponent(`${text} ${url}`),'_blank','noopener');
+  return copyInviteLink(inviteLink());
+};
+$('share-link').onclick = () => {
+  if ($('share-link').disabled || !session) return;
+  waitingStorage.save(session);
+  const url = inviteLink();
+  return window.PrismaInvite?.share
+    ? window.PrismaInvite.share({url,title:'Jogo da Velha',text:'Vamos jogar Jogo da Velha no Prisma?',copy:copyInviteLink})
+    : copyInviteLink(url);
 };
 $('again').onclick = () => {
   if(mode==='online'&&connection?.cloud){connection.send({type:'rematch'});return;}

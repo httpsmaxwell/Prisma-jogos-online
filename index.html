@@ -48,8 +48,7 @@ h1{margin:0;font-size:2rem;letter-spacing:-.03em}
 .spectrum i{width:28px;height:4px;border-radius:999px;display:block}
 .games{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
 .games[hidden]{display:none}
-.game{display:flex;flex-direction:column;gap:12px;padding:20px;border-radius:20px;background:var(--card);border:1px solid var(--line);color:inherit;text-decoration:none;transition:transform .18s cubic-bezier(.22,1,.36,1),border-color .18s,box-shadow .18s;animation:cardReveal .42s cubic-bezier(.22,1,.36,1) backwards;animation-delay:calc(var(--i,0) * 32ms)}
-@keyframes cardReveal{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:none}}
+.game{display:flex;flex-direction:column;gap:12px;padding:20px;border-radius:20px;background:var(--card);border:1px solid var(--line);color:inherit;text-decoration:none}
 .game:hover{transform:translateY(-2px);border-color:var(--accent);box-shadow:0 8px 22px -10px color-mix(in srgb,var(--accent) 45%,transparent)}
 .game:active{transform:scale(.97)}
 .game:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -71,9 +70,8 @@ h1{margin:0;font-size:2rem;letter-spacing:-.03em}
 .app-actions .pick-btn::after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;background:linear-gradient(90deg,var(--p2),var(--p3),var(--p4),var(--p1))}
 .app-actions .pick-btn svg{width:18px;height:18px;flex-shrink:0}
 .app-actions .pick-btn:disabled{opacity:.65;cursor:wait;transform:none}
-.roulette-panel{margin:0 0 18px;padding:14px;border-radius:20px;background:var(--card);border:1px solid var(--line);overflow:hidden;animation:rouletteIn .3s cubic-bezier(.22,1,.36,1)}
+.roulette-panel{margin:0 0 18px;padding:14px;border-radius:20px;background:var(--card);border:1px solid var(--line);overflow:hidden;animation:prisma-screen-enter var(--prisma-ui-time) var(--prisma-ui-ease)}
 .roulette-panel[hidden]{display:none}
-@keyframes rouletteIn{from{opacity:0;transform:translateY(-6px) scale(.98)}to{opacity:1;transform:none}}
 .roulette-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;position:relative;z-index:2}
 .roulette-title{font-size:.92rem;font-weight:700;color:var(--fg)}
 .roulette-close{border:1px solid var(--line);background:var(--bg);color:var(--muted);border-radius:10px;min-width:34px;min-height:34px;cursor:pointer;font:inherit;font-weight:700}
@@ -117,8 +115,9 @@ h1{font-size:1.8rem}
 .app-actions{justify-content:center;margin-bottom:16px}
 .app-actions .pick-btn{font-size:.9rem;padding:9px 16px}
 .games{grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
-.game{padding:0;gap:0;overflow:hidden;border-radius:14px;min-width:0;animation:none;transition:border-color .15s}
+.game{padding:0;gap:0;overflow:hidden;border-radius:14px;min-width:0;transition:border-color 150ms,background-color 150ms}
 .game:hover,.game:active{transform:none;box-shadow:none}
+.game:active{background:color-mix(in srgb,var(--accent) 9%,var(--card))}
 .game .cover{margin:0;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:0}
 .game h2{display:flex;align-items:center;justify-content:center;text-align:center;padding:9px 6px;font-size:.88rem;line-height:1.25;min-height:52px}
 .game-soon{display:flex;flex-direction:column;overflow:hidden;border:1px dashed var(--line);border-radius:14px;background:transparent;color:var(--muted);min-width:0}
@@ -131,7 +130,7 @@ h1{font-size:1.8rem}
 .foot{margin-top:14px}
 .resume-room{margin:0 0 16px}
 .resume-room[hidden]{display:none}
-.resume-room button{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:44px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--fg);font:inherit;text-align:left;cursor:pointer}
+.resume-room button{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:44px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--fg);font:inherit;text-align:left;cursor:pointer;transition:border-color 150ms,opacity 150ms}
 .resume-room button:hover{border-color:var(--p1)}
 .resume-room button:focus-visible{outline:2px solid var(--p1);outline-offset:2px}
 .resume-room button:disabled{cursor:wait;opacity:.7}
@@ -151,6 +150,7 @@ h1{font-size:1.8rem}
   .tag{font-size:.8125rem}
 }
 </style>
+<link rel="stylesheet" href="./prisma-pregame.css">
 <link rel="stylesheet" href="./prisma-preferences.css">
 </head>
 <body>
@@ -320,8 +320,8 @@ const GAMES = [
 
 
 const wrap = document.getElementById('games');
-wrap.innerHTML = GAMES.map((g, i) => `
-  <a class="game" href="${g.url}" style="--accent:${g.cor};--i:${i}">
+wrap.innerHTML = GAMES.map(g => `
+  <a class="game" href="${g.url}" style="--accent:${g.cor}">
     <img class="cover" src="${g.capa}" alt="" loading="lazy" decoding="async">
     <h2>${g.nome}</h2>
   </a>`).join('') + `
@@ -355,6 +355,7 @@ soundBtn.addEventListener('click', () => {
   if (homeSound) playTone(587.33, 0.1, 'sine', 0.04, 0, 0, 1800);
 });
 let spinning = false;
+let rouletteRun = 0;
 let introTimer = null;
 let spinTimer = null;
 let goTimer = null;
@@ -421,6 +422,7 @@ function clearFlyLayer() {
 }
 
 function cancelRoulette() {
+  rouletteRun++;
   clearTimeout(introTimer);
   clearTimeout(spinTimer);
   clearTimeout(goTimer);
@@ -435,6 +437,7 @@ function cancelRoulette() {
 function spinRoulette() {
   if (spinning) return;
   cancelRoulette();
+  const run = rouletteRun;
   ensureAudio();
   spinning = true;
   pickBtn.disabled = true;
@@ -444,7 +447,7 @@ function spinRoulette() {
 
   wrap.hidden = true;
   rPanel.hidden = false;
-  rStatus.textContent = 'Formando a roleta...';
+  rStatus.textContent = 'Preparando a roleta…';
 
   const copies = 5;
   const items = [];
@@ -496,11 +499,11 @@ function spinRoulette() {
     if (!reduced) playRiseSound();
     requestAnimationFrame(() => {
       flyNodes.forEach(({ el, visibleInWindow }, idx) => {
-        const delay = idx * 28;
+        const delay = idx * 12;
         if (visibleInWindow) {
-          el.style.transition = `transform 640ms cubic-bezier(.22,1,.36,1) ${delay}ms`;
+          el.style.transition = `transform 280ms var(--prisma-ui-ease) ${delay}ms`;
         } else {
-          el.style.transition = `transform 640ms cubic-bezier(.22,1,.36,1) ${delay}ms, opacity 300ms ease ${delay}ms`;
+          el.style.transition = `transform 280ms var(--prisma-ui-ease) ${delay}ms, opacity 160ms ease-out ${delay}ms`;
           el.style.opacity = '0';
         }
         el.style.transform = 'none';
@@ -516,13 +519,13 @@ function spinRoulette() {
   const jitter = (Math.random() - 0.5) * (cardWidth * 0.28);
   const finalX = -(targetSlot * step - centerOffset + jitter);
 
-  const introMs = reduced ? 20 : 940;
-  const durationMs = reduced ? 40 : 3200;
+  const introMs = reduced ? 0 : 420;
+  const durationMs = reduced ? 0 : 1750;
 
   introTimer = setTimeout(() => {
     rWindow.classList.remove('is-assembling');
     clearFlyLayer();
-    rStatus.textContent = 'Girando...';
+    rStatus.textContent = 'Girando…';
     let lastTickSlot = -1;
     const trackTicks = () => {
       if (!spinning) return;
@@ -536,6 +539,7 @@ function spinRoulette() {
     };
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
+        if (rouletteRun !== run) return;
         rTrack.style.transition = reduced ? 'none' : `transform ${durationMs}ms cubic-bezier(0.22, 0.9, 0.2, 1)`;
         rTrack.style.transform = `translateX(${finalX}px)`;
         if (!reduced) tickRaf = requestAnimationFrame(trackTicks);
@@ -547,20 +551,27 @@ function spinRoulette() {
       const chosen = GAMES[winnerGameIndex];
       winnerCard.classList.add('is-winner');
       rPointer.classList.add('is-hit');
-      rStatus.textContent = `Caiu em: ${chosen.nome}! Entrando...`;
+      rStatus.textContent = `Jogo sorteado: ${chosen.nome}`;
       if (!reduced) playWinSound();
       goTimer = setTimeout(() => {
         window.location.href = chosen.url;
-      }, reduced ? 80 : 750);
+      }, reduced ? 80 : 380);
     }, durationMs + 50);
   }, introMs);
 }
 
-pickBtn.addEventListener('click', spinRoulette);
-rClose.addEventListener('click', () => {
+function closeRoulette() {
   cancelRoulette();
   rPanel.hidden = true;
   wrap.hidden = false;
+}
+pickBtn.addEventListener('click', spinRoulette);
+rClose.addEventListener('click', () => {
+  closeRoulette();
+  pickBtn.focus();
+});
+addEventListener('pageshow', event => {
+  if (event.persisted) closeRoulette();
 });
 
 /* Tema */
