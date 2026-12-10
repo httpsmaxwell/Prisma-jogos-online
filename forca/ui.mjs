@@ -211,8 +211,8 @@ function theme(){const dark=(document.documentElement.dataset.theme||(matchMedia
 document.querySelectorAll('.theme-toggle').forEach(button=>button.onclick=()=>{const dark=(document.documentElement.dataset.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'))==='dark';document.documentElement.dataset.theme=dark?'light':'dark';try{localStorage.setItem('prisma_theme',dark?'light':'dark');}catch{}theme();});theme();
 try{const name=localStorage.getItem('prisma_player_name')||'';$('name').value=$('join-name').value=name.slice(0,20);}catch{}
 document.addEventListener('visibilitychange',()=>{if(document.hidden){if(mode==='local'&&model){unlocked='';$('secret-word').value='';$('category').value='';render();}}else{room?.resume?.();if(model&&['result','finished'].includes(model.phase))renderEnding();}});addEventListener('pageshow',()=>room?.resume?.());addEventListener('online',()=>room?.resume?.());
-const invite=location.hash.slice(1).toLowerCase();const saved=/^forca-[a-z0-9]{7}$/.test(invite)?readHangmanSession(invite):readHangmanSession();
-if(saved?.code&&(!invite||saved.code===invite))openRoom(saved.name||$('name').value,saved.code,saved);else if(/^forca-[a-z0-9]{7}$/.test(invite))openJoin(invite);
+const invite=location.hash.slice(1).toLowerCase();const hasInvite=/^forca-[a-z0-9]{7}$/.test(invite);const saved=hasInvite?readHangmanSession(invite):null;
+if(hasInvite&&saved?.code===invite)openRoom(saved.name||$('name').value,invite,saved);else if(hasInvite)openJoin(invite);
 document.documentElement.classList.remove('invited');
 try{const initial=screen;history.replaceState({forcaScreen:{token:navToken,index:0,id:'menu'}},'',location.pathname+location.search);navReady=true;if(initial!=='menu'){screen='menu';show(initial);}else show('menu');}catch{}
 addEventListener('popstate',event=>{const state=event.state?.forcaScreen;if(!state||state.token!==navToken)return;navApplying=true;navIndex=state.index;try{if(room||engine)closeSession();show(['setup','join'].includes(state.id)?state.id:'menu');}finally{navApplying=false;}});
