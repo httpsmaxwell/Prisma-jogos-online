@@ -16,7 +16,7 @@ Os segredos ficam no ambiente das funções, como no Uno. Não copiar chaves sec
 - Presença temporária tratada no serviço, sem acionar a regra de abandono do autor da Forca. Fechar aba não equivale a sair; palavra e rodada continuam persistidas. Saída explícita conserva o comportamento do motor.
 - Stop sincroniza via serviço a cada ~2,5s em primeiro plano, avançando relógio absoluto ao processar leitura/comando. Sem alguém conectado, o prazo não precisa de processo executando: próxima sincronização aplica o deadline salvo. Revisão permanece manual e sem prazo.
 - Comandos sequenciais no cliente com deduplicação de envios pendentes; Stop agrupa rascunhos ainda não enviados e espaça confirmações para evitar excesso de gravações. O banco mantém idempotência e compare-and-swap existentes.
-- Mantidos limites atuais da infraestrutura: 24h de inatividade, 5 salas ativas por criador e 90 comandos/minuto por participante/sala. Avaliar custos de sincronização/Realtime com uso real. Não há garantia de acesso no Wi-Fi da faculdade.
+- A migração de ciclo de vida em [supabase-salas.md](supabase-salas.md), aplicada em2026-12-10, substitui as24h iniciais por90s sem contato de ninguém e liberação imediata quando todos saem; permanecem5salas ativas por criador e90comandos/minuto por participante/sala. Avaliar custos de sincronização/Realtime com uso real. Não há garantia de acesso no Wi-Fi da faculdade.
 
 ## Validação e publicação — 2026-12-10
 

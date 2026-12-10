@@ -1,5 +1,9 @@
 project_id = "asiadzhzjagnxdmqmpvo"
 
+[auth.rate_limit]
+# Redes compartilhadas: novas identidades por IP/hora; sessões são reutilizadas.
+anonymous_users = 120
+
 [functions.uno]
 # A função valida o JWT do jogador no Auth; a chave publishable vai em apikey.
 verify_jwt = false

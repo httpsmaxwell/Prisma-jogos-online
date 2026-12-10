@@ -1,5 +1,29 @@
 import {SUPABASE_CONFIG} from './prisma-supabase-config.mjs';
+import {recordConnectionEvent,flushConnectionDiagnostics} from './prisma-diagnostics.mjs';
 let clientPromise;
+let anonymousPromise=null, retryAfter=0;
+const retryKey='prisma_auth_retry_after';
+export async function getPrismaSession(client) {
+  const {data,error}=await client.auth.getSession();
+  if(error){recordConnectionEvent(client,{kind:'auth_falha',action:'auth',status:Number(error.status)||0,reason:error.status?'identidade':'rede'});throw Error('Não foi possível recuperar sua identificação. Tente novamente.');}
+  if(data?.session){void flushConnectionDiagnostics(client);return data.session;}
+  try{retryAfter=Math.max(retryAfter,Number(localStorage.getItem(retryKey))||0);}catch{}
+  if(Date.now()<retryAfter){const failure=Error('Muitas pessoas estão entrando por esta rede. Aguarde um minuto antes de tentar novamente.');failure.status=429;throw failure;}
+  const identify=async()=>{
+    // Outra aba pode ter criado a identificação enquanto esta aguardava o lock.
+    const cached=await client.auth.getSession();if(cached.error)throw Error('Não foi possível recuperar sua identificação. Tente novamente.');if(cached.data?.session)return cached.data.session;
+    try{retryAfter=Math.max(retryAfter,Number(localStorage.getItem(retryKey))||0);}catch{}
+    if(Date.now()<retryAfter){const failure=Error('Muitas pessoas estão entrando por esta rede. Aguarde um minuto antes de tentar novamente.');failure.status=429;throw failure;}
+    const started=Date.now();const result=await client.auth.signInAnonymously();
+    if(result.error){const status=Number(result.error.status)||0;if(status===429){retryAfter=Date.now()+60000;try{localStorage.setItem(retryKey,String(retryAfter));}catch{}}
+      recordConnectionEvent(client,{kind:status===429?'auth_limite':'auth_falha',action:'auth',status,reason:status===429?'limite_ip':status===0?'rede':'identidade',duration:Date.now()-started});
+      const failure=Error(status===429?'Muitas pessoas estão entrando por esta rede. Aguarde um minuto antes de tentar novamente.':'Não foi possível criar sua identificação. Confira a conexão e tente novamente.');failure.status=status;throw failure;}
+    if(!result.data?.session?.access_token)throw Error('Sua identificação não está disponível. Tente novamente.');
+    retryAfter=0;try{localStorage.removeItem(retryKey);}catch{}void flushConnectionDiagnostics(client);return result.data.session;
+  };
+  if(!anonymousPromise)anonymousPromise=(globalThis.navigator?.locks?.request ? navigator.locks.request('prisma-anonymous-auth',identify) : identify()).finally(()=>{anonymousPromise=null;});
+  return anonymousPromise;
+}
 export function getPrismaSupabase(){
   if(clientPromise)return clientPromise;
   clientPromise=(async()=>{

@@ -1,6 +1,7 @@
 import {withConnectionFeedback} from '../prisma-connection.mjs';
 import {SUPABASE_CONFIG} from '../prisma-supabase-config.mjs';
-import {getPrismaSupabase} from '../prisma-supabase.mjs';
+import {recordConnectionEvent,connectionReason} from '../prisma-diagnostics.mjs';
+import {getPrismaSupabase,getPrismaSession} from '../prisma-supabase.mjs';
 const noop=()=>{};
 const validCode=(game,value)=>new RegExp('^'+game+'-[a-z0-9]{7}$').test(value||'');
 export function readBoardCloudSession(game,code=''){
@@ -26,20 +27,17 @@ export function connectCloudBoard(options={}){
     if(packet.version>lastVersion){lastVersion=packet.version;leaderId=packet.view.leaderId;onState(packet.view);if(closed)return;persist(packet.view);}
     connection(true);if(errorShown){errorShown=false;onRecovered();}onStatus('');
   }
-  async function session(){const {data,error}=await client.auth.getSession();if(error)throw Error('Não foi possível recuperar sua identificação.');let value=data.session;
-    if(!value){const result=await client.auth.signInAnonymously();if(result.error)throw Error('Não foi possível criar sua identificação. Confira se a entrada anônima está habilitada e tente novamente.');value=result.data.session;}
-    if(!value?.user?.id||!value.access_token)throw Error('Sua identificação não está disponível. Tente novamente.');
-    identity={id:value.user.id};return value;
-  }
+  async function session(){const value=await getPrismaSession(client);if(!value?.user?.id||!value.access_token)throw Error('Sua identificação não está disponível. Tente novamente.');identity={id:value.user.id};return value;}
   async function request(action,command=null,requestId=crypto.randomUUID(),{keepalive=false}={}){
+    const diagnosticStart=Date.now(),wasConnected=connected;let diagnosticStatus=0,diagnosticError=null;
     const auth=await session();if(closed&&!keepalive)throw Error('Conexão encerrada.');
     const controller=new AbortController();controllers.add(controller);const timeout=setTimeout(()=>controller.abort(),10000);
-    try{const response=await fetch(SUPABASE_CONFIG.url+'/functions/v1/'+family,{method:'POST',headers:{apikey:SUPABASE_CONFIG.publishableKey,Authorization:'Bearer '+auth.access_token,'Content-Type':'application/json'},body:JSON.stringify({action,code,name,requestId,command}),signal:controller.signal,keepalive});const packet=await response.json().catch(()=>null);
+    try{const response=await fetch(SUPABASE_CONFIG.url+'/functions/v1/'+family,{method:'POST',headers:{apikey:SUPABASE_CONFIG.publishableKey,Authorization:'Bearer '+auth.access_token,'Content-Type':'application/json'},body:JSON.stringify({action,code,name,requestId,command}),signal:controller.signal,keepalive});diagnosticStatus=response.status;const packet=await response.json().catch(()=>null);
       if(!response.ok){const error=Error(packet?.error||(response.status===404?'O servidor de salas ainda não foi publicado.':'Não foi possível acessar a sala. Tente novamente.'));error.status=response.status;throw error;}return packet;
-    }finally{clearTimeout(timeout);controllers.delete(controller);}
+    }catch(error){diagnosticError=error;throw error;}finally{if(diagnosticError||['create','join'].includes(action)||(!wasConnected&&started))recordConnectionEvent(client,{kind:diagnosticError?'falha':!wasConnected&&started?'recuperacao':'entrada_ok',action,status:diagnosticStatus,reason:connectionReason(diagnosticStatus,diagnosticError),duration:Date.now()-diagnosticStart,room:code});clearTimeout(timeout);controllers.delete(controller);}
   }
   async function subscribe(){if(closed||channel||!identity)return;
-    channel=client.channel('prisma-'+family+'-'+code+'-'+identity.id).on('postgres_changes',{event:'*',schema:'public',table:'prisma_room_views',filter:'room_code=eq.'+code},payload=>{if(payload.new?.user_id===identity.id)apply(payload.new);}).subscribe(status=>{realtime=status==='SUBSCRIBED';});
+    channel=client.channel('prisma-'+family+'-'+code+'-'+identity.id).on('postgres_changes',{event:'*',schema:'public',table:'prisma_room_views',filter:'room_code=eq.'+code},payload=>{if(payload.new?.user_id===identity.id)apply(payload.new);}).subscribe(status=>{realtime=status==='SUBSCRIBED';if(!closed&&['CHANNEL_ERROR','TIMED_OUT'].includes(status))recordConnectionEvent(client,{kind:'realtime_falha',action:'realtime',reason:'rede',room:code});});
   }
   async function pull(){if(closed||busy||!started)return;const {data,error}=await client.from('prisma_room_views').select('version,view').eq('room_code',code).eq('user_id',identity.id).maybeSingle();if(closed)return;if(!error&&data)apply(data);}
   async function sync(){if(closed||busy||commandRunning||queue.length||!started)return;busy=true;try{apply(await request('sync'));lastPresence=Date.now();}catch(error){connection(false);failure(error.name==='AbortError'?'A conexão demorou. A sala continua salva; tente reconectar.':error.message,!error.status||error.status>=500);}finally{busy=false;}}

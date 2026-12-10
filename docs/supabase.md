@@ -1,6 +1,6 @@
 # Supabase no Prisma — ativação do Uno
 
-Estado: banco e função aplicados pelo usuário e validados no Supabase real. `unoEnabled: true` na cópia local, ainda sem commit/push. O site publicado permanece na versão anterior até envio autorizado. A publicação do Prisma continua exigindo pedido explícito.
+Estado atual (2026-12-10): onze jogos ativos no mesmo projeto Supabase, publicados pela CLI. Este guia preserva a ativação inicial; para operação atual, veja [conexões](supabase-conexao.md), [salas](supabase-salas.md), [grupos](supabase-grupos.md) e [clássicos](supabase-classicos.md). Publicação exige pedido explícito.
 
 ## 1. Criar as tabelas
 
@@ -100,3 +100,7 @@ Instalação de CLI não é publicação nem autorização permanente de Git. Pu
 ## Demais jogos — 2026-12-10
 
 Migração dos oito clássicos e publicação pela CLI em [supabase-classicos.md](supabase-classicos.md). Todos reutilizam o mesmo banco e as mesmas políticas; regras/visões continuam próprias. Use npm run deploy:classicos para gerar/publicar esse grupo.
+
+## Liberação de salas vazias — 2026-12-10
+
+Migração aplicada em2026-12-10: substitui as24h iniciais por90s sem contato de nenhum participante e libera imediatamente salas em que todos saíram. Fontes locais ainda sem commit/push. Fluxo em [supabase-salas.md](supabase-salas.md); npm run deploy:salas aplica somente essa migração, sem db push.

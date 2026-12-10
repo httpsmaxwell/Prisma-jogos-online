@@ -1,6 +1,18 @@
 // @ts-nocheck
 // Gerado por node scripts/build-classic-functions.mjs. Não editar diretamente.
 
+// supabase/functions/_shared/heartbeat.mjs
+async function handleRoomHeartbeat({ action, code, actor, game, api, reply, responseView }) {
+  if (action !== "sync") return null;
+  const result = await api("/rest/v1/rpc/prisma_heartbeat_room", { method: "POST", body: { p_code: code, p_actor: actor, p_game: game } });
+  if (result === "touched") return responseView();
+  if (result === "refresh") return null;
+  if (result === "not-found") return reply({ error: "Sala não encontrada. Confira o código ou peça um novo convite." }, 404);
+  if (result === "expired") return reply({ error: "Esta sala expirou após ficar inativa. Crie outra sala." }, 410);
+  if (result === "forbidden") return reply({ error: "Você não participa desta partida. Entre pelo convite novamente." }, 403);
+  return reply({ error: "Não foi possível confirmar a presença. Tente reconectar." }, 503);
+}
+
 // supabase/functions/_shared/duel-pause.mjs
 var DUEL_SILENCE_MS = 3e4;
 var DUEL_WAIT_MS = 6e4;
@@ -3827,6 +3839,8 @@ async function handleXadrezRequest(request, env2) {
       if (!rows?.[0]) throw { status: 403, message: "Sua participação nesta sala não foi encontrada." };
       return reply({ code, ...rows[0] });
     };
+    const heartbeat = await handleRoomHeartbeat({ action: input.action, code, actor, game: "xadrez", api, reply, responseView });
+    if (heartbeat) return heartbeat;
     for (let retry = 0; retry < 5; retry++) {
       const time = now(), rows = await api(roomRoute), row = rows?.[0];
       if (row && new Date(row.expires_at).getTime() <= time) return reply({ error: "Esta sala expirou após ficar inativa. Crie outra sala." }, 410);

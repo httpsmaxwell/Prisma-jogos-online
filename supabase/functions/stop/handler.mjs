@@ -1,3 +1,4 @@
+import {handleRoomHeartbeat} from '../_shared/heartbeat.mjs';
 // Fonte do serviço persistente. Compilada junto do motor pelo script de empacotamento.
 export async function handleStopRequest(request, env) {
   const {url,serviceKey,createStop,restoreStop,fetch:fetcher=globalThis.fetch,now=Date.now}=env;
@@ -30,6 +31,8 @@ export async function handleStopRequest(request, env) {
     const code=input.code,actor=user.id,name=String(input.name||'Jogador').trim().slice(0,20)||'Jogador';
     const roomRoute='/rest/v1/prisma_rooms?code=eq.'+code+'&select=*';
     const responseView=async()=>{const rows=await api('/rest/v1/prisma_room_views?room_code=eq.'+code+'&user_id=eq.'+actor+'&select=version,view');if(!rows?.[0])throw {status:403,message:'Sua participação nesta sala não foi encontrada.'};return reply({code,...rows[0]});};
+    const heartbeat=await handleRoomHeartbeat({action:input.action,code,actor,game:"stop",api,reply,responseView});
+    if(heartbeat)return heartbeat;
     for(let retry=0;retry<5;retry++){
       const time=now(),rows=await api(roomRoute),row=rows?.[0];
       if(row&&new Date(row.expires_at).getTime()<=time)return reply({error:'Esta sala expirou após ficar inativa. Crie outra sala.'},410);

@@ -32,7 +32,7 @@ O código identifica a sala salva no servidor. A identidade anônima fica nos da
 
 O servidor valida participantes, vez, movimentos e versão da rodada. Grava estado e visões numa transação com controle de concorrência e recibos de ações para evitar duplicações. Só a visão do usuário é legível via RLS; estado completo, baralho e frotas não ficam acessíveis ao cliente. Realtime entrega atualizações, com consulta HTTP alternativa quando o canal não estiver disponível.
 
-Continuam os limites iniciais: 24 horas de inatividade, cinco salas ativas por criador e 90 comandos por minuto por participante/sala. Custo e frequência das sincronizações devem ser acompanhados com uso real. Bloqueio de HTTPS/WebSocket pela rede da faculdade continua dependendo dessa rede.
+O prazo inicial de 24 horas foi substituído pela [migração de salas vazias](supabase-salas.md), aplicada em2026-12-10: 90s sem contato de ninguém, com liberação imediata quando todos saírem. Permanecem cinco salas ativas por criador e 90 comandos por minuto por participante/sala. Custo e frequência das sincronizações devem ser acompanhados com uso real. Bloqueio de HTTPS/WebSocket pela rede da faculdade continua dependendo dessa rede.
 
 Convites antigos do PeerJS não são convertidos. Após a migração, criar novas salas. Motores e transporte legado permanecem no código para comparação e reversão; os modos locais continuam independentes do Supabase.
 
