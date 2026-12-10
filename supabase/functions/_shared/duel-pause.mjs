@@ -7,7 +7,7 @@ export function withDuelPause(original, {restore, saved, seen = {}, actor, actio
   const metadata = structuredClone(saved || {});
   metadata.away = Array.isArray(metadata.away) ? metadata.away : [];
   if (action === 'away') { if (!metadata.away.includes(actor)) metadata.away.push(actor); }
-  else if (action !== 'leave') metadata.away = metadata.away.filter(id => id !== actor);
+  else if (action === 'join' || action === 'sync') metadata.away = metadata.away.filter(id => id !== actor);
   const contact = {...seen};
   if (action !== 'leave' && action !== 'away') contact[actor] = now;
   let state = engine.checkpoint();
