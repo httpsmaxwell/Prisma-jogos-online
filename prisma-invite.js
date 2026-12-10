@@ -58,7 +58,7 @@
     loader = document.createElement('div');
     loader.className = 'prisma-invite-loader';
     loader.setAttribute('role', 'status');
-    loader.innerHTML = '<svg class="prisma-loading-mark" viewBox="0 0 120 100" fill="none" aria-hidden="true"><path class="prisma-loading-outline" d="M50 14 84 78H16Z" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><path class="prisma-loading-beam prisma-loading-beam-blue" d="M75 48 110 34"/><path class="prisma-loading-beam prisma-loading-beam-yellow" d="M79 56h31"/><path class="prisma-loading-beam prisma-loading-beam-red" d="m83 64 27 14"/><path d="m4 49 24 7" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg><span>Abrindo convite…</span>';
+    loader.innerHTML = '<div class="prisma-loading-orbit" aria-hidden="true"><span></span><span></span><span></span></div><span>Abrindo convite…</span>';
     document.body.append(loader);
   }, 160);
   const deadline = setTimeout(finish, 6000);

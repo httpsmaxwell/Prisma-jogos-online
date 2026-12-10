@@ -31,7 +31,7 @@ export async function handleUnoRequest(request, env) {
     const code=input.code,actor=user.id,name=String(input.name||'Jogador').trim().slice(0,20)||'Jogador';
     const roomRoute='/rest/v1/prisma_rooms?code=eq.'+code+'&select=*';
     const responseView=async()=>{const rows=await api('/rest/v1/prisma_room_views?room_code=eq.'+code+'&user_id=eq.'+actor+'&select=version,view');if(!rows?.[0])throw {status:403,message:'Sua participação nesta sala não foi encontrada.'};return reply({code,...rows[0]});};
-    const heartbeat=input.resetReady===true?null:await handleRoomHeartbeat({action:input.action,code,actor,game:"uno",api,reply,responseView});
+    const heartbeat=await handleRoomHeartbeat({action:input.action,code,actor,game:"uno",api,reply,responseView});
     if(heartbeat)return heartbeat;
     for(let retry=0;retry<5;retry++){
       const time=now(),rows=await api(roomRoute),row=rows?.[0];
@@ -46,7 +46,8 @@ export async function handleUnoRequest(request, env) {
       let engine=input.action==='create'?createUno({leader:{id:actor,name},now:time}):restoreUno(row.state);
       let state=engine.checkpoint(),self=state.players.find(p=>p.id===actor),seen={...(row?.last_seen||{})};
       if(!['create','join'].includes(input.action)&&(!self||self.left))return reply({error:'Você não participa desta partida. Entre pelo convite novamente.'},403);
-      if(input.action==='away'&&state.phase!=='lobby')return responseView();
+      // Compatibilidade com abas anteriores: aviso de ausência não muda a sala.
+      if(input.action==='away')return responseView();
       if(input.action==='join'){
         const result=engine.dispatch(actor,{type:'join',name},time);
         if(!result.ok)return reply({error:result.error},409);
@@ -61,8 +62,6 @@ export async function handleUnoRequest(request, env) {
         const last=Number(seen[p.id]);
         if(Number.isFinite(last)&&time-last>45000)engine.dispatch(p.id,{type:'presence',online:false},last+45000);
       }
-      if(input.action==='away')engine.dispatch(actor,{type:'ready',ready:false},time);
-      if(input.action==='sync'&&input.resetReady===true&&engine.checkpoint().phase==='lobby')engine.dispatch(actor,{type:'ready',ready:false},time);
       state=engine.checkpoint();
       const owner=state.players.find(p=>p.id===state.leaderId);
       if(!owner||owner.left||!owner.online){const next=state.players.find(p=>p.online&&!p.left);if(next)engine.migrateLeader(next.id,time);}

@@ -26,10 +26,8 @@ API real com três identidades: uma rodada completa de Stop e Forca, retomada co
 
 Validações anteriores: 20 testes existentes de motor e 24 de rede legada; simulação com criador ausente por 60s e liderança sem reset. Nenhum teste criado/editado. Entrada por código e partida completa no navegador não repetidas nesta etapa; percurso completo conferido pela API. Pendente: frontend mediante pedido explícito de Git e celulares/redes diferentes. Salas antigas PeerJS não são convertidas.
 
-## Prontidão no lobby — 2026-12-10
+## Início pelo líder — 2026-12-10
 
-Uno, Stop e Forca passam a exigir ready boolean de cada participante online para o início pelo líder. Campo privado por checkpoint e público nas visões, sem tabela nova; snapshots antigos tratam ausência do campo comofalse. Comando ready altera somente o próprio participante. Reentrada, ausência, mudança efetiva de configuração e retorno ao lobby limpam a confirmação. Revanche direta do Uno mantém o aceite de revanche existente. Computador/local/solo preservados.
+A confirmação de prontidão foi removida por pedido do usuário. O líder inicia manualmente com participantes suficientes. Uno exige os participantes ativos conectados e Stop/Forca exigem pelo menos dois online. Campos ready antigos são ignorados e comandos legados recebem resposta compatível. Ocultar o lobby não exige confirmação ao retornar.
 
-Clientes sinalizam away ao ocultar a página ou pagehide somente no lobby; limpa prontidão sem sair/renovar last_seen nem antecipar sucessão de líder. Silêncio real continua sendo detectado após45s, como antes. Retorno aguarda o pedido de ausência pendente e envia sync com resetReady; falha local/offline também exige esse reset antes de permitir comandos. Reset não usa caminho leve de heartbeat. Fora do lobby, away não muda a partida. Stop/Forca permitem remove de outro ausente somente pelo líder no lobby; visão removida é entregue ao participante e last_seen é eliminado.
-
-Publicar apenas Uno/Stop/Forca após gerar bundles (deploy:uno e deploy:grupos ou CLI com os três nomes). Não há migração SQL nem necessidade de publicar os oito duelos. Compatibilidade dos comandos ready/remove também preservada nos sanitizadores PeerJS legados; Supabase continua transporte ativo.
+A publicação exige regenerar e publicar as funções Uno/Stop/Forca. Não há migração SQL. As cores da lista de participantes são apresentação local.

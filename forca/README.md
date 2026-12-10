@@ -2,11 +2,10 @@
 
 Décimo jogo do catálogo. Solo com catálogo local de 72 palavras em seis categorias; local com duas pessoas no mesmo aparelho; online com duas ou mais pessoas, por código/link e QR. Não exige cadastro. Interface e teclado A–Z seguem os temas do Prisma. O teclado do aparelho não é usado para palpites; nome, palavra e categoria têm seus formulários próprios, sem foco automático.
 
-## Prontidão no lobby online
+## Participantes no lobby online
 
-Antes de iniciar, cada pessoa, inclusive o líder, confirma **Estou pronto**. A sala mostra quantos participantes estão prontos; somente o líder inicia, com pelo menos duas pessoas e todos conectados e confirmados. É possível cancelar a própria confirmação.
+O líder inicia a partida quando há participantes conectados suficientes. Cada pessoa aparece com número de entrada, avatar e borda de cor atribuída no lobby. A cor se mantém durante as atualizações da lista. O cabeçalho mostra a quantidade de participantes e quantos estão online.
 
-Retornar à sala após recarga/desconexão exige confirmar novamente. Ao sair temporariamente do lobby para compartilhar o convite, a confirmação é retirada sem encerrar a participação. Mudança real das regras também desmarca todos. O líder pode remover outros participantes ausentes do lobby para liberar o grupo; jogadores conectados não podem ser removidos por essa ação. Modos locais e regras das partidas permanecem iguais.
 
 ## Funcionamento
 

@@ -31,7 +31,7 @@ export async function handleHangmanRequest(request, env) {
     const code=input.code,actor=user.id,name=String(input.name||'Jogador').trim().slice(0,20)||'Jogador';
     const roomRoute='/rest/v1/prisma_rooms?code=eq.'+code+'&select=*';
     const responseView=async()=>{const rows=await api('/rest/v1/prisma_room_views?room_code=eq.'+code+'&user_id=eq.'+actor+'&select=version,view');if(!rows?.[0])throw {status:403,message:'Sua participação nesta sala não foi encontrada.'};return reply({code,...rows[0]});};
-    const heartbeat=input.resetReady===true?null:await handleRoomHeartbeat({action:input.action,code,actor,game:"forca",api,reply,responseView});
+    const heartbeat=await handleRoomHeartbeat({action:input.action,code,actor,game:"forca",api,reply,responseView});
     if(heartbeat)return heartbeat;
     for(let retry=0;retry<5;retry++){
       const time=now(),rows=await api(roomRoute),row=rows?.[0];
@@ -46,14 +46,14 @@ export async function handleHangmanRequest(request, env) {
       let engine=input.action==='create'?createHangman({leader:{id:actor,name},now:time}):restoreHangman(row.state);
       let state=engine.checkpoint(),self=state.players.find(p=>p.id===actor),seen={...(row?.last_seen||{})};
       if(!['create','join'].includes(input.action)&&(!self||self.left))return reply({error:'Você não participa desta partida. Entre pelo convite novamente.'},403);
-      if(input.action==='away'&&state.phase!=='lobby')return responseView();
+      // Compatibilidade com abas anteriores: aviso de ausência não muda a sala.
+      if(input.action==='away')return responseView();
       if(row&&row.game!=='forca')return reply({error:'A sala pertence a outro jogo.'},400);
       if(input.action==='join'&&!self){const result=engine.dispatch(actor,{type:'join',name},time);if(!result.ok)return reply({error:result.error},409);}
       // Presença transitória não reinicia a palavra nem os rascunhos. O banco é a autoridade.
       state=engine.checkpoint();
-      if(!['leave','away'].includes(input.action)){seen[actor]=time;const me=state.players.find(p=>p.id===actor);if(me){me.online=true;if(state.phase==='lobby'&&(input.action==='join'||input.resetReady===true))me.ready=false;}}
-      if(input.action==='away'){const me=state.players.find(p=>p.id===actor);me.ready=false;}
-      for(const p of state.players){if(p.id===actor)continue;const last=Number(seen[p.id]);if(Number.isFinite(last)&&time-last>45000){p.online=false;p.ready=false;}}
+      if(!['leave','away'].includes(input.action)){seen[actor]=time;const me=state.players.find(p=>p.id===actor);if(me){me.online=true;}}
+      for(const p of state.players){if(p.id===actor)continue;const last=Number(seen[p.id]);if(Number.isFinite(last)&&time-last>45000){p.online=false;}}
       const owner=state.players.find(p=>p.id===state.leaderId);
       if(!owner?.online){const next=state.players.find(p=>p.online);if(next)state.leaderId=next.id;}
       engine=restoreHangman(state);engine.tick(time);

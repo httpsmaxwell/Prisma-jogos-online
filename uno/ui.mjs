@@ -1,5 +1,7 @@
 import {playerPresenceLabel} from '../prisma-connection.mjs';
-function lobbyPresence(player){return player.left||!player.online?playerPresenceLabel(player):player.ready?'Pronto':'Aguardando confirmação';}
+import {createLobbyPlayerColors,lobbyParticipantSummary} from '../prisma-lobby-players.mjs';
+const colorLobbyPlayer=createLobbyPlayerColors();
+const lobbyPresence=playerPresenceLabel;
 function lobbyStatus(label,state){
   const badge=$('room-status');
   badge.textContent=label;
@@ -62,26 +64,19 @@ function buttons(){
   $('retry').classList.toggle('hide',connected);
 
   const players=(model?.players||[]).filter(player=>!player.left);
-  const own=players.find(player=>player.id===identity?.id);
-  const confirmed=players.filter(player=>player.online&&player.ready).length;
-  const online=mode==='online';
-  const ready=$('ready-toggle');
-  ready.closest('.lobby-ready').classList.toggle('hide',!online);
-  ready.disabled=!online||!roomReady||model?.phase!=='lobby'||!own?.online;
-  ready.setAttribute('aria-pressed',String(Boolean(own?.ready&&own.online)));
-  ready.textContent=own?.ready&&own.online?'Pronto ✓':'Estou pronto';
-  $('ready-count').textContent=players.length?confirmed+' de '+players.length+' jogadores prontos':'Aguardando participantes…';
-  $('start').disabled=!roomReady||!leader()||model?.phase!=='lobby'||players.length<2||players.some(player=>!player.online||online&&!player.ready);
+  $('start').disabled=!roomReady||!leader()||model?.phase!=='lobby'||players.length<2||players.some(player=>!player.online);
 }
 function cardHTML(card,{button=false,disabled=false,selected:isSelected=false,playable=false,drop=false}={}){const tag=button?'button':'div',wild=card.color==='wild',label=labels[card.value]||card.value,description=wild?(card.value==='draw4'?'Coringa comprar quatro':'Coringa'):colorNames[card.color]+' '+({skip:'bloquear',reverse:'inverter',draw2:'comprar duas'}[card.value]||card.value),face=card.value==='wild'?'':esc(label);return `<${tag} class="uno-card ${card.color}${isSelected?' selected':''}${playable?' playable':''}${drop?' drop':''}" data-card="${esc(card.id)}" aria-label="${esc(description)}"${button?' type="button"':''}${button&&disabled?' disabled':''}><span class="corner tl" aria-hidden="true">${esc(label)}</span><span class="oval" aria-hidden="true"><span class="face">${face}</span>${wild?'':`<span class="shape">${shapes[card.color]}</span>`}</span><span class="corner br" aria-hidden="true">${esc(label)}</span></${tag}>`;}
 function context(){const own=model.players.find(p=>p.id===identity.id),turnPlayer=model.players.find(p=>p.id===model.turnId),paused=model.players.some(p=>!p.online),myTurn=model.turnId===identity.id&&model.phase==='playing'&&!paused&&connected;return {own,turnPlayer,paused,myTurn};}
 function handHint({own,turnPlayer,paused,myTurn}){if(model.phase!=='playing')return '';if(paused)return 'Alguém está reconectando. A partida continua em seguida.';if(!myTurn)return own?.count===1&&model.unoId===identity.id?'Chame UNO antes que te denunciem!':'Vez de '+(turnPlayer?.name||'jogador')+'.';if(model.drawn)return 'Você comprou uma carta que serve. Jogue-a ou passe a vez.';if(model.pending)return model.playableIds.length?'Compra acumulada de '+model.pending+': responda com uma carta destacada ou compre.':'Nenhuma carta responde. Compre as '+model.pending+' cartas.';if(selected)return 'Toque de novo na carta para jogar.';if(!model.playableIds.length)return 'Nenhuma carta serve. Compre uma do monte.';return own?.count===2?'Dica: toque em UNO! antes de jogar a penúltima carta.':'Toque numa carta destacada para jogar.';}
-function render(){if(!model||!identity)return;const effectPlan=prepareEffects();buttons();renderAbsences();if(model.phase==='lobby'){clearTimeout(resultTimer);celebration?.remove();celebration=null;resultTimer=null;shownResult=null;if($('result-dialog').open)$('result-dialog').close();show('lobby');$('leader-name').textContent=(model.players.find(p=>p.id===model.leaderId)?.name||'Líder')+(leader()?' · você é o líder':' · líder da sala');$('roster-title').textContent='Quem já chegou · '+model.players.filter(p=>p.online).length+' online';$('roster').innerHTML=model.players.map(p=>`<li class="lobby-player${p.online?'':' offline'}">
-  <span class="player-avatar" aria-hidden="true">${esc(p.name.trim().slice(0,1).toLocaleUpperCase('pt-BR'))}</span>
-  <span class="player-info"><strong class="player-name">${esc(p.name)}${p.id===identity.id?' (você)':''}</strong>
-  <span class="player-presence${p.online&&p.ready?' is-ready':''}">${lobbyPresence(p)}</span>
-  ${p.id===model.leaderId?'<small class="player-leader">Líder da sala</small>':''}</span>
-</li>`).join('');$('start-hint').textContent=!connected?'Reconectando à sala…':model.players.length<2?'Aguardando pelo menos duas pessoas.':model.players.some(p=>!p.online)?'Aguarde os ausentes ou encerre a participação deles antes de começar.':model.players.some(p=>!p.ready)?'Cada pessoa precisa confirmar que está pronta.':leader()?'Todos prontos. Você pode iniciar a partida.':'Todos prontos. Aguardando o líder iniciar a partida.';return;}
+function render(){if(!model||!identity)return;const effectPlan=prepareEffects();buttons();renderAbsences();if(model.phase==='lobby'){clearTimeout(resultTimer);celebration?.remove();celebration=null;resultTimer=null;shownResult=null;if($('result-dialog').open)$('result-dialog').close();show('lobby');$('leader-name').textContent=(model.players.find(p=>p.id===model.leaderId)?.name||'Líder')+(leader()?' · você é o líder':' · líder da sala');const players=model.players.filter(player=>!player.left);$('roster-title').textContent=lobbyParticipantSummary(players);
+const roster=players.map((player,index)=>{
+  const row=document.createElement('li');row.className='lobby-player'+(player.online?'':' offline');
+  colorLobbyPlayer(row,player.id,code);
+  row.innerHTML=`<span class="player-avatar" aria-hidden="true">${index+1}</span><span class="player-info"><strong class="player-name">${esc(player.name)}${player.id===identity.id?' (você)':''}</strong><span class="player-presence">${lobbyPresence(player)}</span>${player.id===model.leaderId?'<small class="player-leader">Líder da sala</small>':''}</span>`;
+  return row;
+});$('roster').replaceChildren(...roster);
+$('start-hint').textContent=!connected?'Reconectando à sala…':players.length<2?'Aguardando pelo menos duas pessoas.':players.some(player=>!player.online)?'Aguarde os ausentes ou encerre a participação deles antes de começar.':leader()?'Você pode iniciar a partida.':'Aguardando o líder iniciar a partida.';return;}
 show('game');$('mode-label').textContent=mode==='computer'?'Contra o computador':'Online';const ctx=context(),{own,turnPlayer,paused,myTurn}=ctx;
 if(selected&&(!myTurn||!model.playableIds.includes(selected)))selected=null;if(!(own?.count===2&&myTurn))unoArmed=false;
 $('opponents').innerHTML=model.players.filter(p=>p.id!==identity.id).map(p=>`<div data-player="${esc(p.id)}" class="opponent ${p.id===model.turnId&&model.phase==='playing'?'active':''}${p.count===1?' uno':''}"><strong>${esc(p.name)}</strong><span class="mini" aria-hidden="true">${'<i></i>'.repeat(Math.min(p.count,6))}</span><small>${p.count} carta${p.count===1?'':'s'}${p.count===1?' · <span class="alert">UNO!</span>':''}${!p.online||p.left?' · '+playerPresenceLabel(p):''}</small>${model.rematchVotes.includes(p.id)?'<small>Revanche aceita</small>':''}</div>`).join('');
@@ -118,7 +113,7 @@ function playCard(cardId,color){const uno=unoArmed;unoArmed=false;send('play',co
 $('hand').onclick=e=>{const b=e.target.closest('[data-card]');if(b&&!b.disabled)choose(b.dataset.card);};
 for(const b of document.querySelectorAll('[data-color]'))b.onclick=()=>{const cardId=selected;selected=null;$('color-dialog').close();if(cardId)playCard(cardId,b.dataset.color);};$('cancel-color').onclick=()=>{$('color-dialog').close();selected=null;render();};
 $('online-menu').onclick=()=>{mode='online';$('computer-options').classList.add('hide');$('setup-title').textContent='Partida online';$('setup-help').textContent='De 2 a 6 jogadores. Compartilhe o convite depois de criar a sala.';$('create').textContent='Criar sala';show('setup');};$('computer-menu').onclick=()=>{mode='computer';$('computer-options').classList.remove('hide');$('setup-title').textContent='Contra o computador';$('setup-help').textContent='Escolha quantos adversários quer enfrentar.';$('create').textContent='Jogar';show('setup');};$('join-menu').onclick=()=>{code='';openJoin();};for(const b of document.querySelectorAll('.back-menu'))b.onclick=()=>show('menu');$('create').onclick=()=>mode==='computer'?startComputer():openRoom(name('name'));
-$('enter').onclick=()=>{const value=$('code').value.trim().toLowerCase();if(!/^uno-[a-z0-9]{7}$/.test(value)){notice('Confira o código da sala. Ele deve começar com uno-.',true);return;}openRoom(name('guest-name'),value,readUnoSession(value));};$('ready-toggle').onclick=()=>{const own=model?.players.find(p=>p.id===identity?.id);if(mode==='online'&&connected&&model?.phase==='lobby'&&own?.online)send('ready',{ready:!own.ready});};$('start').onclick=()=>send('start');$('draw').onclick=$('draw-pile').onclick=()=>{selected=null;send('draw');};$('pass').onclick=()=>send('pass');$('uno').onclick=()=>{if(!model||!identity)return;const {own,myTurn}=context();if(own?.count===1)send('uno');else if(own?.count===2&&myTurn){unoArmed=!unoArmed;render();}};$('catch').onclick=()=>send('catch');
+$('enter').onclick=()=>{const value=$('code').value.trim().toLowerCase();if(!/^uno-[a-z0-9]{7}$/.test(value)){notice('Confira o código da sala. Ele deve começar com uno-.',true);return;}openRoom(name('guest-name'),value,readUnoSession(value));};$('start').onclick=()=>send('start');$('draw').onclick=$('draw-pile').onclick=()=>{selected=null;send('draw');};$('pass').onclick=()=>send('pass');$('uno').onclick=()=>{if(!model||!identity)return;const {own,myTurn}=context();if(own?.count===1)send('uno');else if(own?.count===2&&myTurn){unoArmed=!unoArmed;render();}};$('catch').onclick=()=>send('catch');
 $('rematch').onclick=()=>{send('rematch');if(mode==='computer'&&engine){for(const p of model.players.filter(p=>p.id!==identity.id))engine.dispatch(p.id,{type:'rematch'});updateLocal();}};$('show-result').onclick=()=>{if(!$('result-dialog').open)$('result-dialog').showModal();};for(const id of ['leave-lobby','leave-game','leave-result'])$(id).onclick=()=>{if(model?.phase==='playing'){if(!$('exit-dialog').open)$('exit-dialog').showModal();return;}leave();};$('exit-confirm').onclick=()=>leave();$('exit-cancel').onclick=()=>$('exit-dialog').close();
 async function copy(value, success='Link copiado!'){
   try{

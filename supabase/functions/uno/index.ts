@@ -37,7 +37,6 @@ function restoreUno(saved, { leaderId, random = Math.random } = {}) {
   }
   const s = copy(saved);
   if (s.redacted) {
-    for (const p of s.players) p.ready = false;
     s.phase = "lobby";
     s.hands = {};
     s.deck = [];
@@ -58,7 +57,7 @@ function restoreUno(saved, { leaderId, random = Math.random } = {}) {
   return build(s, random);
 }
 function build(s, random) {
-  for (const p of s.players) p.ready = p.ready === true && p.online === true && !p.left;
+  for (const p of s.players) delete p.ready;
   let logAction = null;
   const player = (id) => s.players.find((p) => p.id === id), active = () => s.players.filter((p) => !p.left);
   function bump() {
@@ -139,26 +138,17 @@ function build(s, random) {
         p.online = true;
         p.offlineSince = null;
         p.left = false;
-        if (s.phase === "lobby") p.ready = false;
         bump();
         return { ok: true, changed: true };
       }
       if (s.phase !== "lobby" || active().length >= 6) return bad("A sala está cheia ou a partida já começou.");
-      s.players.push({ id, name: clean(cmd.name), online: true, ready: false });
+      s.players.push({ id, name: clean(cmd.name), online: true });
       bump();
       return { ok: true, changed: true };
     }
     if (!p) return bad("Jogador não encontrado.");
-    if (cmd.type === "ready") {
-      if (s.phase !== "lobby" || s.config.mode !== "online" || !p.online || p.left || typeof cmd.ready !== "boolean") return bad("Confirme sua prontidão na sala antes de iniciar.");
-      if (p.ready !== cmd.ready) {
-        p.ready = cmd.ready;
-        bump();
-      }
-      return { ok: true, changed: true };
-    }
+    if (cmd.type === "ready") return { ok: true, changed: false };
     if (cmd.type === "presence") {
-      if (!cmd.online) p.ready = false;
       if (p.online !== !!cmd.online) {
         p.online = !!cmd.online;
         p.offlineSince = p.online ? null : now;
@@ -181,7 +171,6 @@ function build(s, random) {
       if (s.unoId === p.id) s.unoId = null;
       p.online = false;
       p.left = true;
-      p.ready = false;
       if (s.hands[p.id]?.length) {
         s.deck.push(...s.hands[p.id]);
         s.hands[p.id] = [];
@@ -201,14 +190,12 @@ function build(s, random) {
     if (cmd.type === "configure") {
       if (id !== s.leaderId || s.phase !== "lobby") return bad("Só o líder configura a sala.");
       const config = { mode: cmd.config?.mode === "computer" ? "computer" : "online" };
-      if (config.mode !== s.config.mode) for (const p2 of s.players) p2.ready = false;
       s.config = config;
       bump();
       return { ok: true, changed: true };
     }
     if (cmd.type === "start") {
       if (id !== s.leaderId || s.phase !== "lobby" || active().length < 2 || active().some((p2) => !p2.online)) return bad("Todos os participantes precisam estar conectados. Aguarde ou encerre a participação dos ausentes.");
-      if (s.config.mode === "online" && active().some((p2) => !p2.ready)) return bad("Aguarde todos confirmarem Estou pronto.");
       start();
       bump();
       return { ok: true, changed: true };
@@ -386,7 +373,7 @@ async function handleUnoRequest(request, env) {
       if (!rows?.[0]) throw { status: 403, message: "Sua participação nesta sala não foi encontrada." };
       return reply({ code, ...rows[0] });
     };
-    const heartbeat = input.resetReady === true ? null : await handleRoomHeartbeat({ action: input.action, code, actor, game: "uno", api, reply, responseView });
+    const heartbeat = await handleRoomHeartbeat({ action: input.action, code, actor, game: "uno", api, reply, responseView });
     if (heartbeat) return heartbeat;
     for (let retry = 0; retry < 5; retry++) {
       const time = now(), rows = await api(roomRoute), row = rows?.[0];
@@ -404,7 +391,7 @@ async function handleUnoRequest(request, env) {
       let engine = input.action === "create" ? createUno2({ leader: { id: actor, name }, now: time }) : restoreUno2(row.state);
       let state = engine.checkpoint(), self = state.players.find((p) => p.id === actor), seen = { ...row?.last_seen || {} };
       if (!["create", "join"].includes(input.action) && (!self || self.left)) return reply({ error: "Você não participa desta partida. Entre pelo convite novamente." }, 403);
-      if (input.action === "away" && state.phase !== "lobby") return responseView();
+      if (input.action === "away") return responseView();
       if (input.action === "join") {
         const result = engine.dispatch(actor, { type: "join", name }, time);
         if (!result.ok) return reply({ error: result.error }, 409);
@@ -418,8 +405,6 @@ async function handleUnoRequest(request, env) {
         const last = Number(seen[p.id]);
         if (Number.isFinite(last) && time - last > 45e3) engine.dispatch(p.id, { type: "presence", online: false }, last + 45e3);
       }
-      if (input.action === "away") engine.dispatch(actor, { type: "ready", ready: false }, time);
-      if (input.action === "sync" && input.resetReady === true && engine.checkpoint().phase === "lobby") engine.dispatch(actor, { type: "ready", ready: false }, time);
       state = engine.checkpoint();
       const owner = state.players.find((p) => p.id === state.leaderId);
       if (!owner || owner.left || !owner.online) {

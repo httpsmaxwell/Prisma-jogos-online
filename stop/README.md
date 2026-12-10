@@ -2,11 +2,10 @@
 
 Jogo online em grupo do Prisma, servido como site estático. Usa Supabase para salas persistentes, sem cadastro na interface. O motor roda no servidor e as visões são privadas por participante; fechar a aba do criador não encerra a sala. Publicação e limites em [Supabase dos grupos](../docs/supabase-grupos.md). As descrições de P2P abaixo são do transporte room.mjs legado, desativado pelas flags.
 
-## Prontidão no lobby online
+## Participantes no lobby online
 
-Antes de iniciar, cada pessoa, inclusive o líder, confirma **Estou pronto**. A sala mostra quantos participantes estão prontos; somente o líder inicia, com pelo menos duas pessoas e todos conectados e confirmados. É possível cancelar a própria confirmação.
+O líder inicia a partida quando há participantes conectados suficientes. Cada pessoa aparece com número de entrada, avatar e borda de cor atribuída no lobby. A cor se mantém durante as atualizações da lista. O cabeçalho mostra a quantidade de participantes e quantos estão online.
 
-Retornar à sala após recarga/desconexão exige confirmar novamente. Ao sair temporariamente do lobby para compartilhar o convite, a confirmação é retirada sem encerrar a participação. Mudança real das regras também desmarca todos. O líder pode remover outros participantes ausentes do lobby para liberar o grupo; jogadores conectados não podem ser removidos por essa ação. Modos locais e regras das partidas permanecem iguais.
 
 ## Regras
 

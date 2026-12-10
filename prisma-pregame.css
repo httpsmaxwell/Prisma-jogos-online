@@ -137,7 +137,9 @@
   padding: 9px 10px;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: var(--bg);
+  background: linear-gradient(var(--card), var(--card)) padding-box, linear-gradient(135deg, color-mix(in srgb, var(--lobby-player-color, var(--p1)) 65%, var(--line)), color-mix(in srgb, var(--lobby-player-accent, var(--p1)) 30%, var(--line))) border-box;
+  border-color: transparent;
+  border-inline-start-width: 3px;
 }
 .prisma-lobby-roster .player-avatar {
   flex: 0 0 32px;
@@ -145,15 +147,13 @@
   display: grid;
   place-items: center;
   border-radius: 50%;
-  background: color-mix(in srgb, var(--player-color, var(--p1)) 14%, var(--card));
+  background: color-mix(in srgb, var(--lobby-player-color, var(--p1)) 18%, var(--card));
   color: var(--fg);
   font-weight: 700;
 }
 .prisma-lobby-roster .player-info { display: grid; gap: 2px; min-width: 0; }
 .prisma-lobby-roster .player-name { font-size: .9rem; overflow-wrap: anywhere; }
 .prisma-lobby-roster :is(.player-presence, .player-leader) { color: var(--muted); font-size: .8125rem; line-height: 1.35; }
-.prisma-lobby-roster .player-presence.is-ready { font-weight: 650; color: var(--fg); }
-.prisma-lobby-roster .player-presence.is-ready::before { content: '✓ '; }
 .prisma-lobby-roster .lobby-remove { justify-self: start; min-height: 44px; margin-top: 4px; }
 @media (min-width: 370px) {
   .prisma-lobby-roster { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -161,14 +161,6 @@
 .prisma-lobby-rules { margin-top: 14px; border-block: 1px solid var(--line); }
 .prisma-lobby-rules > summary { padding: 12px 0; min-height: 44px; cursor: pointer; color: var(--fg); font-size: .875rem; font-weight: 650; }
 .prisma-lobby-rules > p { margin: 0 0 10px; color: var(--muted); font-size: .875rem; line-height: 1.5; }
-.prisma-lobby .lobby-ready { margin: 14px 0 0; }
-.prisma-lobby .lobby-ready button { width: 100%; min-height: 44px; }
-.prisma-lobby .lobby-ready button[aria-pressed='true'] {
-  border-color: var(--p1);
-  color: var(--p1);
-  background: color-mix(in srgb, var(--p1) 8%, var(--card));
-}
-.prisma-lobby .lobby-ready .hint { margin: 6px 0 0; }
 .prisma-lobby :is(.hint, .wait-hint) { overflow-wrap: anywhere; }
 
 /* O carregador protege somente a abertura de um convite válido. */
@@ -185,37 +177,61 @@
   font: 650 1rem/1.4 system-ui, sans-serif;
   text-align: center;
 }
-.prisma-loading-mark { width: 96px; height: 80px; margin: 0 auto 20px; overflow: visible; }
-.prisma-loading-outline { stroke-dasharray: 205; animation: prisma-draw 2.4s ease-in-out infinite; }
-.prisma-loading-beam { stroke-width: 3; stroke-linecap: round; animation: prisma-light 2.4s ease-in-out infinite; }
-.prisma-loading-beam-blue { stroke: var(--p1, #2563eb); }
-.prisma-loading-beam-yellow { stroke: #b87800; animation-delay: .18s; }
-.prisma-loading-beam-red { stroke: var(--p2, #dc2626); animation-delay: .36s; }
-@keyframes prisma-draw { 0%, 100% { stroke-dashoffset: 205; opacity: .5; } 45%, 75% { stroke-dashoffset: 0; opacity: 1; } }
-@keyframes prisma-light { 0%, 20%, 100% { opacity: .2; } 50%, 75% { opacity: 1; } }
+.prisma-loading-orbit {
+  position: relative;
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 24px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  animation: prisma-orbit 3.2s linear infinite;
+}
+.prisma-loading-orbit::before {
+  content: '';
+  position: absolute;
+  inset: 10px;
+  border: 2px solid var(--line);
+  border-top-color: var(--p1);
+  border-radius: 50%;
+  animation: prisma-orbit 2.4s linear infinite reverse;
+}
+.prisma-loading-orbit span {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 4px var(--bg);
+}
+.prisma-loading-orbit span:nth-child(1) { top: -4px; left: 26px; background: var(--p1); }
+.prisma-loading-orbit span:nth-child(2) { bottom: 8px; right: -1px; background: #b87800; }
+.prisma-loading-orbit span:nth-child(3) { bottom: 8px; left: -1px; background: var(--p2); }
+@keyframes prisma-orbit { to { transform: rotate(360deg); } }
 .prisma-loading-status::before,
 .prisma-room-status.prisma-loading-status::before {
   content: '';
   display: inline-block;
+  box-sizing: border-box;
   width: 15px;
-  height: 14px;
+  height: 15px;
   flex: 0 0 15px;
   margin-inline-end: 7px;
   vertical-align: -.12em;
-  border-radius: 0;
-  clip-path: polygon(50% 0, 100% 100%, 0 100%);
-  background: linear-gradient(110deg, var(--p1, #2563eb), #b87800, var(--p2, #dc2626));
-  animation: prisma-light 1.8s ease-in-out infinite;
+  border: 2px solid var(--line);
+  border-top-color: var(--p1);
+  border-right-color: color-mix(in srgb, var(--p1) 45%, var(--line));
+  border-radius: 50%;
+  background: transparent;
+  animation: prisma-orbit 1.4s linear infinite;
 }
 @media (prefers-reduced-motion: reduce) {
   .prisma-pregame, .prisma-lobby, .prisma-step { animation: none; }
   .prisma-pregame button, .prisma-pregame .back { transition: none; }
-  .prisma-loading-outline, .prisma-loading-beam, .prisma-loading-status::before,
+  .prisma-loading-orbit, .prisma-loading-orbit::before, .prisma-loading-status::before,
   .prisma-room-status.prisma-loading-status::before { animation: none; }
 }
-.prisma-reduce-motion :is(.prisma-loading-outline, .prisma-loading-beam, .prisma-loading-status)::before,
-.prisma-reduce-motion .prisma-loading-outline,
-.prisma-reduce-motion .prisma-loading-beam,
+.prisma-reduce-motion .prisma-loading-orbit,
+.prisma-reduce-motion .prisma-loading-orbit::before,
+.prisma-reduce-motion .prisma-loading-status::before,
 .prisma-reduce-motion .prisma-room-status.prisma-loading-status::before { animation: none; }
 .prisma-reduce-motion :is(.prisma-pregame, .prisma-lobby, .prisma-step) { animation: none; }
 .prisma-reduce-motion .prisma-pregame :is(button, .back) { transition: none; }

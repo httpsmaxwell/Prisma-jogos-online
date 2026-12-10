@@ -69,7 +69,7 @@
         <div class="r2"><div><label class="fld" for="lock-seconds">Liberar STOP após (s)</label><input id="lock-seconds" type="number" inputmode="numeric" min="0" max="600" value="30" required></div></div>
         <p class="hint align-left">A revisão é sem tempo. O líder encerra quando a turma terminar de avaliar.</p>
       </fieldset>
-      <p class="hint align-left" id="setup-help">Convide pelo menos uma pessoa. Todos precisam confirmar que estão prontos.</p>
+      <p class="hint align-left" id="setup-help">Convide pelo menos uma pessoa. Você decide quando iniciar a partida.</p>
       <div class="fair-play"><strong>Fique no jogo durante a rodada</strong><p>Cada saída detectada da tela desconta 2 pontos. Trocar de aba, abrir outro aplicativo ou bloquear a tela conta como saída. Queda de internet e uso normal do teclado não geram desconto.</p></div>
       <button class="full" type="submit" id="create-button">Criar sala</button>
     </form>
@@ -91,11 +91,11 @@
     <button class="room" type="button" id="copy-code" disabled><strong id="room-code"></strong><small id="copy-label">Copiar código da sala</small></button>
     <div class="prisma-invite-actions"><button class="wa" type="button" id="share-link" disabled>Compartilhar convite</button><button class="sec" type="button" id="copy-link" disabled>Copiar link</button></div>
     <p class="prisma-invite-feedback" id="invite-feedback" role="status"></p>
-    <h2 class="prisma-lobby-heading" id="roster-title">Quem já chegou</h2>
+    <h2 class="prisma-lobby-heading" id="roster-title" aria-live="polite">Quem já chegou</h2>
     <ul id="roster" class="prisma-lobby-roster"></ul>
     <p id="room-event" class="hint" role="status"></p>
     <details class="prisma-lobby-rules"><summary>Regras desta partida</summary><p id="settings-summary" class="hint"></p><button class="ghost edit-settings" id="edit-settings" type="button">⚙ Configurar partida</button><p class="hint">Durante o preenchimento, cada saída da tela desconta 2 pontos. O teclado e uma queda de internet não geram desconto.</p></details>
-    <div class="lobby-ready"><button type="button" id="ready-toggle" class="sec" aria-pressed="false" disabled>Estou pronto</button><p id="ready-count" class="hint" role="status">Aguardando participantes…</p></div><button class="full" type="button" id="start" disabled>Iniciar partida</button>
+    <button class="full" type="button" id="start" disabled>Iniciar partida</button>
     <p id="start-hint" class="hint">Aguardando pelo menos duas pessoas.</p>
   </section>
   <section class="hide" id="game">
