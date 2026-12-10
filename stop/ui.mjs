@@ -1,4 +1,4 @@
-import {connectStop,readStopSession,clearStopSession} from './room.mjs';
+import {connectStop,readStopSession,clearStopSession,requiresPeer} from './online.mjs';
 import {createStopVisibility} from './visibility.mjs';
 
 const $ = id => document.getElementById(id);
@@ -123,7 +123,7 @@ function setConnection(value) {
 function connect(name,roomCode = '',saved = null) {
   if (connecting) return;
   lastAttempt={name,roomCode,saved};
-  if(typeof window.Peer!=='function'){
+  if(requiresPeer&&typeof window.Peer!=='function'){
     notice('A conexão online ainda está carregando. Aguarde um momento e tente reconectar.',true);
     $('retry').classList.remove('hide');return;
   }

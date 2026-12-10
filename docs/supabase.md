@@ -80,3 +80,23 @@ A arquitetura permite integrar outros jogos depois; somente o Uno tem adaptador/
 - Dois usuários anônimos de teste: criar, entrar, iniciar, repetir compra com mesmo requestId, retomar a mesma mão e sincronizar ações concorrentes passaram. Cliente não conseguiu consultar prisma_rooms; prisma_room_views retornou apenas a própria linha. Participantes saíram das salas de teste ao final.
 - Navegador local conectado ao projeto real: convidado entrou enquanto a aba do criador estava fechada; após iniciar e fechar novamente o criador, a partida permaneceu jogando por 55s, e o criador voltou no mesmo perfil com os mesmos IDs de cartas. Saída pela interface funcionou, sem erros JavaScript. Isso não equivale a teste em dois celulares ou no Wi-Fi da faculdade.
 - Ainda sem publicação do frontend. Evidências na pasta de visualizações da sessão prisma-supabase-real/report.json.
+
+## Próximos jogos
+Stop e Forca publicados pela CLI e validados em 2026-12-10; flags ativas localmente, frontend aguardando publicação autorizada. Passo a passo em [supabase-grupos.md](supabase-grupos.md). Mesmo projeto e tabelas; duas novas Edge Functions, sem reaplicar o SQL do Uno.
+
+## CLI local — 2026-12-10
+
+CLI oficial 3.6.0 instalada como devDependency exata. Não exige build do site nem Docker para publicar as funções. `node_modules`, cache/branches locais do Supabase estão ignorados no Git. Nenhum token deve entrar em arquivos versionados.
+
+- Autenticar uma vez: `npm run supabase:login`. A CLI guarda a credencial em seu armazenamento local; senha/token não pertencem ao chat.
+- Conferir funções: `npm run supabase:functions`.
+- Gerar/publicar somente Uno: `npm run deploy:uno`.
+- Gerar/publicar somente Stop e Forca: `npm run deploy:grupos`.
+
+Comandos apontam explicitamente ao projeto asiadzhzjagnxdmqmpvo, usam empacotamento remoto e no-verify-jwt. A autenticação do jogador continua no handler. Não fazem db push, não apagam funções e não publicam o site. A migração SQL inicial foi aplicada manualmente; não executar db push sem alinhar seu histórico.
+
+Instalação de CLI não é publicação nem autorização permanente de Git. Publicar apenas mudanças autorizadas; commit/push do site continuam por pedido explícito.
+
+## Demais jogos — 2026-12-10
+
+Migração dos oito clássicos e publicação pela CLI em [supabase-classicos.md](supabase-classicos.md). Todos reutilizam o mesmo banco e as mesmas políticas; regras/visões continuam próprias. Use npm run deploy:classicos para gerar/publicar esse grupo.

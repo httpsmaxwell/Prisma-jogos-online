@@ -1,0 +1,15 @@
+{
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "supabase": "3.6.0"
+  },
+  "private": true,
+  "scripts": {
+    "supabase:login": "supabase login --name \"Prisma Codex\" --agent=no --output-format=text",
+    "supabase:functions": "supabase functions list --remote=asiadzhzjagnxdmqmpvo",
+    "deploy:uno": "node scripts/build-uno-function.mjs && supabase functions deploy uno --remote=asiadzhzjagnxdmqmpvo --use-api --no-verify-jwt --yes",
+    "deploy:grupos": "node scripts/build-group-functions.mjs && supabase functions deploy stop forca --remote=asiadzhzjagnxdmqmpvo --use-api --no-verify-jwt --yes",
+    "build:classicos": "node scripts/build-classic-functions.mjs",
+    "deploy:classicos": "npm run build:classicos && supabase functions deploy entre-pontos connect-four jogo-da-velha batalha-naval jogo-da-memoria blackjack damas xadrez --remote=asiadzhzjagnxdmqmpvo --use-api --no-verify-jwt --yes"
+  }
+}

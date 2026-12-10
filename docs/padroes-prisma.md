@@ -1,6 +1,6 @@
 # Padrões do Prisma
 
-Referência de implementação dos onze jogos. Atualizada em 2026-12-09. As regras e o conteúdo de cada jogo continuam próprios; apresentação e comportamento de conexão devem seguir o mesmo contrato de experiência.
+Referência de implementação dos onze jogos. Atualizada em 2026-12-10. As regras e o conteúdo de cada jogo continuam próprios; apresentação e comportamento de conexão devem seguir o mesmo contrato de experiência.
 
 ## Nomes exibidos
 
@@ -31,13 +31,15 @@ Stop oferece apenas Online; Forca oferece Online, Solo e 2 jogadores. O catálog
 
 ### Implementações atuais
 
-| Jogos | Transporte |
+| Jogos | Transporte ativo |
 |---|---|
-| Blackjack, Damas, Xadrez, Jogo da Velha | `blackjack/room.mjs`, compartilhado pelos quatro |
-| Entre Pontos, Connect Four, Memória, Batalha Naval | Adaptadores PeerJS nos respectivos `index.html` |
-| Stop, Forca e Uno | `stop/room.mjs`, `forca/room.mjs` e `uno/room.mjs`, com autenticação e snapshots individuais |
+| Todos os onze jogos online | Supabase: autenticação anônima, estado privado persistente, visões individuais por RLS, Realtime e leitura HTTP alternativa |
+| Damas e Xadrez | Cliente tabuleiro/supabase-room.mjs; regras de sala em tabuleiro/cloud-game.mjs |
+| Entre Pontos, Connect Four e Jogo da Velha | Cliente entre-pontos/cloud-room.mjs; regras de sala em entre-pontos/cloud-engine.mjs |
+| Blackjack, Memória e Batalha Naval | Cliente blackjack/cloud-client.mjs; serviço blackjack/server-common.mjs e adaptadores próprios |
+| Stop, Forca e Uno | Adaptadores supabase-room.mjs e funções de cada jogo |
 
-Os três caminhos devem cumprir o contrato acima. Não unificar seus protocolos à força: salas em grupo, palavras secretas, frotas e mãos privadas exigem tratamento próprio. Todos usam as configurações ICE existentes. WebRTC e sinalização dependem da rede e dos serviços externos; o projeto não garante conectividade em qualquer NAT/rede móvel.
+Os transportes PeerJS anteriores permanecem no código como alternativa pelas flags; salas antigas não são convertidas. As regras continuam específicas por jogo. Consultar [Supabase](supabase.md), [grupos](supabase-grupos.md) e [clássicos](supabase-classicos.md). Não publicar estado privado em snapshots públicos nem aceitar posição/baralho completo enviado por um participante. Os modos locais não dependem de rede.
 
 ## Apresentação e efeitos
 
@@ -52,6 +54,6 @@ Os três caminhos devem cumprir o contrato acima. Não unificar seus protocolos 
 
 - Testes Node: `node --test` com os arquivos `*.test.mjs` do projeto. Não é necessário instalar dependências para essas suítes.
 - `scripts/audit-browser.cjs`: servidor local temporário, navegação nos dez jogos, capturas, erros JavaScript e geometria. Bloqueia serviços externos: não valida online.
-- `scripts/audit-online.cjs`: PeerJS real em dois contextos isolados; cria sala, entra por link e recarrega convidado. Para entrada manual, use `PRISMA_ENTRY=code`; `PRISMA_GAMES` aceita lista de pastas separadas por vírgula. No Naval, confirma as duas frotas antes de avaliar a partida.
+- `scripts/audit-online.cjs`: transporte online ativo em dois contextos isolados; cria sala, entra por link e recarrega convidado. Para entrada manual, use `PRISMA_ENTRY=code`; `PRISMA_GAMES` aceita lista de pastas separadas por vírgula. No Naval, confirma as duas frotas antes de avaliar a partida.
 - Ambos recebem três argumentos: caminho do módulo Playwright instalado, executável Chromium instalado e diretório de artefatos. Não instalar pacotes nem codificar caminhos pessoais no programa. Em ambientes que bloqueiam loopback, a execução local exige autorização para sair dessa restrição.
 - Evidência em navegador no mesmo computador não equivale a aparelhos diferentes em redes diferentes. Separar os dois resultados no plano e nas respostas ao usuário.

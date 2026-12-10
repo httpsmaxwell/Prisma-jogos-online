@@ -1,5 +1,5 @@
 import {createHangman} from './game.mjs';
-import {connectHangman,readHangmanSession,clearHangmanSession} from './room.mjs';
+import {connectHangman,readHangmanSession,clearHangmanSession,requiresPeer} from './online.mjs';
 
 const $=id=>document.getElementById(id);
 const screens=['menu','setup','join','lobby','game'];
@@ -17,7 +17,7 @@ const link=()=>location.origin+location.pathname+'#'+roomCode;
 const roundContext=()=>({matchId:model?.matchId,roundId:model?.roundId,round:model?.round});
 const plain=value=>String(value).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase();
 function notice(message,warning=false){clearTimeout(noticeTimer);text('notice',message);$('notice').classList.toggle('hide',!message);$('notice').classList.toggle('warning',warning);if(message&&!warning)noticeTimer=setTimeout(()=>notice(''),3500);}
-function recovered(){if(connectionError && $('notice').textContent===connectionError)notice('');connectionError='';}
+function recovered(){if(connectionError && $('notice').textContent===connectionError)notice('');connectionError='';if(connected)$('retry').classList.add('hide');}
 function show(id){
   const inviteCode=roomCode || (id==='join' && /^forca-[a-z0-9]{7}$/.test($('join-code').value)?$('join-code').value:'');
   screen=id;screens.forEach(value=>$(value).classList.toggle('hide',value!==id));document.querySelector('main').classList.toggle('playing',id==='game');
@@ -53,7 +53,7 @@ function openRoom(name,code='',saved=null,config=null){
   if(connecting)return;
   closeSession(false);lastAttempt={name,code,saved,config};mode='online';connecting=true;connected=false;roomCode=code||saved?.code||'';identity=saved?.identity||null;pendingConfig=config;configSent=false;
   const generation=++sessionGeneration;show('lobby');text('room-code',roomCode);text('room-status','Conectando…');text('connection-status','Preparando a conexão…');renderButtons();
-  if(typeof window.Peer!=='function'){connecting=false;notice('A conexão está carregando. Aguarde um momento e tente novamente.',true);$('retry').classList.remove('hide');return;}
+  if(requiresPeer&&typeof window.Peer!=='function'){connecting=false;notice('A conexão está carregando. Aguarde um momento e tente novamente.',true);$('retry').classList.remove('hide');return;}
   const next=connectHangman({Peer:window.Peer,name,roomCode:code,saved,
     onIdentity:value=>{if(generation===sessionGeneration)identity=value;},
     onRoom:value=>{if(generation!==sessionGeneration)return;roomCode=value;text('room-code',value);try{history.replaceState(history.state,'',location.pathname+location.search+'#'+value);}catch{}renderButtons();},

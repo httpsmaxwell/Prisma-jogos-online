@@ -6,3 +6,7 @@ Thumbs.db
 !.env.example
 *.log
 
+
+node_modules/
+supabase/.temp/
+supabase/.branches/

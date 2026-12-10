@@ -3,9 +3,13 @@ import {createXadrez} from './xadrez.mjs';
 import {PEER_CONFIG} from './peer-config.mjs';
 import {createChessEngine} from './stockfish.mjs';
 import {connectTable} from '../blackjack/room.mjs';
+import {SUPABASE_CONFIG} from '../prisma-supabase-config.mjs';
+import {connectCloudBoard,readBoardCloudSession} from './supabase-room.mjs';
 
 const $ = id => document.getElementById(id);
 const family = document.querySelector('main').dataset.game;
+const cloudEnabled = SUPABASE_CONFIG[family+'Enabled'] === true;
+let cloudConnection = null,cloudView = null,seenCloudSignals = new Set();
 const hostRoomKey = `prisma_${family}_host_room`;
 const roomReturn = window.prismaRoomReturn(family);
 const readHostRoom = () => { try { return JSON.parse(sessionStorage.getItem(hostRoomKey) || 'null'); } catch { return null; } };
@@ -224,6 +228,10 @@ function toggleTheme() {
 function submit(move) {
   if (mode === 'online') {
     if (lost || !conn) return;
+    if (cloudEnabled) {
+      conn.send({type:'move',roundId,ply,from:move.from,path:move.path,promotion:move.promotion ?? null});
+      return;
+    }
     if (!onlineSession.host) {
       conn.send({type:'move',roundId,ply,from:move.from,path:move.path,promotion:move.promotion ?? null});
       return;
@@ -233,8 +241,12 @@ function submit(move) {
   } else {
     apply(move);
   }
-  if (sound) { try { const audio = new AudioContext(); const tone = audio.createOscillator(); tone.connect(audio.destination); tone.frequency.value = move.captured || move.victims.length ? 260 : 420; tone.start(); tone.stop(audio.currentTime + .07); tone.onended = () => audio.close(); if (navigator.vibrate) navigator.vibrate(move.captured || move.victims.length ? [25,40,25] : 12); } catch {} }
+  moveFeedback(move);
   if (mode === 'ai' && finished === null) timer = setTimeout(ai,300);
+}
+
+function moveFeedback(move) {
+  if (sound) { try { const audio = new AudioContext(); const tone = audio.createOscillator(); tone.connect(audio.destination); tone.frequency.value = move.captured || move.victims?.length ? 260 : 420; tone.start(); tone.stop(audio.currentTime + .07); tone.onended = () => audio.close(); if (navigator.vibrate) navigator.vibrate(move.captured || move.victims?.length ? [25,40,25] : 12); } catch {} }
 }
 
 async function ai() {
@@ -284,9 +296,11 @@ function disconnected() {
   }
 }
 
-function cleanup() {
+function cleanup(leave = false) {
   clearTimeout(timer);
   stopChessEngine();
+  if (leave) cloudConnection?.leave();
+  cloudConnection = null;cloudView = null;seenCloudSignals.clear();
   conn?.close();
   conn = null;
 }
@@ -310,13 +324,15 @@ function restorePosition(position, host) {
       !Number.isSafeInteger(position.roundId) || !Array.isArray(position.score) ||
       position.score.length !== 2 || !position.score.every(n => Number.isSafeInteger(n) && n >= 0) ||
       typeof position.hostName !== 'string' || typeof position.guestName !== 'string') return false;
-  const animateLast = !host && mode === 'online' && !lost &&
+  const animateLast = (!host || cloudEnabled) && mode === 'online' && !lost &&
     position.roundId === roundId && position.moves.length === ply + 1;
   const engine = create();
+  let lastApplied;
   for (const entry of position.moves) {
     const move = findMove(engine,entry);
     if (!move) return false;
     engine.play(move);
+    lastApplied=move;
   }
   mode = 'online';
   own = position.hostSide * (host ? 1 : -1);
@@ -330,13 +346,14 @@ function restorePosition(position, host) {
   roundActive = finished === null;
   const last = moves.at(-1);
   lastMove = last ? [last.from,last.path.at(-1)] : null;
-  lost = false;
-  wantMine = wantTheirs = false;
+  lost = cloudEnabled && cloudView ? cloudView.players.some(player=>player.id!==cloudView.selfId&&(!player.online||player.left)) : false;
+  wantMine = cloudEnabled && cloudView ? cloudView.wantMine : false;
+  wantTheirs = cloudEnabled && cloudView ? cloudView.wantTheirs : false;
   resetSelection();
   $('mode').textContent = 'Online · ' + label(own);
   show('game');
   render();
-  if (animateLast) animateChessMove(last);
+  if (animateLast) {animateChessMove(last);if(cloudEnabled&&lastApplied)moveFeedback(lastApplied);}
   return true;
 }
 function waitingRoom(waiting) {
@@ -361,6 +378,7 @@ function lobby(join, fromInvite = false) {
 }
 
 function connect(host, saved = null) {
+  if (cloudEnabled) return connectPersistent(host,saved);
   cleanup();
   if (!window.Peer) { status('PeerJS indisponível. Recarregue a página.'); return; }
   const target = host ? '' : saved?.room || $('code').value.trim().toLowerCase();
@@ -448,6 +466,70 @@ function connect(host, saved = null) {
   });
 }
 
+function connectPersistent(host,saved=null) {
+  cleanup();
+  for(const id of ['share-link','copy-code','copy-link'])$(id).disabled=true;
+  const target=host ? saved?.room || saved?.code || '' : saved?.room || saved?.code || $('code').value.trim().toLowerCase();
+  if (target && !validRoom(target)) { status('Confira o código da sala.');return; }
+  const record=saved?.provider==='supabase' ? saved : target ? readBoardCloudSession(family,target) : null;
+  const name=saved?.name || $(host?'player-name':'join-name').value.trim().slice(0,14) || (host?'Anfitrião':'Convidado(a)');
+  onlineSession={host,room:target,name};
+  $('join-button').disabled=$('create').disabled=true;
+  const connected=connectCloudBoard({game:family,roomCode:target,saved:record,name,create:host&&!record,
+    onRoom(code) {
+      room=onlineSession.room=code;
+      history.replaceState(history.state,'',location.pathname+location.search+'#'+code);
+      if(host) {$('online-setup').classList.add('hide');$('lobby-status').textContent='Conectando…';}
+    },
+    onState(view) {
+      if(view.removed) {connected.close();status('Você saiu desta sala. Volte ao menu para criar outra.');disconnected();return;}
+      const samePosition=cloudView?.roundId===view.roundId && cloudView?.moves?.length===view.moves?.length;
+      cloudView=view;
+      onlineSession.host=view.players[0]?.id===view.selfId;
+      if(view.position) {
+        if(!samePosition || mode!=='online' || $('game').classList.contains('hide')) restorePosition(view.position,onlineSession.host);
+        else {
+          const peerLost=view.players.some(player=>player.id!==view.selfId&&(!player.online||player.left));
+          const changed=wantMine!==view.wantMine||wantTheirs!==view.wantTheirs||lost!==peerLost;
+          wantMine=view.wantMine;wantTheirs=view.wantTheirs;lost=peerLost;
+          if(changed)render();
+        }
+      } else {
+        show('lobby');waitingRoom(true);$('online-setup').classList.add('hide');$('join').classList.add('hide');
+        $('room-code').textContent=room;$('lobby-info').textContent=name;$('lobby-status').textContent='Sala pronta';
+      }
+      for(const signal of view.signals||[]) {
+        if(signal?.id && !seenCloudSignals.has(signal.id)) {
+          seenCloudSignals.add(signal.id);
+          if(signal.actor!==view.selfId && Date.now()-signal.at<15000) {
+            if(!window.PrismaEmoji?.handleMessage(signal.packet)) window.PrismaParty?.receive(signal.packet);
+          }
+        }
+      }
+      if(seenCloudSignals.size>100)seenCloudSignals=new Set((view.signals||[]).map(signal=>signal.id));
+    },
+    onStatus:status,
+    onError(message) {
+      status(message);$('join-button').disabled=$('create').disabled=false;
+      if(mode==='online'&&!$('game').classList.contains('hide')) {
+        if(!connected.connected) {lost=true;render();}
+        const retry=document.createElement('button');retry.type='button';retry.className='sec';retry.textContent='Reconectar';retry.onclick=()=>connected.resume();
+        $('message').replaceChildren(message,' ',retry);
+      }
+    },
+    onRecovered(){status('');},
+    onConnection(value) {
+      for(const id of ['share-link','copy-code','copy-link'])$(id).disabled=!value||!cloudView||cloudView.removed===true;
+      if(cloudView?.position && mode==='online') {lost=!value||cloudView.players.some(player=>player.id!==cloudView.selfId&&(!player.online||player.left));render();}
+    },
+  });
+  cloudConnection=connected;
+  conn={get open(){return connected.connected;},send(packet){
+    if(packet.type==='move'||packet.type==='rematch')return connected.send({...packet,roundId});
+    return connected.send({type:'signal',packet});
+  },close(){connected.close();},resume(){connected.resume();}};
+}
+
 const validRoom = value => new RegExp('^'+family+'-[a-z0-9]{7}$').test(value);
 async function copy(text) {
   try {
@@ -473,6 +555,7 @@ function rematch() { roundActive = true; score.reverse(); roundId++; start('onli
 $('again').onclick = () => {
   if (mode !== 'online') { roundActive = true; start(mode); return; }
   if (!conn || lost) return disconnected();
+  if (cloudEnabled) {if(conn.send({type:'rematch',roundId})) {wantMine=true;render();}return;}
   wantMine = true;
   conn.send({type:'rematch'});
   if (onlineSession.host && wantTheirs) rematch(); else render();
@@ -499,6 +582,7 @@ $('show-join').onclick = () => lobby(true);
 $('create').onclick = () => connect(true);
 $('join').onsubmit = event => { event.preventDefault(); connect(false); };
 $('share-link').onclick = async () => {
+  if(cloudEnabled&&(!cloudView||!cloudConnection?.connected))return;
   roomReturn.save(onlineSession && {...onlineSession,code:onlineSession.room});
   const link = location.origin+location.pathname+'#'+room;
   if (navigator.share) {
@@ -507,14 +591,15 @@ $('share-link').onclick = async () => {
   }
   window.open('https://api.whatsapp.com/send?text='+encodeURIComponent('Vamos jogar '+document.title+'? '+link),'_blank','noopener');
 };
-$('copy-code').onclick = () => copy(room);
+$('copy-code').onclick = () => {if(!cloudEnabled||(cloudView&&cloudConnection?.connected))copy(room);};
 $('copy-link').onclick = () => {
+  if(cloudEnabled&&(!cloudView||!cloudConnection?.connected))return;
   roomReturn.save(onlineSession && {...onlineSession,code:onlineSession.room});
   copy(location.origin+location.pathname+'#'+room);
 };
 document.querySelectorAll('.back-menu').forEach(button => {
   button.onclick = () => {
-    cleanup();
+    cleanup(true);
     clearHostRoom();
     roomReturn.clear();
     roundActive = false;
@@ -529,7 +614,8 @@ const partyOpening=window.PrismaParty?.bootstrap(family,t=>{document.documentEle
 if(!partyOpening){
 const invited = location.hash.slice(1);
 const fromTab = readHostRoom();
-const saved = fromTab && (!invited || invited === fromTab.room) ? fromTab : roomReturn.read(invited);
+const cloudSaved=cloudEnabled?readBoardCloudSession(family,invited):null;
+const saved = cloudSaved ? {...cloudSaved,room:cloudSaved.code,host:true} : !cloudEnabled ? (fromTab && (!invited || invited === fromTab.room) ? fromTab : roomReturn.read(invited)) : null;
 if (validRoom(saved?.room) && typeof saved?.name === 'string' && (!invited || invited === saved.room)) {
   if (saved.host === false) {
     $('code').value = saved.room;
@@ -546,4 +632,8 @@ document.documentElement.classList.remove('invite-link');
 
 }
 
-window.PrismaNavigation?.register({screens:['menu','setup','lobby','game'],menu:'menu',fallback:'setup',snapshot:id=>id==='lobby'?({join:!$('join').classList.contains('hide'),waiting:!$('invite').classList.contains('hide')}):{},dispose:()=>{window.PrismaMatch?.reset();window.PrismaParty?.leave();cleanup();clearHostRoom();roomReturn.clear();roundActive=false;},restore:route=>{if(route.id==='lobby')lobby(Boolean(route.join));else show(route.id);}});
+window.PrismaNavigation?.register({screens:['menu','setup','lobby','game'],menu:'menu',fallback:'setup',snapshot:id=>id==='lobby'?({join:!$('join').classList.contains('hide'),waiting:!$('invite').classList.contains('hide')}):{},dispose:()=>{window.PrismaMatch?.reset();window.PrismaParty?.leave();cleanup(true);clearHostRoom();roomReturn.clear();roundActive=false;},restore:route=>{if(route.id==='lobby')lobby(Boolean(route.join));else show(route.id);}});
+const resumePersistent=()=>{if(!document.hidden)cloudConnection?.resume();};
+window.addEventListener('online',resumePersistent);
+window.addEventListener('pageshow',resumePersistent);
+document.addEventListener('visibilitychange',resumePersistent);

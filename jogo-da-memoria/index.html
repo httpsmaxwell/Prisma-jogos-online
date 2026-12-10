@@ -291,7 +291,10 @@ canvas#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-in
 <p class="foot">Developed by Max</p>
 </main>
 
-<script>
+<script type="module">
+import {SUPABASE_CONFIG} from "../prisma-supabase-config.mjs";
+import {connectCloudTable,readCloudSession} from "../blackjack/cloud-client.mjs";
+let cloud=null,cloudPeer=true;
 const $ = id => document.getElementById(id);
 
 /* Mesma configuração de conexão dos outros jogos */
@@ -576,6 +579,7 @@ function canClick(i) {
 
 function onTile(i) {
   if (!canClick(i)) return;
+  if(mode==='on'&&cloud){cloud.send({type:'pick',i});return;}
   if (mode === 'on' && !isHost) { conn.send({t: 'pick', i}); return; }
   if (pick(i)) step();
 }
@@ -629,6 +633,7 @@ function view() {
 }
 
 function sync() {
+  if(cloud)return;
   if (mode === 'on' && isHost && activeRoom) {
     activeRoom.position = {G,scores,names,starter,rule,size,cardTheme};
     hostRoom.save(activeRoom);
@@ -737,6 +742,7 @@ function wire(c) {
 }
 
 function cleanupNetwork(preserveReturn = false) {
+  cloud?.close();cloud=null;
   clearGuestEntry(); guestEntryExpired = false;
   if (!preserveReturn) roomReturn.clear();
   clearTimeout(timer);
@@ -751,6 +757,7 @@ function cleanupNetwork(preserveReturn = false) {
 }
 
 function createRoom(retry = 0, restoring = null) {
+  if(SUPABASE_CONFIG.memoriaEnabled)return startCloudMemory(true,restoring);
   window.PrismaParty?.connection('waiting');
   if (typeof Peer === 'undefined') { alert('A biblioteca de conexão não carregou. Verifique a internet e recarregue.'); return; }
   cleanupNetwork(Boolean(restoring));
@@ -864,6 +871,7 @@ function joinRoom(restoring = null) {
   const gn = ($('invite-name').value || '').trim();
   if (!/^memoria-[a-z0-9]{7}$/.test(cd)) { $('invite-status').textContent = 'Confira o código da sala e tente novamente.'; $('invite-code').focus(); return; }
   if (!gn) { $('invite-status').textContent = 'Digite seu nome.'; $('invite-name').focus(); return; }
+  if(SUPABASE_CONFIG.memoriaEnabled)return startCloudMemory(false,restoring,cd,gn);
   if (typeof Peer === 'undefined') { $('invite-status').textContent = 'Sem conexão com o servidor.'; return; }
   saveName(gn);
   const returning = restoring?.guest ? restoring : activeRoom?.guest && activeRoom.code === cd ? activeRoom : null;
@@ -906,6 +914,7 @@ function joinRoom(restoring = null) {
 }
 
 function rematch() {
+  if(cloud){cloud.send({type:'rematch'});return;}
   if (mode === 'on' && !isHost) { conn.send({t: 'rematch'}); return; }
   starter = 3 - starter;
   newGame();
@@ -1012,6 +1021,7 @@ $('cancel-lobby').onclick = leaveToHome;
 
 function clearHash() { try { history.replaceState(history.state, '', location.pathname + location.search); } catch (e) {} }
 function leaveToHome() {
+  cloud?.leave();cloud=null;
   window.PrismaParty?.leave();
   clearTimeout(timer); timer = null;
   cleanupNetwork(); clearHash(); clearFx();
@@ -1066,7 +1076,7 @@ function renderMsg() {
     message:'msg',end:'end',again:'rematch-btn',over:G.over,key:G.roundKey || JSON.stringify(scores),lost:mode === 'on' && !conn?.open,
     turnLabel:G.over ? '' : '▶ '+names[G.turn-1],result:G.draw ? 'Empate' : names[G.winner-1]+' venceu',
     score:names.map((name,i)=>name+': '+scores[i]).join(' × '),online:mode === 'on',host:isHost,
-    send:packet=>{if(!conn?.open)return false;conn.send(packet);return true;},restart:()=>{starter=3-starter;newGame();step();}});
+    send:packet=>{if(!conn?.open)return false;conn.send(packet);return true;},restart:()=>{if(cloud){cloud.send({type:'rematch'});return;}starter=3-starter;newGame();step();}});
 }
 
 let tiles = [], tilesFor = null;
@@ -1150,6 +1160,24 @@ matchMedia('(prefers-color-scheme:dark)').addEventListener('change', syncMeta);
 syncMeta();
 paintSound();
 
+function startCloudMemory(host,restore=null,target='',guestName=''){
+  cleanupNetwork(Boolean(restore));cloudPeer=true;mode='on';me=host?1:2;isHost=host;G=null;
+  const name=host?($('n1').value.trim()||restore?.name||'Jogador 1'):(guestName||restore?.name||'Convidado');saveName(name);
+  const saved=(restore?.code||target)?readCloudSession('memoria',restore?.code||target):null;roomCode=restore?.code||target||'';
+  if(host){showScreen('lobby');$('lobby-info').textContent=name+' · '+size+'×'+size;$('copy-link').disabled=$('share-wa').disabled=true;}else $('join-btn').disabled=true;
+  const status=text=>{if(text){$('lobby-status').textContent=text;$('invite-status').textContent=text;}else{$('lobby-status').textContent='Sala pronta';$('invite-status').textContent='';}};
+  cloud=connectCloudTable({prefix:'memoria',endpoint:'jogo-da-memoria',name,saved,create:host&&!saved,roomCode:host?(restore?.code||''):target,config:{size,rule,theme:cardTheme},
+    onRoom(id){roomCode=id;$('lobby-code').textContent=id;history.replaceState(history.state,'','#'+id);},
+    onStatus:status,onError(text){status(text);$('join-btn').disabled=false;},onRecovered(){status('');},
+    onConnection(ok){window.PrismaParty?.connection(ok?'connected':'reconnecting');if(ok){$('copy-link').disabled=$('share-wa').disabled=false;}if(G)render();},
+    onState(v){if(v.removed){leaveToHome();return;}cloudPeer=!v.players[1-v.seat]||(!v.players[1-v.seat].left&&v.players[1-v.seat].online);me=v.seat+1;isHost=v.seat===0;activeRoom={code:roomCode,name,guest:!isHost};conn={get open(){return Boolean(cloud?.connected)&&cloudPeer;},send:packet=>cloud?.send({type:'message',message:packet}),close:()=>{}};
+      if(!v.g)return;const previous=G;if(!previous||previous.roundKey!==v.g.roundKey){window.PrismaMatch?.reset();endShown=false;prevBy=null;prevF=0;}
+      if(previous&&previous.roundKey===v.g.roundKey)Object.assign(previous,v.g);else G=v.g;
+      scores=v.sc;names=v.names;rule=v.rule;size=v.size;cardTheme=v.theme;showScreen('game');setMeta();$('join-btn').disabled=false;render();},
+    onMessage(packet){if(window.PrismaEmoji?.handleMessage(packet))return;if(window.PrismaParty?.receive(packet))return;window.PrismaMatch?.receive(packet);}
+  });
+}
+
 /* Convite por link abre direto na entrada */
 const hostRoom = prismaHostRoom('memoria');
 const roomReturn = prismaRoomReturn('memoria');
@@ -1157,7 +1185,7 @@ let activeRoom = null;
 const partyOpening = window.PrismaParty?.bootstrap('jogo-da-memoria',t=>{if(t.host){$('n1').value=t.name;createRoom(0,{code:t.code,name:t.name,size,rule,theme:cardTheme});}else{openInvite(t.code);$('invite-name').value=t.name;joinRoom({code:t.code,name:t.name,guest:true,key:crypto.randomUUID()});}});
 if(!partyOpening){
 const h0 = location.hash.slice(1).toLowerCase();
-const savedRoom = hostRoom.read(h0) || roomReturn.read(h0);
+const savedRoom = (SUPABASE_CONFIG.memoriaEnabled?readCloudSession('memoria',h0):null) || hostRoom.read(h0) || roomReturn.read(h0);
 if (savedRoom?.guest) {
   openInvite(savedRoom.code);
   $('invite-name').value = savedRoom.name;

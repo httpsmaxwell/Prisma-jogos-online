@@ -476,7 +476,10 @@ canvas#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-in
   <div class="modal" id="modal-box"></div>
 </div>
 
-<script>
+<script type="module">
+import {SUPABASE_CONFIG} from "../prisma-supabase-config.mjs";
+import {connectCloudTable,readCloudSession} from "../blackjack/cloud-client.mjs";
+let cloud=null,cloudPeer=true,cloudPhase='',cloudLastShot='';
 const $ = id => document.getElementById(id);
 const ROWS = ['A','B','C','D','E','F','G','H','I','J'];
 const N = 10;
@@ -960,7 +963,7 @@ setInterval(() => {
     lastWarnSec = rem;
     beep(880, 0.05);
   }
-  if (rem === 0 && isMyTurnToFire()) {
+  if (rem === 0 && isMyTurnToFire() && !cloud) {
     turnDeadline = 0;
     triggerAutoRandomShot();
   }
@@ -1049,6 +1052,7 @@ function canPlaceCells(playerIdx, cells, ignoreShipId = -1) {
 }
 
 function removeShip(playerIdx, shipId) {
+  if(cloud&&fleetReady[playerIdx])return;
   const idx = ownShips[playerIdx].findIndex(s => s.id === shipId);
   if (idx === -1) return;
   const ship = ownShips[playerIdx][idx];
@@ -1058,6 +1062,7 @@ function removeShip(playerIdx, shipId) {
 }
 
 function placeShipAt(playerIdx, shipId, r, c) {
+  if(cloud&&fleetReady[playerIdx])return false;
   const spec = FLEET.find(f => f.id === shipId);
   if (!spec) return false;
   const cells = getShipCells(r, c, spec.size, vertical);
@@ -1124,6 +1129,8 @@ function openPlacement(playerIdx) {
 }
 
 function renderPlacement() {
+  if(cloud&&mode==='on'&&!fleetReady[me])try{localStorage.setItem('prisma_naval_draft_'+code+':'+battleKey,JSON.stringify({grid:ownGrid[me],ships:ownShips[me]}));}catch{}
+
   if (mode === 'local' && !localPrivacy.protect({key:'place:'+setupPlayer,player:names[setupPlayer],action:'posicionar minha frota',focus:'#rotate-btn'})) return;
   const p = setupPlayer;
   const isLocalTwo = mode === 'local';
@@ -1235,6 +1242,7 @@ $('rotate-btn').onclick = () => {
 };
 
 $('auto-place-btn').onclick = () => {
+  if(cloud&&fleetReady[me])return;
   randomizeFleet(setupPlayer);
   beep(580, 0.07);
   renderPlacement();
@@ -1272,6 +1280,7 @@ $('confirm-fleet-btn').onclick = () => {
   }
 
   if (mode === 'on') {
+    if(cloud){if(cloud.send({type:'fleet',ships:ownShips[me].map(x=>({id:x.id,cells:x.cells})),confirm:true})){$('confirm-fleet-btn').disabled=true;$('place-sub').textContent='Confirmando sua frota…';}return;}
     fleetReady[me] = true;
     $('confirm-fleet-btn').disabled = true;
     $('place-sub').textContent = 'Frota confirmada! Aguardando o outro jogador...';
@@ -1407,6 +1416,7 @@ function formatOutcomeText(shooterName, outcome) {
 
 function handleAttack(r, c) {
   if (!isMyTurnToFire()) return;
+  if(mode==='on'&&cloud){awaitingFire=cloud.send({type:'fire',r,c});renderGame();return;}
 
   if (mode === 'on') {
     if (enemyViewShots[me][r][c] !== 0 || !conn || !conn.open) return;
@@ -1613,7 +1623,7 @@ function renderGame() {
     message:'msg',end:'end-bar',again:'rematch-btn',over,key:battleKey || 'restored',score:'Rodadas: '+navalRounds+' · Série: '+names.map((name,i)=>name+' '+navalWins[i]).join(' × '),lost:mode === 'on' && !conn?.open,
     turnLabel:over ? '' : ['● ','◆ '][turn]+names[turn],result:over ? names[winner]+' venceu' : '',
     online:mode === 'on',host:me === 0,send:packet=>{if(!conn?.open)return false;conn.send(packet);return true;},restart:()=>{
-      fleetReady=[false,false];turnDeadline=0;clearFx();conn.send({type:'rematch-request'});openPlacement(me);
+      if(cloud){cloud.send({type:'rematch'});return;}fleetReady=[false,false];turnDeadline=0;clearFx();conn.send({type:'rematch-request'});openPlacement(me);
     }});
   saveBattle();
   const p = activePlayerIndex();
@@ -1730,6 +1740,7 @@ $('peek-btn').onclick = () => {
 
 /* ---------- Multiplayer P2P (PeerJS) ---------- */
 function cleanupNetwork(preserveReturn = false) {
+  cloud?.close();cloud=null;cloudPhase='';cloudLastShot='';
   clearGuestEntry(); guestEntryExpired = false;
   if (!preserveReturn) roomReturn.clear();
   activeRoom = pendingShot = lastReply = null;
@@ -1781,6 +1792,7 @@ function startOnlineBattleFromHost() {
 }
 
 function saveBattle() {
+  if(cloud)return;
   if (mode !== 'on' || !activeRoom || $('screen-game').classList.contains('hide')) return;
   activeRoom.position = {navalWins,navalRounds,navalCounted,battleKey,turn,winner,over,turnLimit,names,ownGrid,ownShips,incomingShots,
     enemyViewShots,enemySunk,lastShotText,lastHighlight,fleetReady,pendingShot,lastReply};
@@ -1866,6 +1878,7 @@ function guestEntryReady() {
   window.PrismaParty?.connection('connected');
 }
 function resumeClassicConnection() {
+  if(cloud){cloud.resume();return;}
   if (!peer || peer.destroyed) return;
   if (peer.disconnected) { try { peer.reconnect(); } catch (e) {} }
   if (!conn?.open && activeRoom?.guest && !guestEntryExpired && peer.open && !guestEntryTimer) attemptGuestJoin(activeRoom.code,1);
@@ -2000,6 +2013,7 @@ function attachPeerEvents(c, isHost) {
 }
 
 function createOnlineRoom(retry = 0, restoring = null) {
+  if(SUPABASE_CONFIG.navalEnabled)return startCloudNaval(true,restoring);
   window.PrismaParty?.connection('waiting');
   if (typeof Peer === 'undefined') {
     alert('Não foi possível carregar o PeerJS. Verifique sua conexão com a internet.');
@@ -2129,6 +2143,7 @@ function joinOnlineRoom(restoring = null) {
     $('invite-name').focus();
     return;
   }
+  if(SUPABASE_CONFIG.navalEnabled)return startCloudNaval(false,restoring,cleanCode,guestName);
   if (typeof Peer === 'undefined') {
     $('invite-status').textContent = 'Biblioteca PeerJS indisponível.';
     return;
@@ -2216,6 +2231,7 @@ $('cancel-invite').onclick = () => { goHome(); };
 $('back-home-btn').onclick = () => { goHome(); };
 
 function goHome() {
+  cloud?.leave();cloud=null;
   window.PrismaParty?.leave();
   navalWins=[0,0];navalRounds=0;navalCounted='';
   clearTimeout(aiTimer); aiTimer = null;
@@ -2241,6 +2257,7 @@ $('exit-game').onclick = () => {
 };
 
 $('rematch-btn').onclick = () => {
+  if(cloud){cloud.send({type:'rematch'});return;}
   clearTimeout(aiTimer); aiTimer = null;
   turnDeadline = 0;
   clearFx();
@@ -2312,13 +2329,46 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && (!$('screen-lobby').classList.contains('hide') || (mode === 'on' && !$('screen-game').classList.contains('hide')))) lockOn();
 });
 
+function startCloudNaval(host,restore=null,target='',guestName=''){
+  cleanupNetwork(Boolean(restore));cloudPeer=true;mode='on';me=host?0:1;code=restore?.code||target||'';
+  const name=host?($('n1').value.trim()||restore?.name||'Jogador 1'):(guestName||restore?.name||'Convidado');saveName(name);
+  const saved=(restore?.code||target)?readCloudSession('naval',restore?.code||target):null;turnLimit=$('turn-timer-chk').checked?30:0;
+  if(host){showScreen('lobby');$('lobby-info').textContent='10×10 · '+name;$('copy-link').disabled=$('share-wa').disabled=true;}else $('join-btn').disabled=true;
+  const status=text=>{if(text){$('lobby-status').textContent=text;$('invite-status').textContent=text;}else{$('lobby-status').textContent='Sala pronta';$('invite-status').textContent='';}};
+  cloud=connectCloudTable({prefix:'naval',endpoint:'batalha-naval',name,saved,create:host&&!saved,roomCode:host?(restore?.code||''):target,config:{timed:Boolean(turnLimit)},
+    onRoom(id){code=id;$('lobby-code').textContent=id;history.replaceState(history.state,'','#'+id);},onStatus:status,
+    onError(text){awaitingFire=false;status(text);$('join-btn').disabled=false;if(cloudPhase==='placement'&&!fleetReady[me])$('confirm-fleet-btn').disabled=ownShips[me].length!==FLEET.length;},onRecovered(){status('');},
+    onConnection(ok){peerConnected=ok;window.PrismaParty?.connection(ok?'connected':'reconnecting');if(ok)$('copy-link').disabled=$('share-wa').disabled=false;if(cloudPhase==='game')renderGame();},
+    onState(v){if(v.removed){goHome();return;}cloudPeer=!v.players[1-v.seat]||(!v.players[1-v.seat].left&&v.players[1-v.seat].online);me=v.seat;activeRoom={code,name,guest:me!==0};conn={get open(){return Boolean(cloud?.connected)&&cloudPeer;},send:packet=>cloud?.send({type:'message',message:packet}),close:()=>{}};
+      const changedRound=battleKey!==v.battleKey,wasPhase=cloudPhase,wasReady=fleetReady[me];
+      names=v.names;fleetReady=v.fleetReady;turnLimit=v.turnLimit;turnDeadline=v.turnDeadline;turn=v.turn;winner=v.winner;over=v.over;battleKey=v.battleKey;awaitingFire=false;timerPaused=false;navalWins=v.navalWins;navalRounds=v.navalRounds;navalCounted=over?battleKey:'';lastShotText=v.lastShotText;enemySunk=v.enemySunk;
+      if(v.phase==='lobby'){cloudPhase='lobby';return;}
+      if(v.phase==='placement'){
+        if(wasPhase!=='placement'||changedRound){window.PrismaMatch?.reset();ownGrid=v.ownGrid;ownShips=v.ownShips;incomingShots=v.incomingShots;enemyViewShots=v.enemyViewShots;setupPlayer=me;selectedShip=0;vertical=false;hoverCell=null;manualPeek=false;clearFx();
+          if(!fleetReady[me])try{const draft=JSON.parse(localStorage.getItem('prisma_naval_draft_'+code+':'+battleKey)||'null');if(draft?.grid&&draft?.ships){ownGrid[me]=draft.grid;ownShips[me]=draft.ships;}}catch{}
+          showScreen('place');renderPlacement();
+        }
+        if(fleetReady[me]){$('confirm-fleet-btn').disabled=true;$('place-sub').textContent='Frota confirmada! Aguardando o outro jogador…';}else if(wasReady!==fleetReady[me])renderPlacement();
+        cloudPhase='placement';return;
+      }
+      ownGrid=v.ownGrid;ownShips=v.ownShips;incomingShots=v.incomingShots;enemyViewShots=v.enemyViewShots;
+      if(wasPhase!=='game'||changedRound){window.PrismaMatch?.reset(false);clearFx();manualPeek=false;activeBoardView='enemy';cloudLastShot='';}
+      cloudPhase='game';const shotKey=battleKey+':'+(v.last?.seq||0),newShot=v.last&&cloudLastShot!==shotKey;
+      if(newShot){lastHighlight={view:v.last.shooter===me?'enemy':'own',r:v.last.r,c:v.last.c};feedbackShot(v.last.result);cloudLastShot=shotKey;}
+      updateAutoFocus();showScreen('game');$('rematch-btn').disabled=false;renderGame();
+      if(newShot)spawnImpactFx(v.last.result,v.last.r,v.last.c,v.last.sunkShip?.cells);
+    },
+    onMessage(packet){if(window.PrismaEmoji?.handleMessage(packet))return;if(window.PrismaParty?.receive(packet))return;window.PrismaMatch?.receive(packet);}
+  });
+}
+
 const hostRoom = prismaHostRoom('naval');
 const roomReturn = prismaRoomReturn('naval');
 let activeRoom = null, pendingShot = null, lastReply = null;
 const partyOpening = window.PrismaParty?.bootstrap('batalha-naval',t=>{if(t.host){$('n1').value=t.name;createOnlineRoom(0,{code:t.code,name:t.name});}else{openInviteScreen(t.code);$('invite-name').value=t.name;joinOnlineRoom({code:t.code,name:t.name,guest:true,key:crypto.randomUUID()});}});
 if(!partyOpening){
 const initialHash = location.hash.slice(1).toLowerCase();
-const savedRoom = hostRoom.read(initialHash) || roomReturn.read(initialHash);
+const savedRoom = (SUPABASE_CONFIG.navalEnabled?readCloudSession('naval',initialHash):null) || hostRoom.read(initialHash) || roomReturn.read(initialHash);
 if (savedRoom?.guest) {
   openInviteScreen(savedRoom.code);
   $('invite-name').value = savedRoom.name;

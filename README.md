@@ -8,14 +8,14 @@ Hub de jogos para jogar com amigos ou contra o computador. Jogue pelo navegador,
 
 | Jogo | Descrição | Modos |
 |---|---|---|
-| **Batalha Naval** | Posicione sua frota e afunde os navios do adversário. | Online (P2P), contra o computador e 2 jogadores locais |
-| **Connect Four** | Alinhe quatro peças antes do adversário. | Online (P2P), contra o computador e 2 jogadores locais |
-| **Entre Pontos** | Ligue os pontos e feche mais quadrados que o oponente. | Online (P2P), contra o computador e 2 jogadores locais |
-| **Jogo da Memória** | Encontre os pares antes do adversário e lembre onde cada carta estava. | Online (P2P), contra o computador e 2 jogadores locais |
-| **Damas** | Capture peças em sequência e promova suas peças a damas. | Online (P2P), contra o computador e 2 jogadores locais |
-| **Xadrez** | Proteja seu rei e dê xeque-mate. | Online (P2P), contra o computador e 2 jogadores locais |
+| **Batalha Naval** | Posicione sua frota e afunde os navios do adversário. | Online, contra o computador e 2 jogadores locais |
+| **Connect Four** | Alinhe quatro peças antes do adversário. | Online, contra o computador e 2 jogadores locais |
+| **Entre Pontos** | Ligue os pontos e feche mais quadrados que o oponente. | Online, contra o computador e 2 jogadores locais |
+| **Jogo da Memória** | Encontre os pares antes do adversário e lembre onde cada carta estava. | Online, contra o computador e 2 jogadores locais |
+| **Damas** | Capture peças em sequência e promova suas peças a damas. | Online, contra o computador e 2 jogadores locais |
+| **Xadrez** | Proteja seu rei e dê xeque-mate. | Online, contra o computador e 2 jogadores locais |
 | **Blackjack (21)** | Peça cartas ou pare para chegar perto de 21, sem apostas. | Online (duelo direto), contra o computador (dealer) e 2 jogadores locais |
-| **Jogo da Velha** | Faça três em linha, coluna ou diagonal. | Online (P2P), contra o computador e 2 jogadores locais |
+| **Jogo da Velha** | Faça três em linha, coluna ou diagonal. | Online, contra o computador e 2 jogadores locais |
 | **Forca** | Descubra palavras com teclado de A a Z na tela e escolha de palavra em rodízio. | Solo, 2 jogadores locais e online em grupo |
 | **Stop (Adedonha)** | Uma letra e 12 categorias por rodada, com revisão e votação. | Online em grupo |
 | **Uno** | Combine cores e símbolos, acumule +2/+4 e termine suas cartas. | Online em grupo (2–6) e contra o computador |
@@ -48,7 +48,7 @@ Nomenclatura, conexão, retomada e efeitos seguem [Padrões do Prisma](docs/padr
 
 O líder configura e inicia a partida com pelo menos duas pessoas. Cada rodada sorteia 12 categorias entre 60 e uma letra ainda não usada. O padrão é 120 segundos, com STOP liberado após 30. Respostas só são reveladas na revisão com votação por tempo limitado. Respostas válidas exclusivas valem 10, repetidas 5 e inválidas 0; cada saída detectada durante o preenchimento desconta 2 pontos.
 
-O jogo usa PeerJS e dados locais de retomada. Não há limite artificial de participantes; a capacidade prática depende dos dispositivos e da rede. Veja [a documentação do Stop](stop/README.md) para regras de votação, recuperação e limites técnicos.
+O jogo usa salas persistentes no Supabase e identidade anônima local de retomada. Não há limite artificial de participantes; a capacidade prática depende dos dispositivos e da rede. Veja [a documentação do Stop](stop/README.md) para regras de votação, recuperação e limites técnicos.
 
 ## Instalar no Android
 
@@ -64,7 +64,7 @@ O APK atual é a versão **1.0.2**, compatível com Android 7 ou superior. O apl
 
 Se a página recarregar durante a partida, volte pela mesma aba para recuperar a sessão e reconectar. O convite mantém o mesmo código. A retomada depende dos dados guardados na aba e de os dois navegadores conseguirem se conectar novamente. Nos jogos com cronômetro, o turno atual recebe um novo prazo ao reconectar.
 
-A conexão é direta entre os navegadores (P2P), via [PeerJS](https://peerjs.com/). O desempenho depende da rede, de firewall e de NAT. Em redes muito restritas, a conexão pode falhar. A retomada após recarga usa dados salvos no navegador e depende de a conexão ser restabelecida. Detalhes das melhorias e limitações estão em [MELHORIAS.md](MELHORIAS.md).
+Todos os jogos online usam salas persistentes no Supabase, no mesmo projeto/banco. O servidor executa as regras e entrega somente a visão de cada participante. Reabrir o convite no mesmo perfil recupera sua participação, mesmo com o navegador do criador fechado. Há Realtime e leitura HTTP alternativa; os modos locais não dependem do serviço. Consulte [configuração](docs/supabase.md) e [publicação dos clássicos](docs/supabase-classicos.md). Os transportes PeerJS anteriores permanecem desativados pelas flags; convites antigos não são convertidos.
 
 ## Estrutura do projeto
 
@@ -122,7 +122,7 @@ ou a extensão *Live Server* do VS Code.
 ## Tecnologias
 
 - HTML, CSS e JavaScript puro
-- [PeerJS](https://peerjs.com/) para conexão P2P no modo online
+- Supabase Auth, Postgres, Realtime e Edge Functions para salas persistentes; PeerJS preservado como transporte legado
 - Hospedagem estática no [Netlify](https://www.netlify.com/)
 
 ## Tema

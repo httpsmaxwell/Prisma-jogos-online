@@ -3,3 +3,33 @@ project_id = "asiadzhzjagnxdmqmpvo"
 [functions.uno]
 # A função valida o JWT do jogador no Auth; a chave publishable vai em apikey.
 verify_jwt = false
+
+[functions.stop]
+verify_jwt = false
+
+[functions.forca]
+verify_jwt = false
+
+[functions.entre-pontos]
+verify_jwt = false
+
+[functions.connect-four]
+verify_jwt = false
+
+[functions.jogo-da-velha]
+verify_jwt = false
+
+[functions.batalha-naval]
+verify_jwt = false
+
+[functions.jogo-da-memoria]
+verify_jwt = false
+
+[functions.blackjack]
+verify_jwt = false
+
+[functions.damas]
+verify_jwt = false
+
+[functions.xadrez]
+verify_jwt = false

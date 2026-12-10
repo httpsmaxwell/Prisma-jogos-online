@@ -1,6 +1,6 @@
 # Stop (Adedonha)
 
-Jogo online em grupo do Prisma, servido como site estático. Usa PeerJS e a configuração STUN/TURN existente. Não exige cadastro nem um servidor de aplicação próprio.
+Jogo online em grupo do Prisma, servido como site estático. Usa Supabase para salas persistentes, sem cadastro na interface. O motor roda no servidor e as visões são privadas por participante; fechar a aba do criador não encerra a sala. Publicação e limites em [Supabase dos grupos](../docs/supabase-grupos.md). As descrições de P2P abaixo são do transporte room.mjs legado, desativado pelas flags.
 
 ## Regras
 

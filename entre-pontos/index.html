@@ -338,7 +338,9 @@ html{overflow-x:clip}
 <p class="foot">Developed by Max</p>
 </main>
 
-<script>
+<script type="module">
+import {SUPABASE_CONFIG} from '../prisma-supabase-config.mjs';
+import {connectCloudDuel,readCloudSession} from './cloud-room.mjs';
 const $ = id => document.getElementById(id);
 const cv = $('cv'), ctx = cv.getContext('2d');
 
@@ -699,7 +701,7 @@ function cleanupNetwork(preserveReturn = false) {
 function clearHash() { try { history.replaceState(history.state, '', location.pathname + location.search); } catch (e) {} }
 
 function startLocalGame() {
-  cleanupNetwork(); online = false; vsPC = mode === '1'; level = $('lvl').value;
+  if(conn?.cloud)conn.leave();cleanupNetwork(); online = false; vsPC = mode === '1'; level = $('lvl').value;
   n = +$('size').value; starter = 0; blank(); wins = [0,0];
   const p1 = $('n1').value.trim() || 'Jogador 1'; saveName(p1);
   setNames(p1, vsPC ? 'Computador' : ($('n2').value.trim() || 'Jogador 2'));
@@ -748,6 +750,11 @@ function snap() {
 
 function submitMove(e) {
   if (!isValidEdge(e) || taken(e) || !myTurn()) return;
+  if(online&&conn?.cloud){
+    if(conn.send({type:'move',e:{t:e.t,r:e.r,c:e.c}})){awaitingSync=true;pendingMove={...e};updateMsg();draw();}
+    else if(autoFill){clearTimeout(autoFillTimer);autoFillTimer=setTimeout(maybeAutoFill,1050);}
+    return;
+  }
   if (online && me === 1) {
     if (conn && conn.open && !awaitingSync) {
       awaitingSync = true;
@@ -1098,7 +1105,43 @@ function setupConnection(c, isHost) {
   });
 }
 
+function connectPersistent(guest,restoring=null){
+  const cd=restoring?.code||(guest?($('invite-code').value||code||'').trim().toLowerCase():'');
+  const name=(restoring?.name||(guest?$('invite-name').value:$('n1').value)||'').trim().slice(0,20);
+  if(guest&&!/^pontinhos-[a-z0-9]{7}$/.test(cd)){$('invite-status').textContent='Confira o código da sala.';return;}
+  if(!name){$(guest?'invite-status':'lobby-status').textContent='Digite seu nome.';return;}
+  cleanupNetwork(Boolean(restoring));online=true;vsPC=false;me=guest?1:0;room={p1:false};saveName(name);
+  activeRoom={...restoring,code:cd,name,guest};$('join-btn').disabled=true;
+  if(!guest){n=+($('size').value||5);turnLimit=$('turn-timer-chk').checked?30:0;starter=0;blank();showScreen('lobby');$('lobby-info').textContent=n+'×'+n+' · '+name;$('copy-link').disabled=$('share-wa').disabled=true;}
+  let signature='';
+  conn=connectCloudDuel({game:'entre-pontos',create:!guest&&!restoring?.provider,roomCode:cd,name,saved:restoring?.provider==='supabase'?restoring:null,config:{n:+$('size').value,turnLimit:$('turn-timer-chk').checked?30:0},
+    onRoom(id){code=id;activeRoom.code=id;$('lobby-code').textContent=id;try{history.replaceState(history.state,'','#'+id);}catch{}},
+    onSession(record){activeRoom={...activeRoom,...record};hostRoom.save(activeRoom);},
+    onStatus(message){$(guest?'invite-status':'lobby-status').textContent=message||'Sala pronta';},
+    onError(message){awaitingSync=false;pendingMove=null;stopAutoFill();$('join-btn').disabled=false;$(guest?'invite-status':'lobby-status').textContent=message;if(H){ui();$('msg').textContent=message;}},
+    onRecovered(){$('invite-status').textContent='';$('lobby-status').textContent='Sala pronta';},
+    onConnection(value){window.PrismaParty?.connection(value?'connected':'reconnecting');if(H&&online)ui();},
+    onSignal(message){if(window.PrismaEmoji?.handleMessage(message))return;window.PrismaParty?.receive(message);},
+    onState(v){
+      me=v.slot;activeRoom.guest=me===1;$('copy-link').disabled=$('share-wa').disabled=false;
+      if(v.phase==='closed'||v.removed){hostRoom.clear();roomReturn.clear();conn?.close();room=null;stopAutoFill();if(H){ui();$('msg').textContent='Seu amigo saiu da sala. Crie uma nova partida.';}return;}
+      if(v.phase==='lobby'){$('lobby-status').textContent='Sala pronta';return;}
+      room={p1:true};const d=v.data,key=v.roundKey+':'+d.moves+':'+JSON.stringify(v.ready);
+      if(key===signature)return;signature=key;
+      const changed=matchRoundKey!==v.roundKey,previous=score[0]+score[1];
+      if(changed){window.PrismaMatch?.reset();clearFx();hist=[];streak=0;}
+      setNames(v.players[0].name,v.players[1].name);starter=(v.round-1)%2;wins=[...v.scores];counted=d.over;
+      loadState({roundKey:v.roundKey,n:v.config.n,h:d.h.flat().join(''),v:d.v.flat().join(''),own:d.own.flat().map(x=>x<0?'-':x).join(''),turn:d.turn,s0:d.score[0],s1:d.score[1],over:d.over,lr:d.last?d.last.t+d.last.r+','+d.last.c:'',lb:d.lastBy,bs0:d.best[0],bs1:d.best[1],mv:d.moves,tl:v.config.turnLimit});
+      turnDeadline=d.deadline;lastWarnSec=-1;$('join-btn').disabled=false;
+      if($('screen-game').classList.contains('hide'))showScreen('game');else if(!changed&&d.last)fx(d.score[0]+d.score[1]-previous);
+      ui();draw();maybeAutoFill();
+      if(v.ready.includes(v.players[v.slot].id)){$('rematch-btn').disabled=true;$('rematch-btn').textContent='Aguardando seu amigo…';}
+    }
+  });
+}
+
 function createOnlineRoom(retry = 0, restoring = null) {
+  if(SUPABASE_CONFIG.entrePontosEnabled)return connectPersistent(false,restoring);
   window.PrismaParty?.connection('waiting');
   if (typeof Peer === 'undefined') { alert('A biblioteca de conexão não carregou. Verifique a internet e recarregue.'); return; }
   cleanupNetwork(Boolean(restoring)); online = true; vsPC = false; n = +$('size').value;
@@ -1201,6 +1244,7 @@ function attemptGuestConnect(cd, attempt) {
 }
 
 function joinOnlineRoom(restoring = null) {
+  if(SUPABASE_CONFIG.entrePontosEnabled)return connectPersistent(true,restoring);
   const raw = $('invite-code-wrap').classList.contains('hide') ? code : $('invite-code').value;
   const cd = raw.trim().toLowerCase().replace(/[^a-z0-9-]/g, '');
   const gn = $('invite-name').value.trim();
@@ -1298,7 +1342,7 @@ function updateMsg() {
     message:'msg',end:'end-bar',again:'rematch-btn',over,key:matchRoundKey,lost:online && !conn?.open,
     turnLabel:over ? '' : ['● ','◆ '][turn]+names[turn],result:over ? m : '',
     score:'Série: '+names.map((name,i)=>name+' '+wins[i]).join(' × '),online,host:me === 0,
-    send:packet=>{if(!conn?.open)return false;conn.send(packet);return true;},restart:()=>{starter=1-starter;blank();pushState();ui();draw();}});
+    send:packet=>{if(!conn?.open)return false;conn.send(packet);return true;},restart:()=>{if(conn?.cloud){conn.send({type:'rematch'});return;}starter=1-starter;blank();pushState();ui();draw();}});
   if ($('msg').textContent !== m) {
     $('msg').textContent = m;
 
@@ -1604,7 +1648,7 @@ $('share-wa').onclick = async () => {
   if (navigator.share) { try { await navigator.share({title:'Entre Pontos', text:'Bora jogar Entre Pontos comigo! 🔵', url:link()}); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
   window.open('https://api.whatsapp.com/send?text=' + encodeURIComponent(text), '_blank', 'noopener');
 };
-const home = () => { stopAutoFill(); clearFx(); cleanupNetwork(); clearHash(); online = false; showScreen('home'); };
+const home = () => { if(conn?.cloud)conn.leave();stopAutoFill(); clearFx(); cleanupNetwork(); clearHash(); online = false; showScreen('home'); };
 $('cancel-lobby').onclick = home;
 $('cancel-invite').onclick = home;
 $('back-home-btn').onclick = home;
@@ -1623,6 +1667,7 @@ $('exit-game').onclick = () => {
 $('undo-btn').onclick = undo;
 $('snd-btn').onclick = () => { sound = !sound; store.set('pontinhos_sound', sound ? '1' : '0'); paintSound(); beep(520, .08); };
 $('rematch-btn').onclick = () => {
+  if(online&&conn?.cloud){conn.send({type:'rematch'});return;}
   if (!online) {
     starter = 1 - starter;
     blank();
@@ -1680,7 +1725,7 @@ let activeRoom = null;
 const partyOpening = window.PrismaParty?.bootstrap('entre-pontos',t=>{if(t.host){$('n1').value=t.name;createOnlineRoom(0,{code:t.code,name:t.name});}else{openInviteScreen(t.code);$('invite-name').value=t.name;joinOnlineRoom({code:t.code,name:t.name,guest:true,key:crypto.randomUUID()});}});
 if(!partyOpening){
 const h0 = location.hash.slice(1).toLowerCase();
-const savedRoom = hostRoom.read(h0) || roomReturn.read(h0);
+const savedRoom = (SUPABASE_CONFIG.entrePontosEnabled&&readCloudSession('entre-pontos',h0)) || hostRoom.read(h0) || roomReturn.read(h0);
 if (savedRoom?.guest) {
   openInviteScreen(savedRoom.code);
   $('invite-name').value = savedRoom.name;
@@ -1694,10 +1739,10 @@ if (savedRoom?.guest) {
 else if (/^pontinhos-[a-z0-9]+$/.test(h0)) openInviteScreen(h0); else showScreen('home');
 
 }
-</script>
-<script src="../prisma-tutorial.js" defer>
 window.PrismaNavigation?.register({screens:["screen-home","screen-setup","screen-lobby","screen-invite","screen-game"],menu:'screen-home',fallback:'screen-setup',snapshot:id=>({waiting:id==='screen-lobby'}),dispose:()=>{window.PrismaMatch?.reset();window.PrismaParty?.leave();clearTimeout(aiTimer);stopAutoFill();home();},restore:route=>showScreen(route.id.replace('screen-',''))});
+
 </script>
+<script src="../prisma-tutorial.js" defer></script>
 <script src="../prisma-preferences.js" defer></script>
 <script src="../prisma-qr.js" defer></script>
 </body>

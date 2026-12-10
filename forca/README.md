@@ -10,6 +10,10 @@ Cada letra correta escolhida vale um ponto, independentemente do número de ocor
 
 ## Conexão e privacidade
 
+O transporte ativo é Supabase, selecionado por online.mjs. O motor e a palavra completa ficam no servidor; cada jogador recebe sua visão privada por RLS. Fechar a aba não abandona a palavra: reabrir o convite no mesmo perfil retoma o estado, mesmo após troca de líder. Saída explícita conserva as regras de abandono do motor. Publicação e limites em [Supabase dos grupos](../docs/supabase-grupos.md).
+
+### Transporte PeerJS legado (desativado pelas flags)
+
 Transporte próprio em `room.mjs`, adaptado das correções do Stop, sem modificar os demais jogos: PeerJS/WebRTC, serialização JSON, autenticação de identidade, snapshots personalizados, timeout de entrada de 25 segundos e retomada. Só a pessoa que escolheu a palavra recebe o segredo na sua visualização; ele é revelado a todos ao terminar a rodada.
 
 O anfitrião executa o motor e necessariamente conhece a palavra tecnicamente. P2P pressupõe anfitrião honesto; não impede um cliente modificado. O checkpoint público esconde o segredo. Se a liderança migrar sem um checkpoint privado válido, a rodada em andamento volta à escolha de palavra, desfazendo somente seus pontos provisórios e preservando rodadas anteriores. Esse reinício é preferível a expor a palavra aos adversários. Saída da pessoa que escolheu a palavra também pode exigir reiniciar a rodada.

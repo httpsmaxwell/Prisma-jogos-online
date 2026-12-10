@@ -2,5 +2,15 @@
 export const SUPABASE_CONFIG = Object.freeze({
   url: 'https://asiadzhzjagnxdmqmpvo.supabase.co',
   publishableKey: 'sb_publishable_-iHsAk0Y54ykbUVKTxiVWw_VnRfh4_u',
+  entrePontosEnabled: true,
+  connectFourEnabled: true,
+  velhaEnabled: true,
+  damasEnabled: true,
+  xadrezEnabled: true,
+  navalEnabled: true,
+  memoriaEnabled: true,
+  blackjackEnabled: true,
+  stopEnabled: true, // Função publicada pela CLI e validada no Supabase real.
+  forcaEnabled: true, // Função publicada pela CLI e validada no Supabase real.
   unoEnabled: true, // SQL e função validados; publicação do site ainda exige autorização.
 });
