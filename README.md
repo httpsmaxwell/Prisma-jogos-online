@@ -1,6 +1,6 @@
 # Prisma · Jogos online
 
-Hub de jogos para jogar com amigos ou contra o computador. Jogue pelo navegador, sem cadastro; no Android, também há um APK opcional.
+Portal com 11 jogos de navegador. Jogue em salas online, no mesmo aparelho ou contra o computador, conforme o jogo. Não é preciso criar uma conta. No Android, há também um APK opcional.
 
 🌐 **Site:** https://prisma-io.netlify.app/
 
@@ -24,6 +24,8 @@ No Blackjack online, cada pessoa joga uma mão e enfrenta diretamente a outra: v
 
 Regras e limites do Uno: [uno/README.md](uno/README.md). A compra acumulada segue a regra da casa definida para o Prisma.
 
+O card GTA 6 na página inicial é um atalho externo, separado dos 11 jogos do Prisma.
+
 ## Telas antes da partida
 
 Os onze jogos usam `prisma-pregame.css` para menus, configuração e convites: mesmas dimensões de cartões, campos e botões, tipografia e organização de ações. A ordem é Online, Contra o computador e 2 jogadores; a Forca usa Solo no lugar de computador, e Stop oferece somente Online. Formulários e convites usam os mesmos nomes, preservando opções específicas de cada jogo. Os estilos são limitados à classe `prisma-pregame`, sem alcançar os tabuleiros ou resultados.
@@ -44,9 +46,12 @@ Nomenclatura, conexão, retomada e efeitos seguem [Padrões do Prisma](docs/padr
 - Desafios contra o computador em Connect Four e Memória; temas de animais, comidas e objetos nas cartas da Memória.
 - Proteção ao passar o aparelho nas partidas locais de Naval e Blackjack.
 
+- A página inicial oferece **Retomar sala** quando encontra uma sala ativa da sua sessão.
+- Nos duelos online, a partida pausa ao detectar desconexão. O relógio é preservado, e a interface oferece esperar ou encerrar a partida.
+
 ## Stop (Adedonha)
 
-O líder configura e inicia a partida com pelo menos duas pessoas. Cada rodada sorteia 12 categorias entre 60 e uma letra ainda não usada. O padrão é 120 segundos, com STOP liberado após 30. Respostas só são reveladas na revisão com votação por tempo limitado. Respostas válidas exclusivas valem 10, repetidas 5 e inválidas 0; cada saída detectada durante o preenchimento desconta 2 pontos.
+O líder configura e inicia a partida com pelo menos duas pessoas. Cada rodada sorteia 12 categorias entre 60 e uma letra ainda não usada. O padrão é 120 segundos, com STOP liberado após 30. As respostas aparecem juntas na revisão, com contestação e votação por resposta. O líder confirma os pontos quando o grupo terminar a conferência. Respostas válidas exclusivas valem 10, repetidas 5 e inválidas 0; cada saída detectada durante o preenchimento desconta 2 pontos.
 
 O jogo usa salas persistentes no Supabase e identidade anônima local de retomada. Não há limite artificial de participantes; a capacidade prática depende dos dispositivos e da rede. Veja [a documentação do Stop](stop/README.md) para regras de votação, recuperação e limites técnicos.
 
@@ -62,7 +67,7 @@ O APK atual é a versão **1.0.2**, compatível com Android 7 ou superior. O apl
 2. Crie uma sala e compartilhe o código com seu amigo.
 3. Seu amigo entra com o código, abre o link ou escaneia o QR Code da sala, e a partida começa.
 
-Se a página recarregar durante a partida, volte pela mesma aba para recuperar a sessão e reconectar. O convite mantém o mesmo código. A retomada depende dos dados guardados na aba e de os dois navegadores conseguirem se conectar novamente. Nos jogos com cronômetro, o turno atual recebe um novo prazo ao reconectar.
+Se a página recarregar durante a partida, reabra o convite no mesmo perfil do navegador ou use **Retomar sala** na página inicial. O código continua válido enquanto a sala estiver ativa.
 
 Todos os jogos online usam salas persistentes no Supabase, no mesmo projeto/banco. O servidor executa as regras e entrega somente a visão de cada participante. Reabrir o convite no mesmo perfil recupera sua participação, mesmo com o navegador do criador fechado. Há Realtime e leitura HTTP alternativa; os modos locais não dependem do serviço. Consulte [configuração](docs/supabase.md) e [publicação dos clássicos](docs/supabase-classicos.md). Os transportes PeerJS anteriores permanecem desativados pelas flags; convites antigos não são convertidos.
 
@@ -94,6 +99,9 @@ prisma/
 ├── blackjack/             # Mesa de 21, regras e conexão online
 ├── jogo-da-velha/          # Tabuleiro 3×3, computador, salas por convite e capa (og.jpg)
 ├── stop/                  # Stop em grupo, catálogo de categorias, regras e reconexão
+├── forca/                 # Forca solo, local e online em grupo
+├── uno/                   # Uno online em grupo e contra o computador
+├── supabase/              # Regras de servidor, funções e migrações
 ├── prisma-accessibility.css # Ajustes comuns de acessibilidade e toque
 ├── prisma-recovery.js     # Ações comuns para recuperar convites
 ├── tabuleiro/              # Base compartilhada de Damas e Xadrez
