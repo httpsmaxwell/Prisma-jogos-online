@@ -24,7 +24,7 @@ let pendingAudits = [], unseenOutings = 0, expiredOutings = 0, flushTimer = null
 let lastAttempt = null;
 let endingTimer=null,popupTimer=null,celebration=null,finalShown=false;
 let lastConfig = '', lastEvent = '', reconnectNotice = '', sessionGeneration = 0;
-let rosterSignature='', progressSignature='', reviewSignature='', reviewRound='';
+let rosterSignature='', progressSignature='';
 let editingSettings=false,savingConfig=null,creationConfig=null;
 let navReady=false,navApplying=false,navIndex=0,navRoute=null,navTrail=[];
 let drawKey='',drawTimer=null;
@@ -141,7 +141,7 @@ function connect(name,roomCode = '',saved = null) {
   room = null; model = null; fieldKey = ''; lastConfig=''; finalKey='';
   cancelDraw(true);
   cancelFinal(true);
-  rosterSignature=progressSignature=reviewSignature=reviewRound='';
+  rosterSignature=progressSignature='';
   identity = saved?.identity || null;code=roomCode || saved?.code || '';ownKey='';draft=null;pendingAudits=[];
   connecting=true;connected=false;
   const generation=++sessionGeneration;
@@ -362,73 +362,94 @@ function renderReview() {
   const container=$('review-categories'),key=roundKey(model);
   let review=container.stopReview;
   if(!review || review.key!==key || !container.children.length){
-    review={key,index:0,signature:''};container.stopReview=review;reviewRound=key;
-    const navigation=node('div','review-navigation');
-    const label=node('label','review-picker-label','Categoria');
-    const select=document.createElement('select');select.id='review-category-select';select.setAttribute('aria-label','Categoria para conferir');label.htmlFor=select.id;
-    select.append(...model.categories.map((category,index)=>{const option=node('option','',category.label);option.value=String(index);return option;}));
-    const controls=node('div','review-step-controls');
-    const previous=node('button','sec','← Anterior'),next=node('button','sec','Próxima →'),counter=node('span','review-counter');
-    previous.type=next.type='button';
-    const heading=node('h3','review-category-title');
-    const answers=node('div','review-answer-list');
-    const legend=node('p','review-legend');
-    for(const [state,label]of [['exclusive','10 exclusiva'],['repeated','5 repetida'],['invalid','0 inválida'],['disputed','Em votação']])legend.append(node('span','review-key review-key-'+state,label));
-    const change=index=>{review.index=Math.max(0,Math.min(model.categories.length-1,index));review.signature='';renderReview();};
-    select.onchange=()=>change(Number(select.value));previous.onclick=()=>change(review.index-1);next.onclick=()=>change(review.index+1);
-    controls.append(previous,counter,next);navigation.append(label,select,controls);container.replaceChildren(navigation,legend,heading,answers);
-    Object.assign(review,{select,previous,next,counter,heading,answers,legend});
-  }
-  const category=model.categories[review.index];if(!category)return;
-  text('review-title',model.phase==='review'?'Vamos conferir?':'Respostas da rodada');
-  text('review-help',model.phase==='review'?'Compare uma categoria por vez. Conteste uma resposta para abrir a votação. Os pontos são provisórios até o fim da revisão.':'Confira as respostas e os pontos de cada categoria. Os descontos por saída aparecem no resultado da rodada.');
-  $('review-title').hidden=model.phase!=='review';
-  if(review.legend)review.legend.hidden=model.phase!=='review';
-  review.select.title=category.label;
-  review.select.value=String(review.index);review.previous.disabled=review.index===0;review.next.disabled=review.index>=model.categories.length-1;
-  review.counter.textContent=(review.index+1)+' de '+model.categories.length;review.heading.textContent=category.label;
-  const signature=JSON.stringify([connected,model.phase,category.id,(model.answers || []).filter(answer=>answer.categoryId===category.id),model.players.map(player=>[player.id,player.name])]);
-  if(review.signature===signature)return;
-  review.signature=signature;reviewSignature=signature;
-  const active=document.activeElement?.dataset.voteKey;
-  review.answers.replaceChildren();renderCategoryRows(review.answers,category);
-  if(active)[...review.answers.querySelectorAll('[data-vote-key]')].find(item=>item.dataset.voteKey===active)?.focus();
-}
-function renderCategoryRows(container,category) {
-  const names=new Map(model.players.map(player=>[player.id,player.name]));
-  const answers=(model.answers || []).filter(item=>item.categoryId===category.id);
-  for(const answer of answers){
-    const voting=model.phase==='review';
-    const state=voting && answer.disputed?'disputed':!answer.basicValid || !answer.valid?'invalid':answer.repeated?'repeated':'exclusive';
-    const row=node('article','review-answer answer-'+state),heading=node('div','review-answer-heading');
-    decoratePlayer(row,answer.playerId);
-    const player=node('strong','review-player-name',(names.get(answer.playerId) || 'Jogador')+(answer.playerId===identity.id?' · você':''));
-    const points=node('span','review-points',(answer.points ?? 0)+' pts');
-    heading.append(player,points);row.append(heading,node('p','review-answer-text',answer.text || 'Sem resposta'));
-    const status=state==='disputed'?'Em votação':state==='invalid'?'Inválida':state==='repeated'?'Repetida':'Exclusiva';
-    row.append(node('strong','review-answer-status',status+(voting?' · pontuação provisória':'')));
-    const note=!answer.basicValid ? !answer.text?.trim()?'Nenhuma resposta enviada.':'Não começa com a letra '+model.letter+'.'
-      : answer.disputed ? (answer.votes?.valid || 0)+' voto(s) a favor · '+(answer.votes?.invalid || 0)+' contra'+(!voting?' · votação encerrada':'')
-      : answer.repeated ? 'Outra pessoa deu a mesma resposta.' : 'Ninguém repetiu esta resposta.';
-    row.append(node('p','review-answer-note',note));
-    if(voting && answer.basicValid){
-      const actions=node('div','vote-actions');
-      if(!answer.disputed && answer.playerId!==identity.id){
-        const challenge=node('button','sec vote-challenge','Contestar resposta');challenge.type='button';challenge.disabled=!connected;
-        challenge.dataset.voteKey=answer.playerId+':'+category.id+':dispute';challenge.onclick=()=>command('dispute',{playerId:answer.playerId,categoryId:category.id});actions.append(challenge);
-      }else if(answer.disputed && answer.playerId!==identity.id){
-        for(const [valid,label]of [[true,'✓ Válida'],[false,'× Inválida']]){
-          const vote=node('button','sec '+(valid?'vote-valid':'vote-invalid')+(answer.myVote===valid?' active':''),label);vote.type='button';vote.disabled=!connected;
-          vote.setAttribute('aria-pressed',String(answer.myVote===valid));vote.dataset.voteKey=answer.playerId+':'+category.id+':'+valid;
-          vote.onclick=()=>command('vote',{playerId:answer.playerId,categoryId:category.id,valid});actions.append(vote);
-        }
-        if(answer.myVote!==null && answer.myVote!==undefined)actions.append(node('span','review-answer-note','Seu voto: '+(answer.myVote?'válida':'inválida')+'. Você pode alterar enquanto a revisão estiver aberta.'));
-      }else actions.append(node('span','review-answer-note','A turma avalia sua resposta. Você não vota nela.'));
-      row.append(actions);
+    review={key,categories:new Map(),open:new Set()};
+    container.stopReview=review;
+    const overview=node('div','review-overview');
+    const pending=node('p','review-pending');pending.setAttribute('role','status');
+    for(const category of model.categories){
+      const section=node('section','review-category'),heading=node('h3','review-category-title',category.label);
+      const answers=node('div','review-category-answers');
+      section.append(heading,answers);overview.append(section);
+      review.categories.set(category.id,{answers,rows:new Map()});
     }
-    container.append(row);
+    container.replaceChildren(pending,overview);review.pending=pending;
   }
-  if(!answers.length)container.append(node('p','review-answer-note','Aguardando as respostas desta categoria…'));
+  const voting=model.phase==='review';
+  text('review-title',voting?'Vamos conferir?':'Respostas da rodada');
+  $('review-title').hidden=!voting;
+  text('review-help',voting?'Veja todas as respostas. Se achar que alguma não vale, toque nela. Os pontos são confirmados no final.':'Confira os pontos confirmados. Os descontos por saída aparecem no placar.');
+  const disputed=(model.answers || []).filter(answer=>answer.basicValid&&answer.disputed).length;
+  const pendingText=voting?(disputed?disputed+' resposta'+(disputed===1?'':'s')+' em votação':'10 pontos por resposta diferente · 5 por repetida · 0 por inválida'):'';
+  if(review.pending.textContent!==pendingText)review.pending.textContent=pendingText;
+  review.pending.classList.toggle('has-disputes',voting&&disputed>0);
+  review.pending.hidden=!voting;
+  const active=document.activeElement?.dataset.voteKey;
+  for(const category of model.categories)renderCategoryRows(review,category);
+  if(active){
+    const controls=[...container.querySelectorAll('[data-vote-key]')];
+    const rowKey=active.slice(0,active.lastIndexOf(':'));
+    const focused=controls.find(item=>item.dataset.voteKey===active)
+      || controls.find(item=>item.dataset.voteKey.startsWith(rowKey+':')&&!item.disabled);
+    if(focused&&focused!==document.activeElement)focused.focus({preventScroll:true});
+  }
+}
+function renderCategoryRows(review,category) {
+  const group=review.categories.get(category.id);if(!group)return;
+  const names=new Map(model.players.map(player=>[player.id,player.name]));
+  const answers=(model.answers || []).filter(answer=>answer.categoryId===category.id);
+  const currentIds=new Set(answers.map(answer=>answer.playerId));
+  for(const [id,entry]of group.rows){if(!currentIds.has(id)){entry.element.remove();group.rows.delete(id);}}
+  for(const answer of answers){
+    const name=names.get(answer.playerId)||'Jogador';
+    const signature=JSON.stringify([model.phase,connected,identity.id,name,answer]);
+    const previous=group.rows.get(answer.playerId);
+    if(previous?.signature===signature)continue;
+    const row=reviewAnswerRow(review,category,answer,name);
+    if(previous)previous.element.replaceWith(row);else group.answers.append(row);
+    group.rows.set(answer.playerId,{signature,element:row});
+  }
+}
+function reviewAnswerRow(review,category,answer,name) {
+  const voting=model.phase==='review',own=answer.playerId===identity.id;
+  const state=voting&&answer.disputed?'disputed':!answer.basicValid||!answer.valid?'invalid':answer.repeated?'repeated':'exclusive';
+  const canChallenge=voting&&answer.basicValid&&!answer.disputed&&!own;
+  const rowKey=answer.playerId+':'+category.id;
+  const row=decoratePlayer(node('article','review-answer-row answer-'+state),answer.playerId);
+  const summary=node(canChallenge?'button':'div','review-answer-summary');
+  const player=node('strong','review-player-name',name+(own?' · você':''));
+  const response=node('span','review-answer-text',answer.text||'Sem resposta');
+  const points=node('span','review-points',(answer.points??0)+' pts');
+  const label=!answer.basicValid?answer.text?.trim()?'Letra diferente de '+model.letter:'Sem resposta':state==='disputed'?'Em votação':state==='repeated'?'Repetida':state==='invalid'?'Não vale':'Resposta diferente';
+  const status=node('small','review-answer-status',label);
+  summary.append(player,response,points,status);row.append(summary);
+  if(!voting || !answer.basicValid)return row;
+  if(own&&!answer.disputed)return row;
+  const panel=node('div','review-answer-actions');
+  if(canChallenge){
+    summary.type='button';summary.disabled=!connected;summary.dataset.voteKey=rowKey+':open';
+    summary.setAttribute('aria-label','Conferir resposta de '+name+' em '+category.label+': '+(answer.text||'Sem resposta'));
+    const update=()=>{const open=review.open.has(rowKey);panel.hidden=!open;summary.setAttribute('aria-expanded',String(open));};
+    summary.onclick=()=>{if(review.open.has(rowKey))review.open.delete(rowKey);else review.open.add(rowKey);update();};
+    const actions=node('div','vote-actions');
+    const challenge=node('button','sec vote-challenge','Acho que não vale');challenge.type='button';challenge.disabled=!connected;
+    challenge.dataset.voteKey=rowKey+':dispute';challenge.onclick=()=>command('dispute',{playerId:answer.playerId,categoryId:category.id});
+    const cancel=node('button','sec vote-cancel','Cancelar');cancel.type='button';
+    cancel.onclick=()=>{review.open.delete(rowKey);update();summary.focus({preventScroll:true});};
+    actions.append(challenge,cancel);panel.append(actions);update();
+  }else if(answer.disputed){
+    const tally=(answer.votes?.valid||0)+' vale · '+(answer.votes?.invalid||0)+' não vale';
+    panel.append(node('p','review-answer-note',own?'A turma está avaliando sua resposta.':tally));
+    if(!own){
+      const actions=node('div','vote-actions');
+      for(const [valid,label]of [[true,'Vale'],[false,'Não vale']]){
+        const vote=node('button','sec '+(valid?'vote-valid':'vote-invalid')+(answer.myVote===valid?' active':''),label);
+        vote.type='button';vote.disabled=!connected;vote.setAttribute('aria-pressed',String(answer.myVote===valid));
+        vote.dataset.voteKey=rowKey+':'+valid;vote.onclick=()=>command('vote',{playerId:answer.playerId,categoryId:category.id,valid});actions.append(vote);
+      }
+      panel.append(actions);
+    }
+  }
+  row.append(panel);return row;
 }
 function renderResults() {
   $('result-rows').replaceChildren(...(model.roundResults || []).map(result=>{
@@ -482,7 +503,7 @@ function renderButtons() {
   $('review-finish').hidden=model?.phase!=='review';
   $('finish-review').classList.toggle('hide',!leader());
   $('finish-review').disabled=!connected || !leader() || model?.phase!=='review';
-  text('finish-review-hint',!connected?'Reconectando à sala. A revisão não tem limite de tempo.':leader()?'Encerre quando todos terminarem de avaliar. Isso confirma os pontos da rodada.':'Sem limite de tempo. Aguarde o líder encerrar a revisão.');
+  text('finish-review-hint',!connected?'Reconectando à sala. A revisão não tem limite de tempo.':leader()?'Confirme quando a turma terminar de conferir.':'Aguarde o líder confirmar os pontos. Sem limite de tempo.');
   $('next-round').disabled=!connected || !leader() || model?.phase!=='results';
   $('rematch').disabled=!connected || !leader() || online<2 || model?.phase!=='finished';
   updateDrawControls();
@@ -501,7 +522,7 @@ function updateClock() {
   $('clock').classList.toggle('hide',!active);
   text('clock',active?Math.floor(remaining/60)+':'+String(remaining%60).padStart(2,'0'):'—');
   $('clock').parentElement.classList.toggle('warn',active&&remaining<=10);
-  text('phase-label',active?'Preencha as categorias':review?'Revisão e votação':model.phase==='finished'?'Partida encerrada':'Rodada encerrada');
+  text('phase-label',active?'Preencha as categorias':review?'Confira as respostas':model.phase==='finished'?'Partida encerrada':'Rodada encerrada');
   if(active){
     const unlock=Math.max(0,Math.ceil((model.stopUnlockAt-now())/1000));
     $('stop').disabled=!connected || unlock>0 || remaining<=0;
