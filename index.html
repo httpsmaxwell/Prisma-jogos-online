@@ -120,9 +120,6 @@ h1{font-size:1.8rem}
 .game:active{background:color-mix(in srgb,var(--accent) 9%,var(--card))}
 .game .cover{margin:0;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:0}
 .game h2{display:flex;align-items:center;justify-content:center;text-align:center;padding:9px 6px;font-size:.88rem;line-height:1.25;min-height:52px}
-.game-soon{display:flex;flex-direction:column;overflow:hidden;border:1px dashed var(--line);border-radius:14px;background:transparent;color:var(--muted);min-width:0}
-.game-soon-art{display:flex;align-items:center;justify-content:center;flex:1;min-height:0;font-size:2rem;opacity:.35}
-.game-soon h2{display:flex;align-items:center;justify-content:center;text-align:center;margin:0;padding:9px 6px;font-size:.88rem;line-height:1.25;min-height:52px;font-weight:500}
 .app-actions--bottom{justify-content:center;margin:24px auto 0}
 .app-actions--bottom a{background:transparent;border-color:transparent;border-radius:6px;font-size:.8125rem;font-weight:400;color:var(--fg);text-decoration:underline;text-underline-offset:3px;padding:8px 10px;box-shadow:none;transition:color .15s}
 .app-actions--bottom a:hover{border-color:transparent;transform:none;color:var(--fg);text-decoration:underline}
@@ -146,7 +143,7 @@ h1{font-size:1.8rem}
   main{padding-top:0}
   .bar{top:0}
   .games{grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
-  .game h2,.game-soon h2{font-size:.8125rem;min-height:49px;padding:7px 4px}
+  .game h2{font-size:.8125rem;min-height:49px;padding:7px 4px}
   .tag{font-size:.8125rem}
 }
 </style>
@@ -325,12 +322,10 @@ wrap.innerHTML = GAMES.map(g => `
     <img class="cover" src="${g.capa}" alt="" loading="lazy" decoding="async">
     <h2>${g.nome}</h2>
   </a>`).join('') + `
-  <div class="game-soon">
-    <div class="game-soon-art" aria-hidden="true">
-      …
-    </div>
-    <h2>Novo jogo<br>em breve</h2>
-  </div>`;
+  <a class="game game-external" href="https://grandtheftgta.com/" style="--accent:#c13f9f">
+    <img class="cover" src="img/gta-6.png" alt="" width="800" height="600" loading="lazy" decoding="async">
+    <h2>GTA 6</h2>
+  </a>`;
 
 /* Roleta de escolha aleatória (FLIP fluido sem vazar da janela) */
 const pickBtn = document.getElementById('pick-random-btn');
@@ -442,7 +437,7 @@ function spinRoulette() {
   spinning = true;
   pickBtn.disabled = true;
 
-  const origRects = Array.from(wrap.querySelectorAll('.game')).map(el => el.getBoundingClientRect());
+  const origRects = Array.from(wrap.querySelectorAll('.game:not(.game-external)')).map(el => el.getBoundingClientRect());
   const reduced = (document.documentElement.classList.contains('prisma-reduce-motion') || matchMedia('(prefers-reduced-motion: reduce)').matches);
 
   wrap.hidden = true;
