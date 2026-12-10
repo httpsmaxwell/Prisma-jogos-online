@@ -2,6 +2,12 @@
 
 Modos Online (2–6 pessoas) e Contra o computador (um a cinco adversários; Fácil, Médio ou Difícil). Sem build, servido por HTTP. Interface e motor independentes dos outros jogos.
 
+## Prontidão no lobby online
+
+Antes de iniciar, cada pessoa, inclusive o líder, confirma **Estou pronto**. A sala mostra quantos participantes estão prontos; somente o líder inicia, com pelo menos duas pessoas e todos conectados e confirmados. É possível cancelar a própria confirmação.
+
+Retornar à sala após recarga/desconexão exige confirmar novamente. Ao sair temporariamente do lobby para compartilhar o convite, a confirmação é retirada sem encerrar a participação. Mudança real das regras também desmarca todos. O líder pode remover outros participantes ausentes do lobby para liberar o grupo; jogadores conectados não podem ser removidos por essa ação. Modos locais e regras das partidas permanecem iguais.
+
 ## Regras implementadas
 
 - Baralho de 108 cartas, sete por participante e primeira carta numérica. Vence quem esvaziar a mão, sem placar acumulado entre partidas.

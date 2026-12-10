@@ -1,4 +1,6 @@
 import {playerPresenceLabel} from '../prisma-connection.mjs';
+function lobbyPresence(player){return player.left||!player.online?playerPresenceLabel(player):player.ready?'Pronto':'Aguardando confirmação';}
+
 import {connectStop,readStopSession,clearStopSession,requiresPeer} from './online.mjs';
 import {createStopVisibility} from './visibility.mjs';
 
@@ -143,6 +145,9 @@ function connect(name,roomCode = '',saved = null) {
     Peer:window.Peer,roomCode,name,saved,
     onState(view) {
       if (generation !== sessionGeneration) return;
+      if(view.removed || identity?.id && Array.isArray(view.players) && !view.players.some(player=>player.id===identity.id)){
+        leaveSession(false);lastAttempt=null;show('menu');notice('O líder removeu sua participação nesta sala.',true);return;
+      }
       if (Number.isFinite(view.now)) offset=view.now-Date.now();
       model=view;
       if(view.phase!=='lobby' || creationConfig && view.leaderId!==identity?.id)creationConfig=null;
@@ -170,6 +175,7 @@ function connect(name,roomCode = '',saved = null) {
     onLeadership() { if(generation===sessionGeneration && model)render(); },
     onConnection(value) { if(generation===sessionGeneration)setConnection(value); },
   });
+  if(generation!==sessionGeneration){current?.close({leave:false});return;}
   room=current;
   if (room?.identity) identity=room.identity;
   if(room?.code){code=room.code;text('room-code',code);}
@@ -217,16 +223,17 @@ function renderLobby() {
   text('leader-name',chief ? chief.name+(leader()?' · você é o líder':' · líder da sala') : 'Escolhendo novo líder…');
   const online=model.players.filter(player=>player.online).length;
   text('roster-title','Quem já chegou · '+online+' online');
-  const rosterKey=JSON.stringify(model.players.map(player=>[player.id,player.name,player.online,player.left,player.id===model.leaderId]));
+  const rosterKey=JSON.stringify(model.players.map(player=>[player.id,player.name,player.online,player.left,player.ready,player.id===model.leaderId,connected]));
   if(rosterSignature!==rosterKey){
   rosterSignature=rosterKey;
   const list=model.players.map(player=>{
     const item=node('li','lobby-player'+(player.online?'':' offline'));decoratePlayer(item,player.id);
     const initial=node('span','player-avatar',player.name.trim().slice(0,1).toLocaleUpperCase('pt-BR'));initial.setAttribute('aria-hidden','true');
     const info=node('div','player-info'),name=node('strong','player-name',player.name+(player.id===identity.id?' (você)':''));
-    const state=node('span','player-presence'+(player.online?' is-online':''),playerPresenceLabel(player));
+    const state=node('span','player-presence'+(player.online&&player.ready?' is-online':''),lobbyPresence(player));
     info.append(name,state);
     if(player.id===model.leaderId)info.append(node('small','player-leader','★ Líder da sala'));
+    if(leader()&&!player.online&&player.id!==identity.id){const remove=node('button','sec lobby-remove','Remover');remove.type='button';remove.disabled=!connected;remove.onclick=()=>{if(connected&&model?.phase==='lobby'&&leader()&&confirm('Remover '+player.name+' da sala?'))command('remove',{playerId:player.id});};info.append(remove);}
     item.append(initial,info);return item;
   });
   $('roster').replaceChildren(...list);
@@ -458,8 +465,12 @@ function cancelFinal(reset=false){
 }
 function renderButtons() {
   const online=model?.players?.filter(player=>player.online).length || 0;
-  $('start').disabled=!connected || !leader() || online<2 || model?.phase!=='lobby' || Boolean(creationConfig || savingConfig);
-  text('start-hint',!model?'Preparando a sala…':online<2?'Aguardando pelo menos duas pessoas.':leader()?'A turma está pronta. Você decide quando começar.':'Aguardando o líder iniciar a partida.');
+  const players=(model?.players||[]).filter(player=>!player.left),own=players.find(player=>player.id===identity?.id),confirmed=players.filter(player=>player.online&&player.ready).length,configuring=Boolean(creationConfig||savingConfig);
+  $('ready-toggle').disabled=!connected||model?.phase!=='lobby'||!own?.online||configuring;
+  $('ready-toggle').setAttribute('aria-pressed',String(Boolean(own?.ready&&own.online)));text('ready-toggle',own?.ready&&own.online?'Pronto ✓':'Estou pronto');
+  text('ready-count',confirmed+' de '+players.length+' jogadores prontos');
+  $('start').disabled=!connected || !leader() || players.length<2 || players.some(player=>!player.online||!player.ready) || model?.phase!=='lobby' || configuring;
+  text('start-hint',!model?'Preparando a sala…':!connected?'Reconectando à sala…':configuring?'Salvando as regras da partida…':players.length<2?'Aguardando pelo menos duas pessoas.':players.some(player=>!player.online)?'Aguarde os participantes voltarem à sala.':confirmed<players.length?'Cada pessoa precisa confirmar que está pronta.':leader()?'Todos prontos. Você pode iniciar a partida.':'Todos prontos. Aguardando o líder iniciar a partida.');
   $('review-finish').hidden=model?.phase!=='review';
   $('finish-review').classList.toggle('hide',!leader());
   $('finish-review').disabled=!connected || !leader() || model?.phase!=='review';
@@ -518,14 +529,15 @@ function notifyReturn() {
   else if(unseenOutings)notice('Saídas: '+unseenOutings+' · desconto de '+(unseenOutings*2)+' pontos'+(connected?'.':' · envio pendente.'),true);
   unseenOutings=expiredOutings=0;persistOwn();flush();
 }
-function leaveSession() {
-  const preserve=Boolean(model && model.phase!=='lobby');
-  recordOuting(); // Explicitly leaving or navigating back during writing is also one departure.
+function leaveSession(leave=true) {
+  const preserve=Boolean(leave && model && model.phase!=='lobby');
+  if(leave)recordOuting(); // Explicitly leaving or navigating back during writing is also one departure.
   cancelFinal(true);
   cancelDraw(true);
   ++sessionGeneration;clearTimeout(flushTimer);connecting=false;
-  room?.close({leave:true});room=null;connected=false;model=null;identity=null;
+  room?.close({leave});room=null;connected=false;model=null;identity=null;
   editingSettings=false;savingConfig=creationConfig=null;
+  if(!leave)pendingAudits=[];
   if(code && !preserve)clearStopSession(code);
   if(ownKey && !preserve && !pendingAudits.length)storage.remove(ownKey);
   ownKey='';code='';draft=null;fieldMap=new Map();fieldKey='';pendingAudits=[];visibility.restore(false);unseenOutings=expiredOutings=0;
@@ -603,6 +615,7 @@ $('join-form').onsubmit=event=>{
   if(!/^stop-[a-z0-9]{7}$/.test(roomCode)){notice('Confira o código: stop- seguido de sete letras ou números.',true);return;}
   if(!connecting)connect($('join-name').value.trim(),roomCode);
 };
+$('ready-toggle').onclick=()=>{const own=model?.players.find(player=>player.id===identity?.id);if(connected&&model?.phase==='lobby'&&own?.online)command('ready',{ready:!own.ready});};
 $('start').onclick=()=>{if(leader())command('start');};
 $('finish-review').onclick=()=>{if(leader() && model?.phase==='review')command('finish-review');};
 $('next-round').onclick=()=>{if(leader())command('next');};

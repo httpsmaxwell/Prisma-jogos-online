@@ -57,6 +57,7 @@ export function restoreStop(checkpoint, {random = Math.random} = {}) {
 }
 
 function build(state, random) {
+  for(const p of state.players)p.ready=p.ready===true&&p.online===true;
   const getPlayer = id => state.players.find(p=>p.id===id);
   const change = () => { state.version++; };
   const event = (type,p,now) => { state.events.push({id:uuid(),type,playerId:p.id,name:p.name,at:now}); state.events=state.events.slice(-100); };
@@ -138,20 +139,22 @@ function build(state, random) {
     if (!idOK(actorId) || !cmd || typeof cmd!=='object') return bad('Comando inválido.');
     let player=getPlayer(actorId);
     if(cmd.type==='join'){
-      if(player){player.online=true;event('reconnect',player,now);if(!getPlayer(state.leaderId)?.online)elect(actorId,now);change();return {ok:true,changed:true};}
+      if(player){player.online=true;if(state.phase==='lobby')player.ready=false;event('reconnect',player,now);if(!getPlayer(state.leaderId)?.online)elect(actorId,now);change();return {ok:true,changed:true};}
       if(state.phase!=='lobby')return bad('A partida já começou. Só participantes existentes podem voltar.');
-      player={id:actorId,name:nameOf(cmd.name),online:true,score:0,penalties:0};state.players.push(player);event('join',player,now);change();return {ok:true,changed:true};
+      player={id:actorId,name:nameOf(cmd.name),online:true,ready:false,score:0,penalties:0};state.players.push(player);event('join',player,now);change();return {ok:true,changed:true};
     }
     if(!player)return bad('Participante não encontrado.');
     if(cmd.type==='leave' || cmd.type==='presence'){
       const online=cmd.type==='presence' && cmd.online===true;
       if(player.online!==online)event(online?'reconnect':'leave',player,now);
-      player.online=online;
+      player.online=online;if(!online)player.ready=false;
       if(cmd.type==='leave' && state.phase==='lobby' && state.players.length>1)state.players=state.players.filter(p=>p.id!==actorId);
       if(!getPlayer(state.leaderId)?.online)elect(online?actorId:null,now);
       change();return {ok:true,changed:true};
     }
     if(!player.online)return bad('Reconecte para continuar.');
+    if(cmd.type==='remove'){if(state.phase!=='lobby'||actorId!==state.leaderId||cmd.playerId===actorId)return bad('Só o líder pode remover um ausente da sala.');const target=state.players.find(p=>p.id===cmd.playerId);if(!target||target.online)return bad('O jogador não está ausente.');state.players=state.players.filter(p=>p.id!==cmd.playerId);change();return {ok:true,changed:true};}
+    if(cmd.type==='ready'){if(state.phase!=='lobby'||typeof cmd.ready!=='boolean')return bad('Confirme sua prontidão na sala antes de iniciar.');if(player.ready!==cmd.ready){player.ready=cmd.ready;change();}return {ok:true,changed:true};}
     if(['configure','start','next','rematch','spin','begin','finish-review'].includes(cmd.type)){
       if(actorId!==state.leaderId)return bad('Somente o líder pode fazer isso.');
       if(cmd.type==='finish-review'){
@@ -167,9 +170,10 @@ function build(state, random) {
         }
       }else if(cmd.type==='configure'){
         if(state.phase!=='lobby')return bad('Configure antes de iniciar.');
-        try{state.config=configuration(cmd.config,state.config);}catch{return bad('Configuração inválida.');}
+        try{const config=configuration(cmd.config,state.config);if(JSON.stringify(config)!==JSON.stringify(state.config))for(const p of state.players)p.ready=false;state.config=config;}catch{return bad('Configuração inválida.');}
       }else if(cmd.type==='start'){
         if(state.phase!=='lobby' || state.players.filter(p=>p.online).length<2)return bad('Aguarde pelo menos dois jogadores conectados.');
+        if(state.players.some(p=>!p.online||!p.ready))return bad('Aguarde todos confirmarem Estou pronto.');
         prepareRound(now);
       }else if(cmd.type==='next'){
         if(state.phase!=='results')return bad('Aguarde o fim da revisão.');
@@ -177,7 +181,7 @@ function build(state, random) {
       }else{
         if(state.phase!=='finished')return bad('A partida ainda não terminou.');
         state.phase='lobby';state.matchId=uuid();state.round=0;state.roundId=null;state.draw=null;state.startedAt=state.deadline=state.stopUnlockAt=state.endedAt=state.reviewDeadline=0;state.stoppedBy=null;state.reason='';state.usedLetters=[];state.letter='';state.categories=[];state.drafts={};state.outings={};state.commitments={};state.disputes={};state.votes={};state.roundResults=[];
-        for(const p of state.players){p.score=0;p.penalties=0;}
+        for(const p of state.players){p.score=0;p.penalties=0;p.ready=false;}
       }
       change();return {ok:true,changed:true};
     }

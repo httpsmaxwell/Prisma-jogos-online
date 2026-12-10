@@ -95,3 +95,6 @@ dialog{background:var(--card);color:var(--fg);border:1px solid var(--line);borde
 @media(max-width:360px){.uno-playing .nav-row{gap:6px}.uno-playing #mode-label{font-size:.73rem}.table{padding:18px 8px}.hand-heading{gap:8px}#uno{min-width:92px}#draw{min-width:158px}}
 @media(prefers-reduced-motion:reduce){.uno-confetti i{animation:none;opacity:.65}.uno-flight{display:none}}
 .hand .uno-card:disabled{filter:none;box-shadow:0 2px 5px #0003}
+
+/* Confirmação de prontidão no lobby online. */
+.lobby-ready{margin:16px 0 12px}.lobby-ready .hint{margin:7px 0 0;font-size:.8125rem;line-height:1.4}.lobby-ready #ready-toggle{margin:0;min-height:44px}.lobby-ready #ready-toggle[aria-pressed="true"]{border-color:var(--p1);color:var(--p1);background:color-mix(in srgb,var(--p1) 7%,var(--card))}

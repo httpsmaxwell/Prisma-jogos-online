@@ -5,7 +5,7 @@ const PROTOCOL = 'prisma-uno-1';
 const SESSION = 'prisma_uno_session_';
 const VALID_ROOM = /^uno-[a-z0-9]{7}$/;
 const UUID = /^[a-f0-9-]{36}$/;
-const COMMANDS = new Set(['configure','start','play','draw','pass','uno','catch','rematch','remove']);
+const COMMANDS = new Set(['ready','configure','start','play','draw','pass','uno','catch','rematch','remove']);
 const copy = value => structuredClone(value);
 const nameOf = value => String(value || '').trim().slice(0,20) || 'Jogador';
 const noop = () => {};
@@ -169,7 +169,7 @@ export function connectUno(options = {}) {
   }
   function normalizeCommand(command) {
     if (!command || !COMMANDS.has(command.type))return null;
-    const fields={configure:['config'],start:[],play:['round','cardId','color','uno'],draw:['round'],pass:['round'],uno:['round'],catch:['round'],rematch:[],remove:['playerId']};
+    const fields={ready:['ready'],configure:['config'],start:[],play:['round','cardId','color','uno'],draw:['round'],pass:['round'],uno:['round'],catch:['round'],rematch:[],remove:['playerId']};
     const out={type:command.type};
     for(const key of ['matchId','roundId'])if(typeof command[key]==='string')out[key]=command[key];
     for(const key of fields[command.type])if(Object.hasOwn(command,key))out[key]=copy(command[key]);

@@ -1,4 +1,6 @@
 import {playerPresenceLabel} from '../prisma-connection.mjs';
+function lobbyPresence(player){return player.left||!player.online?playerPresenceLabel(player):player.ready?'Pronto':'Aguardando confirmação';}
+
 import {createHangman} from './game.mjs';
 import {connectHangman,readHangmanSession,clearHangmanSession,requiresPeer} from './online.mjs';
 
@@ -58,13 +60,14 @@ function openRoom(name,code='',saved=null,config=null){
   const next=connectHangman({Peer:window.Peer,name,roomCode:code,saved,
     onIdentity:value=>{if(generation===sessionGeneration)identity=value;},
     onRoom:value=>{if(generation!==sessionGeneration)return;roomCode=value;text('room-code',value);try{history.replaceState(history.state,'',location.pathname+location.search+'#'+value);}catch{}renderButtons();},
-    onState:value=>{if(generation!==sessionGeneration)return;if(model?.roundId && (value.roundId!==model.roundId || value.phase!=='choosing')){$('secret-word').value='';$('category').value='';}model=value;if(configSent&&pendingConfig&&value.config.rounds===pendingConfig.rounds){pendingConfig=null;configSent=false;}render();applyPending();},
+    onState:value=>{if(generation!==sessionGeneration)return;if(value.removed || identity?.id && Array.isArray(value.players) && !value.players.some(player=>player.id===identity.id)){const removedCode=roomCode;closeSession(false);if(removedCode)clearHangmanSession(removedCode);lastAttempt=null;connectionError='';try{history.replaceState(history.state,'',location.pathname+location.search);}catch{}show('menu');notice('O líder removeu sua participação nesta sala.',true);return;}if(model?.roundId && (value.roundId!==model.roundId || value.phase!=='choosing')){$('secret-word').value='';$('category').value='';}model=value;if(configSent&&pendingConfig&&value.config.rounds===pendingConfig.rounds){pendingConfig=null;configSent=false;}render();applyPending();},
     onConnection:value=>{if(generation!==sessionGeneration)return;connected=Boolean(value);if(value){connecting=false;recovered();}text('room-status',value?'Sala pronta':'Reconectando…');text('connection-status',value?'':'Reconectando à sala…');$('retry').classList.toggle('hide',value);render();applyPending();},
     onStatus:value=>{if(generation===sessionGeneration)text('connection-status',connected&&!String(value).startsWith('Um jogador')?'':value);},
     onError:value=>{if(generation!==sessionGeneration)return;connecting=false;connectionError=value;notice(value,true);text('room-status',connected?'Sala pronta':'Não conectado');$('retry').classList.remove('hide');renderButtons();},
     onRecovered:()=>{if(generation===sessionGeneration)recovered();},
     onSession:value=>{if(generation!==sessionGeneration)return;identity=value.identity||identity;roomCode=value.code||roomCode;},
   });
+  if(generation!==sessionGeneration){next?.close({leave:false});return;}
   room=next;identity=room.identity||identity;roomCode=room.code||roomCode;renderButtons();applyPending();
 }
 function render(){
@@ -73,7 +76,7 @@ function render(){
     cancelEnding(true);$('result-dialog').close();$('reopen-result').classList.add('hide');show('lobby');
     text('leader-name',nameOf(model.leaderId)+(leader()?' · você é o líder':' · líder da sala'));
     text('roster-title','Quem já chegou · '+model.players.filter(p=>p.online).length+' online');
-    $('roster').replaceChildren(...model.players.map(player=>{const row=el('li',player.online?'':'offline');row.append(el('span','',player.name+(player.id===identity.id?' (você)':'')),el('small','',(player.id===model.leaderId?'Líder · ':'')+playerPresenceLabel(player)));return row;}));
+    $('roster').replaceChildren(...model.players.map(player=>{const row=el('li',player.online?'':'offline'),state=el('small','',(player.id===model.leaderId?'Líder · ':'')+lobbyPresence(player));row.append(el('span','',player.name+(player.id===identity.id?' (você)':'')),state);if(leader()&&!player.online&&player.id!==identity.id){const remove=el('button','sec lobby-remove','Remover');remove.type='button';remove.disabled=!connected;remove.onclick=()=>{if(connected&&model?.phase==='lobby'&&leader()&&confirm('Remover '+player.name+' da sala?'))send('remove',{playerId:player.id});};state.append(remove);}return row;}));
     text('rules-summary',model.config.rounds+' rodadas · letras de A a Z · 6 erros por palavra');
   }else{
     show('game');text('round-meta','Rodada '+model.round+' de '+model.config.rounds);
@@ -108,8 +111,13 @@ function clearSecret(){text('author-word','');$('author-secret').classList.add('
 function renderButtons(){
   const online=model?.players?.filter(p=>p.online).length||0;
   const ready=connected&&Boolean(roomCode);for(const id of ['copy-code','copy-link','share-link'])$(id).disabled=!ready;
-  $('start').disabled=!connected||!leader()||online<2||Boolean(pendingConfig)||model?.phase!=='lobby';
-  text('start-hint',pendingConfig?'Salvando as regras da partida…':online<2?'Aguardando pelo menos duas pessoas.':leader()?'A turma está pronta. Você decide quando começar.':'Aguardando o líder iniciar a partida.');
+  const players=(model?.players||[]).filter(player=>!player.left),own=players.find(player=>player.id===identity?.id),confirmed=players.filter(player=>player.online&&player.ready).length,onlineMode=mode==='online';
+  $('ready-toggle').closest('.lobby-ready').classList.toggle('hide',!onlineMode);
+  $('ready-toggle').disabled=!onlineMode||!connected||model?.phase!=='lobby'||!own?.online||Boolean(pendingConfig);
+  $('ready-toggle').setAttribute('aria-pressed',String(Boolean(own?.ready&&own.online)));text('ready-toggle',own?.ready&&own.online?'Pronto ✓':'Estou pronto');
+  text('ready-count',confirmed+' de '+players.length+' jogadores prontos');
+  $('start').disabled=!connected||!leader()||online<2||Boolean(pendingConfig)||model?.phase!=='lobby'||onlineMode&&players.some(player=>!player.online||!player.ready);
+  text('start-hint',!connected?'Reconectando à sala…':pendingConfig?'Salvando as regras da partida…':players.length<2?'Aguardando pelo menos duas pessoas.':players.some(player=>!player.online)?'Aguarde os participantes voltarem à sala.':onlineMode&&confirmed<players.length?'Cada pessoa precisa confirmar que está pronta.':leader()?'Todos prontos. Você pode iniciar a partida.':'Todos prontos. Aguardando o líder iniciar a partida.');
   $('create-button').disabled=$('join-button').disabled=connecting;
   $('submit-word').disabled=!connected||model?.phase!=='choosing'||model.authorId!==identity?.id;
   $('next').disabled=!connected||(room?!leader():false);
@@ -154,6 +162,7 @@ $('setup-form').onsubmit=event=>{event.preventDefault();const name=$('name').val
 $('join-form').onsubmit=event=>{event.preventDefault();const code=$('join-code').value.trim().toLowerCase();if(!/^forca-[a-z0-9]{7}$/.test(code)){notice('Confira o código: forca- seguido de sete letras ou números.',true);return;}openRoom($('join-name').value.trim(),code,readHangmanSession(code));};
 $('word-form').onsubmit=event=>{event.preventDefault();submitWord();};
 $('handoff-ready').onclick=()=>{if(!model)return;unlocked=model.roundId+':'+model.phase+':'+identity.id;render();};
+$('ready-toggle').onclick=()=>{const own=model?.players.find(player=>player.id===identity?.id);if(mode==='online'&&connected&&model?.phase==='lobby'&&own?.online)send('ready',{ready:!own.ready});};
 $('start').onclick=()=>send('start');$('next').onclick=()=>{const finished=model?.phase==='finished';if(send(finished?'rematch':'next')&&finished&&!room)send('start');};
 $('copy-code').onclick=()=>{if(connected&&roomCode)copy(roomCode);};$('copy-link').onclick=()=>{if(connected&&roomCode)copy(link());};
 $('share-link').onclick=async()=>{if(!connected||!roomCode)return;if(navigator.share){try{await navigator.share({title:'Forca · Prisma',text:'Vamos jogar Forca?',url:link()});return;}catch(error){if(error?.name==='AbortError')return;}}window.open('https://api.whatsapp.com/send?text='+encodeURIComponent('Vamos jogar Forca? '+link()),'_blank','noopener');};

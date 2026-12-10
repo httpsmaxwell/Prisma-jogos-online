@@ -26,12 +26,12 @@ export async function handleUnoRequest(request, env) {
     if(!validId(user?.id))return reply({error:'Identificação inválida.'},401);
     const text=await request.text();if(text.length>16000)return reply({error:'Ação muito grande.'},413);
     let input;try{input=JSON.parse(text);}catch{return reply({error:'Ação inválida.'},400);}
-    if(!['create','join','sync','command','leave'].includes(input?.action)||!/^uno-[a-z0-9]{7}$/.test(input.code||''))return reply({error:'Confira o código da sala.'},400);
+    if(!['create','join','sync','command','leave','away'].includes(input?.action)||!/^uno-[a-z0-9]{7}$/.test(input.code||''))return reply({error:'Confira o código da sala.'},400);
     if(input.action!=='sync'&&!validId(input.requestId))return reply({error:'Identificador da ação inválido.'},400);
     const code=input.code,actor=user.id,name=String(input.name||'Jogador').trim().slice(0,20)||'Jogador';
     const roomRoute='/rest/v1/prisma_rooms?code=eq.'+code+'&select=*';
     const responseView=async()=>{const rows=await api('/rest/v1/prisma_room_views?room_code=eq.'+code+'&user_id=eq.'+actor+'&select=version,view');if(!rows?.[0])throw {status:403,message:'Sua participação nesta sala não foi encontrada.'};return reply({code,...rows[0]});};
-    const heartbeat=await handleRoomHeartbeat({action:input.action,code,actor,game:"uno",api,reply,responseView});
+    const heartbeat=input.resetReady===true?null:await handleRoomHeartbeat({action:input.action,code,actor,game:"uno",api,reply,responseView});
     if(heartbeat)return heartbeat;
     for(let retry=0;retry<5;retry++){
       const time=now(),rows=await api(roomRoute),row=rows?.[0];
@@ -46,11 +46,12 @@ export async function handleUnoRequest(request, env) {
       let engine=input.action==='create'?createUno({leader:{id:actor,name},now:time}):restoreUno(row.state);
       let state=engine.checkpoint(),self=state.players.find(p=>p.id===actor),seen={...(row?.last_seen||{})};
       if(!['create','join'].includes(input.action)&&(!self||self.left))return reply({error:'Você não participa desta partida. Entre pelo convite novamente.'},403);
+      if(input.action==='away'&&state.phase!=='lobby')return responseView();
       if(input.action==='join'){
         const result=engine.dispatch(actor,{type:'join',name},time);
         if(!result.ok)return reply({error:result.error},409);
       }
-      if(input.action!=='leave'){
+      if(!['leave','away'].includes(input.action)){
         seen[actor]=time;
         engine.dispatch(actor,{type:'presence',online:true},time);
       }
@@ -60,12 +61,14 @@ export async function handleUnoRequest(request, env) {
         const last=Number(seen[p.id]);
         if(Number.isFinite(last)&&time-last>45000)engine.dispatch(p.id,{type:'presence',online:false},last+45000);
       }
+      if(input.action==='away')engine.dispatch(actor,{type:'ready',ready:false},time);
+      if(input.action==='sync'&&input.resetReady===true&&engine.checkpoint().phase==='lobby')engine.dispatch(actor,{type:'ready',ready:false},time);
       state=engine.checkpoint();
       const owner=state.players.find(p=>p.id===state.leaderId);
       if(!owner||owner.left||!owner.online){const next=state.players.find(p=>p.online&&!p.left);if(next)engine.migrateLeader(next.id,time);}
       if(input.action==='command'){
         const source=input.command;
-        const fields={start:[],configure:['config'],play:['cardId','color','uno'],draw:[],pass:[],uno:[],catch:[],rematch:[],remove:['playerId']};
+        const fields={ready:['ready'],start:[],configure:['config'],play:['cardId','color','uno'],draw:[],pass:[],uno:[],catch:[],rematch:[],remove:['playerId']};
         if(!source||!Object.hasOwn(fields,source.type))return reply({error:'Ação não permitida.'},400);
         const command={type:source.type};
         for(const key of ['matchId','roundId','round',...fields[source.type]])if(Object.hasOwn(source,key))command[key]=source[key];

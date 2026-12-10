@@ -55,6 +55,7 @@ function restoreHangman(checkpoint, { random = Math.random } = {}) {
   return game;
 }
 function build(state, random) {
+  for (const p of state.players) p.ready = p.ready === true && p.online === true;
   const player = (id) => state.players.find((p) => p.id === id);
   const online = () => state.players.filter((p) => p.online);
   const guessers = () => online().filter((p) => p.id !== state.authorId);
@@ -146,6 +147,7 @@ function build(state, random) {
     if (cmd.type === "join") {
       if (actor) {
         actor.online = true;
+        if (state.phase === "lobby") actor.ready = false;
         event("reconnect", actor, now);
         repairPresence(now);
         change();
@@ -153,7 +155,7 @@ function build(state, random) {
       }
       if (state.phase !== "lobby") return bad("A partida já começou. Só participantes existentes podem voltar.");
       if (state.config.mode === "solo") return bad("Esta partida é individual.");
-      actor = { id: actorId, name: nameOf(cmd.name), online: true, score: 0 };
+      actor = { id: actorId, name: nameOf(cmd.name), online: true, ready: false, score: 0 };
       state.players.push(actor);
       event("join", actor, now);
       change();
@@ -164,12 +166,29 @@ function build(state, random) {
       const available = cmd.type === "presence" && cmd.online === true;
       if (actor.online !== available) event(available ? "reconnect" : "leave", actor, now);
       actor.online = available;
+      if (!available) actor.ready = false;
       if (cmd.type === "leave" && state.phase === "lobby" && state.players.length > 1) state.players = state.players.filter((p) => p.id !== actorId);
       repairPresence(now);
       change();
       return { ok: true, changed: true };
     }
     if (!actor.online) return bad("Reconecte para continuar.");
+    if (cmd.type === "remove") {
+      if (state.phase !== "lobby" || actorId !== state.leaderId || cmd.playerId === actorId) return bad("Só o líder pode remover um ausente da sala.");
+      const target = state.players.find((p) => p.id === cmd.playerId);
+      if (!target || target.online) return bad("O jogador não está ausente.");
+      state.players = state.players.filter((p) => p.id !== cmd.playerId);
+      change();
+      return { ok: true, changed: true };
+    }
+    if (cmd.type === "ready") {
+      if (state.phase !== "lobby" || state.config.mode !== "online" || typeof cmd.ready !== "boolean") return bad("Confirme sua prontidão na sala antes de iniciar.");
+      if (actor.ready !== cmd.ready) {
+        actor.ready = cmd.ready;
+        change();
+      }
+      return { ok: true, changed: true };
+    }
     if (["configure", "start", "next", "rematch"].includes(cmd.type)) {
       if (actorId !== state.leaderId) return bad("Somente o líder pode fazer isso.");
       if (cmd.type === "configure") {
@@ -177,12 +196,14 @@ function build(state, random) {
         try {
           const config = configuration(cmd.config, state.config);
           if (config.mode === "solo" && state.players.length > 1) return bad("O modo solo aceita uma pessoa.");
+          if (JSON.stringify(config) !== JSON.stringify(state.config)) for (const p of state.players) p.ready = false;
           state.config = config;
         } catch {
           return bad("Configuração inválida.");
         }
       } else if (cmd.type === "start") {
         if (state.phase !== "lobby" || online().length < (state.config.mode === "solo" ? 1 : 2)) return bad("Aguarde pelo menos duas pessoas conectadas.");
+        if (state.config.mode === "online" && state.players.some((p) => !p.online || !p.ready)) return bad("Aguarde todos confirmarem Estou pronto.");
         prepareRound();
       } else if (cmd.type === "next") {
         if (!roundValid(cmd)) return bad("Rodada desatualizada.");
@@ -200,7 +221,10 @@ function build(state, random) {
         state.wrongLetters = [];
         state.outcome = null;
         state.roundBaseScores = {};
-        for (const p of state.players) p.score = 0;
+        for (const p of state.players) {
+          p.score = 0;
+          p.ready = false;
+        }
       }
       change();
       return { ok: true, changed: true };
@@ -342,7 +366,7 @@ async function handleHangmanRequest(request, env) {
     } catch {
       return reply({ error: "Ação inválida." }, 400);
     }
-    if (!["create", "join", "sync", "command", "leave"].includes(input?.action) || !/^forca-[a-z0-9]{7}$/.test(input.code || "")) return reply({ error: "Confira o código da sala." }, 400);
+    if (!["create", "join", "sync", "command", "leave", "away"].includes(input?.action) || !/^forca-[a-z0-9]{7}$/.test(input.code || "")) return reply({ error: "Confira o código da sala." }, 400);
     if (input.action !== "sync" && !validId(input.requestId)) return reply({ error: "Identificador da ação inválido." }, 400);
     const code = input.code, actor = user.id, name = String(input.name || "Jogador").trim().slice(0, 20) || "Jogador";
     const roomRoute = "/rest/v1/prisma_rooms?code=eq." + code + "&select=*";
@@ -351,7 +375,7 @@ async function handleHangmanRequest(request, env) {
       if (!rows?.[0]) throw { status: 403, message: "Sua participação nesta sala não foi encontrada." };
       return reply({ code, ...rows[0] });
     };
-    const heartbeat = await handleRoomHeartbeat({ action: input.action, code, actor, game: "forca", api, reply, responseView });
+    const heartbeat = input.resetReady === true ? null : await handleRoomHeartbeat({ action: input.action, code, actor, game: "forca", api, reply, responseView });
     if (heartbeat) return heartbeat;
     for (let retry = 0; retry < 5; retry++) {
       const time = now(), rows = await api(roomRoute), row = rows?.[0];
@@ -369,21 +393,32 @@ async function handleHangmanRequest(request, env) {
       let engine = input.action === "create" ? createHangman2({ leader: { id: actor, name }, now: time }) : restoreHangman2(row.state);
       let state = engine.checkpoint(), self = state.players.find((p) => p.id === actor), seen = { ...row?.last_seen || {} };
       if (!["create", "join"].includes(input.action) && (!self || self.left)) return reply({ error: "Você não participa desta partida. Entre pelo convite novamente." }, 403);
+      if (input.action === "away" && state.phase !== "lobby") return responseView();
       if (row && row.game !== "forca") return reply({ error: "A sala pertence a outro jogo." }, 400);
       if (input.action === "join" && !self) {
         const result = engine.dispatch(actor, { type: "join", name }, time);
         if (!result.ok) return reply({ error: result.error }, 409);
       }
       state = engine.checkpoint();
-      if (input.action !== "leave") {
+      if (!["leave", "away"].includes(input.action)) {
         seen[actor] = time;
         const me = state.players.find((p) => p.id === actor);
-        if (me) me.online = true;
+        if (me) {
+          me.online = true;
+          if (state.phase === "lobby" && (input.action === "join" || input.resetReady === true)) me.ready = false;
+        }
+      }
+      if (input.action === "away") {
+        const me = state.players.find((p) => p.id === actor);
+        me.ready = false;
       }
       for (const p of state.players) {
         if (p.id === actor) continue;
         const last = Number(seen[p.id]);
-        if (Number.isFinite(last) && time - last > 45e3) p.online = false;
+        if (Number.isFinite(last) && time - last > 45e3) {
+          p.online = false;
+          p.ready = false;
+        }
       }
       const owner = state.players.find((p) => p.id === state.leaderId);
       if (!owner?.online) {
@@ -394,17 +429,18 @@ async function handleHangmanRequest(request, env) {
       engine.tick(time);
       if (input.action === "command") {
         const source = input.command;
-        const fields = { configure: ["config"], start: [], "set-word": ["word", "category"], guess: ["letter"], next: [], rematch: [] };
+        const fields = { ready: ["ready"], remove: ["playerId"], configure: ["config"], start: [], "set-word": ["word", "category"], guess: ["letter"], next: [], rematch: [] };
         if (!source || !Object.hasOwn(fields, source.type)) return reply({ error: "Ação não permitida." }, 400);
         const command = { type: source.type };
         for (const key of ["matchId", "roundId", "round", ...fields[source.type]]) if (Object.hasOwn(source, key)) command[key] = source[key];
         if (source.type === "configure") command.config = { ...source.config, mode: "online" };
-        if (!["configure", "start", "rematch"].includes(command.type)) {
+        if (!["ready", "remove", "configure", "start", "rematch"].includes(command.type)) {
           const current = engine.view(actor, time);
           if (command.matchId !== current.matchId || command.roundId !== current.roundId) return reply({ error: "A rodada mudou. Aguarde a atualização da sala." }, 409);
         }
         const result = engine.dispatch(actor, command, time);
         if (!result.ok) return reply({ error: result.error }, 409);
+        if (command.type === "remove") delete seen[command.playerId];
       } else if (input.action === "leave") {
         engine.dispatch(actor, { type: "leave" }, time);
         delete seen[actor];

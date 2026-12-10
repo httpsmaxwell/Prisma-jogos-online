@@ -130,7 +130,7 @@ html.prisma-invite-loading body > *:not(#prisma-invite-loader){visibility:hidden
     <ul id="roster" class="roster"></ul>
     <p id="room-event" class="hint" role="status"></p>
     <details class="lobby-rules"><summary>Regras desta partida</summary><p id="settings-summary" class="hint"></p><button class="ghost edit-settings" id="edit-settings" type="button">⚙ Configurar partida</button><p class="hint">Durante o preenchimento, cada saída da tela desconta 2 pontos. O teclado e uma queda de internet não geram desconto.</p></details>
-    <button class="full" type="button" id="start" disabled>Iniciar partida</button>
+    <div class="lobby-ready"><button type="button" id="ready-toggle" class="sec full" aria-pressed="false" disabled>Estou pronto</button><p id="ready-count" class="hint" role="status">0 de 0 jogadores prontos</p></div><button class="full" type="button" id="start" disabled>Iniciar partida</button>
     <p id="start-hint" class="hint">Aguardando pelo menos duas pessoas.</p>
   </section>
   <section class="hide" id="game">

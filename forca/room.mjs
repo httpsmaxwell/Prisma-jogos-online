@@ -5,7 +5,7 @@ const PROTOCOL = 'prisma-forca-1';
 const SESSION = 'prisma_forca_session_';
 const VALID_ROOM = /^forca-[a-z0-9]{7}$/;
 const UUID = /^[a-f0-9-]{36}$/;
-const COMMANDS = new Set(['configure','start','set-word','guess','next','rematch']);
+const COMMANDS = new Set(['ready','remove','configure','start','set-word','guess','next','rematch']);
 const copy = value => structuredClone(value);
 const nameOf = value => String(value || '').trim().slice(0,20) || 'Jogador';
 const noop = () => {};
@@ -169,7 +169,7 @@ export function connectHangman(options = {}) {
   }
   function normalizeCommand(command) {
     if (!command || !COMMANDS.has(command.type))return null;
-    const fields={configure:['config'],start:[],'set-word':['round','word','category'],guess:['round','letter'],next:['round'],rematch:[]};
+    const fields={ready:['ready'],remove:['playerId'],configure:['config'],start:[],'set-word':['round','word','category'],guess:['round','letter'],next:['round'],rematch:[]};
     const out={type:command.type};
     for(const key of ['matchId','roundId'])if(typeof command[key]==='string')out[key]=command[key];
     for(const key of fields[command.type])if(Object.hasOwn(command,key))out[key]=copy(command[key]);

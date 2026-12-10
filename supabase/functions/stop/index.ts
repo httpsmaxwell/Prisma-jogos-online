@@ -87,6 +87,7 @@ function restoreStop(checkpoint, { random = Math.random } = {}) {
   return build(state, random);
 }
 function build(state, random) {
+  for (const p of state.players) p.ready = p.ready === true && p.online === true;
   const getPlayer = (id) => state.players.find((p) => p.id === id);
   const change = () => {
     state.version++;
@@ -218,13 +219,14 @@ function build(state, random) {
     if (cmd.type === "join") {
       if (player) {
         player.online = true;
+        if (state.phase === "lobby") player.ready = false;
         event("reconnect", player, now);
         if (!getPlayer(state.leaderId)?.online) elect(actorId, now);
         change();
         return { ok: true, changed: true };
       }
       if (state.phase !== "lobby") return bad("A partida já começou. Só participantes existentes podem voltar.");
-      player = { id: actorId, name: nameOf(cmd.name), online: true, score: 0, penalties: 0 };
+      player = { id: actorId, name: nameOf(cmd.name), online: true, ready: false, score: 0, penalties: 0 };
       state.players.push(player);
       event("join", player, now);
       change();
@@ -235,12 +237,29 @@ function build(state, random) {
       const online = cmd.type === "presence" && cmd.online === true;
       if (player.online !== online) event(online ? "reconnect" : "leave", player, now);
       player.online = online;
+      if (!online) player.ready = false;
       if (cmd.type === "leave" && state.phase === "lobby" && state.players.length > 1) state.players = state.players.filter((p) => p.id !== actorId);
       if (!getPlayer(state.leaderId)?.online) elect(online ? actorId : null, now);
       change();
       return { ok: true, changed: true };
     }
     if (!player.online) return bad("Reconecte para continuar.");
+    if (cmd.type === "remove") {
+      if (state.phase !== "lobby" || actorId !== state.leaderId || cmd.playerId === actorId) return bad("Só o líder pode remover um ausente da sala.");
+      const target = state.players.find((p) => p.id === cmd.playerId);
+      if (!target || target.online) return bad("O jogador não está ausente.");
+      state.players = state.players.filter((p) => p.id !== cmd.playerId);
+      change();
+      return { ok: true, changed: true };
+    }
+    if (cmd.type === "ready") {
+      if (state.phase !== "lobby" || typeof cmd.ready !== "boolean") return bad("Confirme sua prontidão na sala antes de iniciar.");
+      if (player.ready !== cmd.ready) {
+        player.ready = cmd.ready;
+        change();
+      }
+      return { ok: true, changed: true };
+    }
     if (["configure", "start", "next", "rematch", "spin", "begin", "finish-review"].includes(cmd.type)) {
       if (actorId !== state.leaderId) return bad("Somente o líder pode fazer isso.");
       if (cmd.type === "finish-review") {
@@ -258,12 +277,15 @@ function build(state, random) {
       } else if (cmd.type === "configure") {
         if (state.phase !== "lobby") return bad("Configure antes de iniciar.");
         try {
-          state.config = configuration(cmd.config, state.config);
+          const config = configuration(cmd.config, state.config);
+          if (JSON.stringify(config) !== JSON.stringify(state.config)) for (const p of state.players) p.ready = false;
+          state.config = config;
         } catch {
           return bad("Configuração inválida.");
         }
       } else if (cmd.type === "start") {
         if (state.phase !== "lobby" || state.players.filter((p) => p.online).length < 2) return bad("Aguarde pelo menos dois jogadores conectados.");
+        if (state.players.some((p) => !p.online || !p.ready)) return bad("Aguarde todos confirmarem Estou pronto.");
         prepareRound(now);
       } else if (cmd.type === "next") {
         if (state.phase !== "results") return bad("Aguarde o fim da revisão.");
@@ -291,6 +313,7 @@ function build(state, random) {
         for (const p of state.players) {
           p.score = 0;
           p.penalties = 0;
+          p.ready = false;
         }
       }
       change();
@@ -452,7 +475,7 @@ async function handleStopRequest(request, env) {
     } catch {
       return reply({ error: "Ação inválida." }, 400);
     }
-    if (!["create", "join", "sync", "command", "leave"].includes(input?.action) || !/^stop-[a-z0-9]{7}$/.test(input.code || "")) return reply({ error: "Confira o código da sala." }, 400);
+    if (!["create", "join", "sync", "command", "leave", "away"].includes(input?.action) || !/^stop-[a-z0-9]{7}$/.test(input.code || "")) return reply({ error: "Confira o código da sala." }, 400);
     if (input.action !== "sync" && !validId(input.requestId)) return reply({ error: "Identificador da ação inválido." }, 400);
     const code = input.code, actor = user.id, name = String(input.name || "Jogador").trim().slice(0, 20) || "Jogador";
     const roomRoute = "/rest/v1/prisma_rooms?code=eq." + code + "&select=*";
@@ -461,7 +484,7 @@ async function handleStopRequest(request, env) {
       if (!rows?.[0]) throw { status: 403, message: "Sua participação nesta sala não foi encontrada." };
       return reply({ code, ...rows[0] });
     };
-    const heartbeat = await handleRoomHeartbeat({ action: input.action, code, actor, game: "stop", api, reply, responseView });
+    const heartbeat = input.resetReady === true ? null : await handleRoomHeartbeat({ action: input.action, code, actor, game: "stop", api, reply, responseView });
     if (heartbeat) return heartbeat;
     for (let retry = 0; retry < 5; retry++) {
       const time = now(), rows = await api(roomRoute), row = rows?.[0];
@@ -479,21 +502,32 @@ async function handleStopRequest(request, env) {
       let engine = input.action === "create" ? createStop2({ leader: { id: actor, name }, now: time }) : restoreStop2(row.state);
       let state = engine.checkpoint(), self = state.players.find((p) => p.id === actor), seen = { ...row?.last_seen || {} };
       if (!["create", "join"].includes(input.action) && (!self || self.left)) return reply({ error: "Você não participa desta partida. Entre pelo convite novamente." }, 403);
+      if (input.action === "away" && state.phase !== "lobby") return responseView();
       if (row && row.game !== "stop") return reply({ error: "A sala pertence a outro jogo." }, 400);
       if (input.action === "join" && !self) {
         const result = engine.dispatch(actor, { type: "join", name }, time);
         if (!result.ok) return reply({ error: result.error }, 409);
       }
       state = engine.checkpoint();
-      if (input.action !== "leave") {
+      if (!["leave", "away"].includes(input.action)) {
         seen[actor] = time;
         const me = state.players.find((p) => p.id === actor);
-        if (me) me.online = true;
+        if (me) {
+          me.online = true;
+          if (state.phase === "lobby" && (input.action === "join" || input.resetReady === true)) me.ready = false;
+        }
+      }
+      if (input.action === "away") {
+        const me = state.players.find((p) => p.id === actor);
+        me.ready = false;
       }
       for (const p of state.players) {
         if (p.id === actor) continue;
         const last = Number(seen[p.id]);
-        if (Number.isFinite(last) && time - last > 45e3) p.online = false;
+        if (Number.isFinite(last) && time - last > 45e3) {
+          p.online = false;
+          p.ready = false;
+        }
       }
       const owner = state.players.find((p) => p.id === state.leaderId);
       if (!owner?.online) {
@@ -504,17 +538,18 @@ async function handleStopRequest(request, env) {
       engine.tick(time);
       if (input.action === "command") {
         const source = input.command;
-        const fields = { configure: ["config"], start: [], spin: ["drawId"], begin: ["drawId"], draft: ["revision", "answers", "salt"], stop: [], outing: ["eventId", "at"], dispute: ["playerId", "categoryId"], vote: ["playerId", "categoryId", "valid"], "finish-review": [], next: [], rematch: [] };
+        const fields = { ready: ["ready"], remove: ["playerId"], configure: ["config"], start: [], spin: ["drawId"], begin: ["drawId"], draft: ["revision", "answers", "salt"], stop: [], outing: ["eventId", "at"], dispute: ["playerId", "categoryId"], vote: ["playerId", "categoryId", "valid"], "finish-review": [], next: [], rematch: [] };
         if (!source || !Object.hasOwn(fields, source.type)) return reply({ error: "Ação não permitida." }, 400);
         const command = { type: source.type };
         for (const key of ["matchId", "roundId", "round", ...fields[source.type]]) if (Object.hasOwn(source, key)) command[key] = source[key];
-        if (!["configure", "start", "rematch"].includes(command.type)) {
+        if (!["ready", "remove", "configure", "start", "rematch"].includes(command.type)) {
           const current = engine.view(actor, time);
           if (command.matchId !== current.matchId || command.roundId !== current.roundId) return reply({ error: "A rodada mudou. Aguarde a atualização da sala." }, 409);
         }
         if (command.type === "draft" && (!command.answers || typeof command.answers !== "object" || Array.isArray(command.answers) || Object.keys(command.answers).length > 60 || Object.values(command.answers).some((v) => typeof v !== "string" || v.length > 300))) return reply({ error: "Respostas inválidas." }, 400);
         const result = engine.dispatch(actor, command, time);
         if (!result.ok) return reply({ error: result.error }, 409);
+        if (command.type === "remove") delete seen[command.playerId];
       } else if (input.action === "leave") {
         engine.dispatch(actor, { type: "leave" }, time);
         delete seen[actor];

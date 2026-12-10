@@ -34,6 +34,7 @@ export function restoreHangman(checkpoint,{random=Math.random}={}){
   return game;
 }
 function build(state,random){
+  for(const p of state.players)p.ready=p.ready===true&&p.online===true;
   const player=id=>state.players.find(p=>p.id===id);
   const online=()=>state.players.filter(p=>p.online);
   const guessers=()=>online().filter(p=>p.id!==state.authorId);
@@ -83,27 +84,30 @@ function build(state,random){
     if(!idOK(actorId) || !cmd || typeof cmd!=='object')return bad('Comando inválido.');
     let actor=player(actorId);
     if(cmd.type==='join'){
-      if(actor){actor.online=true;event('reconnect',actor,now);repairPresence(now);change();return {ok:true,changed:true};}
+      if(actor){actor.online=true;if(state.phase==='lobby')actor.ready=false;event('reconnect',actor,now);repairPresence(now);change();return {ok:true,changed:true};}
       if(state.phase!=='lobby')return bad('A partida já começou. Só participantes existentes podem voltar.');
       if(state.config.mode==='solo')return bad('Esta partida é individual.');
-      actor={id:actorId,name:nameOf(cmd.name),online:true,score:0};state.players.push(actor);event('join',actor,now);change();return {ok:true,changed:true};
+      actor={id:actorId,name:nameOf(cmd.name),online:true,ready:false,score:0};state.players.push(actor);event('join',actor,now);change();return {ok:true,changed:true};
     }
     if(!actor)return bad('Participante não encontrado.');
     if(cmd.type==='leave' || cmd.type==='presence'){
       const available=cmd.type==='presence' && cmd.online===true;
       if(actor.online!==available)event(available?'reconnect':'leave',actor,now);
-      actor.online=available;
+      actor.online=available;if(!available)actor.ready=false;
       if(cmd.type==='leave' && state.phase==='lobby' && state.players.length>1)state.players=state.players.filter(p=>p.id!==actorId);
       repairPresence(now);change();return {ok:true,changed:true};
     }
     if(!actor.online)return bad('Reconecte para continuar.');
+    if(cmd.type==='remove'){if(state.phase!=='lobby'||actorId!==state.leaderId||cmd.playerId===actorId)return bad('Só o líder pode remover um ausente da sala.');const target=state.players.find(p=>p.id===cmd.playerId);if(!target||target.online)return bad('O jogador não está ausente.');state.players=state.players.filter(p=>p.id!==cmd.playerId);change();return {ok:true,changed:true};}
+    if(cmd.type==='ready'){if(state.phase!=='lobby'||state.config.mode!=='online'||typeof cmd.ready!=='boolean')return bad('Confirme sua prontidão na sala antes de iniciar.');if(actor.ready!==cmd.ready){actor.ready=cmd.ready;change();}return {ok:true,changed:true};}
     if(['configure','start','next','rematch'].includes(cmd.type)){
       if(actorId!==state.leaderId)return bad('Somente o líder pode fazer isso.');
       if(cmd.type==='configure'){
         if(state.phase!=='lobby')return bad('Configure antes de iniciar.');
-        try{const config=configuration(cmd.config,state.config);if(config.mode==='solo' && state.players.length>1)return bad('O modo solo aceita uma pessoa.');state.config=config;}catch{return bad('Configuração inválida.');}
+        try{const config=configuration(cmd.config,state.config);if(config.mode==='solo' && state.players.length>1)return bad('O modo solo aceita uma pessoa.');if(JSON.stringify(config)!==JSON.stringify(state.config))for(const p of state.players)p.ready=false;state.config=config;}catch{return bad('Configuração inválida.');}
       }else if(cmd.type==='start'){
         if(state.phase!=='lobby' || online().length<(state.config.mode==='solo'?1:2))return bad('Aguarde pelo menos duas pessoas conectadas.');
+        if(state.config.mode==='online'&&state.players.some(p=>!p.online||!p.ready))return bad('Aguarde todos confirmarem Estou pronto.');
         prepareRound();
       }else if(cmd.type==='next'){
         if(!roundValid(cmd))return bad('Rodada desatualizada.');
@@ -111,7 +115,7 @@ function build(state,random){
         prepareRound();
       }else{
         if(state.phase!=='finished')return bad('A partida ainda não terminou.');
-        state.matchId=uuid();state.phase='lobby';state.round=0;state.roundId=null;state.authorId=state.turnId=null;state.word=state.category='';state.guessedLetters=[];state.wrongLetters=[];state.outcome=null;state.roundBaseScores={};for(const p of state.players)p.score=0;
+        state.matchId=uuid();state.phase='lobby';state.round=0;state.roundId=null;state.authorId=state.turnId=null;state.word=state.category='';state.guessedLetters=[];state.wrongLetters=[];state.outcome=null;state.roundBaseScores={};for(const p of state.players){p.score=0;p.ready=false;}
       }
       change();return {ok:true,changed:true};
     }
