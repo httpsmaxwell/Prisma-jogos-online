@@ -1,6 +1,6 @@
 # Supabase — próxima etapa: Stop e Forca
 
-Stop e Forca publicados e validados em 2026-12-10. Flags ativas localmente; frontend aguardando publicação autorizada. Uno intacto.
+Stop e Forca publicados e validados em 2026-12-10. Em 2026-12-10, o Stop recebeu o modo de 8 categorias e foi republicado; o frontend correspondente está em `origin/main` no commit `5154908`. Uno intacto.
 
 ## Publicação pela CLI
 
