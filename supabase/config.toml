@@ -1,0 +1,5 @@
+project_id = "asiadzhzjagnxdmqmpvo"
+
+[functions.uno]
+# A função valida o JWT do jogador no Auth; a chave publishable vai em apikey.
+verify_jwt = false

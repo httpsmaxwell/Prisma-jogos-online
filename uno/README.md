@@ -61,3 +61,9 @@ Tutorial integrado ao prisma-tutorial.js.
 - Sons sintetizados curtos de compra/jogada, sem música, com botão visível e preferência prisma_uno_sound. Som requer interação inicial do usuário para desbloquear áudio no navegador.
 - Confete na celebração de vencedor antes do popup; empate não recebe confete. Histórico completo da partida atual, do mais recente ao mais antigo, registra somente ações públicas e reinicia na revanche. Incluído nas visões/checkpoints para sincronização e retomada.
 - Sair usa popup próprio. Confirmação encerra a interface e cancela timers/efeitos imediatamente; a notificação de saída online segue em segundo plano. Não depende de confirm nativo nem espera o fechamento da rede.
+
+## Salas persistentes no Supabase
+
+A versão local seleciona o Supabase em uno/online.mjs conforme prisma-supabase-config.mjs (unoEnabled=true). O transporte PeerJS anterior permanece em room.mjs para referência/retorno controlado. A configuração e os limites atualizados estão em [docs/supabase.md](../docs/supabase.md).
+
+Neste transporte, o motor completo roda no servidor e o checkpoint fica no banco, sem depender de um anfitrião confiável no navegador. Fechar/reabrir a aba preserva o assento enquanto a identidade anônima permanecer no perfil. Troca de liderança não precisa reiniciar as mãos. Ausência é calculada no servidor, e salas têm expiração inicial de 24h de inatividade. As limitações de migração sem checkpoint privado descritas acima se referem ao transporte PeerJS antigo. A nova versão ainda precisa ser enviada ao Git para chegar ao site.
