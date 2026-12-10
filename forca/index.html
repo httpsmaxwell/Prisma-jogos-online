@@ -27,6 +27,42 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.5/peerjs.min.js" defer></script><script type="module" src="./ui.mjs"></script>
 <link rel="stylesheet" href="../prisma-pregame.css">
 <script src="../prisma-feedback.js"></script>
+<!-- prisma-invite-loader -->
+<style id="prisma-invite-loader-style">
+html.prisma-invite-loading body > *:not(#prisma-invite-loader){visibility:hidden!important}
+#prisma-invite-loader{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--bg,#faf8f3);color:var(--fg,#1f1f1e);font-family:system-ui,-apple-system,sans-serif;font-size:16px;font-weight:600;text-align:center}
+</style>
+<script>
+(function(){
+  if(!location.hash||location.hash.length<2)return;
+  var root=document.documentElement;
+  root.classList.add('prisma-invite-loading');
+  var done=false,obs=null,timer=null;
+  function clear(){
+    if(done)return;done=true;
+    root.classList.remove('prisma-invite-loading');
+    var el=document.getElementById('prisma-invite-loader');
+    if(el)el.remove();
+    if(obs)obs.disconnect();
+    if(timer)clearTimeout(timer);
+  }
+  function mount(){
+    if(done||!document.body)return;
+    if(!document.getElementById('prisma-invite-loader')){
+      var d=document.createElement('div');
+      d.id='prisma-invite-loader';
+      d.setAttribute('role','status');
+      d.textContent='Carregando sala...';
+      document.body.appendChild(d);
+    }
+    var target=document.querySelector('main')||document.body;
+    obs=new MutationObserver(function(){setTimeout(clear,60);});
+    obs.observe(target,{childList:true,subtree:true,attributes:true,attributeFilter:['class','hidden','style']});
+  }
+  if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',mount,{once:true});}else{mount();}
+  timer=setTimeout(clear,6000);
+})();
+</script>
 </head><body><main>
 <section class="card prisma-pregame prisma-menu" id="menu"><div class="nav-row"><a class="back" href="../index.html">← Prisma</a><button class="sec theme-toggle" type="button" aria-label="Alternar tema">🌓</button></div>
 <div class="brand"><span class="brand-mark" aria-hidden="true">A<span>?</span>Z</span><h1>Forca</h1></div><p class="sub">Uma letra de cada vez. Descubra a palavra.</p>

@@ -20,7 +20,43 @@
 <link rel="canonical" href="https://prisma-io.netlify.app/uno/index.html">
 <link rel="icon" type="image/png" sizes="192x192" href="/img/prisma-192.png">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.jpg">
-<meta name="description" content="Jogue Uno com seus amigos ou contra o computador no Prisma."><link rel="manifest" href="../prisma.webmanifest"><link rel="stylesheet" href="../tabuleiro/prisma.css"><link rel="stylesheet" href="../prisma-pregame.css"><link rel="stylesheet" href="../prisma-tutorial.css"><link rel="stylesheet" href="../tabuleiro/match-ui.css"><script src="../prisma-feedback.js"></script><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="../prisma-qr.css"><script defer src="../prisma-qr.js"></script><script>try{const t=localStorage.getItem('prisma_theme');if(t)document.documentElement.dataset.theme=t;}catch{}</script><script defer src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.5/peerjs.min.js"></script><script defer src="../prisma-tutorial.js"></script><script type="module" src="./ui.mjs"></script></head>
+<meta name="description" content="Jogue Uno com seus amigos ou contra o computador no Prisma."><link rel="manifest" href="../prisma.webmanifest"><link rel="stylesheet" href="../tabuleiro/prisma.css"><link rel="stylesheet" href="../prisma-pregame.css"><link rel="stylesheet" href="../prisma-tutorial.css"><link rel="stylesheet" href="../tabuleiro/match-ui.css"><script src="../prisma-feedback.js"></script><link rel="stylesheet" href="./style.css"><link rel="stylesheet" href="../prisma-qr.css"><script defer src="../prisma-qr.js"></script><script>try{const t=localStorage.getItem('prisma_theme');if(t)document.documentElement.dataset.theme=t;}catch{}</script><script defer src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.5/peerjs.min.js"></script><script defer src="../prisma-tutorial.js"></script><script type="module" src="./ui.mjs"></script><!-- prisma-invite-loader -->
+<style id="prisma-invite-loader-style">
+html.prisma-invite-loading body > *:not(#prisma-invite-loader){visibility:hidden!important}
+#prisma-invite-loader{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--bg,#faf8f3);color:var(--fg,#1f1f1e);font-family:system-ui,-apple-system,sans-serif;font-size:16px;font-weight:600;text-align:center}
+</style>
+<script>
+(function(){
+  if(!location.hash||location.hash.length<2)return;
+  var root=document.documentElement;
+  root.classList.add('prisma-invite-loading');
+  var done=false,obs=null,timer=null;
+  function clear(){
+    if(done)return;done=true;
+    root.classList.remove('prisma-invite-loading');
+    var el=document.getElementById('prisma-invite-loader');
+    if(el)el.remove();
+    if(obs)obs.disconnect();
+    if(timer)clearTimeout(timer);
+  }
+  function mount(){
+    if(done||!document.body)return;
+    if(!document.getElementById('prisma-invite-loader')){
+      var d=document.createElement('div');
+      d.id='prisma-invite-loader';
+      d.setAttribute('role','status');
+      d.textContent='Carregando sala...';
+      document.body.appendChild(d);
+    }
+    var target=document.querySelector('main')||document.body;
+    obs=new MutationObserver(function(){setTimeout(clear,60);});
+    obs.observe(target,{childList:true,subtree:true,attributes:true,attributeFilter:['class','hidden','style']});
+  }
+  if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',mount,{once:true});}else{mount();}
+  timer=setTimeout(clear,6000);
+})();
+</script>
+</head>
 <body><main>
 <section id="menu" class="card prisma-pregame prisma-menu"><div class="nav-row"><a class="back" href="../index.html">← Prisma</a><button class="sec theme-toggle" aria-label="Alternar tema">🌓</button></div><h1>Uno</h1><p class="sub">Combine as cartas. Vire o jogo.</p><div class="prisma-mode-menu">
 <button class="mc" id="online-menu"><span class="mi" aria-hidden="true">◎</span><span class="mc-txt"><strong>Online</strong><span class="d">Com amigos por link ou código</span></span><span>›</span></button>

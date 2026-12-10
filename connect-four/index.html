@@ -137,6 +137,42 @@ canvas#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-in
 <script src="../prisma-navigation.js"></script>
 <link rel="stylesheet" href="../prisma-pregame.css">
 <script src="../prisma-feedback.js"></script>
+<!-- prisma-invite-loader -->
+<style id="prisma-invite-loader-style">
+html.prisma-invite-loading body > *:not(#prisma-invite-loader){visibility:hidden!important}
+#prisma-invite-loader{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--bg,#faf8f3);color:var(--fg,#1f1f1e);font-family:system-ui,-apple-system,sans-serif;font-size:16px;font-weight:600;text-align:center}
+</style>
+<script>
+(function(){
+  if(!location.hash||location.hash.length<2)return;
+  var root=document.documentElement;
+  root.classList.add('prisma-invite-loading');
+  var done=false,obs=null,timer=null;
+  function clear(){
+    if(done)return;done=true;
+    root.classList.remove('prisma-invite-loading');
+    var el=document.getElementById('prisma-invite-loader');
+    if(el)el.remove();
+    if(obs)obs.disconnect();
+    if(timer)clearTimeout(timer);
+  }
+  function mount(){
+    if(done||!document.body)return;
+    if(!document.getElementById('prisma-invite-loader')){
+      var d=document.createElement('div');
+      d.id='prisma-invite-loader';
+      d.setAttribute('role','status');
+      d.textContent='Carregando sala...';
+      document.body.appendChild(d);
+    }
+    var target=document.querySelector('main')||document.body;
+    obs=new MutationObserver(function(){setTimeout(clear,60);});
+    obs.observe(target,{childList:true,subtree:true,attributes:true,attributeFilter:['class','hidden','style']});
+  }
+  if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',mount,{once:true});}else{mount();}
+  timer=setTimeout(clear,6000);
+})();
+</script>
 </head>
 <body>
 <main>
