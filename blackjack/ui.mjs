@@ -218,7 +218,7 @@ function render() {
     ? handView('Dealer',dealer,revealing,null,'',motionsFor('d',dealer,queue)) : null;
   $('hands').replaceChildren(...(dealerView ? [dealerView,...hands] : hands));
   let message;
-  if (connectionLost) message = 'A conexão caiu. Tentem voltar pelo mesmo convite para retomar; se não funcionar, criem outra sala.';
+  if (connectionLost) message = cloud?.statusText || 'A conexão caiu. Tentem voltar pelo mesmo convite para retomar; se não funcionar, criem outra sala.';
   else if (revealing) message = 'Vez do dealer…';
   else if (state.done && mode === 'solo') {
     message = {win:'Você ganhou!',loss:'O dealer ganhou.',tie:'Empate.'}[state.players[0].result];

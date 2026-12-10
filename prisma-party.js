@@ -10,7 +10,7 @@
   const TICKET = 'prisma_party_transfer';
   const MAX_AGE = 120000;
   let config, box, select, offerButton, acceptButton, cancelButton, notice, indicator;
-  let onlineActive = false;
+  let onlineActive = false, peerPresence = null, persistentRoom = false;
   let pending = null, state = 'left', explicitlyLeft = false, timeout, reconnectTimer;
   const cleanName = value => String(value || '').trim().slice(0,20) || 'Jogador';
   const validId = value => typeof value === 'string' && /^[a-f0-9-]{36}$/.test(value);
@@ -18,7 +18,7 @@
   const codeFor = (target,code) => Object.hasOwn(GAMES,target) &&
     typeof code === 'string' && new RegExp('^'+GAMES[target][1]+'-[a-z0-9]{7}$').test(code);
   const visible = () => !document.getElementById(config?.message)?.closest('.hide,[hidden]');
-  const eligible = () => Boolean(config?.party && config.over && !config.lost &&
+  const eligible = () => Boolean(peerPresence !== 'away' && peerPresence !== 'left' && config?.party && config.over && !config.lost &&
     config.party.connected && state === 'connected' && visible());
   function storageWorks() {
     try { sessionStorage.setItem(TICKET+'-check','1'); sessionStorage.removeItem(TICKET+'-check'); return true; }
@@ -120,17 +120,35 @@
     }
     const hide=!onlineActive || Boolean(config && !visible());
     if(indicator.hidden!==hide)indicator.hidden=hide;
-    if(indicator.dataset.state!==state)indicator.dataset.state=state;
-    const label = state === 'connected' ? '● Conectado com seu amigo'
-      : state === 'reconnecting' ? '↻ Reconectando com seu amigo…'
+    const shownState = state === 'connected' && peerPresence === 'away' ? 'waiting' : state === 'connected' && peerPresence === 'left' ? 'left' : state;
+    if(indicator.dataset.state!==shownState)indicator.dataset.state=shownState;
+    const label = state === 'connected' && peerPresence === 'left' ? '○ Seu amigo saiu da partida'
+      : state === 'connected' && peerPresence === 'away' ? '○ Seu amigo está ausente temporariamente'
+      : state === 'connected' ? '● Conectado com seu amigo'
+      : state === 'reconnecting' ? (persistentRoom ? '↻ Reconectando… A sala continua salva' : '↻ Reconectando com seu amigo…')
       : state === 'waiting' ? '○ Aguardando seu amigo se conectar'
-      : explicitlyLeft ? '○ Seu amigo saiu da sala' : '○ Sem conexão com seu amigo';
+      : explicitlyLeft || peerPresence === 'left' ? '○ Seu amigo saiu da partida' : persistentRoom ? '○ Aguardando reconexão · sala salva' : '○ Sem conexão com seu amigo';
     if(indicator.textContent!==label)indicator.textContent=label;
   }
   window.PrismaParty = {
+    get persistent() { return persistentRoom; },
+    get presenceState() { return explicitlyLeft ? 'left' : peerPresence; },
+    get connectionMessage() {
+      return !persistentRoom ? '' : explicitlyLeft || peerPresence === 'left' ? 'Seu amigo saiu da partida.'
+        : peerPresence === 'away' ? 'Seu amigo está ausente temporariamente. A sala continua salva.'
+        : 'Reconectando… Sua sala continua salva.';
+    },
+    presence(players,selfId) {
+      if (!game || !selfId || !Array.isArray(players)) return;
+      persistentRoom = true;
+      const others = players.filter(player=>player.id!==selfId);
+      peerPresence = others.some(player=>player.left) ? 'left' : others.some(player=>player.online===false) ? 'away' : null;
+      showConnection(); paint();
+    },
     connection(next) {
       if (!['connected','reconnecting','left','waiting'].includes(next)) return;
       onlineActive = true;
+      if (next === 'waiting') peerPresence = null;
       clearTimeout(reconnectTimer);
       if (next === 'connected' || next === 'waiting') explicitlyLeft = false;
       state = explicitlyLeft ? 'left' : next;
@@ -144,7 +162,7 @@
     },
     leave() {
       if (config?.party && state === 'connected') send('prisma-party-left');
-      clear(); config = null; onlineActive = false; state = 'left'; showConnection();
+      clear(); config = null; onlineActive = false; peerPresence = null; persistentRoom = false; state = 'left'; showConnection();
     },
     update(next,summary) {
       if (pending && !pending.committed && (!next.over || next.lost || String(next.party?.round) !== String(config?.party?.round))) clear();

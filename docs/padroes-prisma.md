@@ -41,6 +41,13 @@ Stop oferece apenas Online; Forca oferece Online, Solo e 2 jogadores. O catálog
 
 Os transportes PeerJS anteriores permanecem no código como alternativa pelas flags; salas antigas não são convertidas. As regras continuam específicas por jogo. Consultar [Supabase](supabase.md), [grupos](supabase-grupos.md) e [clássicos](supabase-classicos.md). Não publicar estado privado em snapshots públicos nem aceitar posição/baralho completo enviado por um participante. Os modos locais não dependem de rede.
 
+### Avisos de presença nas salas persistentes
+
+- Apresentação comum em prisma-connection.mjs: Conectado, Ausente temporariamente e Saiu da partida. Ausência temporária não revela o motivo da troca de aplicativo; não afirmar que alguém saiu para convidar sem essa informação.
+- Falha de rede em sala já confirmada mostra Reconectando e informa que a sala continua salva. O alerta de erro aguarda 8s em primeiro plano, permitindo recuperação automática; enquanto a página está oculta, o aviso fica pendente. Sucesso cancela o alerta; fechar a sessão cancela os temporizadores.
+- Código incorreto, identidade, jogada inválida e falha inicial continuam com erro imediato conforme o timeout de entrada. Não esconder erros reais de ação como se fossem apenas ausência.
+- Nos oito duelos, perda temporária em sala Supabase não abre automaticamente o popup de encerramento. Saída explícita permanece distinta; resultado/revanche e transporte legado preservam seus comportamentos. Sem pausa de relógio, mudança de vez ou nova regra.
+
 ## Apresentação e efeitos
 
 - `prisma-pregame.css` limita a padronização a menus, formulários e convites.

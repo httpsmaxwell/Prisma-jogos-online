@@ -108,7 +108,7 @@ function render(animatedCell = null) {
   }
   $('series-info').textContent = `Rodada ${series.round} · Empates ${series.draws ?? 0} · ${series.names[starterOf(series.round)]} começa`;
   const winner = outcome?.winner;
-  const message = lost ? 'A conexão caiu. Tente reconectar pelo mesmo convite.'
+  const message = lost ? (connection?.statusText || 'A conexão caiu. Tente reconectar pelo mesmo convite.')
     : outcome ? !winner ? 'Empate!'
       : mode === 'local' ? `${series.names[winner]} venceu!`
       : winner === perspective ? 'Você ganhou!' : 'Você perdeu!'

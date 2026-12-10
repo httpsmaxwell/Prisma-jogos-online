@@ -114,7 +114,7 @@ function render() {
     token.setAttribute('aria-hidden','true');
     cell.append(token);
   });
-  $('message').textContent = lost ? 'A conexão caiu. Tentem voltar pelo mesmo convite para retomar; se não funcionar, criem outra sala.'
+  $('message').textContent = lost ? (cloudConnection?.statusText || 'A conexão caiu. Tentem voltar pelo mesmo convite para retomar; se não funcionar, criem outra sala.')
     : finished === 0 ? 'Empate.'
     : finished !== null ? (mode === 'local' ? label(finished)+' venceram!' : finished === own ? 'Você venceu! 🎉' : 'Você perdeu.')
     : thinking ? 'Computador pensando…'

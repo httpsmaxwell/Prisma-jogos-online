@@ -54,17 +54,21 @@
       message.classList.remove('pm-status','pm-playing');delete message.dataset.turn;
       create();
       if(!reopen.isConnected)message.insertAdjacentElement('beforebegin',reopen);
-      if(!config.over&&!config.lost)reopen.hidden=true;
+      const transientLoss = config.lost && !config.over && window.PrismaParty?.persistent && window.PrismaParty.presenceState !== 'left';
+      if(!config.over&&(!config.lost||transientLoss))reopen.hidden=true;
       const end=document.getElementById(config.end);
       if(end&&end!==endNode){endNode=end;const exit=end.querySelector('.back-menu,#menu-btn,#back-home-btn');if(exit)exit.textContent='Sair da partida';panel.insertBefore(end,notice);}
       exitOnly.hidden=!(config.lost&&!config.over);
       window.PrismaParty?.update(config,panel);
       if(config.over&&!ended){elapsed=Math.max(0,clock()-started);ended=true;}
       if(config.over){title.textContent=config.result||message.textContent;notice.textContent='';paintRequest();}
-      else if(config.lost)title.textContent='Conexão interrompida';
+      else if(config.lost) {
+        title.textContent=window.PrismaParty?.presenceState==='left'?'Seu amigo saiu da partida':'Conexão interrompida';
+        if(window.PrismaParty?.persistent)message.textContent=window.PrismaParty.connectionMessage;
+      }
       if(config.lost&&config.again){const button=document.getElementById(config.again);if(button)button.disabled=true;}
-      if((config.over||config.lost)&&active(config)&&!presented){presented=true;reopen.hidden=true;if(config.over)finishSequence();else panel.showModal();}
-      else if(!config.over&&!config.lost){cancelEnding();presented=false;if(panel.open)panel.close();}
+      if((config.over||(config.lost&&!transientLoss))&&active(config)&&!presented){presented=true;reopen.hidden=true;if(config.over)finishSequence();else panel.showModal();}
+      else if(!config.over&&(!config.lost||transientLoss)){cancelEnding();presented=false;if(panel.open)panel.close();if(transientLoss)reopen.hidden=true;}
     }
   };
   let allowingExit=false;

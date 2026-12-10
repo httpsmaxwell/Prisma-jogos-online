@@ -1,3 +1,4 @@
+import {withConnectionFeedback} from '../prisma-connection.mjs';
 import {SUPABASE_CONFIG} from '../prisma-supabase-config.mjs';
 import {getPrismaSupabase} from '../prisma-supabase.mjs';
 const noop=()=>{};
@@ -8,7 +9,8 @@ export function readCloudSession(prefix,code=''){const KEY=key(prefix);
 }
 export function clearCloudSession(prefix,code){const KEY=key(prefix);try{localStorage.removeItem(KEY+code);if(localStorage.getItem(KEY+'last')===code)localStorage.removeItem(KEY+'last');}catch{}}
 export function connectCloudTable(options={}){
-  const {onState=noop,onStatus=noop,onError=noop,onRoom=noop,onIdentity=noop,onConnection=noop,onRecovered=noop,onSession=noop,onMessage=noop}=options;
+  const feedback=withConnectionFeedback(options);
+  const {onState=noop,onStatus=noop,onError=noop,onRoom=noop,onIdentity=noop,onConnection=noop,onRecovered=noop,onSession=noop,onMessage=noop}=feedback;
   const {prefix,endpoint}=options,KEY=key(prefix);
   const saved=options.saved||null,creating=options.create??(!options.roomCode&&!saved?.code);
   const code=options.roomCode||saved?.code||(prefix+'-'+crypto.randomUUID().replaceAll('-','').slice(0,7));
@@ -18,7 +20,7 @@ export function connectCloudTable(options={}){
   let startupAction=creating?'create':'join',startupId=crypto.randomUUID(),starting=false;
   const controllers=new Set();
   const connection=value=>{if(closed)return;if(connected!==value){connected=value;onConnection(value);}};
-  const failure=message=>{if(!closed){errorShown=true;onError(message);}};
+  const failure=(message,transient=false)=>{if(!closed){errorShown=true;onError(message,{transient});}};
   function persist(view){if(closed||!identity)return;const record={provider:'supabase',code,name,identity:{id:identity.id},leaderId:view.leaderId,guest:view.seat!==0};try{localStorage.setItem(KEY+code,JSON.stringify(record));localStorage.setItem(KEY+'last',code);}catch{failure('A sala está salva, mas o navegador não conseguiu guardar sua identificação local.');}onSession(record);}
   function apply(packet){if(closed||!packet||!packet.view||!Number.isFinite(packet.version))return;if(packet.version<lastVersion)return;
     connection(true);if(errorShown){errorShown=false;onRecovered();}onStatus('');
@@ -40,21 +42,21 @@ export function connectCloudTable(options={}){
     channel=client.channel('prisma-'+prefix+'-'+code+'-'+identity.id).on('postgres_changes',{event:'*',schema:'public',table:'prisma_room_views',filter:'room_code=eq.'+code},payload=>{if(payload.new?.user_id===identity.id)apply(payload.new);}).subscribe(status=>{realtime=status==='SUBSCRIBED';});
   }
   async function pull(){if(closed||busy||!started)return;const {data,error}=await client.from('prisma_room_views').select('version,view').eq('room_code',code).eq('user_id',identity.id).maybeSingle();if(closed)return;if(!error&&data)apply(data);}
-  async function sync(){if(closed||busy||!started)return;busy=true;try{apply(await request('sync'));lastPresence=Date.now();}catch(error){connection(false);failure(error.name==='AbortError'?'A conexão demorou. A sala continua salva; tente reconectar.':error.message);}finally{busy=false;if(queue.length)void flush();}}
+  async function sync(){if(closed||busy||!started)return;busy=true;try{apply(await request('sync'));lastPresence=Date.now();}catch(error){connection(false);failure(error.name==='AbortError'?'A conexão demorou. A sala continua salva; tente reconectar.':error.message,!error.status||error.status>=500);}finally{busy=false;if(queue.length)void flush();}}
   async function boot(){if(closed||starting)return;starting=true;const deadline=setTimeout(()=>{if(!started&&!closed){failure('Não foi possível entrar na sala. Verifique o código e tente novamente.');api.close();}},25000);onStatus('Recuperando sua identificação…');try{
       client=await getPrismaSupabase();if(closed)return;const auth=await session();if(closed)return;if(saved?.identity?.id&&saved.identity.id!==auth.user.id){clearCloudSession(prefix,code);throw Error('A identificação anterior não está mais neste navegador. Volte ao menu e entre novamente pelo convite.');}identity={id:auth.user.id};onIdentity(identity);onRoom(code);
       onStatus(creating&&!started?'Criando sala persistente…':'Recuperando a sala…');const packet=await request(started?'sync':startupAction,null,startupId);if(closed)return;apply(packet);if(closed)return;started=true;startupAction='sync';lastPresence=Date.now();await subscribe();
       if(!timer)timer=setInterval(()=>{if(closed||document.hidden)return;if(Date.now()-lastPresence>2500)void sync();else if(!realtime)void pull().catch(()=>{});},2500);
-    }catch(error){connection(false);failure(error.name==='AbortError'?'A conexão demorou. Confira a internet e tente reconectar.':error.message);}finally{clearTimeout(deadline);starting=false;}
+    }catch(error){connection(false);failure(error.name==='AbortError'?'A conexão demorou. Confira a internet e tente reconectar.':error.message,!error.status||error.status>=500);}finally{clearTimeout(deadline);starting=false;}
   }
-  async function flush(){if(closed||busy||!queue.length)return;busy=true;const item=queue[0];try{let packet;for(let attempt=0;attempt<2;attempt++){try{packet=await request('command',item.command,item.id);break;}catch(error){if(error.status||attempt===1)throw error;}}apply(packet);lastPresence=Date.now();}catch(error){if(!error.status||error.status>=500)connection(false);failure(error.name==='AbortError'?'Não recebi a confirmação. Reconecte para conferir a jogada salva.':error.message);if(error.status===409)lastPresence=0;}finally{queue.shift();busy=false;if(queue.length)void flush();}}
+  async function flush(){if(closed||busy||!queue.length)return;busy=true;const item=queue[0];try{let packet;for(let attempt=0;attempt<2;attempt++){try{packet=await request('command',item.command,item.id);break;}catch(error){if(error.status||attempt===1)throw error;}}apply(packet);lastPresence=Date.now();}catch(error){if(!error.status||error.status>=500)connection(false);failure(error.name==='AbortError'?'Não recebi a confirmação. Reconecte para conferir a jogada salva.':error.message,!error.status||error.status>=500);if(error.status===409)lastPresence=0;}finally{queue.shift();busy=false;if(queue.length)void flush();}}
   const visible=()=>{if(!document.hidden)api.resume();};globalThis.addEventListener('online',visible);globalThis.addEventListener('pageshow',visible);document.addEventListener('visibilitychange',visible);
   const api={
-    get code(){return code;},get identity(){return identity;},get connected(){return connected;},get isLeader(){return leaderId===identity?.id;},
+    get statusText(){return feedback.statusText;},get code(){return code;},get identity(){return identity;},get connected(){return connected;},get isLeader(){return leaderId===identity?.id;},
     send(command){if(closed||!connected||queue.length>30)return false;queue.push({command:{...command,revision},id:crypto.randomUUID()});void flush();return true;},
     resume(){if(closed)return;if(!started)void boot();else void sync();},reconnect(){if(closed)return;if(!started)void boot();else void sync();},
     leave(){if(closed)return;const id=crypto.randomUUID();if(client&&identity)void request('leave',null,id,{keepalive:true}).catch(()=>{});api.close();clearCloudSession(prefix,code);},
-    close(){if(closed)return;closed=true;queue.length=0;globalThis.removeEventListener('online',visible);globalThis.removeEventListener('pageshow',visible);document.removeEventListener('visibilitychange',visible);clearInterval(timer);timer=null;if(channel&&client)void client.removeChannel(channel);channel=null;realtime=false;connected=false;},
+    close(){if(closed)return;closed=true;feedback.disposeFeedback();queue.length=0;globalThis.removeEventListener('online',visible);globalThis.removeEventListener('pageshow',visible);document.removeEventListener('visibilitychange',visible);clearInterval(timer);timer=null;if(channel&&client)void client.removeChannel(channel);channel=null;realtime=false;connected=false;},
   };
   void boot();return api;
 }

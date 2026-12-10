@@ -1,3 +1,4 @@
+import {playerPresenceLabel} from '../prisma-connection.mjs';
 import {connectStop,readStopSession,clearStopSession,requiresPeer} from './online.mjs';
 import {createStopVisibility} from './visibility.mjs';
 
@@ -216,14 +217,14 @@ function renderLobby() {
   text('leader-name',chief ? chief.name+(leader()?' · você é o líder':' · líder da sala') : 'Escolhendo novo líder…');
   const online=model.players.filter(player=>player.online).length;
   text('roster-title','Quem já chegou · '+online+' online');
-  const rosterKey=JSON.stringify(model.players.map(player=>[player.id,player.name,player.online,player.id===model.leaderId]));
+  const rosterKey=JSON.stringify(model.players.map(player=>[player.id,player.name,player.online,player.left,player.id===model.leaderId]));
   if(rosterSignature!==rosterKey){
   rosterSignature=rosterKey;
   const list=model.players.map(player=>{
     const item=node('li','lobby-player'+(player.online?'':' offline'));decoratePlayer(item,player.id);
     const initial=node('span','player-avatar',player.name.trim().slice(0,1).toLocaleUpperCase('pt-BR'));initial.setAttribute('aria-hidden','true');
     const info=node('div','player-info'),name=node('strong','player-name',player.name+(player.id===identity.id?' (você)':''));
-    const state=node('span','player-presence'+(player.online?' is-online':''),player.online?'Conectado':'Reconectando');
+    const state=node('span','player-presence'+(player.online?' is-online':''),playerPresenceLabel(player));
     info.append(name,state);
     if(player.id===model.leaderId)info.append(node('small','player-leader','★ Líder da sala'));
     item.append(initial,info);return item;
@@ -335,7 +336,7 @@ function renderProgress() {
     const row=decoratePlayer(node('li',player.online?'':'offline'),player.id),name=node('span','player-name',player.name+(player.id===identity.id?' (você)':''));
     const info=node('span','player-progress'),progress=document.createElement('progress');progress.max=12;progress.value=player.filled || 0;
     progress.setAttribute('aria-label','Progresso de '+player.name);
-    info.append(progress,node('span','',(player.filled || 0)+'/12'+(player.online?'':' · fora')));row.append(name,info);return row;
+    info.append(progress,node('span','',(player.filled || 0)+'/12'+(player.online?'':' · '+playerPresenceLabel(player))));row.append(name,info);return row;
   }));
   text('progress-title',model.phase==='writing'?'Progresso da turma':'Participantes');
 }

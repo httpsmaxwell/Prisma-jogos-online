@@ -1,3 +1,4 @@
+import {playerPresenceLabel} from '../prisma-connection.mjs';
 import {createHangman} from './game.mjs';
 import {connectHangman,readHangmanSession,clearHangmanSession,requiresPeer} from './online.mjs';
 
@@ -72,7 +73,7 @@ function render(){
     cancelEnding(true);$('result-dialog').close();$('reopen-result').classList.add('hide');show('lobby');
     text('leader-name',nameOf(model.leaderId)+(leader()?' · você é o líder':' · líder da sala'));
     text('roster-title','Quem já chegou · '+model.players.filter(p=>p.online).length+' online');
-    $('roster').replaceChildren(...model.players.map(player=>{const row=el('li',player.online?'':'offline');row.append(el('span','',player.name+(player.id===identity.id?' (você)':'')),el('small','',player.id===model.leaderId?'Líder':player.online?'Conectado':'Reconectando'));return row;}));
+    $('roster').replaceChildren(...model.players.map(player=>{const row=el('li',player.online?'':'offline');row.append(el('span','',player.name+(player.id===identity.id?' (você)':'')),el('small','',(player.id===model.leaderId?'Líder · ':'')+playerPresenceLabel(player)));return row;}));
     text('rules-summary',model.config.rounds+' rodadas · letras de A a Z · 6 erros por palavra');
   }else{
     show('game');text('round-meta','Rodada '+model.round+' de '+model.config.rounds);

@@ -1644,7 +1644,8 @@ function renderGame() {
       ? `Fim de jogo! ${names[winner]} venceu! 🎉`
       : `Fim de jogo! ${names[winner]} venceu.`;
   } else if (mode === 'on') {
-    if (awaitingFire) newMsg = 'Enviando disparo...';
+    if (cloud?.statusText) newMsg = cloud.statusText;
+    else if (awaitingFire) newMsg = 'Enviando disparo...';
     else if (turn === me) newMsg = 'Sua vez de atacar!';
     else newMsg = `Vez de ${names[turn]} atacar...`;
   } else if (mode === 'ai') {
