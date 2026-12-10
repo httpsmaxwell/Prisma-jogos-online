@@ -15,22 +15,22 @@ main{max-width:540px}h1,h2{text-align:center}h3{font-size:.95rem}label{display:b
 #turn.mine{color:var(--p1)}
 .piles{display:flex;justify-content:center;align-items:center;gap:26px;margin:16px 0 12px}
 .discard-wrap{--ring:transparent;position:relative;padding:7px;border-radius:20px;border:3px solid var(--ring);transition:border-color .3s,box-shadow .3s;box-shadow:0 0 18px -2px var(--ring)}
-.discard-wrap.c-red{--ring:#ad292b}.discard-wrap.c-blue{--ring:#205ba4}.discard-wrap.c-green{--ring:#236b48}.discard-wrap.c-yellow{--ring:#e7b83e}
+.discard-wrap.c-red{--ring:#e12b33}.discard-wrap.c-blue{--ring:#2475df}.discard-wrap.c-green{--ring:#088847}.discard-wrap.c-yellow{--ring:#ffda16}
 #discard{min-width:76px;min-height:112px}
 #discard .uno-card.drop{animation:uno-drop .32s cubic-bezier(.2,.8,.3,1.2)}
 .table-info{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:6px 14px;color:var(--muted);font-size:.84rem;margin:10px 0}
 .chip{display:inline-flex;align-items:center;gap:6px;font-weight:700;color:var(--fg)}
 .chip i{width:12px;height:12px;border-radius:50%;display:block;border:1.5px solid var(--fg)}
-.chip.c-red i{background:#ad292b}.chip.c-blue i{background:#205ba4}.chip.c-green i{background:#236b48}.chip.c-yellow i{background:#e7b83e}
+.chip.c-red i{background:#e12b33}.chip.c-blue i{background:#2475df}.chip.c-green i{background:#088847}.chip.c-yellow i{background:#ffda16}
 .stack{color:var(--p2);font-weight:800}
 #message{margin:6px 0 0;min-height:1.5em}
 
 /* ---- Cartas ---- */
 .uno-card{--face:#2b2b2a;display:block;position:relative;width:76px;height:112px;flex:0 0 76px;min-height:0;padding:0;overflow:hidden;border:3px solid #fbfaf6;border-radius:12px;background:#2b2b2a;color:#fff;font-weight:800;box-shadow:0 2px 6px #0003;transition:transform .18s ease,box-shadow .18s ease,filter .18s}
-.uno-card.red{background:#ad292b;--face:#ad292b}
-.uno-card.blue{background:#205ba4;--face:#205ba4}
-.uno-card.green{background:#236b48;--face:#236b48}
-.uno-card.yellow{background:#e7b83e;--face:#a87b00;color:#211d12}
+.uno-card.red{background:#e12b33;--face:#e12b33}
+.uno-card.blue{background:#2475df;--face:#2475df}
+.uno-card.green{background:#088847;--face:#088847}
+.uno-card.yellow{background:#ffda16;--face:#725500;color:#211d12}
 .uno-card.wild{background:#1d1d1c;--face:#fff}
 .uno-card .corner{position:absolute;font-size:.72rem;line-height:1}
 .uno-card .tl{top:4px;left:5px}
@@ -38,10 +38,10 @@ main{max-width:540px}h1,h2{text-align:center}h3{font-size:.95rem}label{display:b
 .uno-card .oval{position:absolute;inset:13% 7%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border-radius:50%;background:#fbfaf6;transform:rotate(24deg)}
 .uno-card .face{color:var(--face);font-size:1.6rem;line-height:1;transform:rotate(-24deg)}
 .uno-card .shape{color:var(--face);font-size:.55rem;line-height:1;opacity:.85;transform:rotate(-24deg)}
-.uno-card.wild .oval{background:conic-gradient(#ad292b 0 25%,#205ba4 0 50%,#236b48 0 75%,#e7b83e 0)}
+.uno-card.wild .oval{background:conic-gradient(#e12b33 0 25%,#2475df 0 50%,#088847 0 75%,#ffda16 0)}
 .uno-card.wild .face{color:#fff;text-shadow:0 1px 3px #000,0 0 6px #000}
 .card-back{background:#252524;color:#fff;display:flex;align-items:center;justify-content:center}
-.card-back::before{content:'';position:absolute;inset:14px 6px;border:2px solid #ad292b;border-radius:50%;transform:rotate(24deg);opacity:.8}
+.card-back::before{content:'';position:absolute;inset:14px 6px;border:2px solid #e12b33;border-radius:50%;transform:rotate(24deg);opacity:.8}
 .card-back .back-mark{position:relative;writing-mode:vertical-rl;font-size:.8rem;letter-spacing:.1em}
 .card-back .pile-count{position:absolute;right:5px;bottom:4px;font-size:.66rem;font-weight:700;opacity:.85}
 .card-back:not(:disabled):hover{transform:translateY(-3px)}
@@ -74,10 +74,24 @@ dialog{background:var(--card);color:var(--fg);border:1px solid var(--line);borde
 @media(max-width:360px){body{padding-left:12px;padding-right:12px}.opponent{min-width:80px;padding:7px}.piles{gap:20px}.uno-card{width:68px;flex-basis:68px;height:101px}.uno-card .face{font-size:1.4rem}#discard{min-width:68px;min-height:101px}.hand.dense .uno-card+.uno-card{margin-left:-30px}}
 @media(max-height:620px){.piles{margin:8px 0}.table{padding-top:8px}}
 .colors button{min-height:56px;border:3px solid #fbfaf6;font-weight:800;box-shadow:0 2px 6px #0003}
-.colors [data-color=red]{background:#ad292b;color:#fff}.colors [data-color=blue]{background:#205ba4;color:#fff}.colors [data-color=green]{background:#236b48;color:#fff}.colors [data-color=yellow]{background:#e7b83e;color:#211d12}
+.colors [data-color=red]{background:#e12b33;color:#fff}.colors [data-color=blue]{background:#2475df;color:#fff}.colors [data-color=green]{background:#088847;color:#fff}.colors [data-color=yellow]{background:#ffda16;color:#211d12}
 /* Mesa compacta e sinais estáticos: destaque apenas onde há uma ação. */
 .opponents{flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;padding:3px 3px 8px;gap:8px;scroll-snap-type:x proximity}
 .opponent{flex:0 0 100px;min-width:0;max-width:120px;scroll-snap-align:start}.opponent strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .opponent.active,.card-back.draw-hint:not(:disabled),#uno.pulse,#catch:not(.hide){animation:none}.discard-wrap{box-shadow:none}.opponent.active{box-shadow:none;border-width:2px;padding:7px 9px}
 .absences:empty{display:none}.absence-row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:10px;border:1px solid var(--line);border-radius:12px;margin:10px 0;font-size:.8rem}.absence-row button{font-size:.8rem;min-height:44px}.house-rules{margin-top:20px;padding:14px 0;border-block:1px solid var(--line);font-size:.85rem;color:var(--muted)}.house-rules summary{cursor:pointer;color:var(--fg)}.house-rules p{line-height:1.55;margin-top:12px}#computer-options select{width:100%}#result-dialog .hint{overflow-wrap:anywhere}
 .opponent{flex-basis:120px}.opponent strong{font-size:.82rem}
+
+/* Acabamento exclusivo do Uno. As cores dos temas do Prisma permanecem intactas. */
+.uno-playing main{max-width:1040px;width:100%;min-width:0}.uno-playing .nav-row{display:grid;grid-template-columns:auto minmax(0,1fr) 44px 44px;gap:8px;align-items:center}.uno-playing #mode-label{text-align:center;font-size:.84rem}.uno-playing .nav-row button{padding:9px;min-width:44px;min-height:44px}
+.table{margin:12px 0 16px;padding:22px 12px 20px;border:1px solid var(--line);border-radius:24px;background:radial-gradient(ellipse at 50% 20%,#1596500d,transparent 75%),radial-gradient(circle,#8888880c .6px,transparent .8px),var(--card);background-size:auto,4px 4px,auto;box-shadow:inset 0 1px 0 #ffffff0a,0 10px 28px #0000000c}.piles{filter:drop-shadow(0 12px 8px #00000024)}.discard-wrap{border-color:var(--ring);background:var(--bg);box-shadow:0 0 0 1px var(--line)}
+.uno-card.red{--face:#c51f28}.uno-card.blue{--face:#135aba}.uno-card.green{--face:#06703b}.uno-card.yellow{--face:#443600;color:#25200b}.hand .uno-card:disabled{filter:brightness(.88) saturate(.95);border-color:color-mix(in srgb,var(--fg) 50%,var(--line))}.hand .uno-card.playable{box-shadow:0 6px 14px #0004}.hand .uno-card.selected{outline-width:3px}
+#draw{min-height:50px;min-width:168px;padding:12px 22px;font-size:.96rem;font-weight:750;background:var(--fg);color:var(--bg);border:1px solid var(--fg);box-shadow:0 3px 10px #0002}#draw:disabled{opacity:.45;box-shadow:none}#uno{min-height:48px;min-width:106px;font-size:1.05rem;border:2px solid var(--line);color:var(--fg)}#uno:not(:disabled){background:#e12b33;color:#fff;border-color:#e12b33;box-shadow:0 3px 12px #e12b3340}#uno.pulse{animation:uno-call 1.1s ease-in-out 3}#uno[aria-pressed=true]{background:#c51f28;color:#fff;border-color:#c51f28}#uno:disabled{opacity:.5}
+.play-history{margin-top:22px;border-top:1px solid var(--line);padding:15px 0;color:var(--muted);font-size:.84rem}.play-history summary{cursor:pointer;min-height:36px;color:var(--fg);font-weight:650}.play-history ol{list-style:none;max-height:260px;overflow:auto;overscroll-behavior:contain;padding:0 8px;margin-top:8px}.play-history li{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);line-height:1.5}.play-history li span{overflow-wrap:anywhere}.play-history time{white-space:nowrap;font-variant-numeric:tabular-nums;font-size:.76rem}
+.uno-flight{z-index:1600;pointer-events:none;transform-origin:center}.uno-flight>.uno-card{width:100%;height:100%;margin:0!important;transform:none!important;filter:none!important;box-shadow:0 14px 28px #0004}.uno-confetti{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:1450}.uno-confetti i{position:absolute;top:-20px;left:var(--x);width:8px;height:13px;border-radius:2px;animation:uno-confetti-fall 1.8s ease-out var(--delay) both}
+@keyframes uno-confetti-fall{to{transform:translate(var(--drift),105vh) rotate(var(--spin));opacity:0}}@keyframes uno-call{50%{box-shadow:0 0 0 6px #e12b3320;transform:scale(1.03)}}
+#result-dialog .result-mark{font-size:3.7rem;color:var(--p1);margin-bottom:8px}#result-dialog h2{font-size:1.7rem}#result-dialog{box-shadow:0 25px 80px #0005}#exit-dialog .full{min-height:48px}
+@media(min-width:850px){.uno-playing main{padding:18px 24px}.opponents{justify-content:center}.table{min-height:300px;padding-block:24px}.piles{gap:52px;margin:22px 0}.piles .uno-card{width:96px;height:142px;flex-basis:96px}.piles .uno-card .face{font-size:2.2rem}#discard{width:96px;min-height:142px}.hand{justify-content:safe center;gap:12px;padding-top:30px}.hand.dense .uno-card+.uno-card{margin-left:0}.hand.dense{gap:12px}.hand .uno-card{width:86px;height:126px;flex-basis:86px}.play-history{max-width:800px;margin-inline:auto}.hand-heading,.hand-hint{padding-inline:8px}}
+@media(max-width:360px){.uno-playing .nav-row{gap:6px}.uno-playing #mode-label{font-size:.73rem}.table{padding:18px 8px}.hand-heading{gap:8px}#uno{min-width:92px}#draw{min-width:158px}}
+@media(prefers-reduced-motion:reduce){.uno-confetti i{animation:none;opacity:.65}.uno-flight{display:none}}
+.hand .uno-card:disabled{filter:none;box-shadow:0 2px 5px #0003}

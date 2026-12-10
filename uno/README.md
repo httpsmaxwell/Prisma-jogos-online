@@ -53,3 +53,11 @@ Tutorial integrado ao prisma-tutorial.js.
 - Se o monte não puder ser reabastecido, a compra informa a quantidade real; não reutiliza uma carta antiga como comprada. Se todos passarem consecutivamente sem conseguir comprar, encerra em empate.
 - Migração sem checkpoint privado continua voltando ao lobby com explicação. Continuidade perfeita sem expor mãos requer uma solução própria e não é prometida por esta atualização.
 - O líder acompanha confirmações de estado dos convidados: um canal sem resposta por mais de 15 segundos é marcado como desconectado. O prazo de 30 segundos para saída manual começa após essa detecção, sem expulsão automática.
+
+## Design e efeitos — 2026-12-09
+
+- Paleta viva nas quatro cores, preservada também nas cartas desabilitadas; amarelo forte e vermelho vivo. Botões de compra e UNO com maior contraste, mesa texturizada discreta e largura de até 1040px somente durante a partida. Temas e disposição principal preservados.
+- Voo curto de carta entre mão/adversário e descarte; compra com verso da carta do monte para o participante, sem revelar mãos alheias. Pequeno pulso nas ações especiais; respeita movimento reduzido.
+- Sons sintetizados curtos de compra/jogada, sem música, com botão visível e preferência prisma_uno_sound. Som requer interação inicial do usuário para desbloquear áudio no navegador.
+- Confete na celebração de vencedor antes do popup; empate não recebe confete. Histórico completo da partida atual, do mais recente ao mais antigo, registra somente ações públicas e reinicia na revanche. Incluído nas visões/checkpoints para sincronização e retomada.
+- Sair usa popup próprio. Confirmação encerra a interface e cancela timers/efeitos imediatamente; a notificação de saída online segue em segundo plano. Não depende de confirm nativo nem espera o fechamento da rede.
