@@ -15,7 +15,7 @@
 
 /* Entrada única por tela visível. Atualizar o conteúdo do lobby não reinicia o efeito. */
 :root {
-  --prisma-ui-time: 380ms;
+  --prisma-ui-time: 430ms;
   --prisma-ui-ease: cubic-bezier(.22, 1, .36, 1);
 }
 @keyframes prisma-screen-enter {

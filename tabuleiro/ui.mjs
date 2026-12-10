@@ -33,7 +33,7 @@ const store = {
 };
 
 let rules, mode, own, from, path, options, finished, lost, ply, timer, conn, room;
-let wantMine = false, wantTheirs = false, lastMove = null;
+let wantMine = false, wantTheirs = false;
 let level = store.get(family+'_level') || 'mid', score = [0,0], sound = store.get(family+'_sound') !== '0', roundActive = false;
 const allowedLevels = chess ? ['easy','mid','hard','master'] : ['easy','mid','hard'];
 if (!allowedLevels.includes(level)) level = 'mid';
@@ -70,7 +70,6 @@ function start(nextMode, side = 1) {
   own = side;
   rules = create();
   ply = 0;
-  lastMove = null;
   wantMine = wantTheirs = false;
   lost = false;
   finished = null;
@@ -103,7 +102,6 @@ function render() {
     const active = i === (path.at(-1) ?? from);
     cell.classList.toggle('selected',active);
     cell.classList.toggle('target',targets.has(i));
-    cell.classList.toggle('last',lastMove?.includes(i));
     cell.setAttribute('aria-pressed',String(active));
     cell.setAttribute('aria-label',square(i)+(piece ? ', '+(names[piece.kind] || piece.kind)+' · '+label(piece.side) : '')+(targets.has(i) ? ', destino válido' : ''));
     cell.replaceChildren();
@@ -159,22 +157,28 @@ function select(i) {
 }
 
 function animateChessMove(move) {
-  if (!chess || !move || document.documentElement.classList.contains('prisma-reduce-motion') || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const to = move.path[0];
+  if (!move || document.documentElement.classList.contains('prisma-reduce-motion') || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const to = move.path.at(-1);
   function slide(from, destination, knight = false) {
     const piece = buttons[destination].firstElementChild;
     if (!piece?.animate) return;
     const origin = buttons[from].getBoundingClientRect();
     const finish = buttons[destination].getBoundingClientRect();
     const dx = origin.left - finish.left, dy = origin.top - finish.top;
-    const frames = [{transform:`translate(${dx}px, ${dy}px)`}];
+    const frames = [{transform:`translate(${dx}px, ${dy}px)`,offset:0}];
     if (knight) {
       const bend = Math.abs(dx) > Math.abs(dy) ? [0,dy] : [dx,0];
-      frames.push({transform:`translate(${bend[0]}px, ${bend[1]}px)`,offset:0.66});
+      frames.push({transform:`translate(${bend[0]}px, ${bend[1]}px)`,offset:0.58});
+    } else if (!chess && move.path.length > 1) {
+      move.path.slice(0,-1).forEach((step,index)=>{
+        const point=buttons[step].getBoundingClientRect();
+        frames.push({transform:`translate(${point.left-finish.left}px, ${point.top-finish.top}px)`,offset:(index+1)/move.path.length});
+      });
     }
-    frames.push({transform:'translate(0, 0)'});
+    frames.push({transform:'translate(0, 0)',offset:1});
     piece.classList.add('in-motion');
-    const animation = piece.animate(frames,{duration:knight ? 300 : 220,easing:'ease-in-out'});
+    const duration=chess?(knight?340:290):Math.min(560,260+70*(move.path.length-1));
+    const animation = piece.animate(frames,{duration,easing:'cubic-bezier(.2,.75,.25,1)'});
     animation.finished.then(
       () => piece.classList.remove('in-motion'),
       () => piece.classList.remove('in-motion')
@@ -192,7 +196,6 @@ function apply(move) {
   rules.play(move);
   moves.push({from:move.from,path:move.path,promotion:move.promotion ?? null});
   ply++;
-  lastMove = [move.from, move.path.at(-1)];
   resetSelection();
   finished = rules.result();
   if (finished !== null) {
@@ -345,7 +348,6 @@ function restorePosition(position, host) {
   finished = rules.result();
   roundActive = finished === null;
   const last = moves.at(-1);
-  lastMove = last ? [last.from,last.path.at(-1)] : null;
   lost = cloudEnabled && cloudView ? cloudView.players.some(player=>player.id!==cloudView.selfId&&(!player.online||player.left)) : false;
   wantMine = cloudEnabled && cloudView ? cloudView.wantMine : false;
   wantTheirs = cloudEnabled && cloudView ? cloudView.wantTheirs : false;

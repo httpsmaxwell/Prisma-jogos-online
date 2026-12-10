@@ -17,7 +17,7 @@ main{max-width:540px}h1,h2{text-align:center}h3{font-size:.95rem}label{display:b
 .discard-wrap{--ring:transparent;position:relative;padding:7px;border-radius:20px;border:3px solid var(--ring);transition:border-color .3s,box-shadow .3s;box-shadow:0 0 18px -2px var(--ring)}
 .discard-wrap.c-red{--ring:#e12b33}.discard-wrap.c-blue{--ring:#2475df}.discard-wrap.c-green{--ring:#088847}.discard-wrap.c-yellow{--ring:#ffda16}
 #discard{min-width:76px;min-height:112px}
-#discard .uno-card.drop{animation:uno-drop .32s cubic-bezier(.2,.8,.3,1.2)}
+#discard .uno-card.drop{animation:uno-drop .42s cubic-bezier(.2,.8,.25,1)}
 .table-info{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:6px 14px;color:var(--muted);font-size:.84rem;margin:10px 0}
 .chip{display:inline-flex;align-items:center;gap:6px;font-weight:700;color:var(--fg)}
 .chip i{width:12px;height:12px;border-radius:50%;display:block;border:1.5px solid var(--fg)}
