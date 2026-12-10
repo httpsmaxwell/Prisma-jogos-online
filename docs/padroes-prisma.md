@@ -46,7 +46,16 @@ Os transportes PeerJS anteriores permanecem no código como alternativa pelas fl
 - Apresentação comum em prisma-connection.mjs: Conectado, Ausente temporariamente e Saiu da partida. Ausência temporária não revela o motivo da troca de aplicativo; não afirmar que alguém saiu para convidar sem essa informação.
 - Falha de rede em sala já confirmada mostra Reconectando e informa que a sala continua salva. O alerta de erro aguarda 8s em primeiro plano, permitindo recuperação automática; enquanto a página está oculta, o aviso fica pendente. Sucesso cancela o alerta; fechar a sessão cancela os temporizadores.
 - Código incorreto, identidade, jogada inválida e falha inicial continuam com erro imediato conforme o timeout de entrada. Não esconder erros reais de ação como se fossem apenas ausência.
-- Nos oito duelos, perda temporária em sala Supabase não abre automaticamente o popup de encerramento. Saída explícita permanece distinta; resultado/revanche e transporte legado preservam seus comportamentos. Sem pausa de relógio, mudança de vez ou nova regra.
+- Nos oito duelos, perda temporária em sala Supabase não abre automaticamente o popup de encerramento. Saída explícita permanece distinta; resultado/revanche e transporte legado preservam seus comportamentos. A pausa dos duelos segue o contrato abaixo; os demais jogos e modos locais mantêm suas regras.
+
+### Pausa por desconexão nos oito duelos
+
+- Servidor comum em supabase/functions/_shared/duel-pause.mjs; metadados opcionais no checkpoint existente, sem SQL novo. Stop, Forca, Uno e modos locais não recebem esta pausa.
+- Trocar de aplicativo envia aviso away; quedas abruptas são reconhecidas após30s sem presença. Clientes de duelos confirmam presença a cada cerca de5s em primeiro plano. Se o aviso não chegar, vale a detecção de silêncio.
+- Servidor bloqueia jogadas, confirmações de frota e outras ações de partida durante a pausa. Mensagens sociais e recuperação continuam permitidas. A posição/mãos/frotas ficam preservadas.
+- Relógios de Entre Pontos/Naval e intervalo do par incorreto na Memória ficam suspensos. Na retomada, os prazos são deslocados pelo tempo pausado; um timeout sem confirmação de presença do outro navegador não dispara jogada automática. Interface mostra o tempo congelado.
+- Dialog Partida pausada usa os estilos existentes. Após60s de pausa, quem está conectado pode continuar esperando ou encerrar. Não há encerramento nem vitória automática pelo tempo; encerrar fecha a sala para ambos e não acrescenta pontos.
+- Voltar no mesmo perfil retoma quando os dois estiverem presentes. Pausa e prazo de espera também sobrevivem ao fechamento/recarga e à troca de líder. API valida o prazo, inclusive para clientes modificados.
 
 ## Apresentação e efeitos
 

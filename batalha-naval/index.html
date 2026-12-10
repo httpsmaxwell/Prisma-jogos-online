@@ -969,7 +969,7 @@ function updateTimerBar() {
     fill.classList.remove('warn');
     return;
   }
-  const remMs = Math.max(0, turnDeadline - Date.now());
+  const remMs = Math.max(0, cloud?.pause?.active ? cloud.pause.remainingMs : turnDeadline - Date.now());
   const ratio = Math.max(0, Math.min(1, remMs / (turnLimit * 1000)));
   fill.style.transform = `scaleX(${ratio})`;
   fill.classList.toggle('warn', remMs <= 5000);
@@ -991,7 +991,7 @@ function triggerAutoRandomShot() {
 
 setInterval(() => {
   if ($('screen-game').classList.contains('hide') || turnLimit <= 0 || over || turnDeadline <= 0 || timerPaused) return;
-  const rem = Math.max(0, Math.ceil((turnDeadline - Date.now()) / 1000));
+  const rem = Math.max(0, Math.ceil((cloud?.pause?.active ? cloud.pause.remainingMs : turnDeadline - Date.now()) / 1000));
   renderMeta();
   updateTimerBar();
 
@@ -1644,7 +1644,7 @@ function renderMeta() {
   const tag = mode === 'on' ? 'Online' : mode === 'ai' ? `Contra o computador · ${{easy:'Fácil',mid:'Médio',hard:'Difícil'}[level]})` : '2 jogadores';
   let timerHtml = '';
   if (turnLimit > 0) {
-    const rem = over || turnDeadline <= 0 ? 0 : Math.max(0, Math.ceil((turnDeadline - Date.now()) / 1000));
+    const rem = over || turnDeadline <= 0 ? 0 : Math.max(0, Math.ceil((cloud?.pause?.active ? cloud.pause.remainingMs : turnDeadline - Date.now()) / 1000));
     timerHtml = `<span class="tm${!over && rem > 0 && rem <= 5 ? ' warn' : ''}">⏱ ${rem}s</span>`;
   }
   $('game-meta').innerHTML = `10×10 • ${tag}${timerHtml}`;

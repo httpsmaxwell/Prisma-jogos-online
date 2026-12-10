@@ -45,3 +45,7 @@ Convites antigos do PeerJS não são convertidos. Após a migração, criar nova
 Funções dos oito clássicos publicadas e configuradas no Supabase real. Em cada jogo: criação, entrada de segundo participante, jogada, repetição idempotente, retomada do criador, RLS e erros de sala inexistente/ação inválida aprovados. Memória, Naval e Blackjack conferidos quanto a dados ocultos. Lobbies cancelados dos três jogos privados recusam entrada. Damas e Memória retomaram o mesmo estado após 48s sem presença do criador, com liderança transferida.
 
 64 testes existentes passaram, sem criar/editar testes. Agentes percorreram partidas/revanches dos oito motores. Sintaxe de 48 scripts/módulos e HTML visual preservado conferidos. Nenhum navegador foi usado nesta tarefa; aparelhos/redes diferentes e aceitação visual no site permanecem pendentes. Evidências em prisma-classicos-supabase/api.json e cancelamento-retomada.json na pasta de visualizações da sessão.
+
+## Pausa por desconexão — 2026-12-10
+
+Os oito endpoints importam o controle comum de pausa em supabase/functions/_shared/duel-pause.mjs. Qualquer alteração nele exige gerar/publicar os oito clássicos. Action away registra ausência temporária; sync/join do mesmo usuário confirma retorno. O comando finish-wait só encerra depois de60s de pausa e para quem está presente. Não usa tabelas novas. Campos opcionais duelPause/pause mantêm leitura de checkpoints anteriores. Ver contrato de relógios e detecção em padroes-prisma.md.

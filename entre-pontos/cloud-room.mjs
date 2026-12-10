@@ -51,7 +51,7 @@ export function connectCloudDuel(options={}){
   async function boot(){if(closed||starting)return;starting=true;let expired=false;const deadline=setTimeout(()=>{expired=true;for(const c of controllers)c.abort();connection(false);failure('Não foi possível entrar na sala. Confira sua conexão e tente novamente.');},25000);onStatus('Recuperando sua identificação…');try{
       client=await getPrismaSupabase();if(closed||expired)return;const auth=await session();if(closed||expired)return;if(saved?.identity?.id&&saved.identity.id!==auth.user.id){clearCloudSession(game,code);throw Error('A identificação anterior não está mais neste navegador. Volte ao menu e entre novamente pelo convite.');}identity={id:auth.user.id};onIdentity(identity);onRoom(code);
       onStatus(creating&&!started?'Criando sala persistente…':'Recuperando a sala…');const packet=await request(started?'sync':startupAction,null,startupId);if(closed||expired)return;apply(packet);if(closed)return;started=true;startupAction='sync';lastPresence=Date.now();await subscribe();
-      if(!timer)timer=setInterval(()=>{if(closed||document.hidden)return;if(Date.now()-lastPresence>(game==='entre-pontos'?2500:15000))void sync();else void pull().catch(()=>{});},2500);
+      if(!timer)timer=setInterval(()=>{if(closed||document.hidden)return;if(Date.now()-lastPresence>5000)void sync();else void pull().catch(()=>{});},2500);
     }catch(error){connection(false);failure(error.name==='AbortError'?'A conexão demorou. Confira a internet e tente reconectar.':error.message,!error.status||error.status>=500);}finally{clearTimeout(deadline);starting=false;void pump();}
   }
   async function pump(){
@@ -64,8 +64,8 @@ export function connectCloudDuel(options={}){
     finally{if(queue[0]===next)queue.shift();busy=false;void pump();}
   }
   const api={
-    get statusText(){return feedback.statusText;},get code(){return code;},get identity(){return identity;},get connected(){return connected;},get open(){return connected&&!closed;},cloud:true,get isLeader(){return leaderId===identity?.id;},
-    send(command){
+    get pause(){return feedback.pause;},get statusText(){return feedback.statusText;},get code(){return code;},get identity(){return identity;},get connected(){return connected;},get open(){return connected&&!closed&&!feedback.pause?.active;},cloud:true,get isLeader(){return leaderId===identity?.id;},
+    send(command){if(feedback.pause?.active&&!['signal','message','finish-wait'].includes(command?.type))return false;
       if(command?.t==='move')command={type:'move',c:command.c};
       if(['prisma-rematch-ready','again','rematch-req'].includes(command?.type)||command?.t==='rematch')command={type:'rematch'};
       if(command?.type==='sync-req'){api.resume();return true;}
@@ -81,5 +81,10 @@ export function connectCloudDuel(options={}){
   const resume=()=>{if(!document.hidden)api.resume();};
   addEventListener('online',resume);addEventListener('pageshow',resume);document.addEventListener('visibilitychange',resume);
   const close=api.close;api.close=()=>{removeEventListener('online',resume);removeEventListener('pageshow',resume);document.removeEventListener('visibilitychange',resume);close();};
+  feedback.bindPauseActions(command=>api.send(command));
+  let awayRequest=null;
+  const visibility=()=>{if(closed||!started)return;if(document.hidden){awayRequest=request('away',null,crypto.randomUUID(),{keepalive:true}).then(packet=>{if(document.hidden)apply(packet);}).catch(()=>{});}else{void Promise.resolve(awayRequest).finally(()=>{awayRequest=null;api.resume();});}};
+  document.addEventListener('visibilitychange',visibility);
+  const dispose=api.close;api.close=()=>{document.removeEventListener('visibilitychange',visibility);dispose();};
   void boot();return api;
 }

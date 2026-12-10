@@ -46,16 +46,21 @@ export function connectCloudBoard(options={}){
   async function boot(){if(closed||starting)return;starting=true;const deadline=setTimeout(()=>{for(const controller of controllers)controller.abort();connection(false);failure('A conexão demorou. Confira a internet e tente reconectar.');},25000);onStatus('Recuperando sua identificação…');try{
       client=await getPrismaSupabase();if(closed)return;const auth=await session();if(closed)return;if(saved?.identity?.id&&saved.identity.id!==auth.user.id){clearCloudSession(code);throw Error('A identificação anterior não está mais neste navegador. Volte ao menu e entre novamente pelo convite.');}identity={id:auth.user.id};onIdentity(identity);onRoom(code);
       onStatus(creating&&!started?'Criando sala persistente…':'Recuperando a sala…');const packet=await request(started?'sync':startupAction,null,startupId);if(closed)return;apply(packet);if(closed)return;started=true;startupAction='sync';lastPresence=Date.now();await subscribe();
-      if(!timer)timer=setInterval(()=>{if(closed||document.hidden)return;if(Date.now()-lastPresence>15000)void sync();else if(!realtime)void pull().catch(()=>{});},2500);
+      if(!timer)timer=setInterval(()=>{if(closed||document.hidden)return;if(Date.now()-lastPresence>5000)void sync();else if(!realtime)void pull().catch(()=>{});},2500);
     }catch(error){connection(false);failure(error.name==='AbortError'?'A conexão demorou. Confira a internet e tente reconectar.':error.message,!error.status||error.status>=500);}finally{clearTimeout(deadline);starting=false;}
   }
   async function pump(){if(closed||commandRunning||!queue.length)return;if(busy){setTimeout(()=>void pump(),100);return;}commandRunning=true;const next=queue[0];try{let packet;for(let attempt=0;attempt<2;attempt++){try{packet=await request('command',next.command,next.id);break;}catch(error){if(error.status||attempt===1)throw error;}}apply(packet);lastPresence=Date.now();}catch(error){if(!error.status||error.status>=500)connection(false);failure(error.name==='AbortError'?'Não recebi a confirmação. Reconecte para conferir a jogada salva.':error.message,!error.status||error.status>=500);}finally{queue.shift();commandRunning=false;if(!closed)void pump();}}
   const api={
-    get statusText(){return feedback.statusText;},get code(){return code;},get identity(){return identity;},get connected(){return connected;},get isLeader(){return leaderId===identity?.id;},
-    send(command){if(closed||!connected||queue.length>=40)return false;const signature=JSON.stringify(command);if(queue.some(item=>item.signature===signature))return true;queue.push({command:structuredClone(command),signature,id:crypto.randomUUID()});void pump();return true;},
+    get pause(){return feedback.pause;},get statusText(){return feedback.statusText;},get code(){return code;},get identity(){return identity;},get connected(){return connected;},get isLeader(){return leaderId===identity?.id;},
+    send(command){if(feedback.pause?.active&&!['signal','message','finish-wait'].includes(command?.type))return false;if(closed||!connected||queue.length>=40)return false;const signature=JSON.stringify(command);if(queue.some(item=>item.signature===signature))return true;queue.push({command:structuredClone(command),signature,id:crypto.randomUUID()});void pump();return true;},
     resume(){if(closed)return;if(!started)void boot();else void sync();},reconnect(){if(closed)return;if(!started)void boot();else void sync();},
     leave(){if(closed)return;const id=crypto.randomUUID();if(client&&identity)void request('leave',null,id,{keepalive:true}).catch(()=>{});api.close();clearCloudSession(code);},
     close(){if(closed)return;closed=true;feedback.disposeFeedback();queue.length=0;clearInterval(timer);timer=null;if(channel&&client)void client.removeChannel(channel);channel=null;realtime=false;connected=false;},
   };
+  feedback.bindPauseActions(command=>api.send(command));
+  let awayRequest=null;
+  const visibility=()=>{if(closed||!started)return;if(document.hidden){awayRequest=request('away',null,crypto.randomUUID(),{keepalive:true}).then(packet=>{if(document.hidden)apply(packet);}).catch(()=>{});}else{void Promise.resolve(awayRequest).finally(()=>{awayRequest=null;api.resume();});}};
+  document.addEventListener('visibilitychange',visibility);
+  const dispose=api.close;api.close=()=>{document.removeEventListener('visibilitychange',visibility);dispose();};
   void boot();return api;
 }

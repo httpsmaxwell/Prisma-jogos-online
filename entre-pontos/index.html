@@ -1163,6 +1163,7 @@ function connectPersistent(guest,restoring=null){
       if(v.phase==='closed'||v.removed){hostRoom.clear();roomReturn.clear();conn?.close();room=null;stopAutoFill();if(H){ui();$('msg').textContent='Seu amigo saiu da sala. Crie uma nova partida.';}return;}
       if(v.phase==='lobby'){$('lobby-status').textContent='Sala pronta';return;}
       room={p1:true};const d=v.data,key=v.roundKey+':'+d.moves+':'+JSON.stringify(v.ready);
+      turnDeadline=d.deadline;
       if(key===signature)return;signature=key;
       const changed=matchRoundKey!==v.roundKey,previous=score[0]+score[1];
       if(changed){window.PrismaMatch?.reset();clearFx();hist=[];streak=0;}
@@ -1330,7 +1331,7 @@ function renderMeta() {
   const ser2 = wins[0] + wins[1] ? ` • Série ${wins[0]}–${wins[1]}` : '';
   let timerHtml = '';
   if (online && turnDeadline > 0 && !over && room && room.p1) {
-    const rem = Math.max(0, Math.ceil((turnDeadline - Date.now()) / 1000));
+    const rem = Math.max(0, Math.ceil((conn?.pause?.active ? conn.pause.remainingMs : turnDeadline - Date.now()) / 1000));
     timerHtml = ` <span class="tm${rem <= 5 ? ' warn' : ''}">⏱ ${rem}s</span>`;
   }
   $('game-meta').innerHTML = `${n}×${n} • ${tag}${ser2}${timerHtml}`;
@@ -1338,7 +1339,7 @@ function renderMeta() {
 
 setInterval(() => {
   if ($('screen-game').classList.contains('hide') || !online || turnDeadline <= 0 || over || !room || !room.p1) return;
-  const rem = Math.max(0, Math.ceil((turnDeadline - Date.now()) / 1000));
+  const rem = Math.max(0, Math.ceil((conn?.pause?.active ? conn.pause.remainingMs : turnDeadline - Date.now()) / 1000));
   renderMeta();
   if (rem <= 5 && rem > 0 && rem !== lastWarnSec && myTurn()) {
     lastWarnSec = rem;

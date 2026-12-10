@@ -52,11 +52,16 @@ export function connectCloudTable(options={}){
   async function flush(){if(closed||busy||!queue.length)return;busy=true;const item=queue[0];try{let packet;for(let attempt=0;attempt<2;attempt++){try{packet=await request('command',item.command,item.id);break;}catch(error){if(error.status||attempt===1)throw error;}}apply(packet);lastPresence=Date.now();}catch(error){if(!error.status||error.status>=500)connection(false);failure(error.name==='AbortError'?'Não recebi a confirmação. Reconecte para conferir a jogada salva.':error.message,!error.status||error.status>=500);if(error.status===409)lastPresence=0;}finally{queue.shift();busy=false;if(queue.length)void flush();}}
   const visible=()=>{if(!document.hidden)api.resume();};globalThis.addEventListener('online',visible);globalThis.addEventListener('pageshow',visible);document.addEventListener('visibilitychange',visible);
   const api={
-    get statusText(){return feedback.statusText;},get code(){return code;},get identity(){return identity;},get connected(){return connected;},get isLeader(){return leaderId===identity?.id;},
-    send(command){if(closed||!connected||queue.length>30)return false;queue.push({command:{...command,revision},id:crypto.randomUUID()});void flush();return true;},
+    get pause(){return feedback.pause;},get statusText(){return feedback.statusText;},get code(){return code;},get identity(){return identity;},get connected(){return connected;},get isLeader(){return leaderId===identity?.id;},
+    send(command){if(feedback.pause?.active&&!['signal','message','finish-wait'].includes(command?.type))return false;if(closed||!connected||queue.length>30)return false;queue.push({command:{...command,revision},id:crypto.randomUUID()});void flush();return true;},
     resume(){if(closed)return;if(!started)void boot();else void sync();},reconnect(){if(closed)return;if(!started)void boot();else void sync();},
     leave(){if(closed)return;const id=crypto.randomUUID();if(client&&identity)void request('leave',null,id,{keepalive:true}).catch(()=>{});api.close();clearCloudSession(prefix,code);},
     close(){if(closed)return;closed=true;feedback.disposeFeedback();queue.length=0;globalThis.removeEventListener('online',visible);globalThis.removeEventListener('pageshow',visible);document.removeEventListener('visibilitychange',visible);clearInterval(timer);timer=null;if(channel&&client)void client.removeChannel(channel);channel=null;realtime=false;connected=false;},
   };
+  feedback.bindPauseActions(command=>api.send(command));
+  let awayRequest=null;
+  const visibility=()=>{if(closed||!started)return;if(document.hidden){awayRequest=request('away',null,crypto.randomUUID(),{keepalive:true}).then(packet=>{if(document.hidden)apply(packet);}).catch(()=>{});}else{void Promise.resolve(awayRequest).finally(()=>{awayRequest=null;api.resume();});}};
+  document.addEventListener('visibilitychange',visibility);
+  const dispose=api.close;api.close=()=>{document.removeEventListener('visibilitychange',visibility);dispose();};
   void boot();return api;
 }

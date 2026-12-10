@@ -1,6 +1,88 @@
 // @ts-nocheck
 // Gerado por node scripts/build-classic-functions.mjs. Não editar diretamente.
 
+// supabase/functions/_shared/duel-pause.mjs
+var DUEL_SILENCE_MS = 3e4;
+var DUEL_WAIT_MS = 6e4;
+function withDuelPause(original, { restore, saved, seen = {}, actor, action, now }) {
+  let engine = original;
+  const metadata = structuredClone(saved || {});
+  metadata.away = Array.isArray(metadata.away) ? metadata.away : [];
+  if (action === "away") {
+    if (!metadata.away.includes(actor)) metadata.away.push(actor);
+  } else if (action !== "leave") metadata.away = metadata.away.filter((id2) => id2 !== actor);
+  const contact = { ...seen };
+  if (action !== "leave" && action !== "away") contact[actor] = now;
+  let state = engine.checkpoint();
+  const participants = state.players.filter((player) => !player.left);
+  const active = participants.length === 2 && !["lobby", "result", "finished", "closed"].includes(state.phase) && !state.data?.over && !state.data?.g?.over && !state.data?.match?.round?.done;
+  const missing = active ? participants.filter((player) => metadata.away.includes(player.id) || Number.isFinite(contact[player.id]) && now - contact[player.id] >= DUEL_SILENCE_MS) : [];
+  const clockKeys = ["deadline", "unlockAt"];
+  if (missing.length) {
+    if (!metadata.active) {
+      let since = Math.min(...missing.map((player) => metadata.away.includes(player.id) ? now : contact[player.id] + DUEL_SILENCE_MS));
+      if (state.data?.deadline > 0 && state.data.deadline <= since)
+        since = Math.min(since, ...missing.map((player) => contact[player.id] ?? since));
+      metadata.since = since;
+    }
+    metadata.active = true;
+    metadata.missingIds = missing.map((player) => player.id);
+  } else {
+    if (metadata.active && active) {
+      const delay = Math.max(0, now - metadata.since);
+      for (const key of clockKeys) if (state.data?.[key] > 0) state.data[key] += delay;
+      engine = restore(state);
+    }
+    metadata.active = false;
+    metadata.missingIds = [];
+  }
+  const effectiveTime = (time) => {
+    if (metadata.active) return Math.min(time, metadata.since);
+    const deadline = engine.checkpoint().data?.deadline;
+    if (active && deadline > 0 && deadline <= time && participants.some((player) => (contact[player.id] ?? 0) < deadline)) return deadline - 1;
+    return time;
+  };
+  return {
+    checkpoint: () => ({ ...engine.checkpoint(), duelPause: structuredClone(metadata) }),
+    migrateLeader: (...args) => engine.migrateLeader(...args),
+    tick(time) {
+      engine.tick?.(effectiveTime(time));
+    },
+    dispatch(id2, command, time = now) {
+      if (command.type === "finish-wait") {
+        const self = engine.checkpoint().players.find((player) => player.id === id2 && !player.left);
+        if (!self || !metadata.active || metadata.missingIds.includes(id2) || time < metadata.since + DUEL_WAIT_MS)
+          return { ok: false, error: "Aguarde o prazo de reconexão antes de encerrar a partida." };
+        const ended = engine.checkpoint();
+        ended.phase = "closed";
+        ended.players.forEach((player) => {
+          player.left = true;
+          player.online = false;
+        });
+        engine = restore(ended);
+        metadata.active = false;
+        metadata.finished = true;
+        return { ok: true };
+      }
+      if (metadata.active && !["join", "presence", "leave", "signal", "message", "tick"].includes(command.type))
+        return { ok: false, error: "Partida pausada. Aguarde seu amigo voltar." };
+      return engine.dispatch(id2, command, effectiveTime(time));
+    },
+    view(id2, time = now) {
+      const view = engine.view(id2, effectiveTime(time));
+      return { ...view, pause: {
+        active: Boolean(metadata.active),
+        finished: Boolean(metadata.finished),
+        since: metadata.since || null,
+        waitUntil: metadata.active ? metadata.since + DUEL_WAIT_MS : null,
+        remainingMs: metadata.active ? Math.max(0, (engine.checkpoint().data?.deadline || 0) - metadata.since) : null,
+        missingIds: metadata.missingIds || [],
+        now: time
+      } };
+    }
+  };
+}
+
 // jogo-da-velha/game.mjs
 var lines = [
   [0, 1, 2],
@@ -247,7 +329,7 @@ async function handleDuelRequest(request, env2) {
     } catch {
       return reply({ error: "Ação inválida." }, 400);
     }
-    if (!["create", "join", "sync", "command", "leave"].includes(input?.action) || !/^pontinhos-[a-z0-9]{7}$/.test(input.code || "")) return reply({ error: "Confira o código da sala." }, 400);
+    if (!["create", "join", "sync", "command", "leave", "away"].includes(input?.action) || !/^pontinhos-[a-z0-9]{7}$/.test(input.code || "")) return reply({ error: "Confira o código da sala." }, 400);
     if (input.action !== "sync" && !validId(input.requestId)) return reply({ error: "Identificador da ação inválido." }, 400);
     const code = input.code, actor = user.id, name = String(input.name || "Jogador").trim().slice(0, 20) || "Jogador";
     const roomRoute = "/rest/v1/prisma_rooms?code=eq." + code + "&select=*";
@@ -271,6 +353,7 @@ async function handleDuelRequest(request, env2) {
       }
       let engine = input.action === "create" ? createUno({ leader: { id: actor, name }, config: input.config, now: time }) : restoreUno(row.state);
       if (row && row.game !== "entre-pontos") return reply({ error: "A sala pertence a outro jogo." }, 400);
+      engine = withDuelPause(engine, { restore: restoreUno, saved: row?.state?.duelPause, seen: row?.last_seen, actor, action: input.action, now: time });
       let state = engine.checkpoint(), self = state.players.find((p) => p.id === actor), seen = { ...row?.last_seen || {} };
       if (!["create", "join"].includes(input.action) && (!self || self.left)) return reply({ error: "Você não participa desta partida. Entre pelo convite novamente." }, 403);
       if (input.action === "join") {
@@ -295,7 +378,7 @@ async function handleDuelRequest(request, env2) {
       }
       if (input.action === "command") {
         const source = input.command;
-        const fields = { move: ["index", "c", "e", "roundKey"], rematch: ["roundKey"], signal: ["packet"] };
+        const fields = { "finish-wait": [], move: ["index", "c", "e", "roundKey"], rematch: ["roundKey"], signal: ["packet"] };
         if (!source || !Object.hasOwn(fields, source.type)) return reply({ error: "Ação não permitida." }, 400);
         const command = { type: source.type };
         for (const key of ["matchId", "roundId", "round", ...fields[source.type]]) if (Object.hasOwn(source, key)) command[key] = source[key];
@@ -312,7 +395,7 @@ async function handleDuelRequest(request, env2) {
         }
       }
       state = engine.checkpoint();
-      const views = state.players.map((p) => ({ user_id: p.id, view: p.left ? { removed: true, players: [], phase: state.phase, version: state.version, now: time } : engine.view(p.id, time) }));
+      const views = state.players.map((p) => ({ user_id: p.id, view: p.left ? { removed: true, players: [], phase: state.phase, version: state.version, now: time, pause: engine.view(p.id, time)?.pause } : engine.view(p.id, time) }));
       const outcome = await api("/rest/v1/rpc/prisma_commit_room", { method: "POST", body: { p_code: code, p_expected: row?.version ?? -1, p_game: "entre-pontos", p_actor: actor, p_state: state, p_seen: seen, p_views: views, p_request: input.action === "sync" ? null : input.requestId } });
       if (outcome === "conflict") continue;
       if (outcome === "missing") return reply({ error: "A sala expirou ou foi encerrada." }, 410);

@@ -1,0 +1,70 @@
+export const DUEL_SILENCE_MS = 30000;
+export const DUEL_WAIT_MS = 60000;
+
+// Metadados opcionais no mesmo checkpoint: funciona também em salas já abertas.
+export function withDuelPause(original, {restore, saved, seen = {}, actor, action, now}) {
+  let engine = original;
+  const metadata = structuredClone(saved || {});
+  metadata.away = Array.isArray(metadata.away) ? metadata.away : [];
+  if (action === 'away') { if (!metadata.away.includes(actor)) metadata.away.push(actor); }
+  else if (action !== 'leave') metadata.away = metadata.away.filter(id => id !== actor);
+  const contact = {...seen};
+  if (action !== 'leave' && action !== 'away') contact[actor] = now;
+  let state = engine.checkpoint();
+  const participants = state.players.filter(player => !player.left);
+  const active = participants.length === 2 && !['lobby','result','finished','closed'].includes(state.phase) &&
+    !state.data?.over && !state.data?.g?.over && !state.data?.match?.round?.done;
+  const missing = active ? participants.filter(player => metadata.away.includes(player.id) ||
+    (Number.isFinite(contact[player.id]) && now - contact[player.id] >= DUEL_SILENCE_MS)) : [];
+  const clockKeys = ['deadline','unlockAt'];
+  if (missing.length) {
+    if (!metadata.active) {
+      let since = Math.min(...missing.map(player => metadata.away.includes(player.id) ? now : contact[player.id] + DUEL_SILENCE_MS));
+      // Um relógio vencido sem confirmação do outro navegador não pode disparar
+      // uma jogada automática antes de a ausência ser detectada.
+      if (state.data?.deadline > 0 && state.data.deadline <= since)
+        since = Math.min(since, ...missing.map(player => contact[player.id] ?? since));
+      metadata.since = since;
+    }
+    metadata.active = true; metadata.missingIds = missing.map(player => player.id);
+  } else {
+    if (metadata.active && active) {
+      const delay = Math.max(0, now - metadata.since);
+      for (const key of clockKeys) if (state.data?.[key] > 0) state.data[key] += delay;
+      engine = restore(state);
+    }
+    metadata.active = false; metadata.missingIds = [];
+  }
+  const effectiveTime = time => {
+    if (metadata.active) return Math.min(time, metadata.since);
+    const deadline = engine.checkpoint().data?.deadline;
+    if (active && deadline > 0 && deadline <= time && participants.some(player => (contact[player.id] ?? 0) < deadline)) return deadline - 1;
+    return time;
+  };
+  return {
+    checkpoint: () => ({...engine.checkpoint(), duelPause: structuredClone(metadata)}),
+    migrateLeader: (...args) => engine.migrateLeader(...args),
+    tick(time) { engine.tick?.(effectiveTime(time)); },
+    dispatch(id, command, time = now) {
+      if (command.type === 'finish-wait') {
+        const self = engine.checkpoint().players.find(player => player.id === id && !player.left);
+        if (!self || !metadata.active || metadata.missingIds.includes(id) || time < metadata.since + DUEL_WAIT_MS)
+          return {ok:false,error:'Aguarde o prazo de reconexão antes de encerrar a partida.'};
+        const ended = engine.checkpoint(); ended.phase = 'closed';
+        ended.players.forEach(player => { player.left = true; player.online = false; });
+        engine = restore(ended); metadata.active = false; metadata.finished = true;
+        return {ok:true};
+      }
+      if (metadata.active && !['join','presence','leave','signal','message','tick'].includes(command.type))
+        return {ok:false,error:'Partida pausada. Aguarde seu amigo voltar.'};
+      return engine.dispatch(id, command, effectiveTime(time));
+    },
+    view(id, time = now) {
+      const view = engine.view(id, effectiveTime(time));
+      return {...view, pause: {active:Boolean(metadata.active), finished:Boolean(metadata.finished),
+        since:metadata.since || null, waitUntil:metadata.active ? metadata.since + DUEL_WAIT_MS : null,
+        remainingMs:metadata.active ? Math.max(0, (engine.checkpoint().data?.deadline || 0) - metadata.since) : null,
+        missingIds:metadata.missingIds || [], now:time}};
+    },
+  };
+}

@@ -1,3 +1,4 @@
+import {createDuelPauseDialog} from './prisma-duel-pause.mjs';
 // Apresentação de presença; não muda a vez, a liderança ou as regras da partida.
 export function playerPresenceLabel(player) {
   return player?.left ? 'Saiu da partida' : player?.online === false ? 'Ausente temporariamente' : 'Conectado';
@@ -9,6 +10,8 @@ export function withConnectionFeedback(options, {
 } = {}) {
   let closed = false, timer = null, pending = '', shown = false;
   let connected = false, ready = false, selfId = null, players = [];
+  let pause = null;
+  const pauseDialog = createDuelPauseDialog(page);
   const reconnecting = 'Reconectando… Sua sala continua salva.';
   const clear = () => { if (timer !== null) cancel(timer); timer = null; pending = ''; };
   const arm = () => {
@@ -26,8 +29,11 @@ export function withConnectionFeedback(options, {
   page?.addEventListener?.('visibilitychange', visible);
   return {
     ...options,
+    get pause() { return pause; },
+    bindPauseActions(send) { pauseDialog.bind(send); },
     get statusText() {
       if (!connected && ready) return reconnecting;
+      if (pause?.active) return 'Partida pausada. Aguardando seu amigo voltar.';
       const others = players.filter(player => player.id !== selfId);
       if (others.some(player => player.left)) return 'Seu amigo saiu da partida.';
       if (others.some(player => player.online === false)) return 'Seu amigo está ausente temporariamente. A sala continua salva.';
@@ -35,9 +41,12 @@ export function withConnectionFeedback(options, {
     },
     onIdentity(identity) { selfId = identity?.id; options.onIdentity?.(identity); },
     onState(view) {
-      ready = true; players = view.players || [];
+      const wasPaused = Boolean(pause?.active);
+      ready = true; players = view.players || []; pause = view.pause || null;
+      pauseDialog.update(pause, selfId);
       if (!closed) globalThis.window?.PrismaParty?.presence?.(players, selfId);
       options.onState?.(view);
+      if (!closed && connected && wasPaused !== Boolean(pause?.active)) options.onConnection?.(connected);
     },
     onConnection(value) { connected = Boolean(value); options.onConnection?.(value); },
     onError(message, {transient = false} = {}) {
@@ -49,6 +58,6 @@ export function withConnectionFeedback(options, {
       options.onStatus?.(reconnecting); arm();
     },
     onRecovered() { if (closed) return; clear(); shown = false; options.onRecovered?.(); },
-    disposeFeedback() { closed = true; clear(); page?.removeEventListener?.('visibilitychange', visible); },
+    disposeFeedback() { closed = true; clear(); pauseDialog.dispose(); page?.removeEventListener?.('visibilitychange', visible); },
   };
 }

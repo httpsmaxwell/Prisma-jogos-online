@@ -1,3 +1,4 @@
+import {withDuelPause} from '../_shared/duel-pause.mjs';
 import {createDuel,restoreDuel} from '../../../entre-pontos/cloud-engine.mjs';
 // Fonte do serviço persistente. Compilada junto do motor pelo script de empacotamento.
 export async function handleDuelRequest(request, env) {
@@ -26,7 +27,7 @@ export async function handleDuelRequest(request, env) {
     if(!validId(user?.id))return reply({error:'Identificação inválida.'},401);
     const text=await request.text();if(text.length>16000)return reply({error:'Ação muito grande.'},413);
     let input;try{input=JSON.parse(text);}catch{return reply({error:'Ação inválida.'},400);}
-    if(!['create','join','sync','command','leave'].includes(input?.action)||!/^connect-[a-z0-9]{7}$/.test(input.code||''))return reply({error:'Confira o código da sala.'},400);
+    if(!['create','join','sync','command','leave','away'].includes(input?.action)||!/^connect-[a-z0-9]{7}$/.test(input.code||''))return reply({error:'Confira o código da sala.'},400);
     if(input.action!=='sync'&&!validId(input.requestId))return reply({error:'Identificador da ação inválido.'},400);
     const code=input.code,actor=user.id,name=String(input.name||'Jogador').trim().slice(0,20)||'Jogador';
     const roomRoute='/rest/v1/prisma_rooms?code=eq.'+code+'&select=*';
@@ -43,6 +44,7 @@ export async function handleDuelRequest(request, env) {
       if(row&&input.action!=='sync'&&input.action!=='create'){const receipts=await api('/rest/v1/prisma_room_requests?room_code=eq.'+code+'&request_id=eq.'+input.requestId+'&user_id=eq.'+actor+'&select=request_id');if(receipts?.length)return responseView();}
       let engine=input.action==='create'?createUno({leader:{id:actor,name},config:input.config,now:time}):restoreUno(row.state);
       if(row&&row.game!=='connect-four')return reply({error:'A sala pertence a outro jogo.'},400);
+      engine=withDuelPause(engine,{restore:restoreUno,saved:row?.state?.duelPause,seen:row?.last_seen,actor,action:input.action,now:time});
       let state=engine.checkpoint(),self=state.players.find(p=>p.id===actor),seen={...(row?.last_seen||{})};
       if(!['create','join'].includes(input.action)&&(!self||self.left))return reply({error:'Você não participa desta partida. Entre pelo convite novamente.'},403);
       if(input.action==='join'){
@@ -65,7 +67,7 @@ export async function handleDuelRequest(request, env) {
       if(!owner||owner.left||!owner.online){const next=state.players.find(p=>p.online&&!p.left);if(next)engine.migrateLeader(next.id,time);}
       if(input.action==='command'){
         const source=input.command;
-        const fields={move:['index','c','e','roundKey'],rematch:['roundKey'],signal:['packet']};
+        const fields={'finish-wait':[],move:['index','c','e','roundKey'],rematch:['roundKey'],signal:['packet']};
         if(!source||!Object.hasOwn(fields,source.type))return reply({error:'Ação não permitida.'},400);
         const command={type:source.type};
         for(const key of ['matchId','roundId','round',...fields[source.type]])if(Object.hasOwn(source,key))command[key]=source[key];
@@ -78,7 +80,7 @@ export async function handleDuelRequest(request, env) {
         if(leader?.left){const next=old.players.find(p=>p.online&&!p.left);if(next)engine.migrateLeader(next.id,time);}
       }
       state=engine.checkpoint();
-      const views=state.players.map(p=>({user_id:p.id,view:p.left?{removed:true,players:[],phase:state.phase,version:state.version,now:time}:engine.view(p.id,time)}));
+      const views=state.players.map(p=>({user_id:p.id,view:p.left?{removed:true,players:[],phase:state.phase,version:state.version,now:time,pause:engine.view(p.id,time)?.pause}:engine.view(p.id,time)}));
       const outcome=await api('/rest/v1/rpc/prisma_commit_room',{method:'POST',body:{p_code:code,p_expected:row?.version??-1,p_game:'connect-four',p_actor:actor,p_state:state,p_seen:seen,p_views:views,p_request:input.action==='sync'?null:input.requestId}});
       if(outcome==='conflict')continue;
       if(outcome==='missing')return reply({error:'A sala expirou ou foi encerrada.'},410);
