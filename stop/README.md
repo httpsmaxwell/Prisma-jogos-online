@@ -21,7 +21,7 @@ O líder inicia a partida quando há participantes conectados suficientes. Cada 
 
 ## Telas e apresentação
 
-A criação reúne nome e configuração antes da sala de convites. O lobby apresenta participantes e resumo das regras; o líder pode abrir a configuração separadamente e voltar sem desconectar o grupo. Na partida, os campos ficam em duas colunas também no celular, com rótulos completos, cabeçalho compacto, progresso recolhido e STOP acessível junto ao rodapé.
+A criação reúne nome e configuração antes da sala de convites. O lobby apresenta participantes e resumo das regras; o líder pode abrir a configuração separadamente e voltar sem desconectar o grupo. Na partida, os campos ficam em duas colunas também no celular, com rótulos completos e inputs alinhados. Azul discreto indica preenchimento. A barra STOP compacta fica junto ao rodapé, com sua reserva de espaço no fim da tela. Progresso e avisos de desconto ficam próximos do formulário, no fluxo normal. O aviso distingue desconto confirmado de envio pendente.
 
 Na revisão geral, todas as categorias aparecem juntas em blocos compactos. Cada linha mostra jogador, resposta, pontos e situação. Tocar na resposta de outra pessoa permite escolher Acho que não vale para abrir a votação Vale/Não vale. Respostas vazias ou com letra errada ficam identificadas automaticamente. Amarelo destaca as respostas em votação. Nós e painéis estáveis preservam o foco durante atualizações. O líder usa Confirmar pontos ao terminar a conferência, sem limite de tempo. Ao encerrar, o placar aparece primeiro e a visão geral fica recolhida em Conferir respostas, com leitura dos pontos confirmados.
 

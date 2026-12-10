@@ -22,6 +22,7 @@ let room = null, model = null, identity = null, code = '', connected = false, co
 let offset = 0, fieldKey = '', ownKey = '', draft = null, fieldMap = new Map();
 let pendingAudits = [], unseenOutings = 0, expiredOutings = 0, flushTimer = null, finalKey = '';
 let lastAttempt = null;
+let penaltyDetails = {key:'',expired:0};
 let endingTimer=null,popupTimer=null,celebration=null,finalShown=false;
 let lastConfig = '', lastEvent = '', reconnectNotice = '', sessionGeneration = 0;
 let rosterSignature='', progressSignature='';
@@ -53,7 +54,7 @@ function notice(message,warning = false) {
 }
 function persistOwn() {
   if (!ownKey) return;
-  const saved = storage.write(ownKey,{draft,audits:pendingAudits,unseenOutings,expiredOutings,away:visibility.away});
+  const saved = storage.write(ownKey,{draft,audits:pendingAudits,unseenOutings,expiredOutings,penaltyDetails,away:visibility.away});
   if (!saved && draft && writing()) text('draft-status','O navegador bloqueou o armazenamento local. Mantenha esta página aberta para preservar suas respostas.');
 }
 function loadOwn() {
@@ -66,6 +67,7 @@ function loadOwn() {
   pendingAudits = Array.isArray(saved.audits) ? saved.audits.filter(audit => typeof audit?.eventId === 'string') : [];
   unseenOutings = Number.isSafeInteger(saved.unseenOutings) ? saved.unseenOutings : 0;
   expiredOutings = Number.isSafeInteger(saved.expiredOutings) ? saved.expiredOutings : 0;
+  penaltyDetails = typeof saved.penaltyDetails?.key==='string' && Number.isSafeInteger(saved.penaltyDetails.expired) && saved.penaltyDetails.expired>=0 ? saved.penaltyDetails : {key:draft?.key || '',expired:expiredOutings};
   visibility.restore(saved.away);
 }
 function command(type,extra = {}) {
@@ -84,11 +86,11 @@ function flush() {
   pendingAudits = pendingAudits.filter(audit => {
     if (audit.key !== key) { stale = true; expiredOutings++; return false; }
     if (acknowledgements.has(audit.eventId)) return false;
-    if (!['writing','review'].includes(model.phase)) { stale = true; expiredOutings++; return false; }
+    if (!['writing','review'].includes(model.phase)) { stale = true; expiredOutings++;penaltyDetails.expired++;return false; }
     auditCommand(audit);
     return true;
   });
-  if (stale) notice('Uma saída foi registrada enquanto você estava fora, mas a revisão já havia terminado ao reconectar. Esse desconto não pôde ser recuperado com segurança.',true);
+  if(stale)renderPenaltyStatus();
   if (writing() && draft?.key === key && draft.revision > (model.ownRevision || 0)) {
     command('draft',{answers:{...draft.answers},revision:draft.revision,salt:draft.salt});
   }
@@ -96,16 +98,36 @@ function flush() {
   renderDraftStatus();
 }
 function renderDraftStatus() {
-  if (!model || model.phase !== 'writing') return;
+  const visible=model?.phase==='writing';
+  $('draft-status').hidden=!visible;
+  renderPenaltyStatus();
+  if(!visible)return;
   const pending = draft?.key === roundKey(model) && draft.revision > (model.ownRevision || 0);
   text('draft-status',!connected ? 'Sem conexão. Suas respostas ficam neste aparelho até reconectar, enquanto a rodada estiver aberta.'
     : model.ownRecoveryPending ? 'Recuperando suas respostas privadas após a troca de líder…'
     : pending ? 'Enviando suas respostas…' : 'Suas respostas estão salvas na sala. Os adversários veem apenas seu progresso.');
 }
+function renderPenaltyStatus() {
+  const visible=Boolean(model&&identity&&['writing','review','results','finished'].includes(model.phase));
+  const parts=[];
+  if(visible){
+    const key=roundKey(model);
+    const confirmed=Math.max(0,Number(me()?.roundPenalty)||0);
+    const accepted=new Set(model.ownOutingIds || []);
+    const pending=new Set(pendingAudits.filter(audit=>audit.key===key&&!accepted.has(audit.eventId)).map(audit=>audit.eventId)).size;
+    if(confirmed)parts.push('Desconto nesta rodada: −'+confirmed+' pontos por saída da tela.');
+    if(pending)parts.push('−'+(pending*2)+' pontos por saída aguardando confirmação.');
+    if(penaltyDetails.key===key&&penaltyDetails.expired)parts.push('Há desconto por saída que não foi confirmado antes do fim da revisão.');
+  }
+  text('penalty-status',parts.join(' '));
+  $('penalty-status').hidden=!parts.length;
+  $('writing-status').hidden=!visible||(!parts.length&&model.phase!=='writing');
+}
 function reconcileOwn() {
   if (!model || !identity) return;
   loadOwn();
   const key = roundKey(model);
+  if(penaltyDetails.key!==key)penaltyDetails={key,expired:0};
   const revision = Number.isSafeInteger(model.ownRevision) ? model.ownRevision : 0;
   if (draft?.key !== key || (!model.ownRecoveryPending && revision >= (draft?.revision || 0))) {
     draft = {key,revision,answers:{...(model.ownAnswers || {})},salt:model.ownSalt || (draft?.key===key && draft.salt) || crypto.randomUUID()};
@@ -196,6 +218,7 @@ function connect(name,roomCode = '',saved = null) {
 function render() {
   if(!model || !identity)return;
   if(renderPhase!==model.phase){if(!$('notice').classList.contains('warning'))notice('');renderPhase=model.phase;}
+  $('game').classList.toggle('is-writing',model.phase==='writing');
   const inLobby=model.phase==='lobby';
   const drawing=model.phase==='drawing';
   if(editingSettings && (!inLobby || !leader())){editingSettings=false;savingConfig=null;notice('A sala mudou de etapa ou de líder. A configuração foi fechada.');}
@@ -526,7 +549,7 @@ function updateClock() {
   if(active){
     const unlock=Math.max(0,Math.ceil((model.stopUnlockAt-now())/1000));
     $('stop').disabled=!connected || unlock>0 || remaining<=0;
-    text('stop-hint',remaining<=0?'Tempo encerrado. Aguardando sincronização.':unlock?'Liberado em '+unlock+'s':'Qualquer pessoa pode encerrar a rodada.');
+    text('stop-hint',remaining<=0?'Tempo encerrado. Aguardando sincronização.':unlock?'Liberado em '+unlock+'s':'Encerrar rodada');
     if(remaining<=0)for(const input of fieldMap.values())input.disabled=true;
     text('round-message',remaining<=0?'Tempo encerrado. Suas respostas estão bloqueadas.':'Use a letra '+model.letter+' no início de cada resposta.');
   }else{
@@ -540,7 +563,7 @@ function recordOuting() { visibility.hide(); }
 function queueOuting() {
   unseenOutings++;
   const audit={eventId:crypto.randomUUID(),key:roundKey(model),round:model.round,matchId:model.matchId,roundId:model.roundId,at:now()};
-  pendingAudits.push(audit);persistOwn();
+  pendingAudits.push(audit);persistOwn();renderPenaltyStatus();
   // Send directly on pagehide too; retries keep the same eventId, so the authority only charges once.
   if(connected)auditCommand(audit);
   flush();
@@ -554,8 +577,7 @@ function returned() {
   updateClock();
 }
 function notifyReturn() {
-  if(expiredOutings)notice('Saída detectada enquanto você estava fora. A revisão terminou antes da sincronização e '+expiredOutings+' desconto(s) não puderam ser recuperados.',true);
-  else if(unseenOutings)notice('Saídas: '+unseenOutings+' · desconto de '+(unseenOutings*2)+' pontos'+(connected?'.':' · envio pendente.'),true);
+  renderPenaltyStatus();
   unseenOutings=expiredOutings=0;persistOwn();flush();
 }
 function leaveSession(leave=true) {
@@ -569,6 +591,8 @@ function leaveSession(leave=true) {
   if(!leave)pendingAudits=[];
   if(code && !preserve)clearStopSession(code);
   if(ownKey && !preserve && !pendingAudits.length)storage.remove(ownKey);
+  $('game').classList.remove('is-writing');
+  penaltyDetails={key:'',expired:0};text('penalty-status','');$('penalty-status').hidden=true;$('draft-status').hidden=true;$('writing-status').hidden=true;
   ownKey='';code='';draft=null;fieldMap=new Map();fieldKey='';pendingAudits=[];visibility.restore(false);unseenOutings=expiredOutings=0;
   $('answer-fields').replaceChildren();$('review-categories').replaceChildren();
   for(const id of ['exit-dialog','result-dialog'])if($(id).open)$(id).close();
