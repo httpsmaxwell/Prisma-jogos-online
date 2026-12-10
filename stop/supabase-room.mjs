@@ -9,7 +9,7 @@ export function readCloudSession(code=''){
 export function clearCloudSession(code){try{localStorage.removeItem(KEY+code);if(localStorage.getItem(KEY+'last')===code)localStorage.removeItem(KEY+'last');}catch{}}
 export function connectCloudStop(options={}){
   const feedback=withConnectionFeedback(options);
-  const {onState=noop,onStatus=noop,onError=noop,onRoom=noop,onIdentity=noop,onConnection=noop,onRecovered=noop,onSession=noop}=feedback;
+  const {onState=noop,onStatus=noop,onError=noop,onRoom=noop,onIdentity=noop,onConnection=noop,onRecovered=noop,onSession=noop,onUnavailable=noop}=feedback;
   const saved=options.saved||null,creating=!options.roomCode&&!saved?.code;
   const code=options.roomCode||saved?.code||('stop-'+crypto.randomUUID().replaceAll('-','').slice(0,7));
   let name=String(options.name||saved?.name||'Jogador').trim().slice(0,20)||'Jogador';
@@ -47,7 +47,12 @@ export function connectCloudStop(options={}){
       client=await bounded(getPrismaSupabase());if(closed)return;const auth=await bounded(session());if(closed)return;if(saved?.identity?.id&&saved.identity.id!==auth.user.id){clearCloudSession(code);throw Error('A identificação anterior não está mais neste navegador. Volte ao menu e entre novamente pelo convite.');}identity={id:auth.user.id};onIdentity(identity);onRoom(code);
       onStatus(creating&&!started?'Criando sala persistente…':'Recuperando a sala…');const packet=await bounded(request(started?'sync':startupAction,null,startupId,{startupSignal:attempt.signal}));if(closed)return;apply(packet);if(closed)return;started=true;startupAction='sync';lastPresence=Date.now();await subscribe();
       if(!timer)timer=setInterval(()=>{if(closed||document.hidden)return;if(Date.now()-lastPresence>2000)void sync();else if(!realtime)void pull().catch(()=>{});},2500);
-    }catch(error){connection(false);failure(error.name==='AbortError'?'A conexão demorou. Confira a internet e tente reconectar.':error.message,!error.status||error.status>=500);}finally{clearTimeout(deadline);starting=false;}
+    }catch(error){
+      if(!closed&&[404,410].includes(error.status)){
+        clearCloudSession(code);api.close();onUnavailable(error.message);return;
+      }
+      connection(false);failure(error.name==='AbortError'?'A conexão demorou. Confira a internet e tente reconectar.':error.message,!error.status||error.status>=500);
+    }finally{clearTimeout(deadline);starting=false;}
   }
   async function pump(){if(closed||commandRunning||!queue.length)return;if(busy){setTimeout(()=>void pump(),100);return;}commandRunning=true;const next=queue[0];try{let packet;for(let i=0;i<2;i++){try{packet=await request('command',next.command,next.id);break;}catch(e){if(e.status||i===1)throw e;}}apply(packet);lastPresence=Date.now();}catch(error){if(!error.status||error.status>=500)connection(false);failure(error.name==='AbortError'?'Não recebi confirmação. Reconecte para conferir o progresso salvo.':error.message,!error.status||error.status>=500);}finally{queue.shift();if(next.command.type==='draft'&&!closed)await new Promise(resolve=>setTimeout(resolve,850));commandRunning=false;if(!closed)void pump();}}
   function away(){

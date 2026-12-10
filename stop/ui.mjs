@@ -163,6 +163,10 @@ function connect(name,roomCode = '',saved = null) {
       if (!document.hidden && visibility.away) returned();
     },
     onRecovered(){if(generation===sessionGeneration)connectionRecovered();},
+    onUnavailable(message) {
+      if(generation!==sessionGeneration)return;
+      leaveSession(false);lastAttempt=null;show('menu');notice(message,true);
+    },
     onStatus(message) { if(generation===sessionGeneration) {reconnectNotice=message;text('connection-status',connected && !message.startsWith('Um jogador')?'':message);} },
     onError(message) {
       if(generation!==sessionGeneration)return;
@@ -653,8 +657,8 @@ addEventListener('online',()=>room?.reconnect());
 setInterval(updateClock,250);
 setInterval(()=>{if(connected && (pendingAudits.length || writing()))flush();},2000);
 const invited=location.hash.slice(1).toLowerCase();
-const saved=readStopSession(/^stop-[a-z0-9]{7}$/.test(invited)?invited:undefined);
-if(saved?.code && (!invited || saved.code===invited))connect(saved.name || remembered,saved.code,saved);
+const saved=/^stop-[a-z0-9]{7}$/.test(invited)?readStopSession(invited):null;
+if(saved?.code===invited)connect(saved.name || remembered,saved.code,saved);
 else if(/^stop-[a-z0-9]{7}$/.test(invited))openJoin(invited);
 document.documentElement.classList.remove('stop-invite');
 initNavigation();

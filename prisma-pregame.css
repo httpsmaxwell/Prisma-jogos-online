@@ -15,7 +15,7 @@
 
 /* Entrada única por tela visível. Atualizar o conteúdo do lobby não reinicia o efeito. */
 :root {
-  --prisma-ui-time: 180ms;
+  --prisma-ui-time: 380ms;
   --prisma-ui-ease: cubic-bezier(.22, 1, .36, 1);
 }
 @keyframes prisma-screen-enter {
@@ -38,6 +38,7 @@
 .prisma-pregame > .back,
 .prisma-pregame > .ghost { min-height: 44px; }
 .prisma-pregame .theme-toggle { min-height: 44px; min-width: 44px; }
+.prisma-pregame a.back { text-decoration: none; }
 .prisma-pregame button.lk { min-height: 44px; }
 .prisma-lobby h1,
 .prisma-lobby .prisma-lobby-title,
@@ -184,9 +185,37 @@
   font: 650 1rem/1.4 system-ui, sans-serif;
   text-align: center;
 }
+.prisma-loading-mark { width: 96px; height: 80px; margin: 0 auto 20px; overflow: visible; }
+.prisma-loading-outline { stroke-dasharray: 205; animation: prisma-draw 2.4s ease-in-out infinite; }
+.prisma-loading-beam { stroke-width: 3; stroke-linecap: round; animation: prisma-light 2.4s ease-in-out infinite; }
+.prisma-loading-beam-blue { stroke: var(--p1, #2563eb); }
+.prisma-loading-beam-yellow { stroke: #b87800; animation-delay: .18s; }
+.prisma-loading-beam-red { stroke: var(--p2, #dc2626); animation-delay: .36s; }
+@keyframes prisma-draw { 0%, 100% { stroke-dashoffset: 205; opacity: .5; } 45%, 75% { stroke-dashoffset: 0; opacity: 1; } }
+@keyframes prisma-light { 0%, 20%, 100% { opacity: .2; } 50%, 75% { opacity: 1; } }
+.prisma-loading-status::before,
+.prisma-room-status.prisma-loading-status::before {
+  content: '';
+  display: inline-block;
+  width: 15px;
+  height: 14px;
+  flex: 0 0 15px;
+  margin-inline-end: 7px;
+  vertical-align: -.12em;
+  border-radius: 0;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  background: linear-gradient(110deg, var(--p1, #2563eb), #b87800, var(--p2, #dc2626));
+  animation: prisma-light 1.8s ease-in-out infinite;
+}
 @media (prefers-reduced-motion: reduce) {
   .prisma-pregame, .prisma-lobby, .prisma-step { animation: none; }
   .prisma-pregame button, .prisma-pregame .back { transition: none; }
+  .prisma-loading-outline, .prisma-loading-beam, .prisma-loading-status::before,
+  .prisma-room-status.prisma-loading-status::before { animation: none; }
 }
+.prisma-reduce-motion :is(.prisma-loading-outline, .prisma-loading-beam, .prisma-loading-status)::before,
+.prisma-reduce-motion .prisma-loading-outline,
+.prisma-reduce-motion .prisma-loading-beam,
+.prisma-reduce-motion .prisma-room-status.prisma-loading-status::before { animation: none; }
 .prisma-reduce-motion :is(.prisma-pregame, .prisma-lobby, .prisma-step) { animation: none; }
 .prisma-reduce-motion .prisma-pregame :is(button, .back) { transition: none; }

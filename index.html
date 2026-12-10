@@ -519,8 +519,8 @@ function spinRoulette() {
   const jitter = (Math.random() - 0.5) * (cardWidth * 0.28);
   const finalX = -(targetSlot * step - centerOffset + jitter);
 
-  const introMs = reduced ? 0 : 420;
-  const durationMs = reduced ? 0 : 1750;
+  const introMs = reduced ? 0 : 850;
+  const durationMs = reduced ? 0 : 3600;
 
   introTimer = setTimeout(() => {
     rWindow.classList.remove('is-assembling');
@@ -555,7 +555,7 @@ function spinRoulette() {
       if (!reduced) playWinSound();
       goTimer = setTimeout(() => {
         window.location.href = chosen.url;
-      }, reduced ? 80 : 380);
+      }, reduced ? 80 : 900);
     }, durationMs + 50);
   }, introMs);
 }
