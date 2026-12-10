@@ -15,6 +15,7 @@
     "deploy:conexao": "supabase db query --remote=asiadzhzjagnxdmqmpvo --file supabase/migrations/202612100003_connection_ops.sql --yes",
     "deploy:auth": "supabase config push --remote=asiadzhzjagnxdmqmpvo --yes",
     "build:online": "node scripts/build-uno-function.mjs && node scripts/build-group-functions.mjs && node scripts/build-classic-functions.mjs",
-    "deploy:online": "npm run build:online && supabase functions deploy uno stop forca entre-pontos connect-four jogo-da-velha batalha-naval jogo-da-memoria blackjack damas xadrez --remote=asiadzhzjagnxdmqmpvo --use-api --no-verify-jwt --yes"
+    "deploy:online": "npm run build:online && supabase functions deploy uno stop forca entre-pontos connect-four jogo-da-velha batalha-naval jogo-da-memoria blackjack damas xadrez --remote=asiadzhzjagnxdmqmpvo --use-api --no-verify-jwt --yes",
+    "deploy:retomada": "supabase db query --remote=asiadzhzjagnxdmqmpvo --file supabase/migrations/202612100004_resume_rooms.sql --yes"
   }
 }

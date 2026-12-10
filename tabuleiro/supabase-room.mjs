@@ -22,7 +22,7 @@ export function connectCloudBoard(options={}){
   const controllers=new Set(),queue=[];let commandRunning=false;
   const connection=value=>{if(closed)return;if(connected!==value){connected=value;onConnection(value);}};
   const failure=(message,transient=false)=>{if(!closed){errorShown=true;onError(message,{transient});}};
-  function persist(view){if(closed||!identity)return;const record={provider:'supabase',code,name,identity:{id:identity.id},leaderId:view.leaderId};try{localStorage.setItem(KEY+code,JSON.stringify(record));localStorage.setItem(KEY+'last',code);}catch{failure('A sala está salva, mas o navegador não conseguiu guardar sua identificação local.');}onSession(record);}
+  function persist(view){if(closed||!identity)return;const record={provider:'supabase',code,name,savedAt:Date.now(),identity:{id:identity.id},leaderId:view.leaderId};try{localStorage.setItem(KEY+code,JSON.stringify(record));localStorage.setItem(KEY+'last',code);}catch{failure('A sala está salva, mas o navegador não conseguiu guardar sua identificação local.');}onSession(record);}
   function apply(packet){if(closed||!packet||!packet.view||!Number.isFinite(packet.version))return;if(packet.version<lastVersion)return;
     if(packet.version>lastVersion){lastVersion=packet.version;leaderId=packet.view.leaderId;onState(packet.view);if(closed)return;persist(packet.view);}
     connection(true);if(errorShown){errorShown=false;onRecovered();}onStatus('');

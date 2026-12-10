@@ -129,6 +129,17 @@ h1{font-size:1.8rem}
 .app-actions--bottom a:hover{border-color:transparent;transform:none;color:var(--fg);text-decoration:underline}
 .app-actions--bottom a:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
 .foot{margin-top:14px}
+.resume-room{margin:0 0 16px}
+.resume-room[hidden]{display:none}
+.resume-room button{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:44px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--fg);font:inherit;text-align:left;cursor:pointer}
+.resume-room button:hover{border-color:var(--p1)}
+.resume-room button:focus-visible{outline:2px solid var(--p1);outline-offset:2px}
+.resume-room button:disabled{cursor:wait;opacity:.7}
+.resume-room button>span:first-child{min-width:0;overflow-wrap:anywhere}
+.resume-room strong{display:block;font-size:.9rem}
+.resume-room small{display:block;margin-top:2px;font-size:.8125rem;color:var(--muted)}
+.resume-room [role="status"]{margin:6px 0 0;font-size:.8125rem;color:var(--muted)}
+.resume-room [role="status"]:empty{display:none}
 @media (min-width:601px) and (max-width:900px){
   .games{grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
 }
@@ -177,6 +188,11 @@ h1{font-size:1.8rem}
       </svg>
       <span>Aleatório</span>
     </button>
+  </div>
+
+  <div class="resume-room" id="resume-room" hidden>
+    <button type="button"><span><strong>Retomar sala</strong><small data-resume-game></small></span><span aria-hidden="true">→</span></button>
+    <p role="status"></p>
   </div>
 
   <section class="roulette-panel" id="roulette-panel" aria-live="polite" hidden>
@@ -574,5 +590,6 @@ addEventListener('pageshow', () => {
 syncMeta();
 </script>
 <script src="./prisma-preferences.js" defer></script>
+<script type="module" src="./prisma-resume.mjs"></script>
 </body>
 </html>

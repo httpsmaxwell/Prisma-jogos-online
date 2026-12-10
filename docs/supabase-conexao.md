@@ -35,3 +35,15 @@ Ausência nova, retorno, troca de líder, pausa de duelo e prazo de jogo vencido
 - Frontend: commit/push autorizado em main. Não republicar funções quando só frontend mudar.
 
 SQL validado em transação com ROLLBACK: heartbeat/CAS, prazos/pausa, separação por jogador, expiração pelo pai, deduplicação e limite/permissões dos diagnósticos. Também conferidas concorrência de autenticação, reaproveitamento de sessão, cooldown e sanitização inline, sem criar/alterar testes. Entrada de dois usuários e estabilidade da visão verificadas via APIs reais após publicação. Sem navegador ou aparelhos/redes reais.
+
+## Retomar sala na home — 2026-12-10
+
+prisma-resume.mjs acrescenta um botão compacto acima da grade, somente quando há registro Supabase local correspondente à sessão atual e participação ativa confirmada pelo servidor. Caso existam várias salas, mostra a mais recentemente salva. Os seis adaptadores guardam savedAt; registros anteriores continuam compatíveis, com prioridade inferior. Não é histórico de partidas nem atalho para criar outra sala.
+
+A RPC prisma_resumable_rooms recebe até64 códigos e devolve somente código, jogo, fase, validade e horário do servidor. Exige visão própria, participante não removido, last_seen da identidade e sala viva/não fechada. Não exige online=true, permitindo retorno após ausência. last_seen também exclui saídas explícitas de Stop/Forca, cujos motores podem manter o participante offline. Nenhum estado secreto é devolvido e a consulta não renova o prazo.
+
+A home não cria identidade anônima: usa somente getSession. Só carrega o SDK se houver registros candidatos. Consulta ao abrir/voltar, recuperar internet, alterar registros entre abas e a cada15s enquanto visível; expiração calculada com horário do servidor, sem prolongar pela latência. Antes de navegar, revalida. Falha transitória preserva registros e impede navegação sem confirmação; se a sala já estava confirmada e ainda no prazo, permite tentar novamente. Sem sessão ou sala válida o bloco permanece oculto. Sem armazenamento disponível, o catálogo continua funcionando.
+
+Saída/expiração oculta o botão; visitar a home não prolonga os90s. Continuar exige o mesmo perfil do navegador. Navegação usa os hashes já existentes dos onze jogos, sem alterar regras, rotas ou telas de partida.
+
+Publicação: npm run deploy:retomada aplica somente supabase/migrations/202612100004_resume_rooms.sql via CLI, sem db push. Funções dos jogos não mudaram e não exigem republicação. Frontend segue pelo Git/Netlify. Revisão estática por dois agentes, skill gemini-frontend-design aplicada respeitando restrição de não usar navegador. Validação SQL com rollback e cenários Node inline, sem criar ou editar arquivos de teste.

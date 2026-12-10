@@ -19,7 +19,7 @@ export function connectCloudStop(options={}){
   const controllers=new Set();
   const connection=value=>{if(closed)return;if(connected!==value){connected=value;onConnection(value);}};
   const failure=(message,transient=false)=>{if(!closed){errorShown=true;onError(message,{transient});}};
-  function persist(view){if(closed||!identity)return;const record={provider:'supabase',code,name,identity:{id:identity.id},leaderId:view.leaderId};try{localStorage.setItem(KEY+code,JSON.stringify(record));localStorage.setItem(KEY+'last',code);storageWarning=false;}catch{storageWarning=true;}onSession(record);}
+  function persist(view){if(closed||!identity)return;const record={provider:'supabase',code,name,savedAt:Date.now(),identity:{id:identity.id},leaderId:view.leaderId};try{localStorage.setItem(KEY+code,JSON.stringify(record));localStorage.setItem(KEY+'last',code);storageWarning=false;}catch{storageWarning=true;}onSession(record);}
   function apply(packet){if(closed||!packet||!packet.view||!Number.isFinite(packet.version))return;if(packet.version<lastVersion)return;
     const changed=packet.version>lastVersion;
     if(changed){lastVersion=packet.version;leaderId=packet.view.leaderId;onState(packet.view);if(closed)return;}
