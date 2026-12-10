@@ -9,7 +9,7 @@
 <meta property="og:site_name" content="Prisma">
 <meta property="og:locale" content="pt_BR">
 <meta property="og:title" content="Stop (Adedonha) · Prisma">
-<meta property="og:description" content="Uma letra, 12 categorias e seus amigos. Jogue Stop online no Prisma.">
+<meta property="og:description" content="Uma letra, 8 categorias e seus amigos. Jogue Stop online no Prisma.">
 <meta property="og:url" content="https://prisma-io.netlify.app/stop/index.html">
 <meta property="og:image" content="https://prisma-io.netlify.app/stop/img/capa-v2.jpg">
 <meta property="og:image:secure_url" content="https://prisma-io.netlify.app/stop/img/capa-v2.jpg">
@@ -19,14 +19,14 @@
 <meta property="og:image:alt" content="Capa do Stop (Adedonha) · Prisma">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Stop (Adedonha) · Prisma">
-<meta name="twitter:description" content="Uma letra, 12 categorias e seus amigos. Jogue Stop online no Prisma.">
+<meta name="twitter:description" content="Uma letra, 8 categorias e seus amigos. Jogue Stop online no Prisma.">
 <meta name="twitter:image" content="https://prisma-io.netlify.app/stop/img/capa-v2.jpg">
 <meta name="twitter:image:alt" content="Capa do Stop (Adedonha) · Prisma">
 <link rel="canonical" href="https://prisma-io.netlify.app/stop/index.html">
 <link rel="icon" type="image/png" sizes="192x192" href="/img/prisma-192.png">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.jpg">
 
-  <meta name="description" content="Uma letra, 12 categorias e seus amigos. Jogue Stop online no Prisma.">
+  <meta name="description" content="Uma letra, 8 categorias e seus amigos. Jogue Stop online no Prisma.">
   <link rel="manifest" href="../prisma.webmanifest">
   <link rel="stylesheet" href="../tabuleiro/prisma.css">
   <link rel="stylesheet" href="../prisma-accessibility.css">
@@ -50,7 +50,7 @@
   <section class="card prisma-pregame prisma-menu" id="menu">
     <div class="nav-row"><a class="back" href="../index.html">← Prisma</a><button class="sec theme-toggle" type="button" aria-label="Alternar tema">🌓</button></div>
     <div class="brand"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><rect x="9" y="2" width="6" height="4" rx="1" fill="var(--card)"/><path d="M9 11h6M9 15h6"/></svg><h1>Stop</h1></div>
-    <p class="sub">Uma letra, 12 categorias e seus amigos</p>
+    <p class="sub">Uma letra, 8 categorias e seus amigos</p>
     <div class="modes prisma-mode-menu">
       <button class="mc" type="button" id="create-menu"><span class="mi" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a18 18 0 0 1 0 18 18 18 0 0 1 0-18"/></svg></span><span class="mc-txt"><strong>Online</strong><span class="d">Com amigos por link ou código</span></span><span class="chev" aria-hidden="true">›</span></button>
 
@@ -67,6 +67,7 @@
         <legend>Configuração da partida</legend>
         <div class="r2"><div><label class="fld" for="rounds">Rodadas</label><input id="rounds" type="number" inputmode="numeric" min="1" max="26" value="3" required></div><div><label class="fld" for="round-seconds">Tempo da rodada (s)</label><input id="round-seconds" type="number" inputmode="numeric" min="30" max="600" value="120" required></div></div>
         <div class="r2"><div><label class="fld" for="lock-seconds">Liberar STOP após (s)</label><input id="lock-seconds" type="number" inputmode="numeric" min="0" max="600" value="30" required></div></div>
+        <fieldset class="category-settings"><legend>Categorias da partida</legend><p class="hint align-left">Escolha como a turma vai jogar. No modo aleatório, as categorias mudam a cada rodada.</p><div class="category-modes" role="radiogroup" aria-label="Modo de escolha das categorias"><label><input type="radio" name="category-mode" value="random" checked><span>Aleatórias</span></label><label><input type="radio" name="category-mode" value="custom"><span>Escolher 8</span></label></div><div id="category-picker" hidden><p id="category-count" class="category-count" role="status">0 de 8 selecionadas</p><p class="hint align-left">As categorias escolhidas pelo líder serão usadas em todas as rodadas.</p><div id="category-groups" class="category-groups"></div></div><p id="category-error" class="category-error" role="alert" hidden></p></fieldset>
         <p class="hint align-left">A revisão é sem tempo. O líder encerra quando a turma terminar de avaliar.</p>
       </fieldset>
       <p class="hint align-left" id="setup-help">Convide pelo menos uma pessoa. Você decide quando iniciar a partida.</p>
@@ -108,11 +109,11 @@
       <div id="draw-actions" class="draw-actions"><button id="begin-round" type="button" disabled>Começar com esta letra</button><button id="spin-again" class="sec" type="button" disabled>Girar novamente</button></div>
       <p id="draw-hint" class="hint">Aguarde a roleta parar.</p>
     </section>
-    <div id="round-banner" class="round-banner"><div class="letter-box"><span class="muted">Letra da rodada</span><strong id="letter">A</strong></div><div class="round-clock"><span id="phase-label">Preencha as categorias</span><strong id="clock" aria-label="Tempo restante">2:00</strong><span class="muted" id="filled">0 de 12 preenchidas</span></div></div>
+    <div id="round-banner" class="round-banner"><div class="letter-box"><span class="muted">Letra da rodada</span><strong id="letter">A</strong></div><div class="round-clock"><span id="phase-label">Preencha as categorias</span><strong id="clock" aria-label="Tempo restante">2:00</strong><span class="muted" id="filled">0 de 8 preenchidas</span></div></div>
     <p id="round-message" class="round-message" role="status"></p>
     <div id="writing"><form id="answers-form" autocomplete="off"><div id="answer-fields" class="answer-fields"></div></form><div class="stop-actions"><button id="stop" type="button" disabled>STOP</button><span class="muted" id="stop-hint">Liberado em 30s</span></div></div>
     <div id="round-results" class="hide"><h2 class="section-title">Resultado da rodada</h2><div class="table-scroll"><table><thead><tr><th>Jogador</th><th>Respostas</th><th>Desconto</th><th>Nesta rodada</th><th>Total acumulado</th></tr></thead><tbody id="result-rows"></tbody></table></div><button class="full" id="next-round" type="button">Próxima rodada</button><p class="hint" id="next-hint"></p></div>
-    <details id="review-panel" class="review-panel hide"><summary id="review-toggle">Conferir respostas</summary><div id="review" class="hide"><h2 id="review-title" class="section-title">Confira as respostas</h2><p id="review-help" class="muted">Veja todas as respostas. Toque em uma resposta se achar que não vale.</p><div id="review-categories"></div><div id="review-finish" class="review-finish"><button id="finish-review" class="full" type="button">Confirmar pontos</button><p id="finish-review-hint" class="hint"></p></div></div></details>
+    <details id="review-panel" class="review-panel hide"><summary id="review-toggle">Conferir respostas</summary><div id="review" class="hide"><h2 id="review-title" class="section-title">Confira as respostas</h2><p id="review-help" class="muted">Veja todas as respostas. Toque em uma resposta se achar que não vale.</p><div class="review-jump"><label for="review-category-jump">Ir para categoria</label><select id="review-category-jump"><option value="">Escolha uma categoria</option></select></div><div id="review-categories"></div><div id="review-finish" class="review-finish"><button id="finish-review" class="full" type="button">Confirmar pontos</button><p id="finish-review-hint" class="hint"></p></div></div></details>
     <div id="writing-status" class="writing-status"><p class="hint" id="draft-status" role="status" hidden></p><p id="penalty-status" class="penalty-status" role="status" hidden></p></div>
     <details id="players-progress" class="players-progress"><summary id="progress-title">Progresso da turma</summary><ul id="progress-list" class="roster"></ul></details>
   </section>

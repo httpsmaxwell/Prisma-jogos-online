@@ -1,7 +1,7 @@
-import {CATEGORIES, LETTERS} from './categories.mjs';
+import {CATEGORIES, LETTERS, ROUND_CATEGORY_COUNT} from './categories.mjs';
 
 export const DRAW_DURATION_MS = 4000;
-export const DEFAULT_CONFIG = Object.freeze({rounds:3, roundMs:120000, stopLockMs:30000});
+export const DEFAULT_CONFIG = Object.freeze({rounds:3, roundMs:120000, stopLockMs:30000, categoryMode:'random', categoryIds:[]});
 export const normalizeAnswer = value => typeof value === 'string' ? value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().replace(/\s+/g,' ').toUpperCase() : '';
 const clone = value => structuredClone(value);
 const idOK = id => typeof id === 'string' && /^[\w-]{1,128}$/.test(id);
@@ -37,7 +37,13 @@ function configuration(input = {}, old = DEFAULT_CONFIG) {
   if (!Number.isInteger(cfg.rounds) || cfg.rounds<1 || cfg.rounds>LETTERS.length ||
       !Number.isSafeInteger(cfg.roundMs) || cfg.roundMs<1000 || cfg.roundMs>3600000 ||
       !Number.isSafeInteger(cfg.stopLockMs) || cfg.stopLockMs<0 || cfg.stopLockMs>cfg.roundMs) throw new Error('Configuração inválida.');
-  return Object.fromEntries(Object.keys(DEFAULT_CONFIG).map(key=>[key,cfg[key]]));
+  const categoryMode=cfg.categoryMode ?? 'random';
+  const categoryIds=cfg.categoryIds ?? [];
+  const validCategoryIds=Array.isArray(categoryIds) && categoryIds.length<=ROUND_CATEGORY_COUNT &&
+    categoryIds.every(id=>typeof id==='string' && CATEGORIES.some(category=>category.id===id)) &&
+    new Set(categoryIds).size===categoryIds.length;
+  if(!['random','custom'].includes(categoryMode) || !validCategoryIds || categoryMode==='custom' && categoryIds.length!==ROUND_CATEGORY_COUNT) throw new Error('Configuração inválida.');
+  return {rounds:cfg.rounds,roundMs:cfg.roundMs,stopLockMs:cfg.stopLockMs,categoryMode,categoryIds:categoryMode==='custom'?[...categoryIds]:[]};
 }
 
 export function createStop({leader, config, now = Date.now(), random = Math.random} = {}) {
@@ -88,10 +94,15 @@ function build(state, random) {
     state.phase='writing';
     state.usedLetters.push(state.letter);
     const previousCategories=new Set(state.categories.map(c=>c.id));
-    state.categories=shuffled(CATEGORIES).slice(0,12);
-    // Independent draws can reuse categories, but never repeat the entire previous set.
-    if(previousCategories.size===12 && state.categories.every(c=>previousCategories.has(c.id))){
-      state.categories[11]=CATEGORIES.find(c=>!previousCategories.has(c.id));
+    if(state.config.categoryMode==='custom'){
+      const selected=new Set(state.config.categoryIds);
+      state.categories=CATEGORIES.filter(category=>selected.has(category.id));
+    }else{
+      state.categories=shuffled(CATEGORIES).slice(0,ROUND_CATEGORY_COUNT);
+      // Independent draws can reuse categories, but never repeat the entire previous set.
+      if(previousCategories.size===ROUND_CATEGORY_COUNT && state.categories.every(c=>previousCategories.has(c.id))){
+        state.categories[ROUND_CATEGORY_COUNT-1]=CATEGORIES.find(c=>!previousCategories.has(c.id));
+      }
     }
     state.startedAt=now;state.deadline=now+state.config.roundMs;state.stopUnlockAt=now+state.config.stopLockMs;
     state.endedAt=0;state.reviewDeadline=0;state.stoppedBy=null;state.reason='';

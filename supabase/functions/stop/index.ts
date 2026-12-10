@@ -15,11 +15,12 @@ var CATEGORIES = Object.freeze(Object.entries(groups).flatMap(([group, labels]) 
   label,
   group
 }))));
+var ROUND_CATEGORY_COUNT = 8;
 var LETTERS = Object.freeze("ABCDEFGHIJKLMNOPQRSTUVWXYZ".split(""));
 
 // stop/game.mjs
 var DRAW_DURATION_MS = 4e3;
-var DEFAULT_CONFIG = Object.freeze({ rounds: 3, roundMs: 12e4, stopLockMs: 3e4 });
+var DEFAULT_CONFIG = Object.freeze({ rounds: 3, roundMs: 12e4, stopLockMs: 3e4, categoryMode: "random", categoryIds: [] });
 var normalizeAnswer = (value) => typeof value === "string" ? value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().replace(/\s+/g, " ").toUpperCase() : "";
 var clone = (value) => structuredClone(value);
 var idOK = (id) => typeof id === "string" && /^[\w-]{1,128}$/.test(id);
@@ -68,7 +69,11 @@ var saltOK = (salt) => typeof salt === "string" && salt.length >= 16 && salt.len
 function configuration(input = {}, old = DEFAULT_CONFIG) {
   const cfg = { ...old, ...input };
   if (!Number.isInteger(cfg.rounds) || cfg.rounds < 1 || cfg.rounds > LETTERS.length || !Number.isSafeInteger(cfg.roundMs) || cfg.roundMs < 1e3 || cfg.roundMs > 36e5 || !Number.isSafeInteger(cfg.stopLockMs) || cfg.stopLockMs < 0 || cfg.stopLockMs > cfg.roundMs) throw new Error("Configuração inválida.");
-  return Object.fromEntries(Object.keys(DEFAULT_CONFIG).map((key) => [key, cfg[key]]));
+  const categoryMode = cfg.categoryMode ?? "random";
+  const categoryIds = cfg.categoryIds ?? [];
+  const validCategoryIds = Array.isArray(categoryIds) && categoryIds.length <= ROUND_CATEGORY_COUNT && categoryIds.every((id) => typeof id === "string" && CATEGORIES.some((category) => category.id === id)) && new Set(categoryIds).size === categoryIds.length;
+  if (!["random", "custom"].includes(categoryMode) || !validCategoryIds || categoryMode === "custom" && categoryIds.length !== ROUND_CATEGORY_COUNT) throw new Error("Configuração inválida.");
+  return { rounds: cfg.rounds, roundMs: cfg.roundMs, stopLockMs: cfg.stopLockMs, categoryMode, categoryIds: categoryMode === "custom" ? [...categoryIds] : [] };
 }
 function createStop({ leader, config, now = Date.now(), random = Math.random } = {}) {
   if (!idOK(leader?.id)) throw new Error("Líder inválido.");
@@ -140,9 +145,14 @@ function build(state, random) {
     state.phase = "writing";
     state.usedLetters.push(state.letter);
     const previousCategories = new Set(state.categories.map((c) => c.id));
-    state.categories = shuffled(CATEGORIES).slice(0, 12);
-    if (previousCategories.size === 12 && state.categories.every((c) => previousCategories.has(c.id))) {
-      state.categories[11] = CATEGORIES.find((c) => !previousCategories.has(c.id));
+    if (state.config.categoryMode === "custom") {
+      const selected = new Set(state.config.categoryIds);
+      state.categories = CATEGORIES.filter((category) => selected.has(category.id));
+    } else {
+      state.categories = shuffled(CATEGORIES).slice(0, ROUND_CATEGORY_COUNT);
+      if (previousCategories.size === ROUND_CATEGORY_COUNT && state.categories.every((c) => previousCategories.has(c.id))) {
+        state.categories[ROUND_CATEGORY_COUNT - 1] = CATEGORIES.find((c) => !previousCategories.has(c.id));
+      }
     }
     state.startedAt = now;
     state.deadline = now + state.config.roundMs;

@@ -10,6 +10,7 @@ function lobbyStatus(label,state){
 
 import {connectStop,readStopSession,clearStopSession,requiresPeer} from './online.mjs';
 import {createStopVisibility} from './visibility.mjs';
+import {CATEGORIES,ROUND_CATEGORY_COUNT} from './categories.mjs';
 
 const $ = id => document.getElementById(id);
 const screens = ['menu','setup','join','lobby','game'];
@@ -277,7 +278,8 @@ function renderLobby() {
     lastConfig=signature;if(!editingSettings && !creationConfig && !savingConfig)writeConfig(model.config);
   }
   $('edit-settings').classList.toggle('hide',!leader());$('edit-settings').disabled=!connected || Boolean(savingConfig);
-  text('settings-summary',model.config.rounds+' rodadas · '+model.config.roundMs/1000+'s por rodada · STOP após '+model.config.stopLockMs/1000+'s · revisão sem tempo');
+  const categorySummary=model.config.categoryMode==='custom'?'8 escolhidas pelo líder':'8 aleatórias por rodada';
+  text('settings-summary',model.config.rounds+' rodadas · '+categorySummary+' · '+model.config.roundMs/1000+'s por rodada · STOP após '+model.config.stopLockMs/1000+'s · revisão sem tempo');
   const event=(model.events || []).at(-1);
   if(event && event.id!==lastEvent){
     lastEvent=event.id;
@@ -367,7 +369,8 @@ function renderFields() {
 }
 function updateFilled() {
   const count=Object.values(draft?.answers || {}).filter(value=>String(value).trim()).length;
-  text('filled',count+' de 12 preenchidas');
+  const total=model?.categories?.length || ROUND_CATEGORY_COUNT;
+  text('filled',count+' de '+total+' preenchidas');
 }
 function renderProgress() {
   const signature=JSON.stringify([model.phase,model.players.map(player=>[player.id,player.name,player.online,player.filled])]);
@@ -375,9 +378,10 @@ function renderProgress() {
   progressSignature=signature;
   $('progress-list').replaceChildren(...model.players.map(player=>{
     const row=decoratePlayer(node('li',player.online?'':'offline'),player.id),name=node('span','player-name',player.name+(player.id===identity.id?' (você)':''));
-    const info=node('span','player-progress'),progress=document.createElement('progress');progress.max=12;progress.value=player.filled || 0;
+    const total=model?.categories?.length || ROUND_CATEGORY_COUNT;
+    const info=node('span','player-progress'),progress=document.createElement('progress');progress.max=total;progress.value=player.filled || 0;
     progress.setAttribute('aria-label','Progresso de '+player.name);
-    info.append(progress,node('span','',(player.filled || 0)+'/12'+(player.online?'':' · '+playerPresenceLabel(player))));row.append(name,info);return row;
+    info.append(progress,node('span','',(player.filled || 0)+'/'+total+(player.online?'':' · '+playerPresenceLabel(player))));row.append(name,info);return row;
   }));
   text('progress-title',model.phase==='writing'?'Progresso da turma':'Participantes');
 }
@@ -389,18 +393,27 @@ function renderReview() {
     container.stopReview=review;
     const overview=node('div','review-overview');
     const pending=node('p','review-pending');pending.setAttribute('role','status');
+    const options=[document.createElement('option')];options[0].value='';options[0].textContent='Escolha uma categoria';
     for(const category of model.categories){
       const section=node('section','review-category'),heading=node('h3','review-category-title',category.label);
+      section.id='review-category-'+category.id;
+      const option=document.createElement('option');option.value=section.id;option.textContent=category.label;options.push(option);
       const answers=node('div','review-category-answers');
       section.append(heading,answers);overview.append(section);
       review.categories.set(category.id,{answers,rows:new Map()});
     }
+    $('review-category-jump').replaceChildren(...options);
     container.replaceChildren(pending,overview);review.pending=pending;
   }
   const voting=model.phase==='review';
   text('review-title',voting?'Vamos conferir?':'Respostas da rodada');
   $('review-title').hidden=!voting;
   text('review-help',voting?'Veja todas as respostas. Se achar que alguma não vale, toque nela. Os pontos são confirmados no final.':'Confira os pontos confirmados. Os descontos por saída aparecem no placar.');
+  $('review-category-jump').onchange=event=>{
+    const target=event.currentTarget.value;
+    const reduced=typeof matchMedia==='function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if(target)document.getElementById(target)?.scrollIntoView({behavior:reduced?'auto':'smooth',block:'start'});
+  };
   const disputed=(model.answers || []).filter(answer=>answer.basicValid&&answer.disputed).length;
   const pendingText=voting?(disputed?disputed+' resposta'+(disputed===1?'':'s')+' em votação':'10 pontos por resposta diferente · 5 por repetida · 0 por inválida'):'';
   if(review.pending.textContent!==pendingText)review.pending.textContent=pendingText;
@@ -603,9 +616,46 @@ function goMenu(){leaveSession();show('menu');}
 function writeConfig(config){
   $('rounds').value=config.rounds;$('round-seconds').value=config.roundMs/1000;
   $('lock-seconds').value=config.stopLockMs/1000;
+  const mode=config.categoryMode==='custom'?'custom':'random';
+  document.querySelectorAll('input[name="category-mode"]').forEach(input=>input.checked=input.value===mode);
+  const selected=new Set(mode==='custom'?(config.categoryIds || []):CATEGORIES.slice(0,ROUND_CATEGORY_COUNT).map(category=>category.id));
+  document.querySelectorAll('#category-groups input[type="checkbox"]').forEach(input=>input.checked=selected.has(input.value));
+  updateCategoryPicker();
 }
 function readConfig(){
-  return {rounds:Number($('rounds').value),roundMs:Number($('round-seconds').value)*1000,stopLockMs:Number($('lock-seconds').value)*1000};
+  const categoryMode=document.querySelector('input[name="category-mode"]:checked')?.value || 'random';
+  const categoryIds=categoryMode==='custom'?[...document.querySelectorAll('#category-groups input[type="checkbox"]:checked')].map(input=>input.value):[];
+  return {rounds:Number($('rounds').value),roundMs:Number($('round-seconds').value)*1000,stopLockMs:Number($('lock-seconds').value)*1000,categoryMode,categoryIds};
+}
+function updateCategoryPicker(message=''){
+  const custom=document.querySelector('input[name="category-mode"]:checked')?.value==='custom';
+  const count=document.querySelectorAll('#category-groups input[type="checkbox"]:checked').length;
+  $('category-picker').hidden=!custom;
+  text('category-count',count+' de '+ROUND_CATEGORY_COUNT+' selecionadas');
+  $('category-error').hidden=!message;
+  text('category-error',message);
+}
+function populateCategoryPicker(){
+  const groups=new Map();
+  for(const category of CATEGORIES){if(!groups.has(category.group))groups.set(category.group,[]);groups.get(category.group).push(category);}
+  const selectedDefaults=new Set(CATEGORIES.slice(0,ROUND_CATEGORY_COUNT).map(category=>category.id));
+  $('category-groups').replaceChildren(...[...groups].map(([group,categories],index)=>{
+    const section=document.createElement('details');section.className='category-group';section.open=index===0;
+    const heading=document.createElement('summary');heading.textContent=group;section.append(heading);
+    const options=document.createElement('div');options.className='category-options';
+    for(const category of categories){
+      const label=document.createElement('label'),input=document.createElement('input'),name=document.createElement('span');
+      input.type='checkbox';input.value=category.id;input.checked=selectedDefaults.has(category.id);name.textContent=category.label;
+      input.addEventListener('change',()=>{
+        if(input.checked && document.querySelectorAll('#category-groups input[type="checkbox"]:checked').length>ROUND_CATEGORY_COUNT){input.checked=false;updateCategoryPicker('Você pode escolher no máximo 8 categorias.');return;}
+        updateCategoryPicker();
+      });
+      label.append(input,name);options.append(label);
+    }
+    section.append(options);return section;
+  }));
+  document.querySelectorAll('input[name="category-mode"]').forEach(input=>input.addEventListener('change',()=>updateCategoryPicker()));
+  updateCategoryPicker();
 }
 function openSetup(edit=false){
   editingSettings=Boolean(edit && model?.phase==='lobby' && leader());savingConfig=null;
@@ -659,10 +709,13 @@ $('create-menu').onclick=()=>openSetup();$('join-menu').onclick=()=>openJoin();
 document.querySelectorAll('.back-menu').forEach(button=>button.onclick=()=>{if(navReady && navIndex>0)history.back();else show('menu');notice('');});
 $('create-form').onsubmit=event=>{
   event.preventDefault();const config=readConfig();
+  if(config.categoryMode==='custom' && config.categoryIds.length!==ROUND_CATEGORY_COUNT){updateCategoryPicker('Escolha exatamente 8 categorias para continuar.');const reduced=typeof matchMedia==='function' && matchMedia('(prefers-reduced-motion: reduce)').matches;$('category-picker').scrollIntoView({behavior:reduced?'auto':'smooth',block:'center'});return;}
+  updateCategoryPicker();
   if(config.stopLockMs>=config.roundMs){notice('O STOP precisa ser liberado antes do fim da rodada.',true);return;}
   if(editingSettings){saveConfiguration(config);return;}
   if(!connecting){creationConfig=config;connect($('player-name').value.trim());}
 };
+populateCategoryPicker();
 $('edit-settings').onclick=()=>{if(leader() && connected && model?.phase==='lobby')openSetup(true);};
 $('setup-back').onclick=()=>{
   if(editingSettings){editingSettings=false;savingConfig=null;if(navIndex>0 && navTrail[navIndex-1]?.id==='lobby')history.back();else render();}

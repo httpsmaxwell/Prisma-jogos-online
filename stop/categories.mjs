@@ -10,4 +10,5 @@ const groups = {
 export const CATEGORIES = Object.freeze(Object.entries(groups).flatMap(([group, labels]) => labels.map(label => Object.freeze({
   id:label.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/-$/,''), label, group,
 }))));
+export const ROUND_CATEGORY_COUNT = 8;
 export const LETTERS = Object.freeze('ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split(''));
