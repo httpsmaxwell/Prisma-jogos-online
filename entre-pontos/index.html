@@ -43,7 +43,7 @@
 <script src="../host-room.js"></script>
 <style>
 :root{--bg:#faf8f3;--fg:#1f1f1e;--muted:#6b6860;--line:#ded8ca;--card:#fff;--p1:#2563eb;--p2:#dc2626;--dot:#2b2b29;--ac:#1f1f1e;--acf:#faf8f3;--ok:#16a34a;--wa:#15803d}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#181817;--fg:#f2f0eb;--muted:#9e9a90;--line:#363532;--card:#232321;--p1:#60a5fa;--p2:#f87171;--dot:#e5e2dc;--ac:#f2f0eb;--acf:#181817;--ok:#4ade80;--wa:#22c55e}}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#181817;--fg:#f2f0eb;--muted:#9e9a90;--line:#363532;--card:#232321;--p1:#60a5fa;--p2:#f87171;--edge-empty:#8b877e;--dot:#e5e2dc;--ac:#f2f0eb;--acf:#181817;--ok:#4ade80;--wa:#22c55e}}
 *{box-sizing:border-box}
 body{margin:0;min-height:100dvh;background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;justify-content:center;padding:max(14px,env(safe-area-inset-top)) 16px max(18px,env(safe-area-inset-bottom))}
 main{width:100%;max-width:460px;margin:auto 0}
@@ -109,9 +109,9 @@ button.lk:hover{color:var(--fg);text-decoration:underline}
 .st{text-align:center;font-size:.84rem;color:var(--muted);min-height:1.3em;margin-top:12px;line-height:1.4}
 .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:6px}
 .top button{min-height:36px;padding:6px 8px;font-size:.86rem}
-.top .g{display:flex;gap:5px}
+.top .g{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}@media(max-width:440px){.top{flex-wrap:wrap}.top .meta{order:3;flex-basis:100%}}
 @media (max-width:380px){.top{gap:4px}.top button{padding:5px 7px;font-size:.82rem}.top .g{gap:4px}}
-.meta{font-size:.82rem;color:var(--muted);font-weight:600;text-align:center;flex:1}
+.meta{min-width:0;overflow-wrap:anywhere;line-height:1.4;font-size:.82rem;color:var(--muted);font-weight:600;text-align:center;flex:1}
 .meta .tm{display:inline-block;margin-left:4px;padding:1px 6px;border-radius:6px;background:var(--card);border:1px solid var(--line);font-variant-numeric:tabular-nums}
 .meta .tm.warn{color:var(--p2);border-color:var(--p2);font-weight:700}
 .score{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
@@ -123,9 +123,10 @@ button.lk:hover{color:var(--fg);text-decoration:underline}
 #msg{text-align:center;min-height:1.6em;margin:6px 0 8px;font-weight:700;font-size:1.02rem}
 #stats{text-align:center;color:var(--muted);font-size:.82rem;margin:-2px 0 10px}
 canvas{width:100%;display:block;touch-action:none;background:var(--card);border-radius:14px;border:1px solid var(--line)}
+.keyboard-edges{margin:10px 0;color:var(--muted);font-size:.875rem}.keyboard-edges summary{cursor:pointer;padding:10px 0}.keyboard-edges label{display:block;margin:8px 0}.keyboard-edges select{width:100%;min-height:44px;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:8px}.keyboard-edges button{margin-top:8px;min-height:44px}
 canvas:focus-visible{outline:2px solid var(--p1);outline-offset:3px}
 .end{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
-:root[data-theme="dark"]{--bg:#181817;--fg:#f2f0eb;--muted:#9e9a90;--line:#363532;--card:#232321;--p1:#60a5fa;--p2:#f87171;--dot:#e5e2dc;--ac:#f2f0eb;--acf:#181817;--ok:#4ade80;--wa:#22c55e}
+:root[data-theme="dark"]{--bg:#181817;--fg:#f2f0eb;--muted:#9e9a90;--line:#363532;--card:#232321;--p1:#60a5fa;--p2:#f87171;--edge-empty:#8b877e;--dot:#e5e2dc;--ac:#f2f0eb;--acf:#181817;--ok:#4ade80;--wa:#22c55e}
 section:not(.hide):not(.prisma-pregame){animation:in .28s ease}
 @keyframes in{from{opacity:0;transform:translateY(6px)}}
 .bump{animation:bump .45s ease}
@@ -234,11 +235,11 @@ html{overflow-x:clip}
 
   <div id="lvl-wrap" class="hide">
     <label class="fld">Dificuldade</label>
-    <input type="hidden" id="lvl" value="hard">
+    <input type="hidden" id="lvl" value="mid">
     <div class="seg-lvl" role="group" aria-label="Dificuldade do computador">
       <button type="button" class="lvl-btn" data-lvl="easy">Fácil</button>
-      <button type="button" class="lvl-btn" data-lvl="mid">Médio</button>
-      <button type="button" class="lvl-btn active" data-lvl="hard">Difícil</button>
+      <button type="button" class="lvl-btn active" data-lvl="mid">Médio</button>
+      <button type="button" class="lvl-btn" data-lvl="hard">Difícil</button>
     </div>
     <div id="ai-record" class="rec hide"></div>
   </div>
@@ -255,16 +256,18 @@ html{overflow-x:clip}
 
   <label class="chk" for="autofill-chk">
     <span>⚡ Preenchimento automático</span>
-    <input type="checkbox" id="autofill-chk">
+    <input type="checkbox" id="autofill-chk" aria-describedby="autofill-help">
     <span class="sw" aria-hidden="true"></span>
   </label>
 
+  <p class="hint" id="autofill-help">Completa sequências de quadrados com três lados.</p>
   <div id="online-opts">
     <label class="chk" for="turn-timer-chk">
       <span>⏱ Limite de 30s por jogada</span>
-      <input type="checkbox" id="turn-timer-chk">
+      <input type="checkbox" id="turn-timer-chk" aria-describedby="timer-help">
       <span class="sw" aria-hidden="true"></span>
     </label>
+    <p class="hint" id="timer-help">Faz uma jogada automática se os 30s acabarem.</p>
   </div>
 
   <button id="start-btn" class="full">Criar sala</button>
@@ -331,6 +334,7 @@ html{overflow-x:clip}
   </div>
   <div id="msg" aria-live="polite"></div>
   <div id="stats" class="hide"></div>
+  <details class="keyboard-edges"><summary>Escolher linha pelo teclado</summary><label for="edge-choice">Linha disponível</label><select id="edge-choice"></select><button id="edge-play" type="button">Jogar linha</button></details>
   <canvas id="cv" tabindex="0" role="application" aria-label="Tabuleiro do Entre Pontos. Use as setas para escolher uma linha e Enter ou Espaço para jogar."></canvas>
   <div class="end hide" id="end-bar">
     <button id="rematch-btn" type="button">Jogar novamente</button>
@@ -378,7 +382,7 @@ let connTimer = null, openTimer = null, syncTimer = null, wakeLock = null;
 let awaitingSync = false, pendingMove = null;
 let turnLimit = 0, turnDeadline = 0, lastWarnSec = -1;
 let matchRoundKey = '';
-let last = null, lastBy = 0, hist = [], aiTimer = null, wins = [0,0], counted = false, level = 'hard';
+let last = null, lastBy = 0, hist = [], aiTimer = null, wins = [0,0], counted = false, level = 'mid';
 let streak = 0, bestStreak = [0,0], movesCount = 0;
 let parts = [], pop = {}, raf = 0, lastT = 0, conf = [], exitConfirmTimer = null;
 let autoFillTimer = null, autoFilling = false;
@@ -1470,7 +1474,34 @@ function drawTakenEdge(e, ownerVal, col) {
     ctx.globalAlpha = 1;
   }
 }
+function updateAccessibleEdges() {
+  const select = $('edge-choice'), play = $('edge-play');
+  const edges = orderedFreeEdges();
+  const signature = edges.map(e=>[e.t,e.r,e.c].join(',')).join(';');
+  if (select.dataset.edges !== signature) {
+    const previous = select.value;
+    select.replaceChildren(...edges.map(e=>{
+      const option = document.createElement('option');
+      option.value = [e.t,e.r,e.c].join(',');
+      option.textContent = (e.t === 'h' ? 'Horizontal' : 'Vertical')+', linha '+(e.r+1)+', coluna '+(e.c+1);
+      return option;
+    }));
+    if ([...select.options].some(o=>o.value===previous)) select.value = previous;
+    select.dataset.edges = signature;
+  }
+  select.disabled = play.disabled = !myTurn() || autoFilling || !edges.length;
+}
+$('edge-choice').onchange = () => {
+  const [t,r,c] = $('edge-choice').value.split(',');
+  hover = {t,r:+r,c:+c}; draw();
+};
+$('edge-play').onclick = () => {
+  if ($('edge-play').disabled) return;
+  const [t,r,c] = $('edge-choice').value.split(',');
+  submitMove({t,r:+r,c:+c});
+};
 function draw() {
+  updateAccessibleEdges();
   const col = [css('--p1'), css('--p2')];
   ctx.clearRect(0, 0, W, W);
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -1486,7 +1517,7 @@ function draw() {
     ctx.globalAlpha = 1; ctx.font = `bold ${S*.48}px system-ui`; ctx.fillText(ini[o], 0, 1);
     ctx.restore();
   }
-  ctx.lineCap = 'round'; ctx.strokeStyle = css('--line'); ctx.lineWidth = 2; ctx.setLineDash([2, 6]);
+  ctx.lineCap = 'round'; ctx.strokeStyle = css('--edge-empty') || css('--line'); ctx.lineWidth = 2; ctx.setLineDash([2, 6]);
   for (const e of freeEdges()) seg(e);
   ctx.setLineDash([]);
   if (hover && myTurn()) { ctx.strokeStyle = col[turn]; ctx.globalAlpha = .45; ctx.lineWidth = 6; seg(hover); ctx.globalAlpha = 1; }

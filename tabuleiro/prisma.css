@@ -59,7 +59,7 @@ footer{text-align:center;color:var(--muted);font-size:.75rem;margin-top:18px}
 .chess.light-piece{color:#fff8e8;text-shadow:0 1px 2px #000,1px 0 #000,-1px 0 #000}
 #board button:has(.in-motion){z-index:2}
 .in-motion{display:inline-grid;place-items:center;pointer-events:none;will-change:transform;filter:drop-shadow(0 3px 2px #0005)}
-.disc{width:72%;aspect-ratio:1;border:3px double #fff9;display:grid;place-items:center;border-radius:50%;background:#252321;color:#fff;font-size:.48em;box-shadow:0 2px 2px #0006}
+.disc{width:72%;aspect-ratio:1;border:3px double #f1f5f9;display:grid;place-items:center;border-radius:50%;background:#252321;color:#fff;font-size:.48em;box-shadow:0 2px 2px #0006}
 .disc.light-piece{background:#b52e2e}
 #promotion{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-top:10px}
 .setup{display:grid;gap:10px;margin-bottom:12px}

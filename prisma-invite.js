@@ -70,3 +70,30 @@
     finish();
   }
 })();
+
+/* Reutiliza o controle de áudio real nos menus, sem criar outra preferência. */
+(() => {
+  function initAudioControls() {
+    const source=document.querySelector('#sound,#sound-btn,#snd-btn,button.sound');
+    if(!source)return;
+    const controls=[source];
+    for(const menu of document.querySelectorAll('.prisma-menu')) {
+      const nav=menu.querySelector('.nav-row');
+      if(!nav||nav.contains(source))continue;
+      const button=document.createElement('button');button.type='button';button.className='sec prisma-menu-sound';
+      button.addEventListener('click',()=>{source.click();sync();});
+      nav.insertBefore(button,nav.querySelector('.theme-toggle'));controls.push(button);
+    }
+    function sync(){
+      const muted=source.textContent.includes('🔇');
+      for(const button of controls){
+        if(button!==source)button.textContent=muted?'🔇':'🔊';
+        const label=(muted?'Ativar':'Desativar')+' som do jogo';
+        if(button.getAttribute('aria-label')!==label)button.setAttribute('aria-label',label);
+        button.title='Som do jogo';button.setAttribute('aria-pressed',String(!muted));
+      }
+    }
+    sync();new MutationObserver(sync).observe(source,{childList:true,subtree:true,characterData:true});
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',initAudioControls,{once:true});else initAudioControls();
+})();

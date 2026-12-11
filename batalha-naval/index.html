@@ -36,7 +36,7 @@
   --p1:#2563eb;--p2:#dc2626;--dot:#2b2b29;--ac:#1f1f1e;--acf:#faf8f3;
   --ok:#16a34a;--wa:#15803d;
   --water:#eaf3fb;--water-hover:#dbeafe;--ship:#334155;--ship-border:#1e293b;
-  --hit:#dc2626;--sunk:#991b1b;--miss:#94a3b8
+  --hit:#dc2626;--sunk:#991b1b;--miss:#475569;--grid-line:#9aafbf
 }
 @media (prefers-color-scheme:dark){
   :root:not([data-theme="light"]){
@@ -44,7 +44,7 @@
     --p1:#60a5fa;--p2:#f87171;--dot:#e5e2dc;--ac:#f2f0eb;--acf:#181817;
     --ok:#4ade80;--wa:#22c55e;
     --water:#172533;--water-hover:#1e3347;--ship:#475569;--ship-border:#64748b;
-    --hit:#ef4444;--sunk:#b91c1c;--miss:#64748b
+    --hit:#ef4444;--sunk:#b91c1c;--miss:#cbd5e1;--grid-line:#7590a7
   }
 }
 :root[data-theme="dark"]{
@@ -52,7 +52,7 @@
   --p1:#60a5fa;--p2:#f87171;--dot:#e5e2dc;--ac:#f2f0eb;--acf:#181817;
   --ok:#4ade80;--wa:#22c55e;
   --water:#172533;--water-hover:#1e3347;--ship:#475569;--ship-border:#64748b;
-  --hit:#ef4444;--sunk:#b91c1c;--miss:#64748b
+  --hit:#ef4444;--sunk:#b91c1c;--miss:#cbd5e1;--grid-line:#7590a7
 }
 :root[data-theme="light"]{color-scheme:light}
 
@@ -176,7 +176,7 @@ button.lk:hover{color:var(--fg);text-decoration:underline}
 
 .grid{display:grid;grid-template-columns:repeat(10,1fr);gap:3px;aspect-ratio:1;width:100%;touch-action:manipulation}
 .cell{
-  border:1px solid var(--line);background:var(--water);border-radius:6px;
+  border:1px solid var(--grid-line);background:var(--water);border-radius:6px;
   padding:0;min-width:0;min-height:0;aspect-ratio:1;position:relative;
   display:flex;align-items:center;justify-content:center;
   transition:background .12s,border-color .12s
@@ -187,14 +187,14 @@ button.cell:not(:disabled):hover{background:var(--water-hover);border-color:var(
 .cell.preview-bad{background:rgba(220,38,38,.25);border-color:var(--p2)}
 .cell.hit{background:var(--hit);border-color:var(--hit);color:#fff;font-weight:900;font-size:clamp(12px,3.6vw,18px);animation:cellHit .32s ease-out}
 .cell.sunk{background:var(--sunk);border-color:var(--sunk);color:#fff;font-weight:900;font-size:clamp(12px,3.6vw,18px);animation:cellSunk .48s ease}
-.cell.miss::after{content:"";width:8px;height:8px;border-radius:50%;background:var(--miss);opacity:.78;animation:cellMiss .28s ease-out}
+.cell.miss::after{content:"";width:8px;height:8px;border-radius:50%;background:var(--miss);box-shadow:0 0 0 1px var(--water);animation:cellMiss .15s ease-out}
 .cell.last-shot{box-shadow:inset 0 0 0 2px var(--fg)}
 .cell:disabled{cursor:default}
 
 /* Animações estáveis nas células */
 @keyframes cellHit{0%{transform:scale(.75)}100%{transform:scale(1)}}
 @keyframes cellSunk{0%{transform:scale(1)}30%{transform:scale(1.16);filter:brightness(1.25)}100%{transform:scale(1);filter:brightness(1)}}
-@keyframes cellMiss{0%{transform:scale(.4);opacity:0}100%{transform:scale(1);opacity:.78}}
+@keyframes cellMiss{0%{transform:scale(.4);opacity:0}100%{transform:scale(1);opacity:1}}
 
 /* Tremor apenas quando um navio afunda */
 .shake-sunk{animation:shakeSunk .52s cubic-bezier(.36,.07,.19,.97)}
@@ -326,20 +326,21 @@ canvas#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-in
 
     <div id="lvl-wrap" class="hide">
       <label class="fld">Dificuldade</label>
-      <input type="hidden" id="lvl" value="hard">
+      <input type="hidden" id="lvl" value="mid">
       <div class="seg-lvl" role="group" aria-label="Dificuldade do computador">
         <button type="button" class="lvl-btn" data-lvl="easy">Fácil</button>
-        <button type="button" class="lvl-btn" data-lvl="mid">Médio</button>
-        <button type="button" class="lvl-btn active" data-lvl="hard">Difícil</button>
+        <button type="button" class="lvl-btn active" data-lvl="mid">Médio</button>
+        <button type="button" class="lvl-btn" data-lvl="hard">Difícil</button>
       </div>
     </div>
 
     <label class="chk" for="turn-timer-chk">
       <span>⏱ Limite de 30s por jogada</span>
-      <input type="checkbox" id="turn-timer-chk">
+      <input type="checkbox" id="turn-timer-chk" aria-describedby="turn-timer-help">
       <span class="sw" aria-hidden="true"></span>
     </label>
 
+    <p class="hint" id="turn-timer-help">Ao acabar o tempo, o jogo faz um tiro aleatório.</p>
     <button id="start-btn" class="full" type="button">Criar sala</button>
   </section>
 
@@ -514,7 +515,7 @@ const store = {
 let sound = store.get('bn_sound') !== '0';
 let actx = null;
 let mode = 'on'; // 'on' | 'ai' | 'local'
-let level = 'hard';
+let level = 'mid';
 let names = ['Jogador 1', 'Jogador 2'];
 let turn = 0; // 0 = P1/Host, 1 = P2/Guest/AI
 let winner = -1;
@@ -1592,7 +1593,7 @@ function chooseAiCoord() {
 
 /* ---------- Renderização do Jogo ---------- */
 function renderMeta() {
-  const tag = mode === 'on' ? 'Online' : mode === 'ai' ? `Contra o computador · ${{easy:'Fácil',mid:'Médio',hard:'Difícil'}[level]})` : '2 jogadores';
+  const tag = mode === 'on' ? 'Online' : mode === 'ai' ? `Contra o computador · ${{easy:'Fácil',mid:'Médio',hard:'Difícil'}[level]}` : '2 jogadores';
   let timerHtml = '';
   if (turnLimit > 0) {
     const rem = over || turnDeadline <= 0 ? 0 : Math.max(0, Math.ceil((cloud?.pause?.active ? cloud.pause.remainingMs : turnDeadline - Date.now()) / 1000));
@@ -1670,7 +1671,7 @@ function renderGame() {
 
       if (showingEnemy) {
         const st = enemyViewShots[p][r][c];
-        if (st === 1) btn.classList.add('miss');
+        if (st === 1) { btn.classList.add('miss'); btn.setAttribute('aria-label', `${ROWS[r]}${c + 1}, água`); }
         else if (st === 2) { btn.classList.add('hit'); btn.textContent = '✕'; }
         else if (st === 3) { btn.classList.add('sunk'); btn.textContent = '✕'; }
 
@@ -1687,7 +1688,7 @@ function renderGame() {
         const st = incomingShots[defIdx] ? incomingShots[defIdx][r][c] : 0;
 
         if (hasShip) btn.classList.add('ship');
-        if (st === 1) btn.classList.add('miss');
+        if (st === 1) { btn.classList.add('miss'); btn.setAttribute('aria-label', `${ROWS[r]}${c + 1}, água`); }
         else if (st === 2) { btn.classList.add('hit'); btn.textContent = '✕'; }
         else if (st === 3) { btn.classList.add('sunk'); btn.textContent = '✕'; }
 

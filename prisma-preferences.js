@@ -11,7 +11,7 @@
     const page = (segments.at(-1)?.endsWith('.html') ? segments.at(-2) : segments.at(-1)) || 'home';
     const menu = document.querySelector('#screen-home,#s-home,#home,#menu');
     const restoreOptions = !location.hash && (!menu || (!menu.hidden && !menu.classList.contains('hide')));
-    const mainNames = ['n1','first-name','local-name','player-name','join-name','invite-name'];
+    const mainNames = ['n1','first-name','local-name','player-name','join-name','invite-name','name','guest-name'];
     const otherNames = ['n2','second-name'];
     const first = read('prisma_player_name');
     const second = read('prisma_second_name');

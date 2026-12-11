@@ -6,6 +6,7 @@
   let endingTimer=null,popupTimer=null,celebration=null;
   function cancelEnding(){clearTimeout(endingTimer);clearTimeout(popupTimer);endingTimer=popupTimer=null;celebration?.remove();celebration=null;}
   function finishSequence(){
+    if(current?.immediateResult){panel.showModal();return;}
     const token=historyRound;
     endingTimer=setTimeout(()=>{
       if(token!==historyRound||!current?.over||!active(current)){presented=false;return;}
@@ -84,9 +85,10 @@
       event.preventDefault();event.stopImmediatePropagation();
       const confirm=document.createElement('dialog');confirm.className='pm-dialog';
       const heading=document.createElement('h2');heading.textContent='Sair da partida?';
+      const explanation=document.createElement('p');explanation.textContent=current.online?'A partida será encerrada para todos os jogadores.':'Esta partida será encerrada.';
       const stay=document.createElement('button');stay.type='button';stay.className='sec';stay.textContent='Continuar jogando';stay.onclick=()=>confirm.close();
       const leave=document.createElement('button');leave.type='button';leave.textContent='Sair da partida';leave.onclick=()=>{confirm.close();allowingExit=true;exit.dataset.confirm='1';try{exit.click();}finally{allowingExit=false;}};
-      confirm.append(heading,stay,leave);confirm.addEventListener('close',()=>confirm.remove(),{once:true});document.body.append(confirm);confirm.showModal();
+      confirm.append(heading,explanation,stay,leave);confirm.addEventListener('close',()=>confirm.remove(),{once:true});document.body.append(confirm);confirm.showModal();
     }else if(panel?.open&&(exit.closest('.end')||isExit)&&!replay){setTimeout(()=>{if(panel.open)panel.close();},0);}
   },true);
 })();

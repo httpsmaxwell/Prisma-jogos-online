@@ -21,7 +21,7 @@ let mode, match, state, table, seat, code, awaiting = false, connectionLost = fa
 let offlineMode = 'solo', joining = false;
 let savedOnline = null;
 let historySeries = crypto.randomUUID();
-let wins = [0,0], counted = -1, exitTimer;
+let wins = [0,0], counted = -1;
 let reveal = null, revealTimer, bannerTimer;
 const shown = new Map(); // cartas que já estão na mesa, para animar só as novas
 const privacy = window.PrismaPrivacy.create({
@@ -163,7 +163,7 @@ function revealNext(delay) {
     if (reveal < state.dealer.length) {
       reveal = reveal < 2 ? 2 : reveal + 1;
       render();
-      revealNext(650);
+      revealNext(150);
     } else {
       settle();
       celebrate();
@@ -236,7 +236,7 @@ function render() {
   $('again').hidden = !state.done || connectionLost;
   $('again').disabled = awaiting;
   window.PrismaMatch?.update({mode:mode === 'solo' ? 'ai' : mode,outcome:mode === 'solo' ? ({win:'win',loss:'loss',tie:'draw'}[state.players[0].result]) : state.duelWinner === null ? 'draw' : mode === 'local' ? 'local' : state.duelWinner === seat ? 'win' : 'loss',historyId:(mode === 'online' ? savedOnline?.code : historySeries)+':'+state.version,party:mode === 'online' ? {host:seat === 0,connected:Boolean(table?.open) && !connectionLost,round:code+':'+state.version,name:state.players[seat].name,send:packet=>table?.send(packet) ?? false} : null,
-    message:'table-status',end:'end-bar',again:'again',key:String(state.version),over:state.done && !revealing,
+    immediateResult:true,message:'table-status',end:'end-bar',again:'again',key:String(state.version),over:state.done && !revealing,
     lost:connectionLost,turnLabel:state.done || connectionLost ? '' : '▶ '+(state.players[state.turn]?.name || 'Dealer'),
     result:message,score:'Série: '+wins[0]+' × '+wins[1],online:mode === 'online' && !connectionLost,host:seat === 0,
     send:packet=>{if(connectionLost || !table)return false;table.send(packet);return true;},restart:()=>action('again')});
@@ -267,7 +267,7 @@ function showState(snapshot) {
   render();
   if (ended) {
     if (calm() || !state.againstDealer) celebrate();
-    else revealNext(newRound ? 1100 : 600);
+    else revealNext(150);
   } else if (myTurnNow) play('turn',newRound ? .6 : .2);
   if (entering) $('table-title').focus();
 }
@@ -328,7 +328,6 @@ function showConnectionLost() {
 }
 
 function resetExit() {
-  clearTimeout(exitTimer);
   $('exit-game').textContent = '← Sair';
   $('exit-game').classList.remove('confirming');
 }
@@ -592,10 +591,9 @@ function goMenu() {
 document.querySelectorAll('.back-menu').forEach(button => button.onclick = goMenu);
 $('exit-game').onclick = () => {
   const button = $('exit-game');
-  if (state?.done || connectionLost || button.classList.contains('confirming')) { goMenu(); return; }
-  button.textContent = 'Sair mesmo?';
-  button.classList.add('confirming');
-  exitTimer = setTimeout(resetExit,3000);
+  // O modal compartilhado repassa o clique já confirmado.
+  if (button.dataset.confirm === '1') delete button.dataset.confirm;
+  goMenu();
 };
 $('sound').textContent = soundOn() ? '🔊' : '🔇';
 $('sound').onclick = () => {

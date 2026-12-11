@@ -42,11 +42,11 @@
 
 /* Entrada única por tela visível. Atualizar o conteúdo do lobby não reinicia o efeito. */
 :root {
-  --prisma-ui-time: 430ms;
+  --prisma-ui-time: 180ms;
   --prisma-ui-ease: cubic-bezier(.22, 1, .36, 1);
 }
 @keyframes prisma-screen-enter {
-  from { opacity: .7; transform: translateY(5px); }
+  from { opacity: 1; transform: translateY(3px); }
   to { opacity: 1; transform: none; }
 }
 .prisma-pregame,
@@ -262,3 +262,8 @@
 .prisma-reduce-motion .prisma-room-status.prisma-loading-status::before { animation: none; }
 .prisma-reduce-motion :is(.prisma-pregame, .prisma-lobby, .prisma-step) { animation: none; }
 .prisma-reduce-motion .prisma-pregame :is(button, .back) { transition: none; }
+
+.prisma-pregame .nav-row .prisma-menu-sound{margin-left:auto;min-width:44px;min-height:44px;padding:8px}
+
+/* Telas legadas abrem prontas para leitura, sem fade adicional. */
+main > section:not(.prisma-pregame){animation:none}

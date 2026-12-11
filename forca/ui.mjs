@@ -143,18 +143,16 @@ function cancelEnding(reset=false){clearTimeout(endingTimer);clearTimeout(popupT
 function renderEnding(){
   const finished=model.phase==='finished',key=model.matchId+':'+model.roundId+':'+model.phase;
   text('result-title',finished?'Ranking final':model.outcome==='won'?'Palavra descoberta!':'Fim das tentativas');text('result-word',model.word||'');
-  text('result-description',finished?'Confira o placar da partida.':model.outcome==='won'?'A turma descobriu a palavra antes dos seis erros.':mode==='solo'?'As seis tentativas acabaram. Você pode continuar na próxima palavra.':'Quem escolheu a palavra ganhou 3 pontos.');
+  text('result-description',finished?'Confira o placar da partida.':model.outcome==='won'?(mode==='solo'?'Você descobriu a palavra antes dos seis erros.':'A palavra foi descoberta antes dos seis erros.'):mode==='solo'?'As seis tentativas acabaram. Você pode continuar na próxima palavra.':'Quem escolheu a palavra ganhou 3 pontos.');
   const ranking=model.ranking||[...model.players].sort((a,b)=>b.score-a.score).map((p,i)=>({...p,rank:i+1}));
   $('ranking').replaceChildren(...ranking.map((player,index)=>{const row=el('li','');row.append(el('span','rank',(player.rank||index+1)+'º'),el('span','rank-name',player.name),el('strong','',(player.score||0)+' pts'));return row;}));
-  text('next',finished?'Jogar novamente':'Próxima palavra');text('next-hint',room&&!leader()?'Aguardando o líder continuar.':finished?'Comece outra partida com a mesma turma.':'Quem escolhe a palavra muda na próxima rodada.');
+  text('next',finished?'Jogar novamente':'Próxima palavra');text('next-hint',room&&!leader()?'Aguardando o líder continuar.':finished?'Comece outra partida.':mode==='solo'?'Continue para descobrir outra palavra.':'Quem escolhe a palavra muda na próxima rodada.');
   $('reopen-result').classList.toggle('hide',!resultReady);
   if(endingKey===key)return;
   cancelEnding();endingKey=key;resultReady=false;
-  endingTimer=setTimeout(()=>{
-    if(!model||!['result','finished'].includes(model.phase)||document.hidden){endingKey='';return;}
-    celebration=el('div','pm-celebration '+(model.outcome==='won'?'pm-win':'pm-loss'));celebration.setAttribute('role','status');celebration.append(el('span','pm-emblem',model.outcome==='won'?'★':'◇'),el('strong','',model.outcome==='won'?'Palavra descoberta!':'A palavra era '+(model.word||'')));document.body.append(celebration);
-    popupTimer=setTimeout(()=>{celebration?.remove();celebration=null;if(!model||!['result','finished'].includes(model.phase))return;resultReady=true;$('reopen-result').classList.remove('hide');if(!document.hidden&&!$('result-dialog').open)$('result-dialog').showModal();},window.PrismaFeedback?.celebrationMs ?? 2000);
-  },window.PrismaFeedback?.lastMoveMs ?? 1400);
+  resultReady=true;
+  $('reopen-result').classList.remove('hide');
+  if(!document.hidden&&!$('result-dialog').open&&!$('exit-dialog').open)$('result-dialog').showModal();
 }
 function closeSession(leave=true){
   ++sessionGeneration;cancelEnding(true);unlocked='';
@@ -205,7 +203,7 @@ $('share-link').onclick=async()=>{
 };
 $('retry').onclick=()=>{if(room)room.reconnect();else if(lastAttempt)openRoom(lastAttempt.name,lastAttempt.code,lastAttempt.saved,lastAttempt.config);};
 $('see-word').onclick=()=>$('result-dialog').close();$('reopen-result').onclick=()=>{if(model&&['result','finished'].includes(model.phase))$('result-dialog').showModal();};
-document.querySelectorAll('.leave').forEach(button=>button.onclick=()=>{if(model&&!['lobby','finished'].includes(model.phase))$('exit-dialog').showModal();else exit();});$('confirm-exit').onclick=exit;$('cancel-exit').onclick=()=>$('exit-dialog').close();
+document.querySelectorAll('.leave').forEach(button=>button.onclick=()=>{if(model&&!['lobby','finished'].includes(model.phase)){text('exit-description',mode==='online'?'Você deixará esta partida. Os outros jogadores podem continuar na sala.':'Esta partida será encerrada.');$('exit-dialog').showModal();}else exit();});$('confirm-exit').onclick=exit;$('cancel-exit').onclick=()=>$('exit-dialog').close();
 document.querySelectorAll('.back-menu').forEach(button=>button.onclick=()=>{if(navReady&&navIndex>0)history.back();else show('menu');});
 function theme(){const dark=(document.documentElement.dataset.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'))==='dark';$('meta-theme').content=dark?'#181817':'#faf8f3';}
 document.querySelectorAll('.theme-toggle').forEach(button=>button.onclick=()=>{const dark=(document.documentElement.dataset.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'))==='dark';document.documentElement.dataset.theme=dark?'light':'dark';try{localStorage.setItem('prisma_theme',dark?'light':'dark');}catch{}theme();});theme();

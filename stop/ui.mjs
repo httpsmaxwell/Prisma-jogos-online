@@ -540,7 +540,7 @@ function renderButtons() {
   const online=model?.players?.filter(player=>player.online).length || 0;
   const configuring=Boolean(creationConfig||savingConfig);
   $('start').disabled=!connected||!leader()||online<2||model?.phase!=='lobby'||configuring;
-  text('start-hint',!model?'Preparando a sala…':!connected?'Reconectando à sala…':configuring?'Salvando as regras da partida…':online<2?'Compartilhe o convite para chamar alguém.':leader()?'Todos chegaram. Toque em Iniciar partida.':'Aguardando o líder iniciar.');
+  text('start-hint',!model?'Preparando a sala…':!connected?'Reconectando à sala…':configuring?'Salvando as regras da partida…':online<2?'Falta pelo menos 1 jogador para iniciar.':leader()?'Todos chegaram. Toque em Iniciar partida.':'Aguardando o líder iniciar.');
   $('review-finish').hidden=model?.phase!=='review';
   $('finish-review').classList.toggle('hide',!leader());
   $('finish-review').disabled=!connected || !leader() || model?.phase!=='review';

@@ -13,7 +13,7 @@
     const style = document.createElement('style');
     style.id = 'prisma-emoji-style';
     style.textContent = `
-      .pe-wrap{position:fixed;right:max(14px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));z-index:60;display:flex;flex-direction:column;align-items:flex-end;gap:8px;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+      .pe-wrap{position:relative;margin:12px 0;z-index:60;display:flex;flex-direction:column;align-items:flex-end;gap:8px;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
       .pe-wrap[hidden]{display:none}
       .pe-tray{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:8px;border-radius:16px;background:var(--card,#232321);border:1px solid var(--line,#363532);box-shadow:0 12px 28px rgba(0,0,0,.28);transform-origin:bottom right;animation:pePop .18s cubic-bezier(.22,1,.36,1)}
       .pe-tray[hidden]{display:none}
@@ -46,7 +46,7 @@
       <div class="pe-tray" hidden>
         ${EMOJIS.map(e => `<button type="button" class="pe-item" data-emoji="${e}" aria-label="Enviar ${e}">${e}</button>`).join('')}
       </div>
-      <button type="button" class="pe-btn" aria-label="Enviar emoji" title="Mandar emoji">😊</button>
+      <button type="button" class="pe-btn" aria-label="Enviar reação aos jogadores" title="Enviar reação aos jogadores" aria-expanded="false">😊 Reações</button>
     `;
 
     tray = root.querySelector('.pe-tray');
@@ -55,22 +55,23 @@
     trigger.addEventListener('click', (ev) => {
       ev.stopPropagation();
       tray.hidden = !tray.hidden;
+      trigger.setAttribute("aria-expanded",String(!tray.hidden));
     });
 
     tray.addEventListener('click', (ev) => {
       const btn = ev.target.closest('[data-emoji]');
       if (!btn) return;
       const emoji = btn.dataset.emoji;
-      tray.hidden = true;
+      { tray.hidden = true; trigger?.setAttribute("aria-expanded","false"); }
       sendEmoji(emoji);
     });
 
     document.addEventListener('click', (ev) => {
-      if (tray && !tray.hidden && !root.contains(ev.target)) tray.hidden = true;
+      if (tray && !tray.hidden && !root.contains(ev.target)) { tray.hidden = true; trigger?.setAttribute("aria-expanded","false"); }
     });
 
     document.body.appendChild(stage);
-    document.body.appendChild(root);
+    (document.querySelector('main') || document.body).appendChild(root);
   }
 
   function show(emoji, sender = '') {
@@ -105,9 +106,9 @@
 
   function refresh() {
     if (!root) return;
-    const visible = config?.isVisible ? config.isVisible() : true;
+    const visible = Boolean(config?.isOnline?.()) && (config?.isVisible ? config.isVisible() : true);
     if(root.hidden === visible) root.hidden = !visible;
-    if (!visible && tray) tray.hidden = true;
+    if (!visible && tray) { tray.hidden = true; trigger?.setAttribute("aria-expanded","false"); }
   }
 
   function init(opts) {
