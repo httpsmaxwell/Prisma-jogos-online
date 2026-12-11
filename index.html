@@ -84,7 +84,7 @@ h1{margin:0;font-size:2rem;letter-spacing:-.03em}
 .r-card{flex:0 0 132px;display:flex;flex-direction:column;border-radius:14px;background:var(--card);border:2px solid var(--line);overflow:hidden;transition:border-color .25s,transform .25s,box-shadow .25s}
 .r-card img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block;background:var(--bg)}
 .r-card span{padding:7px 8px;font-size:.78rem;font-weight:700;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.r-card.is-winner{border-color:var(--accent);transform:scale(1.06);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 34%,transparent),0 10px 26px -6px color-mix(in srgb,var(--accent) 55%,transparent);animation:winnerPop .45s cubic-bezier(.22,1,.36,1)}
+.r-card.is-winner{border-color:var(--accent);transform:scale(1.06);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 34%,transparent),0 10px 26px -6px color-mix(in srgb,var(--accent) 55%,transparent);animation:winnerPop .7s cubic-bezier(.22,1,.36,1)}
 @keyframes winnerPop{0%{transform:scale(1)}50%{transform:scale(1.1)}100%{transform:scale(1.06)}}
 .roulette-pointer.is-hit{width:3px;box-shadow:0 0 12px var(--p1)}
 .fly-layer{position:fixed;top:0;bottom:0;pointer-events:none;z-index:40;overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)}
@@ -201,7 +201,7 @@ h1{font-size:1.8rem}
     </div>
     <div class="roulette-window" id="roulette-window">
       <div class="roulette-pointer" aria-hidden="true"></div>
-      <div class="roulette-track" id="roulette-track"></div>
+      <div class="roulette-track" id="roulette-track" aria-hidden="true"></div>
     </div>
   </section>
 
@@ -446,7 +446,7 @@ function spinRoulette() {
   rPanel.hidden = false;
   rStatus.textContent = 'Preparando a roleta…';
 
-  const copies = 5;
+  const copies = 4;
   const items = [];
   for (let c = 0; c < copies; c++) {
     for (let i = 0; i < GAMES.length; i++) items.push({ game: GAMES[i], index: i, isClone: c > 0 });
@@ -464,6 +464,8 @@ function spinRoulette() {
       <span>${item.game.nome}</span>
     </div>`).join('');
 
+  const arrivalMs = 1000;
+  const arrivalStaggerMs = 55;
   const headCards = Array.from(rTrack.querySelectorAll('.r-card')).slice(0, GAMES.length);
   const winRect = rWindow.getBoundingClientRect();
 
@@ -496,11 +498,11 @@ function spinRoulette() {
     if (!reduced) playRiseSound();
     requestAnimationFrame(() => {
       flyNodes.forEach(({ el, visibleInWindow }, idx) => {
-        const delay = idx * 12;
+        const delay = idx * arrivalStaggerMs;
         if (visibleInWindow) {
-          el.style.transition = `transform 280ms var(--prisma-ui-ease) ${delay}ms`;
+          el.style.transition = `transform ${arrivalMs}ms cubic-bezier(.22,.65,.2,1) ${delay}ms`;
         } else {
-          el.style.transition = `transform 280ms var(--prisma-ui-ease) ${delay}ms, opacity 160ms ease-out ${delay}ms`;
+          el.style.transition = `transform ${arrivalMs}ms cubic-bezier(.22,.65,.2,1) ${delay}ms, opacity 600ms ease-out ${delay + 200}ms`;
           el.style.opacity = '0';
         }
         el.style.transform = 'none';
@@ -516,8 +518,8 @@ function spinRoulette() {
   const jitter = (Math.random() - 0.5) * (cardWidth * 0.28);
   const finalX = -(targetSlot * step - centerOffset + jitter);
 
-  const introMs = reduced ? 0 : 850;
-  const durationMs = reduced ? 0 : 3600;
+  const introMs = reduced ? 0 : arrivalMs + arrivalStaggerMs * Math.max(0, headCards.length - 1) + 100;
+  const durationMs = reduced ? 0 : 7200;
 
   introTimer = setTimeout(() => {
     rWindow.classList.remove('is-assembling');
@@ -537,23 +539,23 @@ function spinRoulette() {
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
         if (rouletteRun !== run) return;
-        rTrack.style.transition = reduced ? 'none' : `transform ${durationMs}ms cubic-bezier(0.22, 0.9, 0.2, 1)`;
+        rTrack.style.transition = reduced ? 'none' : `transform ${durationMs}ms cubic-bezier(.16, .05, .12, 1)`;
         rTrack.style.transform = `translateX(${finalX}px)`;
         if (!reduced) tickRaf = requestAnimationFrame(trackTicks);
+        spinTimer = setTimeout(() => {
+          if (rouletteRun !== run) return;
+          cancelAnimationFrame(tickRaf);
+          const chosen = GAMES[winnerGameIndex];
+          winnerCard.classList.add('is-winner');
+          rPointer.classList.add('is-hit');
+          rStatus.textContent = `Jogo sorteado: ${chosen.nome}`;
+          if (!reduced) playWinSound();
+          goTimer = setTimeout(() => {
+            window.location.href = chosen.url;
+          }, reduced ? 80 : 1600);
+        }, durationMs + 50);
       });
     });
-
-    spinTimer = setTimeout(() => {
-      cancelAnimationFrame(tickRaf);
-      const chosen = GAMES[winnerGameIndex];
-      winnerCard.classList.add('is-winner');
-      rPointer.classList.add('is-hit');
-      rStatus.textContent = `Jogo sorteado: ${chosen.nome}`;
-      if (!reduced) playWinSound();
-      goTimer = setTimeout(() => {
-        window.location.href = chosen.url;
-      }, reduced ? 80 : 900);
-    }, durationMs + 50);
   }, introMs);
 }
 
