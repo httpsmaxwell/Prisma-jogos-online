@@ -154,7 +154,7 @@ canvas#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-in
 
 <!-- TELA 1: modo -->
 <section id="s-home" class="card prisma-pregame prisma-menu">
-  <div class="nav-row"><a class="back" href="../index.html">← Prisma</a></div>
+  <div class="nav-row"><a class="back" href="../index.html">← Página inicial</a></div>
   <div class="brand">
     <div class="bigicon" aria-hidden="true">▦</div>
     <h1>Jogo da Memória</h1>
@@ -216,13 +216,13 @@ canvas#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-in
     <select id="challenge-select"><option value="normal">Partida normal</option><option value="pairs">Desafio: 5 pares em 12 tentativas</option></select>
     <p>Contra o computador, conquiste 5 pares em até 12 tentativas suas. Cada duas cartas viradas contam como uma tentativa. Usa 4×4 e regra Clássico.</p>
   </div>
-  <label class="fld">Regra</label>
+  <label class="fld">Regra da partida</label>
   <div class="seg2">
-    <button type="button" class="rule active" data-rule="classic">Clássico<small>Vistas são oportunidade</small></button>
-    <button type="button" class="rule" data-rule="risk">Risco &amp; Roubo<small>Errar carta vista dá ponto ao rival</small></button>
+    <button type="button" class="rule active" data-rule="classic">Clássico<small>Cartas que você já viu dão pistas</small></button>
+    <button type="button" class="rule" data-rule="risk">Risco &amp; Roubo<small>Se errar carta já vista, o rival ganha 1 ponto</small></button>
   </div>
 
-  <label class="fld">Tabuleiro</label>
+  <label class="fld">Tamanho do tabuleiro</label>
   <div class="seg2">
     <button type="button" class="size active" data-size="4">4×4<small>8 pares · rápido</small></button>
     <button type="button" class="size" data-size="6">6×6<small>18 pares · longo</small></button>

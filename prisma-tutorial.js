@@ -4,7 +4,7 @@
       ['Ligue os pontos', 'Toque no espaço entre dois pontos vizinhos para traçar uma linha horizontal ou vertical. Cada jogador coloca uma linha por vez.', '• ─ •'],
       ['Feche um quadrado', 'Quem traça o quarto lado de um quadrado ganha esse quadrado e joga novamente. Você pode fechar mais de um quadrado com a mesma linha!', '□ → ■'],
       ['Pense na próxima jogada', 'Cuidado ao deixar um quadrado com três lados: o adversário pode fechar o quarto e continuar jogando. Vence quem conquistar mais quadrados quando a grade estiver completa.', '🏆'],
-      ['Use os controles', 'No computador, use as setas para escolher uma linha e Enter ou Espaço para jogar. O botão 👆 ativa a confirmação por segundo toque; ⚡ alterna o preenchimento automático de sequências.', '👆 ⚡']
+      ['Use os controles', 'No computador, use as setas para escolher uma linha e Enter ou Espaço para jogar. O botão 👆 ativa a confirmação por segundo toque; ⚡ ajuda a fechar vários quadrados seguidos.', '👆 ⚡']
     ]],
     'connect-four': ['Connect Four', [
       ['Escolha uma coluna', 'Toque ou clique em uma coluna para soltar sua peça. Ela cai até o espaço vazio mais baixo. Depois, é a vez do adversário.', '🔵 ↓'],
@@ -12,7 +12,7 @@
       ['Ataque e defenda', 'Observe as sequências do adversário e bloqueie antes que ele complete quatro. Colunas cheias não aceitam peças. Se o tabuleiro encher sem vencedor, a partida empata.', '🛡️']
     ]],
     'batalha-naval': ['Batalha Naval', [
-      ['Prepare sua frota', 'Posicione seus cinco navios no tabuleiro de 10×10 antes do combate. Escolha um navio, ajuste a orientação e toque onde ele deve ficar; também é possível usar o posicionamento aleatório.', '🚢'],
+      ['Prepare sua frota', 'Posicione seus cinco navios no tabuleiro antes do combate. Escolha um navio, gire para deixá-lo na horizontal ou vertical e toque onde ele deve ficar. Se preferir, peça ao jogo para posicionar todos.', '🚢'],
       ['Encontre os navios', 'Na sua vez, escolha uma casa ainda não atacada no tabuleiro inimigo. Água significa que não havia navio ali; acerto revela parte de um navio. Mesmo depois de acertar, a vez passa ao outro jogador.', '🎯'],
       ['Afunde a frota adversária', 'Um navio afunda quando todas as suas casas são atingidas. Vence quem afundar todos os navios do adversário primeiro. No modo local, passe o aparelho quando a tela pedir.', '🏆']
     ]],
@@ -22,9 +22,9 @@
       ['Promova sua peça', 'Ao terminar a jogada na última fileira, a peça vira dama. Ela se move várias casas livres pela diagonal. Vence quem deixar o adversário sem jogadas; nesta versão, repetição de posição três vezes ou 40 jogadas seguidas só de damas sem captura resulta em empate.', '◆']
     ]],
     xadrez: ['Xadrez', [
-      ['Proteja o rei', 'As brancas começam. Selecione uma peça e uma casa destacada. O objetivo é dar xeque-mate: ameaçar o rei adversário sem que ele tenha uma resposta legal. O rei nunca é capturado.', '♔ ♚'],
+      ['Proteja o rei', 'As brancas começam. Selecione uma peça e uma casa destacada. O objetivo é encurralar o rei adversário sem que ele consiga escapar. O rei não é capturado.', '♔ ♚'],
       ['Conheça os movimentos', 'A torre anda em linha reta; o bispo, na diagonal; a dama combina os dois. O cavalo faz um L e pode saltar peças. O rei anda uma casa. O peão avança para a frente e captura na diagonal.', '♜ ♝ ♞'],
-      ['Observe xeque e promoção', 'Você deve sair do xeque e não pode deixar seu rei ameaçado. Ao chegar à última fileira, escolha a promoção do peão. Roque e captura en passant ficam disponíveis quando as regras permitem; afogamento e outras situações de empate também são reconhecidos.', '♟ → ♛']
+      ['Observe xeque e promoção', 'Você precisa proteger seu rei quando ele estiver ameaçado. Ao chegar à última fileira, escolha uma peça para transformar seu peão. Roque e captura en passant aparecem quando podem ser usados. Se alguém não puder jogar e o rei não estiver ameaçado, dá empate.', '♟ → ♛']
     ]],
     'jogo-da-memoria': ['Jogo da Memória', [
       ['Encontre dois iguais', 'Na sua vez, vire duas cartas e procure imagens iguais. Cada par vale 1 ponto e permite jogar novamente. Escolha com atenção onde cada imagem apareceu.', '🦊 🦊'],
@@ -53,7 +53,7 @@
     stop: ['Stop (Adedonha)', [
       ['Entre com seus amigos', 'Crie uma sala ou entre por código ou link. O líder escolhe as rodadas e inicia quando houver pelo menos duas pessoas. A partida não começa sozinha.', 'A → Z'],
       ['Sorteie a letra com a turma', 'Todos acompanham a roleta. Só o líder pode girar novamente ou confirmar a letra para começar. O tempo de resposta começa após a confirmação; letras confirmadas não se repetem na partida.', 'A → Z'],
-      ['Uma letra, 12 categorias', 'Digite suas respostas nas 12 categorias sorteadas. Elas ficam escondidas até a revisão. A letra confirmada aparece no topo durante a rodada.', '✎'],
+      ['Uma letra, 8 categorias', 'A cada rodada, vocês respondem em 8 categorias. O líder escolhe se elas serão sorteadas ou se ele seleciona as 8 para toda a partida. As respostas ficam escondidas até a revisão.', '✎'],
       ['Chame STOP', 'A rodada dura 120 segundos por padrão. O botão STOP libera após 30 segundos; qualquer pessoa pode encerrá-la, mesmo sem preencher tudo. Se ninguém chamar, o relógio encerra a rodada.', '⏱'],
       ['Revise e pontue', 'Resposta válida exclusiva vale 10 pontos; repetida na mesma categoria, 5; vazia ou inválida, 0. Conteste respostas duvidosas e vote sem limite de tempo. O líder encerra a revisão quando a turma terminar. As penalidades são descontadas do placar.', '10 · 5 · 0'],
       ['Fique na rodada', 'Sair da tela durante o preenchimento desconta 2 pontos por saída detectada. Trocar de aba ou aplicativo pode ser detectado; abrir o teclado e uma queda de internet não contam como saída. Ao voltar, tente retomar a mesma sala.', '−2']
@@ -61,13 +61,25 @@
     blackjack: ['Blackjack (21)', [
       ['Chegue perto de 21', 'O objetivo é ter a melhor mão sem passar de 21. Cartas de 2 a 10 valem o número indicado; J, Q e K valem 10. O Ás vale 1 ou 11, conforme for melhor para sua mão.', 'A + K = 21'],
       ['Pedir ou parar', 'Na sua vez, peça outra carta para aumentar o total ou pare para manter sua mão. Passou de 21? Você estourou. Um Ás com uma carta de valor 10 nas duas cartas iniciais forma um blackjack, que supera um 21 com mais cartas.', '🃏'],
-      ['Contra o dealer', 'Contra o computador e no modo local, cada pessoa disputa com o dealer. Ele pede cartas enquanto tiver menos de 17 e para ao chegar a 17 ou mais. Totais equivalentes empatam; estourar perde. Aqui a partida é sem fichas.', '♠ ♥'],
-      ['Duelo online', 'No online, você enfrenta seu amigo diretamente, sem dealer. Cada pessoa vê apenas a própria mão durante as jogadas. No fim, as duas mãos são reveladas: vence a melhor mão válida; mãos equivalentes empatam.', '🤝']
+      ['Contra a banca', 'Contra o computador e no modo local, cada pessoa disputa com a banca do computador. Ela pede cartas enquanto tiver menos de 17 e para ao chegar a 17 ou mais. Totais iguais empatam; passar de 21 faz você perder. Aqui a partida é sem fichas.', '♠ ♥'],
+      ['Duelo online', 'No online, você enfrenta seu amigo diretamente, sem a banca do computador. Cada pessoa vê apenas a própria mão durante as jogadas. No fim, as duas mãos são reveladas: vence a melhor mão válida; mãos iguais empatam.', '🤝']
     ]]
   };
-  const trigger = document.querySelector('[data-tutorial]');
-  if (!trigger) return;
-  const game = trigger.dataset.tutorial;
+  const triggers = [...document.querySelectorAll('[data-tutorial]')];
+  if (!triggers.length) return;
+  const game = triggers[0].dataset.tutorial;
+  for (const screen of document.querySelectorAll('.prisma-pregame:not(.prisma-menu):not(.prisma-lobby)')) {
+    if (screen.querySelector('.pt-trigger')) continue;
+    const trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.className = 'pt-trigger';
+    trigger.dataset.tutorial = game;
+    trigger.textContent = 'ⓘ Tutorial · Como jogar';
+    const nav = screen.querySelector('.nav-row');
+    if (nav) nav.insertAdjacentElement('afterend', trigger);
+    else screen.insertAdjacentElement('afterbegin', trigger);
+    triggers.push(trigger);
+  }
   const [name, steps] = content[game];
   const exercises = {
     'entre-pontos': ['Agora feche um quadrado', 'Os três primeiros lados já estão desenhados. Toque no lado que falta para conquistar o quadrado e jogar novamente.'],
@@ -329,9 +341,10 @@
       });
     }
   }
-  trigger.addEventListener('click', () => { index = 0; dialog.showModal(); render(); });
+  let openedBy = triggers[0];
+  triggers.forEach(trigger => trigger.addEventListener('click', () => { openedBy=trigger;index = 0; dialog.showModal(); render(); }));
   dialog.querySelector('.pt-head button').onclick = () => dialog.close();
   previous.onclick = () => { if (index > 0) { index--; render(); } };
   next.onclick = () => { if (index === steps.length - 1) dialog.close(); else { index++; render(); } };
-  dialog.addEventListener('close', () => trigger.focus());
+  dialog.addEventListener('close', () => openedBy.focus());
 })();

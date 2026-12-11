@@ -13,6 +13,17 @@
 
 .prisma-pregame .nav-row{min-height:38px}.prisma-pregame>.back{min-height:38px;margin-bottom:16px}.prisma-pregame .brand .bigicon{font-size:26px;width:26px;height:26px;display:grid;place-items:center}.prisma-pregame .difficulty button{min-height:44px;font-size:.88rem;border-radius:12px}
 
+/* Navegação pré-jogo com rótulos e alvos fáceis de encontrar e tocar. */
+.prisma-pregame .nav-row :is(a.back,button.ghost),
+.prisma-pregame>a.back {
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  min-height:46px;padding:9px 13px;border:1px solid var(--line);border-radius:12px;
+  background:var(--bg);color:var(--fg);font-size:.9rem;font-weight:650;
+  line-height:1.35;text-decoration:none;
+}
+.prisma-pregame .nav-row :is(a.back,button.ghost):hover,
+.prisma-pregame>a.back:hover {border-color:var(--p1);background:color-mix(in srgb,var(--p1) 8%,var(--bg))}
+
 /* Entrada única por tela visível. Atualizar o conteúdo do lobby não reinicia o efeito. */
 :root {
   --prisma-ui-time: 430ms;

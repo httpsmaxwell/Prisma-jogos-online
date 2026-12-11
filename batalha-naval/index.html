@@ -260,7 +260,7 @@ canvas#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-in
 <main>
   <!-- TELA 1: Menu inicial -->
   <section id="screen-home" class="card prisma-pregame prisma-menu">
-    <div class="nav-row"><a class="back" href="../index.html">← Prisma</a></div>
+    <div class="nav-row"><a class="back" href="../index.html">← Página inicial</a></div>
     <div class="brand">
       <span class="bigicon" aria-hidden="true">⚓</span>
       <h1>Batalha Naval</h1>
@@ -1123,8 +1123,8 @@ function renderPlacement() {
   const isLocalTwo = mode === 'local';
   $('place-title').textContent = isLocalTwo ? `Frota de ${names[p]}` : 'Posicione sua frota';
   $('place-sub').textContent = isLocalTwo
-    ? 'Toque no mapa para posicionar ou toque em um navio já posto para mover'
-    : 'Selecione um navio e toque no mapa para posicionar';
+    ? 'Toque em um navio e depois no mapa. Use Orientação para girar ou Aleatório para posicionar todos.'
+    : 'Escolha um navio e toque onde ele deve ficar. Use Orientação para girar ou Aleatório para posicionar todos.';
   $('place-badge').textContent = `${ownShips[p].length}/${FLEET.length} navios`;
 
   const spec = FLEET.find(f => f.id === selectedShip) || FLEET[0];
