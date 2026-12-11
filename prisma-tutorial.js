@@ -112,7 +112,13 @@
     const practice = dialog.querySelector('.pt-practice');
     practice.hidden = index !== steps.length - 1;
     dialog.querySelector('.pt-art').hidden = !art;
-    if (!practice.hidden) renderPractice(practice);
+    if (!practice.hidden) {
+      renderPractice(practice);
+      const note=document.createElement('p');
+      note.className='pt-practice-note';
+      note.textContent='Experimente aqui. Esta demonstração não altera sua partida.';
+      practice.prepend(note);
+    }
     dialog.querySelector('.pt-art').textContent = art;
     dialog.querySelector('.pt-count').textContent = `Passo ${index + 1} de ${steps.length}`;
     previous.disabled = index === 0;

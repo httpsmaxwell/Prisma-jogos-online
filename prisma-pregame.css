@@ -24,6 +24,22 @@
 .prisma-pregame .nav-row :is(a.back,button.ghost):hover,
 .prisma-pregame>a.back:hover {border-color:var(--p1);background:color-mix(in srgb,var(--p1) 8%,var(--bg))}
 
+/* Texto auxiliar com tamanho legível em telas pequenas. */
+.prisma-pregame .sub,.prisma-pregame .hint,.prisma-pregame .wait-hint,
+.prisma-mode-menu .d,.prisma-pregame label.fld,.prisma-pregame label.prisma-field {
+  font-size:.9rem;line-height:1.5;
+}
+.prisma-pregame .prisma-lobby-rules>p,.prisma-pregame .prisma-invite-feedback,
+.prisma-room-status,.prisma-pregame button.room small {font-size:.875rem;line-height:1.5}
+.prisma-pregame .prisma-settings-details {
+  margin:14px 0 4px;border-block:1px solid var(--line);
+}
+.prisma-settings-details>summary {
+  display:flex;align-items:center;min-height:48px;cursor:pointer;color:var(--fg);
+  font-size:.95rem;font-weight:650;
+}
+.prisma-settings-details>p {margin:0 0 10px;color:var(--muted);font-size:.9rem;line-height:1.5}
+
 /* Entrada única por tela visível. Atualizar o conteúdo do lobby não reinicia o efeito. */
 :root {
   --prisma-ui-time: 430ms;

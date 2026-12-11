@@ -134,7 +134,7 @@ function renderButtons(){
   const online=model?.players?.filter(p=>p.online).length||0;
   const ready=connected&&Boolean(roomCode);for(const id of ['copy-code','copy-link','share-link'])$(id).disabled=!ready;
   $('start').disabled=!connected||!leader()||online<2||Boolean(pendingConfig)||model?.phase!=='lobby';
-  text('start-hint',!connected?'Reconectando à sala…':pendingConfig?'Salvando as regras da partida…':online<2?'Aguardando pelo menos duas pessoas.':leader()?'Você pode iniciar a partida.':'Aguardando o líder iniciar a partida.');
+  text('start-hint',!connected?'Reconectando à sala…':pendingConfig?'Salvando as regras da partida…':online<2?'Compartilhe o convite para chamar alguém.':leader()?'Todos chegaram. Toque em Iniciar partida.':'Aguardando o líder iniciar.');
   $('create-button').disabled=$('join-button').disabled=connecting;
   $('submit-word').disabled=!connected||model?.phase!=='choosing'||model.authorId!==identity?.id;
   $('next').disabled=!connected||(room?!leader():false);

@@ -81,7 +81,7 @@ try{if(/^xadrez-[a-z0-9]{7}$/.test(location.hash.slice(1).toLowerCase()))documen
     </div>
     <button id="start-ai" class="full">Jogar</button>
   </section>
-  <section id="lobby" class="hide card prisma-pregame">
+  <section id="lobby" class="hide card prisma-pregame prisma-lobby">
     <div class="nav-row">
       <button class="ghost back-menu" id="lobby-back">← Voltar</button>
       <span class="prisma-room-status hide" id="room-badge"><span id="lobby-status" role="status">Criando sala…</span></span>
@@ -92,7 +92,7 @@ try{if(/^xadrez-[a-z0-9]{7}$/.test(location.hash.slice(1).toLowerCase()))documen
       <label class="fld" for="player-name">Seu nome</label><input id="player-name" autocomplete="nickname" maxlength="14" placeholder="Como quer ser chamado(a)?">
       <button class="full" id="create">Criar sala</button>
     </div>
-    <div id="invite" class="hide prisma-lobby">
+    <div id="invite" class="hide">
       <p class="sub" id="lobby-info"></p>
       <button class="room" id="copy-code" aria-label="Copiar código da sala" disabled><strong id="room-code"></strong><small>Copiar código da sala</small></button>
       <div class="stack prisma-invite-actions"><button class="wa" id="share-link" disabled>Compartilhar convite</button><button class="sec" id="copy-link" disabled>Copiar link</button></div>

@@ -70,7 +70,6 @@ main{max-width:540px}h1,h2{text-align:center}h3{font-size:.95rem}label{display:b
 @keyframes uno-glow{50%{box-shadow:0 0 0 5px color-mix(in srgb,var(--p2) 28%,transparent)}}
 
 dialog{background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:20px;padding:24px;margin:auto;width:calc(100% - 32px);max-width:420px}dialog::backdrop{background:#0009}.colors{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:22px 0}.result-mark{text-align:center;font-size:3rem;color:var(--p1)}button:focus-visible{outline:2px solid var(--p1);outline-offset:3px}#notice.error{color:var(--p2)}
-.prisma-pregame #copy,.prisma-pregame #qr{background:transparent!important;color:var(--fg)!important;border:1px solid var(--line)}.prisma-pregame #invite{background:var(--wa)!important;color:#fff!important}.prisma-pregame #copy,.prisma-pregame #qr{margin-top:8px}
 @media(max-width:360px){body{padding-left:12px;padding-right:12px}.opponent{min-width:80px;padding:7px}.piles{gap:20px}.uno-card{width:68px;flex-basis:68px;height:101px}.uno-card .face{font-size:1.4rem}#discard{min-width:68px;min-height:101px}.hand.dense .uno-card+.uno-card{margin-left:-30px}}
 @media(max-height:620px){.piles{margin:8px 0}.table{padding-top:8px}}
 .colors button{min-height:56px;border:3px solid #fbfaf6;font-weight:800;box-shadow:0 2px 6px #0003}

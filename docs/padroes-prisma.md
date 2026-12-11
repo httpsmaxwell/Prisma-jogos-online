@@ -24,10 +24,12 @@ Stop oferece apenas Online; Forca oferece Online, Solo e 2 jogadores. O catálog
 ## Da home até a partida
 
 - Na home, manter o catálogo compacto, Aleatório centralizado e Retomar sala visível quando há participação ativa confirmada. Ao voltar do jogo, mostrar novamente a grade se a página voltar do cache do navegador.
-- Usar `prisma-pregame.css` nos menus, formulários e lobbies. Aplicar `prisma-step` quando configuração e lobby alternam painéis dentro da mesma tela. A entrada dura 380 ms, acompanha movimento reduzido e não reinicia quando a lista de participantes é atualizada.
+- Usar `prisma-pregame.css` nos menus, formulários e lobbies, carregado depois das folhas específicas do jogo. Aplicar `prisma-lobby` no cartão raiz da sala; manter componentes e estilos compartilhados fora de sobrescritas locais. Aplicar `prisma-step` quando configuração e lobby alternam painéis dentro da mesma tela. A entrada dura 380 ms, acompanha movimento reduzido e não reinicia quando a lista de participantes é atualizada.
 - Em lobby, colocar a saída e o estado da conexão no topo, depois o título e o código copiável. Usar Aguardando amigo nos duelos e Aguardando a turma nos grupos. Dar prioridade a Compartilhar convite, seguido de Copiar link e Mostrar QR Code lado a lado. Disponibilizar as ações após confirmar a sala.
 - `prisma-invite.js` cuida da abertura pelo hash válido e do compartilhamento nativo. O carregamento usa órbitas suaves com pontos coloridos e indicador nas mensagens assíncronas, estáticos com movimento reduzido. Se compartilhar estiver indisponível ou falhar, usar a ação de copiar link do jogo. Cancelar a folha de compartilhamento devolve o usuário ao lobby.
 - Nos jogos em grupo, a lista de participantes com números, cores estáveis e contagem vem depois do convite. Os duelos iniciam quando ambos entram, conforme o fluxo do jogo.
+- Na pré-partida, manter as telas principais minimalistas e usar no máximo uma orientação curta e útil por etapa. Explicações e exemplos ficam nos tutoriais, que seguem acessíveis em configuração/entrada; exercícios deixam claro que não alteram a partida. Ajustes opcionais podem ficar recolhidos sem apagar escolhas nem mudar padrões.
+- Textos auxiliares e descrições de opções usam pelo menos 14 px nas telas pré-partida. Preservar contraste dos temas e alvos de toque com pelo menos 44 px.
 
 ## Conexão
 
