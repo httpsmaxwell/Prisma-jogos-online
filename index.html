@@ -71,7 +71,12 @@ h1{margin:0;font-size:2rem;letter-spacing:-.03em}
 .app-actions .pick-btn svg{width:18px;height:18px;flex-shrink:0}
 .app-actions .pick-btn:disabled{opacity:.65;cursor:wait;transform:none}
 .roulette-panel{margin:0 0 18px;padding:14px;border-radius:20px;background:var(--card);border:1px solid var(--line);overflow:hidden;animation:prisma-screen-enter var(--prisma-ui-time) var(--prisma-ui-ease)}
-.roulette-panel[hidden]{display:none}
+.roulette-panel[hidden],.roulette-actions[hidden]{display:none}
+.roulette-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.roulette-actions button{flex:1 1 140px;min-height:46px;padding:11px 14px;border-radius:12px;border:1px solid var(--line);font:inherit;font-size:.9rem;font-weight:650;cursor:pointer}
+.roulette-again{background:var(--bg);color:var(--fg)}
+.roulette-play{background:var(--fg);color:var(--bg)}
+.roulette-actions button:focus-visible{outline:2px solid var(--p1);outline-offset:3px}
 .roulette-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;position:relative;z-index:2}
 .roulette-title{font-size:.92rem;font-weight:700;color:var(--fg)}
 .roulette-close{border:1px solid var(--line);background:var(--bg);color:var(--muted);border-radius:10px;min-width:34px;min-height:34px;cursor:pointer;font:inherit;font-weight:700}
@@ -202,6 +207,10 @@ h1{font-size:1.8rem}
     <div class="roulette-window" id="roulette-window">
       <div class="roulette-pointer" aria-hidden="true"></div>
       <div class="roulette-track" id="roulette-track" aria-hidden="true"></div>
+    </div>
+    <div class="roulette-actions" id="roulette-actions" hidden>
+      <button type="button" class="roulette-again" id="roulette-again">Girar novamente</button>
+      <button type="button" class="roulette-play" id="roulette-play">Jogar agora</button>
     </div>
   </section>
 
@@ -337,6 +346,10 @@ const rTrack = document.getElementById('roulette-track');
 const rStatus = document.getElementById('roulette-status');
 const rClose = document.getElementById('roulette-close');
 const rPointer = document.querySelector('.roulette-pointer');
+const rActions = document.getElementById('roulette-actions');
+const rAgain = document.getElementById('roulette-again');
+const rPlay = document.getElementById('roulette-play');
+let selectedGame = null;
 const soundBtn = document.getElementById('sound-btn');
 let homeSound = true;
 try { homeSound = localStorage.getItem('prisma_home_sound') !== '0'; } catch (e) {}
@@ -355,7 +368,6 @@ let spinning = false;
 let rouletteRun = 0;
 let introTimer = null;
 let spinTimer = null;
-let goTimer = null;
 let tickRaf = 0;
 let flyLayer = null;
 let audioCtx = null;
@@ -422,10 +434,12 @@ function cancelRoulette() {
   rouletteRun++;
   clearTimeout(introTimer);
   clearTimeout(spinTimer);
-  clearTimeout(goTimer);
   cancelAnimationFrame(tickRaf);
   clearFlyLayer();
   spinning = false;
+  selectedGame = null;
+  rActions.hidden = true;
+  rPlay.disabled = true;
   pickBtn.disabled = false;
   rWindow.classList.remove('is-assembling');
   rPointer.classList.remove('is-hit');
@@ -439,7 +453,7 @@ function spinRoulette() {
   spinning = true;
   pickBtn.disabled = true;
 
-  const origRects = Array.from(wrap.querySelectorAll('.game:not(.game-external)')).map(el => el.getBoundingClientRect());
+  const origRects = wrap.hidden ? [] : Array.from(wrap.querySelectorAll('.game:not(.game-external)')).map(el => el.getBoundingClientRect());
   const reduced = (document.documentElement.classList.contains('prisma-reduce-motion') || matchMedia('(prefers-reduced-motion: reduce)').matches);
 
   wrap.hidden = true;
@@ -518,8 +532,8 @@ function spinRoulette() {
   const jitter = (Math.random() - 0.5) * (cardWidth * 0.28);
   const finalX = -(targetSlot * step - centerOffset + jitter);
 
-  const introMs = reduced ? 0 : arrivalMs + arrivalStaggerMs * Math.max(0, headCards.length - 1) + 100;
-  const durationMs = reduced ? 0 : 7200;
+  const introMs = reduced || origRects.length !== headCards.length ? 0 : arrivalMs + arrivalStaggerMs * Math.max(0, headCards.length - 1) + 100;
+  const durationMs = reduced ? 0 : 4400;
 
   introTimer = setTimeout(() => {
     rWindow.classList.remove('is-assembling');
@@ -550,9 +564,12 @@ function spinRoulette() {
           rPointer.classList.add('is-hit');
           rStatus.textContent = `Jogo sorteado: ${chosen.nome}`;
           if (!reduced) playWinSound();
-          goTimer = setTimeout(() => {
-            window.location.href = chosen.url;
-          }, reduced ? 80 : 1600);
+          selectedGame = chosen;
+          spinning = false;
+          pickBtn.disabled = false;
+          rPlay.disabled = false;
+          rActions.hidden = false;
+          rPlay.focus({preventScroll:true});
         }, durationMs + 50);
       });
     });
@@ -565,6 +582,10 @@ function closeRoulette() {
   wrap.hidden = false;
 }
 pickBtn.addEventListener('click', spinRoulette);
+rAgain.addEventListener('click', spinRoulette);
+rPlay.addEventListener('click', () => {
+  if (selectedGame && !spinning) window.location.href = selectedGame.url;
+});
 rClose.addEventListener('click', () => {
   closeRoulette();
   pickBtn.focus();
