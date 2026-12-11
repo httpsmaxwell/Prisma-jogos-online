@@ -33,7 +33,7 @@ function show(id){
   screen=id;screens.forEach(value=>$(value).classList.toggle('hide',value!==id));document.querySelector('main').classList.toggle('playing',id==='game');
   if(navReady&&!navApplying){const old=history.state?.forcaScreen;if(old?.token===navToken&&old.id===id)return;const replace=old?.id==='lobby'&&id==='game';if(!replace)navIndex++;try{history[replace?'replaceState':'pushState']({forcaScreen:{token:navToken,index:navIndex,id}},'',location.pathname+location.search+(inviteCode?'#'+inviteCode:''));}catch{navReady=false;}}
 }
-function setup(value){mode=value;$('second-player').classList.toggle('hide',value!=='local');$('name-two').required=value==='local';text('setup-title',value==='online'?'Partida online':value==='solo'?'Solo':'2 jogadores');text('create-button',value==='online'?'Criar sala':'Jogar');text('setup-help',value==='solo'?'Palavras sorteadas por categoria. Seis erros por palavra.':value==='local'?'Quem escolhe a palavra muda a cada rodada. Passe o aparelho quando o jogo pedir.':'Quem escolhe a palavra muda a cada rodada. Os demais jogam uma letra por turno.');show('setup');}
+function setup(value){mode=value;$('solo-options').classList.toggle('hide',value!=='solo');$('second-player').classList.toggle('hide',value!=='local');$('name-two').required=value==='local';text('setup-title',value==='online'?'Partida online':value==='solo'?'Solo':'2 jogadores');text('create-button',value==='online'?'Criar sala':'Jogar');text('setup-help',value==='solo'?'Palavras sorteadas por categoria. Seis erros por palavra.':value==='local'?'Quem escolhe a palavra muda a cada rodada. Passe o aparelho quando o jogo pedir.':'Quem escolhe a palavra muda a cada rodada. Os demais jogam uma letra por turno.');show('setup');}
 function send(type,extra={}){
   if(!model)return false;
   if(room)return connected && room.send({type,...roundContext(),...extra})!==false;
@@ -48,8 +48,8 @@ function renderLocal(){
   identity={id:mode==='local'?(base.phase==='choosing'?base.authorId:base.phase==='guessing'?base.turnId:base.leaderId):'p1'};
   model=engine.view(identity.id);connected=true;render();
 }
-function startLocal(name,second,rounds){
-  closeSession();mode=second?'local':'solo';engine=createHangman({leader:{id:'p1',name},config:{mode,rounds}});
+function startLocal(name,second,rounds,difficulty='medium'){
+  closeSession();mode=second?'local':'solo';engine=createHangman({leader:{id:'p1',name},config:{mode,rounds,...(mode==='solo'?{difficulty}:{})}});
   if(second)engine.dispatch('p2',{type:'join',name:second});
   const result=engine.dispatch('p1',{type:'start'});if(!result.ok){notice(result.error,true);return;}
   renderLocal();
@@ -101,7 +101,7 @@ function render(){
     }));
     text('rules-summary',model.config.rounds+' rodadas · letras de A a Z · 6 erros por palavra');
   }else{
-    show('game');text('round-meta','Rodada '+model.round+' de '+model.config.rounds);
+    show('game');text('round-meta','Rodada '+model.round+' de '+model.config.rounds+(mode==='solo'?' · Desafio '+model.soloDifficulty:''));
     const choosing=model.phase==='choosing',ended=['result','finished'].includes(model.phase),author=model.authorId===identity.id;
     const key=model.roundId+':'+model.phase+':'+identity.id;
     const locked=mode==='local'&&!ended&&unlocked!==key;
@@ -146,7 +146,7 @@ function renderEnding(){
   text('result-description',finished?'Confira o placar da partida.':model.outcome==='won'?(mode==='solo'?'Você descobriu a palavra antes dos seis erros.':'A palavra foi descoberta antes dos seis erros.'):mode==='solo'?'As seis tentativas acabaram. Você pode continuar na próxima palavra.':'Quem escolheu a palavra ganhou 3 pontos.');
   const ranking=model.ranking||[...model.players].sort((a,b)=>b.score-a.score).map((p,i)=>({...p,rank:i+1}));
   $('ranking').replaceChildren(...ranking.map((player,index)=>{const row=el('li','');row.append(el('span','rank',(player.rank||index+1)+'º'),el('span','rank-name',player.name),el('strong','',(player.score||0)+' pts'));return row;}));
-  text('next',finished?'Jogar novamente':'Próxima palavra');text('next-hint',room&&!leader()?'Aguardando o líder continuar.':finished?'Comece outra partida.':mode==='solo'?'Continue para descobrir outra palavra.':'Quem escolhe a palavra muda na próxima rodada.');
+  text('next',finished?'Jogar novamente':'Próxima palavra');text('next-hint',room&&!leader()?'Aguardando o líder continuar.':finished?'Comece outra partida.':mode==='solo'?(model.outcome==='won'?'Acertou! A próxima palavra terá um desafio maior.':'Continue no mesmo nível de desafio.'):'Quem escolhe a palavra muda na próxima rodada.');
   $('reopen-result').classList.toggle('hide',!resultReady);
   if(endingKey===key)return;
   cancelEnding();endingKey=key;resultReady=false;
@@ -188,7 +188,7 @@ function openJoin(value=''){
 const keys=new Map();
 for(const letter of LETTERS){const button=el('button','',letter);button.type='button';button.disabled=true;button.onclick=()=>send('guess',{letter});keys.set(letter,button);$('letter-keyboard').append(button);}
 $('online-menu').onclick=()=>setup('online');$('solo-menu').onclick=()=>setup('solo');$('local-menu').onclick=()=>setup('local');$('join-menu').onclick=()=>openJoin();
-$('setup-form').onsubmit=event=>{event.preventDefault();const name=$('name').value.trim(),rounds=Number($('rounds').value);if(!name){notice('Informe seu nome.',true);return;}try{localStorage.setItem('prisma_player_name',name);}catch{}if(mode==='online')openRoom(name,'',null,{rounds,mode:'online'});else startLocal(name,mode==='local'?$('name-two').value.trim()||'Jogador 2':'',rounds);};
+$('setup-form').onsubmit=event=>{event.preventDefault();const name=$('name').value.trim(),rounds=Number($('rounds').value);if(!name){notice('Informe seu nome.',true);return;}try{localStorage.setItem('prisma_player_name',name);}catch{}if(mode==='online')openRoom(name,'',null,{rounds,mode:'online'});else startLocal(name,mode==='local'?$('name-two').value.trim()||'Jogador 2':'',rounds,$('solo-difficulty').value||'medium');};
 $('join-form').onsubmit=event=>{event.preventDefault();const code=$('join-code').value.trim().toLowerCase();if(!/^forca-[a-z0-9]{7}$/.test(code)){notice('Confira o código: forca- seguido de sete letras ou números.',true);return;}openRoom($('join-name').value.trim(),code,readHangmanSession(code));};
 $('word-form').onsubmit=event=>{event.preventDefault();submitWord();};
 $('handoff-ready').onclick=()=>{if(!model)return;unlocked=model.roundId+':'+model.phase+':'+identity.id;render();};

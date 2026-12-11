@@ -1,6 +1,6 @@
 # Forca · Prisma
 
-Décimo jogo do catálogo. Solo com catálogo local de 72 palavras em seis categorias; local com duas pessoas no mesmo aparelho; online com duas ou mais pessoas, por código/link e QR. Não exige cadastro. Interface e teclado A–Z seguem os temas do Prisma. O teclado do aparelho não é usado para palpites; nome, palavra e categoria têm seus formulários próprios, sem foco automático.
+Décimo jogo do catálogo. Solo com catálogo local de 386 palavras em categorias variadas; local com duas pessoas no mesmo aparelho; online com duas ou mais pessoas, por código/link e QR. Não exige cadastro. Interface e teclado A–Z seguem os temas do Prisma. O teclado do aparelho não é usado para palpites; nome, palavra e categoria têm seus formulários próprios, sem foco automático.
 
 ## Participantes no lobby online
 
@@ -30,3 +30,7 @@ Retomada depende do armazenamento da mesma aba, dos pares disponíveis e do serv
 `game.mjs`: regras; `words.mjs`: catálogo; `room.mjs`: rede; `index.html`, `ui.mjs`, `style.css`: telas. Capa vetorial em `img/capa.svg`. Tutorial e QR reutilizam os componentes do Prisma. Catálogo e roleta incluem Forca em `../index.html`.
 
 As verificações Node usam motor, rede e DOM simulados. Não substituem conferência em celular ou conexão entre redes diferentes. Consulte o plano do projeto para resultados desta entrega.
+
+## Dificuldade no solo
+
+Escolha Fácil, Médio (padrão) ou Difícil como ponto de partida. O catálogo tem 30 faixas editoriais por familiaridade, grafia e variedade de letras. Cada palavra descoberta aumenta o alvo da próxima em uma faixa, até o limite 30; após perder, o desafio é mantido. Palavras não se repetem durante a partida. A revanche volta ao nível inicial escolhido. Continuam seis erros por palavra e a mesma pontuação. Online e local mantêm palavras escolhidas pelos participantes.

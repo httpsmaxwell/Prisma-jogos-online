@@ -77,3 +77,8 @@ test('solo and local complete three rounds with win, loss, rotation and rematch'
   const old=f.ui.view.matchId;assert(f.ui.send('rematch'));assert(f.ui.send('start'));assert.notEqual(f.ui.view.matchId,old);assert(f.ui.view.players.every(p=>p.score===0));
  }
 });
+
+test('solo respects the selected starting difficulty and keeps it out of local config',()=>{
+ const f=fixture();f.ui.startLocal('Ana','',3,'hard');assert.equal(f.ui.view.config.difficulty,'hard');assert.equal(f.ui.view.soloDifficulty,20);assert.match(f.nodes.get('round-meta').textContent,/Desafio 20/);
+ f.ui.startLocal('Ana','Beto',3,'hard');assert.equal(f.ui.view.config.mode,'local');assert.equal(f.ui.view.config.difficulty,undefined);
+});

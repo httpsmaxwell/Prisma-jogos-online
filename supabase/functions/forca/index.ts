@@ -2,18 +2,54 @@
 // Gerado por node scripts/build-group-functions.mjs.
 
 // forca/words.mjs
-var WORDS = Object.freeze([
-  ["Animais", "GATO", "CACHORRO", "ELEFANTE", "GIRAFA", "TARTARUGA", "BORBOLETA", "TUCANO", "CAPIVARA", "CAMELO", "PINGUIM", "JACARE", "COELHO"],
-  ["Comidas", "BANANA", "ABACAXI", "MORANGO", "MELANCIA", "PIPOCA", "LASANHA", "TAPIOCA", "BRIGADEIRO", "CHOCOLATE", "MANDIOCA", "QUEIJO", "CENOURA"],
-  ["Objetos", "CADEIRA", "MOCHILA", "TELEFONE", "GUARDA-CHUVA", "CANETA", "BICICLETA", "COMPUTADOR", "TESOURA", "ESPELHO", "RELOGIO", "VIOLAO", "CADERNO"],
-  ["Natureza", "FLORESTA", "CACHOEIRA", "MONTANHA", "OCEANO", "DESERTO", "PRIMAVERA", "ARCO-IRIS", "TROVAO", "PLANETA", "GIRASSOL", "SEMENTE", "VULCAO"],
-  ["Lugares", "BIBLIOTECA", "ESCOLA", "PRAIA", "CINEMA", "MUSEU", "HOSPITAL", "CASTELO", "AEROPORTO", "RESTAURANTE", "TEATRO", "MERCADO", "ESTADIO"],
-  ["Esportes", "FUTEBOL", "NATACAO", "VOLEIBOL", "BASQUETE", "CICLISMO", "GINASTICA", "HANDEBOL", "ATLETISMO", "ESGRIMA", "SURFE", "TENIS", "CAPOEIRA"]
-].flatMap(([category, ...words]) => words.map((word) => Object.freeze({ word, category }))));
+var SOLO_DIFFICULTIES = Object.freeze({ easy: 1, medium: 10, hard: 20 });
+var bands = [
+  [1, "Animais", "GATO CÃO PATO SAPO RATO VACA PORCO LOBO LEÃO URSO FOCA BOI"],
+  [2, "Objetos", "BOLA MESA COPO FACA MALA VASO CAMA PIPA DADO LATA PENTE VELA"],
+  [3, "Comidas", "ARROZ FEIJÃO PÃO LEITE QUEIJO BOLO OVO MILHO SOPA UVA PERA MAÇÃ"],
+  [4, "Natureza", "ÁGUA TERRA PEDRA FOLHA FLOR FRUTO CHUVA NUVEM VENTO NEVE PRAIA ILHA"],
+  [5, "Animais", "COELHO CAVALO GALINHA PEIXE BALEIA COBRA ZEBRA GIRAFA MACACO TIGRE ABELHA FORMIGA"],
+  [6, "Objetos", "CADEIRA CANETA CADERNO JANELA PORTA SAPATO CAMISA GARFO PRATO BALDE ESCOVA RELÓGIO"],
+  [7, "Comidas", "BANANA CENOURA BATATA TOMATE ALFACE PIPOCA SORVETE BISCOITO MACARRÃO MANTEIGA MELANCIA LARANJA"],
+  [8, "Lugares", "ESCOLA CINEMA TEATRO MERCADO PARQUE CASTELO FAZENDA CIDADE FLORESTA DESERTO MONTANHA HOSPITAL"],
+  [9, "Animais", "TARTARUGA BORBOLETA ELEFANTE CACHORRO TUCANO CAPIVARA CAMELO PINGUIM JACARÉ GOLFINHO CORUJA BESOURO"],
+  [10, "Objetos", "MOCHILA TELEFONE BICICLETA COMPUTADOR TESOURA ESPELHO VIOLÃO TRAVESSEIRO COBERTOR GELADEIRA VENTILADOR FOGÃO"],
+  [11, "Comidas", "ABACAXI MORANGO LASANHA TAPIOCA BRIGADEIRO CHOCOLATE MANDIOCA BERINJELA BETERRABA ABÓBORA MEXERICA SALSICHA"],
+  [12, "Natureza", "CACHOEIRA OCEANO PRIMAVERA TROVÃO PLANETA GIRASSOL SEMENTE VULCÃO NEBLINA HORIZONTE TEMPESTADE AURORA"],
+  [13, "Esportes", "FUTEBOL NATAÇÃO VOLEIBOL BASQUETE CICLISMO GINÁSTICA HANDEBOL ATLETISMO ESGRIMA SURFE TÊNIS CAPOEIRA"],
+  [14, "Lugares", "BIBLIOTECA AEROPORTO RESTAURANTE ESTÁDIO OBSERVATÓRIO LABORATÓRIO PLANETÁRIO AQUÁRIO RODOVIÁRIA CONFEITARIA MARCENARIA LAVANDERIA"],
+  [15, "Profissões", "ARQUITETO CARPINTEIRO ELETRICISTA JORNALISTA ENFERMEIRO VETERINÁRIO ASTRONAUTA COZINHEIRO BOMBEIRO FARMACÊUTICO CIENTISTA ESCULTOR"],
+  [16, "Instrumentos musicais", "CLARINETE SAXOFONE TROMPETE VIOLONCELO CONTRABAIXO ACORDEÃO PANDEIRO TRIÂNGULO TAMBORIM GAITA BANDOLIM OBOÉ"],
+  [17, "Animais", "ORNITORRINCO TAMANDUÁ HIPOPÓTAMO RINOCERONTE CAMALEÃO SALAMANDRA LIBÉLULA ESCORPIÃO PREGUIÇA CANGURU HIENA LONTRA"],
+  [18, "Natureza", "ARQUIPÉLAGO PENÍNSULA CORDILHEIRA ESTALACTITE ESTALAGMITE MANGUEZAL RESTINGA IGARAPÉ NASCENTE CATARATA GELEIRA CÂNION"],
+  [19, "Ciências", "FOTOSSÍNTESE GRAVIDADE ELETRICIDADE MAGNETISMO EVAPORAÇÃO CONDENSAÇÃO PRECIPITAÇÃO RESPIRAÇÃO FERMENTAÇÃO ECOSSISTEMA BIODIVERSIDADE MICROSCÓPIO"],
+  [20, "Objetos", "CALEIDOSCÓPIO ESTETOSCÓPIO TERMÔMETRO BÚSSOLA AMPULHETA DOBRADIÇA FUSÍVEL ROLDANA CHAFARIZ INCENSÁRIO CÁLICE ALMOFARIZ"],
+  [21, "Plantas", "JABUTICABEIRA JEQUITIBÁ JACARANDÁ ARAUCÁRIA IPÊ QUARESMEIRA MANACÁ SUCUPIRA IMBUIA PAINEIRA UMBUZEIRO XAXIM"],
+  [22, "Comidas", "QUIABADA ACARAJÉ VATAPÁ CARURU CUSCUZ QUINDIM AMBROSIA MACADÂMIA ALCACHOFRA ASPARGO PISTACHE GENGIBRE"],
+  [23, "Animais", "AXOLOTE EQUIDNA QUATI GAVIAL MUSARANHO MANGUSTO LÊMURE GUEPARDO ÍBIS NARVAL ESTURJÃO CASSUAR"],
+  [24, "Língua portuguesa", "HIPÉRBOLE EUFEMISMO METONÍMIA CATACRESE ANTÍTESE PARADOXO PLEONASMO ONOMATOPEIA ALITERAÇÃO ASSONÂNCIA SINESTESIA ANÁFORA"],
+  [25, "Ciências", "MITOCÔNDRIA RIBOSSOMO LISOSSOMO CLOROPLASTO CITOESQUELETO CROMOSSOMO NUCLEOTÍDEO HEMOGLOBINA NEUROTRANSMISSOR QUIMIOSSÍNTESE OSMORREGULAÇÃO HOMEOSTASE"],
+  [26, "Música e arte", "XILOFONE CRAVO ESPINETA CELESTA FAGOTE TÍMPANO ZABUMBA AGOGÔ REQUINTA LITOGRAFIA XILOGRAVURA ESCORÇO"],
+  [27, "Natureza", "INTEMPERISMO LIXIVIAÇÃO LATERIZAÇÃO EUTROFIZAÇÃO ASSOREAMENTO VULCANISMO TECTONISMO SEDIMENTAÇÃO SALINIZAÇÃO SUBLIMAÇÃO EROSÃO AFLORAMENTO"],
+  [28, "Ciências", "PIEZOELETRICIDADE ELETROFORESE ESPECTROSCOPIA CRISTALOGRAFIA ESTEQUIOMETRIA POLIMERIZAÇÃO ISOMERIA ENTALPIA ENTROPIA HIGROSCOPIA REFRAÇÃO DIFRAÇÃO"],
+  [29, "Palavras desafiadoras", "IDIOSSINCRASIA INEXORÁVEL INEFÁVEL EFÊMERO INÓCUO PERSPICAZ VICISSITUDE ANACRONISMO PROCRASTINAÇÃO VEROSSIMILHANÇA INCOMENSURÁVEL PRERROGATIVA"],
+  [30, "Palavras desafiadoras", "SESQUIPEDAL QUINTESSÊNCIA HERMENÊUTICA EPISTEMOLOGIA ONTOLÓGICO APODÍTICO AXIOMÁTICO PARCIMÔNIA CONSPÍCUO OBSEQUIOSO INCOGNOSCÍVEL INEXTRICÁVEL ANTICONSTITUCIONAL INCONSTITUCIONALIDADE OTORRINOLARINGOLOGIA ELETROENCEFALOGRAMA PSICOFARMACOLOGIA NEUROPSICOLOGIA PSICOPEDAGOGIA PALEOANTROPOLOGIA ANTROPOMORFISMO INTERDISCIPLINARIDADE TRANSDISCIPLINARIDADE IMPRESCINDIBILIDADE ININTELIGIBILIDADE IRREPREENSIBILIDADE INVEROSSIMILHANÇA EXEQUIBILIDADE EXEQUÍVEL AQUIESCÊNCIA CIRCUNSPECÇÃO COMISERAÇÃO CONTEMPORIZAÇÃO SOLIPSISMO SILOGISMO ENTELEQUIA PROPEDÊUTICA HETEROGENEIDADE"]
+];
+var WORDS = Object.freeze(bands.flatMap(([difficulty, category, list]) => list.split(" ").map((word) => Object.freeze({ word, category, difficulty }))));
 var WORD_CATEGORIES = Object.freeze([...new Set(WORDS.map((item) => item.category))]);
-function pickWord(random = Math.random, category = "") {
-  const pool = category ? WORDS.filter((item) => item.category === category) : WORDS;
-  if (!pool.length) throw new Error("Categoria não encontrada.");
+var normalize = (word) => String(word).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
+function pickWord(random = Math.random, options = {}) {
+  const { category = "", difficulty = 1, exclude = [] } = typeof options === "string" ? { category: options } : options;
+  const catalogue = category ? WORDS.filter((item) => item.category === category) : WORDS;
+  if (!catalogue.length) throw new Error("Categoria não encontrada.");
+  const excluded = new Set([...exclude].map(normalize));
+  const available = catalogue.filter((item) => !excluded.has(normalize(item.word)));
+  const candidates = available.length ? available : catalogue;
+  const requested = Number(difficulty);
+  const target = Number.isFinite(requested) ? Math.min(30, Math.max(1, Math.floor(requested))) : 1;
+  const above = candidates.filter((item) => item.difficulty >= target);
+  const band = above.length ? Math.min(...above.map((item) => item.difficulty)) : Math.max(...candidates.map((item) => item.difficulty));
+  const pool = candidates.filter((item) => item.difficulty === band);
   const value = Number(random());
   return { ...pool[Math.min(pool.length - 1, Math.max(0, Math.floor((Number.isFinite(value) ? value : 0) * pool.length)))] };
 }
@@ -21,6 +57,7 @@ function pickWord(random = Math.random, category = "") {
 // forca/game.mjs
 var DEFAULT_CONFIG = Object.freeze({ rounds: 3, mode: "online" });
 var MAX_ERRORS = 6;
+var SOLO_LEVELS = SOLO_DIFFICULTIES;
 var clone = (value) => structuredClone(value);
 var uuid = () => globalThis.crypto.randomUUID();
 var idOK = (id) => typeof id === "string" && /^[\w-]{1,128}$/.test(id);
@@ -35,6 +72,11 @@ function wordOf(value) {
 function configuration(input = {}, old = DEFAULT_CONFIG) {
   const value = { ...old, ...input };
   if (!Number.isInteger(value.rounds) || value.rounds < 1 || value.rounds > 30 || !["online", "solo", "local"].includes(value.mode)) throw new Error("Configuração inválida.");
+  if (value.mode === "solo") {
+    const difficulty = value.difficulty ?? "medium";
+    if (!Object.hasOwn(SOLO_LEVELS, difficulty)) throw new Error("Dificuldade inválida.");
+    return { rounds: value.rounds, mode: value.mode, difficulty };
+  }
   return { rounds: value.rounds, mode: value.mode };
 }
 function createHangman({ leader, config, now = Date.now(), random = Math.random } = {}) {
@@ -55,6 +97,11 @@ function restoreHangman(checkpoint, { random = Math.random } = {}) {
   return game;
 }
 function build(state, random) {
+  if (state.config.mode === "solo") {
+    state.soloDifficulty = Number.isInteger(state.soloDifficulty) ? Math.max(1, Math.min(30, state.soloDifficulty)) : SOLO_LEVELS[state.config.difficulty];
+    state.usedWords = Array.isArray(state.usedWords) ? state.usedWords.filter((word) => typeof word === "string") : [];
+    if (state.word && !state.usedWords.includes(state.word)) state.usedWords.push(state.word);
+  }
   for (const p of state.players) delete p.ready;
   const player = (id) => state.players.find((p) => p.id === id);
   const online = () => state.players.filter((p) => p.online);
@@ -100,7 +147,9 @@ function build(state, random) {
     if (state.config.mode === "solo") chooseSolo();
   }
   function chooseSolo() {
-    const choice = pickWord(random);
+    const choice = pickWord(random, { difficulty: state.soloDifficulty, exclude: state.usedWords });
+    state.usedWords.push(choice.word);
+    state.wordDifficulty = choice.difficulty;
     state.authorId = null;
     state.word = choice.word;
     state.category = choice.category;
@@ -108,6 +157,7 @@ function build(state, random) {
     state.phase = "guessing";
   }
   function prepareRound() {
+    if (state.config.mode === "solo" && state.outcome === "won") state.soloDifficulty = Math.min(30, state.soloDifficulty + 1);
     state.round++;
     state.roundId = uuid();
     state.phase = "choosing";
@@ -193,6 +243,10 @@ function build(state, random) {
         }
       } else if (cmd.type === "start") {
         if (state.phase !== "lobby" || online().length < (state.config.mode === "solo" ? 1 : 2)) return bad("Aguarde pelo menos duas pessoas conectadas.");
+        if (state.config.mode === "solo") {
+          state.soloDifficulty = SOLO_LEVELS[state.config.difficulty];
+          state.usedWords = [];
+        }
         prepareRound();
       } else if (cmd.type === "next") {
         if (!roundValid(cmd)) return bad("Rodada desatualizada.");
@@ -210,6 +264,11 @@ function build(state, random) {
         state.wrongLetters = [];
         state.outcome = null;
         state.roundBaseScores = {};
+        if (state.config.mode === "solo") {
+          state.soloDifficulty = SOLO_LEVELS[state.config.difficulty];
+          state.usedWords = [];
+          state.wordDifficulty = null;
+        }
         for (const p of state.players) {
           p.score = 0;
         }
@@ -275,6 +334,7 @@ function build(state, random) {
       authorId: state.authorId,
       turnId: state.turnId,
       category: state.category,
+      ...state.config.mode === "solo" ? { soloDifficulty: state.soloDifficulty, wordDifficulty: state.wordDifficulty } : {},
       maskedWord: [...state.word].map((letter) => !/[A-Z]/.test(normalizeWord(letter)) || state.guessedLetters.includes(normalizeWord(letter)) || reveal ? letter : null),
       guessedLetters: state.guessedLetters,
       wrongLetters: state.wrongLetters,

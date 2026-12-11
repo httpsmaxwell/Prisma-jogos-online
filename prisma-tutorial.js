@@ -45,7 +45,7 @@
     ]],
     forca: ['Forca', [
       ['Jogue com a turma', 'Jogue solo, passe o aparelho no modo local ou convide duas ou mais pessoas por código ou link. No online, o líder inicia a partida.', 'A → Z'],
-      ['Escolha a palavra', 'A cada rodada, uma pessoa prepara a palavra e a categoria em segredo. Quem escolheu a palavra não dá palpites. No solo, o jogo sorteia a palavra.', 'PALAVRA'],
+      ['Escolha a palavra', 'A cada rodada, uma pessoa prepara a palavra e a categoria em segredo. Quem escolheu a palavra não dá palpites. No solo, escolha Fácil, Médio ou Difícil. O jogo sorteia palavras sem repetir na partida; cada acerto aumenta o desafio da próxima palavra.', 'PALAVRA'],
       ['Toque em uma letra', 'Use o teclado de A a Z na tela. Cada pessoa escolhe uma letra por turno; acertos e erros passam a vez. Uma letra usada não pode ser repetida. Acentos e Ç correspondem às letras sem acento.', 'A B C'],
       ['Descubra antes de seis erros', 'Acertos revelam todas as ocorrências da letra. São seis erros compartilhados por rodada. Espaços e hífens já aparecem na palavra.', '6'],
       ['Some pontos', 'Cada letra correta escolhida vale 1 ponto; completar a palavra rende mais 3. Quem preparou a palavra ganha 3 pontos se a turma atingir seis erros. O maior total vence a partida.', '+1 · +3']

@@ -2,3 +2,5 @@ main{max-width:460px}main.playing{max-width:620px;margin:14px 0 auto}.hide,[hidd
 @media(max-width:400px){.letter-keyboard{grid-template-columns:repeat(6,minmax(0,1fr))}}@media(max-width:340px){.letter-keyboard{grid-template-columns:repeat(5,minmax(0,1fr))}}
 
 /* Confirmação de prontidão no lobby online. */
+
+.game-top #round-meta{min-width:0;overflow-wrap:anywhere;text-align:center;line-height:1.4}

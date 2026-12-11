@@ -1,7 +1,8 @@
-import {pickWord} from './words.mjs';
+import {pickWord,SOLO_DIFFICULTIES} from './words.mjs';
 
 export const DEFAULT_CONFIG=Object.freeze({rounds:3,mode:'online'});
 export const MAX_ERRORS=6;
+export const SOLO_LEVELS=SOLO_DIFFICULTIES;
 const clone=value=>structuredClone(value);
 const uuid=()=>globalThis.crypto.randomUUID();
 const idOK=id=>typeof id==='string' && /^[\w-]{1,128}$/.test(id);
@@ -16,6 +17,7 @@ function wordOf(value){
 function configuration(input={},old=DEFAULT_CONFIG){
   const value={...old,...input};
   if(!Number.isInteger(value.rounds) || value.rounds<1 || value.rounds>30 || !['online','solo','local'].includes(value.mode))throw new Error('Configuração inválida.');
+  if(value.mode==='solo'){const difficulty=value.difficulty ?? 'medium';if(!Object.hasOwn(SOLO_LEVELS,difficulty))throw new Error('Dificuldade inválida.');return {rounds:value.rounds,mode:value.mode,difficulty};}
   return {rounds:value.rounds,mode:value.mode};
 }
 export function createHangman({leader,config,now=Date.now(),random=Math.random}={}){
@@ -34,6 +36,11 @@ export function restoreHangman(checkpoint,{random=Math.random}={}){
   return game;
 }
 function build(state,random){
+  if(state.config.mode==='solo'){
+    state.soloDifficulty=Number.isInteger(state.soloDifficulty)?Math.max(1,Math.min(30,state.soloDifficulty)):SOLO_LEVELS[state.config.difficulty];
+    state.usedWords=Array.isArray(state.usedWords)?state.usedWords.filter(word=>typeof word==='string'):[];
+    if(state.word && !state.usedWords.includes(state.word))state.usedWords.push(state.word);
+  }
   for(const p of state.players)delete p.ready;
   const player=id=>state.players.find(p=>p.id===id);
   const online=()=>state.players.filter(p=>p.online);
@@ -60,9 +67,10 @@ function build(state,random){
     if(state.config.mode==='solo')chooseSolo();
   }
   function chooseSolo(){
-    const choice=pickWord(random);state.authorId=null;state.word=choice.word;state.category=choice.category;state.turnId=online()[0]?.id || null;state.phase='guessing';
+    const choice=pickWord(random,{difficulty:state.soloDifficulty,exclude:state.usedWords});state.usedWords.push(choice.word);state.wordDifficulty=choice.difficulty;state.authorId=null;state.word=choice.word;state.category=choice.category;state.turnId=online()[0]?.id || null;state.phase='guessing';
   }
   function prepareRound(){
+    if(state.config.mode==='solo' && state.outcome==='won')state.soloDifficulty=Math.min(30,state.soloDifficulty+1);
     state.round++;state.roundId=uuid();state.phase='choosing';state.word='';state.category='';state.guessedLetters=[];state.wrongLetters=[];state.outcome=null;state.turnId=null;
     state.roundBaseScores=Object.fromEntries(state.players.map(p=>[p.id,p.score]));
     const active=online();state.authorId=active.length?active[(state.round-1)%active.length].id:null;
@@ -107,6 +115,7 @@ function build(state,random){
         try{const config=configuration(cmd.config,state.config);if(config.mode==='solo' && state.players.length>1)return bad('O modo solo aceita uma pessoa.');state.config=config;}catch{return bad('Configuração inválida.');}
       }else if(cmd.type==='start'){
         if(state.phase!=='lobby' || online().length<(state.config.mode==='solo'?1:2))return bad('Aguarde pelo menos duas pessoas conectadas.');
+        if(state.config.mode==='solo'){state.soloDifficulty=SOLO_LEVELS[state.config.difficulty];state.usedWords=[];}
         prepareRound();
       }else if(cmd.type==='next'){
         if(!roundValid(cmd))return bad('Rodada desatualizada.');
@@ -114,7 +123,7 @@ function build(state,random){
         prepareRound();
       }else{
         if(state.phase!=='finished')return bad('A partida ainda não terminou.');
-        state.matchId=uuid();state.phase='lobby';state.round=0;state.roundId=null;state.authorId=state.turnId=null;state.word=state.category='';state.guessedLetters=[];state.wrongLetters=[];state.outcome=null;state.roundBaseScores={};for(const p of state.players){p.score=0;}
+        state.matchId=uuid();state.phase='lobby';state.round=0;state.roundId=null;state.authorId=state.turnId=null;state.word=state.category='';state.guessedLetters=[];state.wrongLetters=[];state.outcome=null;state.roundBaseScores={};if(state.config.mode==='solo'){state.soloDifficulty=SOLO_LEVELS[state.config.difficulty];state.usedWords=[];state.wordDifficulty=null;}for(const p of state.players){p.score=0;}
       }
       change();return {ok:true,changed:true};
     }
@@ -147,7 +156,7 @@ function build(state,random){
   }
   function view(viewerId,now=Date.now()){
     const reveal=['result','finished'].includes(state.phase),allowed=reveal || viewerId===state.authorId;
-    return clone({schema:state.schema,version:state.version,matchId:state.matchId,phase:state.phase,leaderId:state.leaderId,config:state.config,round:state.round,roundId:state.roundId,authorId:state.authorId,turnId:state.turnId,category:state.category,
+    return clone({schema:state.schema,version:state.version,matchId:state.matchId,phase:state.phase,leaderId:state.leaderId,config:state.config,round:state.round,roundId:state.roundId,authorId:state.authorId,turnId:state.turnId,category:state.category,...(state.config.mode==='solo'?{soloDifficulty:state.soloDifficulty,wordDifficulty:state.wordDifficulty}:{}),
       maskedWord:[...state.word].map(letter=>!/[A-Z]/.test(normalizeWord(letter)) || state.guessedLetters.includes(normalizeWord(letter)) || reveal?letter:null),
       guessedLetters:state.guessedLetters,wrongLetters:state.wrongLetters,maxErrors:MAX_ERRORS,outcome:state.outcome,word:allowed?state.word:'',players:state.players,ranking:ranking(),events:state.events,now});
   }
