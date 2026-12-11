@@ -3,29 +3,32 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import {createHangman} from './game.mjs';
+import {playerPresenceLabel} from '../prisma-connection.mjs';
+import {createLobbyPlayerColors,lobbyParticipantSummary} from '../prisma-lobby-players.mjs';
 function fixture(){
  let clock=0,id=0;const timers=new Map(),nodes=new Map();
  class Node{
-  constructor(){this.classes=new Set();this.dataset={};this.children=[];this.value='';this.textContent='';this.disabled=false;this.open=false;this.attrs={};this.classList={toggle:(key,on)=>{on??=!this.classes.has(key);on?this.classes.add(key):this.classes.delete(key);},add:key=>this.classes.add(key),remove:key=>this.classes.delete(key),contains:key=>this.classes.has(key)};}
+  constructor(){this.style={setProperty(){}};this.classes=new Set();this.dataset={};this.children=[];this.value='';this.textContent='';this.disabled=false;this.open=false;this.attrs={};this.classList={toggle:(key,on)=>{on??=!this.classes.has(key);on?this.classes.add(key):this.classes.delete(key);},add:key=>this.classes.add(key),remove:key=>this.classes.delete(key),contains:key=>this.classes.has(key)};}
   append(...children){this.children.push(...children);}replaceChildren(...children){this.children=[...children];}setAttribute(key,value){this.attrs[key]=value;}close(){this.open=false;}showModal(){this.open=true;}remove(){}get text(){return this.textContent+this.children.map(c=>c.text).join('');}
  }
  for(const [,key]of fs.readFileSync(new URL('./index.html',import.meta.url),'utf8').matchAll(/id="([^"]+)"/g))nodes.set(key,new Node());
  const main=new Node(),body=new Node(),document={hidden:false,body,getElementById:key=>nodes.get(key),createElement:()=>new Node(),querySelector:()=>main,querySelectorAll:()=>[]};
  const keys=new Map('ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map(letter=>[letter,new Node()]));
- const ctx={createHangman,document,keys,window:{Peer:class{}},crypto,location:{origin:'http://localhost',pathname:'/forca/',search:''},history:{},setTimeout:(fn,ms)=>{const key=++id;timers.set(key,{fn,at:clock+ms});return key;},clearTimeout:key=>timers.delete(key)};
+ const ctx={createHangman,playerPresenceLabel,createLobbyPlayerColors,lobbyParticipantSummary,requiresPeer:false,document,keys,window:{Peer:class{}},crypto,location:{origin:'http://localhost',pathname:'/forca/',search:''},history:{},setTimeout:(fn,ms)=>{const key=++id;timers.set(key,{fn,at:clock+ms});return key;},clearTimeout:key=>timers.delete(key)};
  const source=fs.readFileSync(new URL('./ui.mjs',import.meta.url),'utf8').replace(/^import .*;\r?\n/gm,'').split('const keys=new Map();')[0];
  vm.runInNewContext(source+`\nglobalThis.ui={openJoin,enableNavigation(){navReady=true;},startLocal,send,submitWord,openRoom,render,renderButtons,ready(){unlocked=model.roundId+':'+model.phase+':'+identity.id;render();},get view(){return model;},get checkpoint(){return engine?.checkpoint();}}`,ctx);
  function tick(ms){clock+=ms;for(;;){const next=[...timers].find(([,t])=>t.at<=clock);if(!next)break;timers.delete(next[0]);next[1].fn();}}
  return {ui:ctx.ui,nodes,keys,body,ctx,tick};
 }
-test('local privacy hides the secret before passing the device and the last letter remains before the result',()=>{
+test('local privacy hides the secret before passing the device and result actions appear immediately',()=>{
  const f=fixture();f.ui.startLocal('Ana','Beto',1);assert.equal(f.ui.view.phase,'choosing');assert(!f.nodes.get('handoff').classes.has('hide'));
  f.ui.ready();f.nodes.get('secret-word').value='GATO';assert(f.ui.send('set-word',{word:'GATO',category:'Animal'}));
  assert.equal(f.nodes.get('secret-word').value,'');assert(!f.nodes.get('handoff').classes.has('hide'));assert.equal(f.nodes.get('author-word').textContent,'');
  f.ui.ready();assert(!f.nodes.get('word-display').text.includes('GATO'));
  for(const letter of 'GATO')assert(f.ui.send('guess',{letter}));
- assert.equal(f.ui.view.phase,'finished');assert.equal(f.nodes.get('result-dialog').open,false);assert.equal(f.nodes.get('word-display').text,'GATO');
- f.tick(1399);assert.equal(f.nodes.get('result-dialog').open,false);f.tick(1);assert.equal(f.nodes.get('result-dialog').open,false);f.tick(2000);assert.equal(f.nodes.get('result-dialog').open,true);
+ assert.equal(f.ui.view.phase,'finished');assert.equal(f.nodes.get('result-dialog').open,true);assert.equal(f.nodes.get('word-display').text,'GATO');
+ assert.equal(f.nodes.get('next').disabled,false);assert.equal(f.nodes.get('next').textContent,'Jogar novamente');
+ f.nodes.get('result-dialog').close();f.ui.render();assert.equal(f.nodes.get('result-dialog').open,false,'same snapshot does not reopen a dismissed result');
 });
 test('solo uses only A-Z buttons for guesses and marks used letters without exposing the word',()=>{
  const f=fixture();f.ui.startLocal('Ana','',1);assert.equal(f.ui.view.phase,'guessing');assert.equal(f.keys.size,26);assert.equal(f.nodes.get('author-word').textContent,'');
@@ -67,7 +70,7 @@ test('solo and local complete three rounds with win, loss, rotation and rematch'
    const letters=round===2?[...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].filter(l=>!secret.includes(l)).slice(0,6):[...new Set([...secret].filter(l=>/[A-Z]/.test(l)))];
    for(const letter of letters)assert(f.ui.send('guess',{letter}));
    assert.equal(f.ui.view.outcome,round===2?'lost':'won');assert.equal(f.ui.view.phase,round===3?'finished':'result');
-   f.tick(1400);f.tick(2000);assert(f.nodes.get('result-dialog').open);
+   assert(f.nodes.get('result-dialog').open,'result opens without advancing timers');assert.equal(f.nodes.get('next').disabled,false);assert.equal(f.nodes.get('next').textContent,round===3?'Jogar novamente':'Próxima palavra');
    if(round<3)assert(f.ui.send('next'));
   }
   if(local)assert.deepEqual(authors,['p1','p2','p1']);

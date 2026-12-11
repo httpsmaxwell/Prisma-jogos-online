@@ -37,12 +37,12 @@ test('leader config/start only; no auto-start, unlimited roster, reconnection-on
   assert.equal(g.view('p0').players.find(p=>p.id==='p0').name,'Pessoa 0');
 });
 
-test('12 categories per round, unique letters, distinct category sets even with fixed RNG; rounds and rematch',()=>{
+test('8 categories per round, unique letters, distinct category sets even with fixed RNG; rounds and rematch',()=>{
   const g=fixture({rounds:26,roundMs:1000,stopLockMs:0,reviewMs:1000});
   const letters=new Set();let previous='';let now=1000;
   const matchId=g.view('a').matchId;
   for(let round=1;round<=26;round++){
-    const v=g.view('a');assert.equal(v.round,round);assert.equal(v.categories.length,12);assert.equal(new Set(v.categories.map(c=>c.id)).size,12);
+    const v=g.view('a');assert.equal(v.round,round);assert.equal(v.categories.length,8);assert.equal(new Set(v.categories.map(c=>c.id)).size,8);
     assert.ok(!letters.has(v.letter));letters.add(v.letter);
     const ids=v.categories.map(c=>c.id).sort().join();assert.notEqual(ids,previous);previous=ids;
     command(g,'a','stop',{},now);command(g,'a','finish-review',{},now+1000);assert.equal(g.view('a').phase,round===26?'finished':'results');
@@ -59,7 +59,7 @@ test('STOP locked for 30s; no full sheet required, answers private and fixed at 
   const v=g.view('a');assert.equal(v.answers.length,0);assert.equal(v.ownAnswers[v.categories[0].id],letter+' secreto');assert.ok(!JSON.stringify(v).includes('privado'));
   assert.equal(command(g,'b','stop',{},30999).ok,false);
   assert.equal(command(g,'b','stop',{},31000).ok,true);assert.equal(g.view('a').phase,'review');
-  assert.equal(g.view('a').answers.length,24);
+  assert.equal(g.view('a').answers.length,16);
   assert.equal(answer(g,'a',[letter+' adulterado'],31001,2).ok,false);
   assert.equal(g.view('a').answers.find(r=>r.playerId==='a').text,letter+' secreto');
 });
@@ -183,8 +183,27 @@ test('shared drawing survives restore, only leader rerolls/confirms, stale spins
   h.dispatch('a',{type:'join'},12000);
   assert.equal(h.dispatch('b',drawCommand('begin'),12000).ok,true);
   v=h.view('a');assert.equal(v.phase,'writing');assert.equal(v.startedAt,12000);assert.equal(v.deadline,132000);
-  assert.deepEqual(v.usedLetters,[v.letter]);assert.equal(v.categories.length,12);
+  assert.deepEqual(v.usedLetters,[v.letter]);assert.equal(v.categories.length,8);
 });
 
 
 test('players cannot dispute their own response',()=>{const g=fixture();const v=g.view('a');command(g,'a','stop',{},31000);assert.equal(command(g,'a','dispute',{playerId:'a',categoryId:v.categories[0].id},31001).ok,false);});
+
+
+test('leader selects exactly eight fixed categories; invalid selections reject and survive restore',()=>{
+ const ids=CATEGORIES.slice(0,8).map(category=>category.id);
+ const g=createStop({leader:{id:'a',name:'Ana'},now:0,random:()=>0});
+ g.dispatch('b',{type:'join',name:'Beto'},0);
+ const config={rounds:2,categoryMode:'custom',categoryIds:ids};
+ assert.equal(g.dispatch('b',{type:'configure',config},0).ok,false);
+ for(const categoryIds of [ids.slice(0,7),[...ids,ids[0]],[...ids.slice(0,7),ids[0]],[...ids.slice(0,7),'missing']]){
+  assert.equal(g.dispatch('a',{type:'configure',config:{...config,categoryIds}},0).ok,false);
+ }
+ assert.equal(g.dispatch('a',{type:'configure',config},0).ok,true);
+ const restored=restoreStop(g.checkpoint());assert.deepEqual(restored.view('a').config.categoryIds,ids);
+ assert(restored.dispatch('a',{type:'start'},0).ok);begin(restored,4000);
+ assert.deepEqual(restored.view('a').categories.map(c=>c.id).sort(),[...ids].sort());
+ assert(command(restored,'a','stop',{},34000).ok);assert(command(restored,'a','finish-review',{},34001).ok);
+ assert(command(restored,'a','next',{},34002).ok);begin(restored,38002);
+ assert.deepEqual(restored.view('a').categories.map(c=>c.id).sort(),[...ids].sort());
+});

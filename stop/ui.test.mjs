@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import {createStopVisibility} from './visibility.mjs';
+import {playerPresenceLabel} from '../prisma-connection.mjs';
+import {createLobbyPlayerColors,lobbyParticipantSummary} from '../prisma-lobby-players.mjs';
 
 function fixture() {
   let clock=1000,nextTimer=0;const timers=new Map(),saved=new Map(),nodes=new Map(),sent=[];
@@ -29,16 +31,16 @@ function fixture() {
   for(const [,id] of fs.readFileSync(new URL('./index.html',import.meta.url),'utf8').matchAll(/\bid="([^"]+)"/g)){const node=new Element();node.id=id;node.parentElement=new Element();}
   document.body=new Element('body');document.createElement=tag=>new Element(tag);document.getElementById=id=>nodes.get(id);
   const code=fs.readFileSync(new URL('./ui.mjs',import.meta.url),'utf8').replace(/^import .*;\r?\n/gm,'').split("document.querySelectorAll('.theme-toggle')")[0];
-  const context={document,window:{},crypto:globalThis.crypto,createStopVisibility,Date:class extends Date {static now(){return clock;}},sessionStorage:{getItem:k=>saved.get(k)||null,setItem:(k,v)=>saved.set(k,v),removeItem:k=>saved.delete(k)},setTimeout:(fn,ms)=>{const id=++nextTimer;timers.set(id,{fn,at:clock+ms});return id;},clearTimeout:id=>timers.delete(id)};
+  const context={playerPresenceLabel,createLobbyPlayerColors,lobbyParticipantSummary,document,window:{},crypto:globalThis.crypto,createStopVisibility,Date:class extends Date {static now(){return clock;}},sessionStorage:{getItem:k=>saved.get(k)||null,setItem:(k,v)=>saved.set(k,v),removeItem:k=>saved.delete(k)},setTimeout:(fn,ms)=>{const id=++nextTimer;timers.set(id,{fn,at:clock+ms});return id;},clearTimeout:id=>timers.delete(id)};
   vm.runInNewContext(code+`\nglobalThis.ui={seed(v,c=true){model=v;identity={id:'me'};code='stop-abc1234';connected=c;room={send:command=>{globalThis.sent.push(structuredClone(command));return true;},close(){globalThis.sent.push({type:'closed'});}};},connectionRecovered,notice,failConnection(message){connectionNotice=message;notice(message,true);},renderDraw,updateDrawControls,get drawTimer(){return drawTimer;},leaveSession,reconcileOwn,renderFields,updateClock,renderButtons,renderFinal,flush,recordOuting,returned,get draft(){return draft;},get audits(){return pendingAudits;}};`,Object.assign(context,{sent,structuredClone}));
   function tick(ms){const end=clock+ms;for(;;){const item=[...timers].filter(([,t])=>t.at<=end).sort((a,b)=>a[1].at-b[1].at)[0];if(!item)break;clock=item[1].at;timers.delete(item[0]);item[1].fn();}clock=end;}
-  const view={phase:'writing',matchId:'match',roundId:'round',round:1,letter:'B',categories:Array.from({length:12},(_,i)=>({id:'cat'+i,label:'Categoria '+i})),config:{rounds:1},ownAnswers:{},ownSalt:'private-salt-123456',ownRevision:0,ownOutingIds:[],deadline:121000,stopUnlockAt:31000,leaderId:'me',players:[{id:'me',name:'Ana',online:true},{id:'other',name:'Beto',online:true}]};
+  const view={phase:'writing',matchId:'match',roundId:'round',round:1,letter:'B',categories:Array.from({length:8},(_,i)=>({id:'cat'+i,label:'Categoria '+i})),config:{rounds:1},ownAnswers:{},ownSalt:'private-salt-123456',ownRevision:0,ownOutingIds:[],deadline:121000,stopUnlockAt:31000,leaderId:'me',players:[{id:'me',name:'Ana',online:true},{id:'other',name:'Beto',online:true}]};
   return {ui:context.ui,nodes,view,tick,saved,sent,document};
 }
 
-test('typing creates 12 manual fields once, keeps caret/node and private draft through pending recovery',()=>{
+test('typing creates 8 manual fields once, keeps caret/node and private draft through pending recovery',()=>{
   const f=fixture();f.ui.seed(f.view);f.ui.reconcileOwn();f.ui.renderFields();
-  assert.equal(f.nodes.get('answer-fields').children.length,12);
+  assert.equal(f.nodes.get('answer-fields').children.length,8);
   const input=f.nodes.get('answer-cat0');assert.equal(input.autocomplete,'off');assert.equal(input.spellcheck,false);assert.equal(input.getAttribute('autocorrect'),'off');
   input.value='Baleia';input.focus();input.selectionStart=3;input.fire('input');f.tick(250);
   assert(f.sent.some(command=>command.type==='draft'&&command.answers.cat0==='Baleia'&&command.salt==='private-salt-123456'));
@@ -57,7 +59,7 @@ test('STOP waits 30 seconds and fields freeze at the absolute deadline',()=>{
 
 test('hidden/pagehide deduplicate offline, notify return, and review never adds penalties',()=>{
   const f=fixture();f.ui.seed(f.view,false);f.ui.reconcileOwn();f.ui.recordOuting();f.ui.recordOuting();assert.equal(f.ui.audits.length,1);
-  f.ui.returned();assert.match(f.nodes.get('notice').textContent,/desconto de 2/);
+  f.ui.returned();assert.match(f.nodes.get('penalty-status').textContent,/−2 pontos por saída aguardando confirmação/);assert.equal(f.nodes.get('penalty-status').hidden,false);assert.equal(f.nodes.get('notice').textContent,'','departure status does not reuse the connection notice');
   f.ui.recordOuting();assert.equal(f.ui.audits.length,2);assert.notEqual(f.ui.audits[0].eventId,f.ui.audits[1].eventId);
   f.ui.seed({...f.view,phase:'review',reviewDeadline:181000},false);f.ui.returned();f.ui.recordOuting();assert.equal(f.ui.audits.length,2);
 });

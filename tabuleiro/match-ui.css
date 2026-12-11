@@ -21,3 +21,10 @@
 @keyframes pm-emblem{0%{transform:translateY(16px) scale(.75) rotate(-15deg)}55%{transform:translateY(0) scale(1.06) rotate(4deg)}100%{transform:none}}
 @keyframes pm-loss{0%{transform:translateY(-12px) scale(.9)}100%{transform:none}}
 @media(prefers-reduced-motion:reduce){.pm-celebration,.pm-emblem{animation:none}}
+
+/* Modo e regras permanecem legíveis em telas estreitas. */
+@media(max-width:480px){
+  .top{flex-wrap:wrap;row-gap:8px}
+  .top > .meta{order:3;flex:1 0 100%;min-width:0;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;line-height:1.4}
+  .top > .g{margin-left:auto;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}
+}
