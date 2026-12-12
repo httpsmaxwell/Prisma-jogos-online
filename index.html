@@ -148,15 +148,27 @@ h1{font-size:1.8rem}
 .game:hover,.game:active{transform:none;box-shadow:none}
 .game:active{background:color-mix(in srgb,var(--accent) 9%,var(--card))}
 .game-info{padding:9px 10px}
-.game h2{display:grid;grid-template-columns:minmax(0,1fr) 14px;align-items:start;gap:6px;text-align:left;padding:0;font-size:.88rem;line-height:1.25;min-height:2.5em}
+.game h2{display:grid;grid-template-columns:minmax(0,1fr) 14px;align-items:center;gap:6px;text-align:left;padding:0;font-size:.88rem;line-height:1.25;min-height:2.5em}
 .game h2>span{min-width:0;overflow-wrap:break-word}
-.game-arrow{width:14px;height:14px;margin-top:2px;color:var(--muted)}
+.game-arrow{width:14px;height:14px;color:var(--muted)}
+.cover-art--traco img{transform:scale(1.06)}
+.cover-art--naval img{transform:scale(1.03)}
+#theme-btn svg{width:20px;height:20px;display:block;margin:auto}
+#theme-btn .theme-sun{display:none}
+:root[data-theme="dark"] #theme-btn .theme-sun{display:block}
+:root[data-theme="dark"] #theme-btn .theme-moon{display:none}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]) #theme-btn .theme-sun{display:block}
+  :root:not([data-theme="light"]) #theme-btn .theme-moon{display:none}
+}
 .game .game-desc{display:none}
 .app-actions--bottom{justify-content:center;margin:24px auto 0}
-.app-actions--bottom a{background:transparent;border-color:transparent;border-radius:6px;font-size:.8125rem;font-weight:400;color:var(--fg);text-decoration:underline;text-underline-offset:3px;padding:8px 10px;box-shadow:none;transition:color .15s}
+.app-actions--bottom a{display:inline-flex;align-items:center;gap:8px;min-height:44px;background:transparent;border-color:transparent;border-radius:6px;font-size:.875rem;font-weight:400;color:var(--fg);text-decoration:underline;text-underline-offset:3px;padding:8px 10px;box-shadow:none;transition:color .15s}
+.app-actions--bottom a svg{width:18px;height:18px;flex:none;color:var(--muted)}
 .app-actions--bottom a:hover{border-color:transparent;transform:none;color:var(--fg);text-decoration:underline}
 .app-actions--bottom a:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
 .foot{margin-top:14px}
+.foot::before{content:"";display:block;width:50px;height:4px;margin:0 auto 12px;border-radius:2px;background:linear-gradient(to right,var(--p2) 0 33.333%,var(--p3) 33.333% 66.667%,var(--p1) 66.667% 100%)}
 .resume-room{margin:0 0 16px}
 .resume-room[hidden]{display:none}
 .resume-room button{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:44px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--fg);font:inherit;text-align:left;cursor:pointer;transition:border-color 150ms,opacity 150ms}
@@ -226,7 +238,10 @@ h1{font-size:1.8rem}
 <main>
   <div class="bar">
     <button id="sound-btn" type="button" aria-label="Alternar som da roleta" title="Som da roleta">🔊</button>
-    <button id="theme-btn" type="button" aria-label="Alternar tema" title="Alternar tema">🌓</button>
+    <button id="theme-btn" type="button" aria-label="Alternar tema" title="Alternar tema">
+      <svg class="theme-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 13A8.5 8.5 0 0 1 11 3.5 8.5 8.5 0 1 0 20.5 13Z"/></svg>
+      <svg class="theme-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6 19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></svg>
+    </button>
   </div>
 
   <header>
@@ -284,7 +299,7 @@ h1{font-size:1.8rem}
 
   <div class="games" id="games"></div>
   <div class="app-actions app-actions--bottom">
-    <a href="/downloads/Prisma-1.0.2.apk" download>Baixar Prisma para Android</a>
+    <a href="/downloads/Prisma-1.0.2.apk" download><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 16v5h16v-5"/></svg><span>Baixar Prisma para Android</span></a>
   </div>
 
   <p class="foot">Developed by Max</p>
@@ -406,7 +421,8 @@ const GAMES = [
 
 // O mesmo enquadramento acompanha a grade, o voo e os cartões da roleta.
 function coverMarkup(game, lazy = false) {
-  return `<span class="cover-art"><img src="${game.capa}" alt="" width="640" height="480"${lazy ? ' loading="lazy" decoding="async"' : ''}></span>`;
+  const framing = game.url === 'traco/index.html' ? ' cover-art--traco' : game.url === 'batalha-naval/index.html' ? ' cover-art--naval' : '';
+  return `<span class="cover-art${framing}"><img src="${game.capa}" alt="" width="640" height="480"${lazy ? ' loading="lazy" decoding="async"' : ''}></span>`;
 }
 
 const wrap = document.getElementById('games');
