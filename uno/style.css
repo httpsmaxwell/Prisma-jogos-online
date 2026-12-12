@@ -37,7 +37,7 @@ main{max-width:540px}h1,h2{text-align:center}h3{font-size:.95rem}label{display:b
 .uno-card .br{right:5px;bottom:4px;transform:rotate(180deg)}
 .uno-card .oval{position:absolute;inset:13% 7%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border-radius:50%;background:#fbfaf6;transform:rotate(24deg)}
 .uno-card .face{color:var(--face);font-size:1.6rem;line-height:1;transform:rotate(-24deg)}
-.uno-card .shape{color:var(--face);font-size:.55rem;line-height:1;opacity:.85;transform:rotate(-24deg)}
+.uno-card .shape{color:var(--face);font-size:.8rem;line-height:1;opacity:1;transform:rotate(-24deg)}
 .uno-card.wild .oval{background:conic-gradient(#e12b33 0 25%,#2475df 0 50%,#088847 0 75%,#ffda16 0)}
 .uno-card.wild .face{color:#fff;text-shadow:0 1px 3px #000,0 0 6px #000}
 .card-back{background:#252524;color:#fff;display:flex;align-items:center;justify-content:center}
@@ -55,7 +55,7 @@ main{max-width:540px}h1,h2{text-align:center}h3{font-size:.95rem}label{display:b
 .hand.dense{gap:0}
 .hand .uno-card{scroll-snap-align:center}
 .hand .uno-card:disabled{opacity:1;filter:saturate(.35) brightness(.82)}
-.hand .uno-card.playable{transform:translateY(-8px);box-shadow:0 5px 12px #0004}
+.hand .uno-card.playable{transform:translateY(-8px);outline:2px solid var(--fg);outline-offset:2px;box-shadow:0 5px 12px #0004}
 .hand .uno-card.playable:hover{transform:translateY(-14px)}
 .hand .uno-card.selected{transform:translateY(-20px);z-index:2;outline:3px solid var(--fg);outline-offset:2px;box-shadow:0 8px 16px #0005}
 .actions{display:flex;justify-content:center;flex-wrap:wrap;gap:10px;margin-top:6px}

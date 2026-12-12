@@ -1,0 +1,11 @@
+/* Ícones monocromáticos legíveis, sem animações e com área de toque consistente. */
+.prisma-native-control{display:none!important}
+.prisma-display-controls{display:inline-flex;align-items:center;gap:8px;flex:none;margin-left:auto}
+.prisma-display-controls>button{display:inline-flex;align-items:center;justify-content:center;min-width:44px;width:44px;min-height:44px;height:44px;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--fg);box-shadow:none}
+.prisma-display-controls>button:focus-visible{outline:2px solid var(--p1);outline-offset:2px}
+.prisma-display-controls>button::before{content:"";display:block;width:20px;height:20px;background:currentColor;mask:center/contain no-repeat var(--control-icon)}
+.prisma-theme-control{--control-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20.5 13A8.5 8.5 0 0 1 11 3.5 8.5 8.5 0 1 0 20.5 13Z'/%3E%3C/svg%3E")}
+.prisma-theme-control[data-dark=true]{--control-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='4'/%3E%3Cpath d='M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.4 1.4M17.6 17.6 19 19M5 19l1.4-1.4M17.6 6.4 19 5'/%3E%3C/svg%3E")}
+.prisma-sound-control{--control-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11 4 6 8H3v8h3l5 4V4ZM15 8a6 6 0 0 1 0 8M18 5a10 10 0 0 1 0 14'/%3E%3C/svg%3E")}
+.prisma-sound-control[data-enabled=false]{--control-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M11 4 6 8H3v8h3l5 4V4ZM16 9l6 6M22 9l-6 6'/%3E%3C/svg%3E")}
+.nav-row:has(>.prisma-display-controls),.game-top:has(>.prisma-display-controls),.top:has(>.prisma-display-controls){flex-wrap:wrap;gap:8px}

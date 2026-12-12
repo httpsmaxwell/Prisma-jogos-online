@@ -74,6 +74,7 @@
 /* Reutiliza o controle de áudio real nos menus, sem criar outra preferência. */
 (() => {
   function initAudioControls() {
+    if(window.PrismaControls)return;
     const source=document.querySelector('#sound,#sound-btn,#snd-btn,button.sound');
     if(!source)return;
     const controls=[source];

@@ -63,7 +63,7 @@
       ['Uma letra, 8 categorias', 'A cada rodada, vocês respondem em 8 categorias. O líder escolhe se elas serão sorteadas ou se ele seleciona as 8 para toda a partida. As respostas ficam escondidas até a revisão.', '✎'],
       ['Chame STOP', 'A rodada dura 120 segundos por padrão. O botão STOP libera após 30 segundos; qualquer pessoa pode encerrá-la, mesmo sem preencher tudo. Se ninguém chamar, o relógio encerra a rodada.', '⏱'],
       ['Revise e pontue', 'Resposta válida exclusiva vale 10 pontos; repetida na mesma categoria, 5; vazia ou inválida, 0. Conteste respostas duvidosas e vote sem limite de tempo. O líder encerra a revisão quando a turma terminar. As penalidades são descontadas do placar.', '10 · 5 · 0'],
-      ['Fique na rodada', 'Sair da tela durante o preenchimento desconta 2 pontos por saída detectada. Trocar de aba ou aplicativo pode ser detectado; abrir o teclado e uma queda de internet não contam como saída. Ao voltar, tente retomar a mesma sala.', '−2']
+      ['Fique na rodada', 'Sair da tela durante o preenchimento desconta 2 pontos por saída detectada. Trocar de aba, abrir outro aplicativo ou bloquear a tela pode contar como saída; abrir o teclado e uma queda de internet não contam como saída. Ao voltar, tente retomar a mesma sala.', '−2']
     ]],
     blackjack: ['Blackjack (21)', [
       ['Chegue perto de 21', 'O objetivo é ter a melhor mão sem passar de 21. Cartas de 2 a 10 valem o número indicado; J, Q e K valem 10. O Ás vale 1 ou 11, conforme for melhor para sua mão.', 'A + K = 21'],

@@ -36,7 +36,8 @@ export function bindPartyFrame(frame,{code,onReturn=()=>{},onInteract=()=>{}}={}
       body{display:block!important;min-height:0!important;margin:0!important;padding:0!important}
       main,main.playing{margin:0 auto!important;padding-top:0!important}
       .pp-party,.prisma-invite-actions,#copy-link,#share-link,#copy-code,.pq-trigger,
-      .theme-toggle,#theme-btn,#theme-top-btn,#leave-lobby,#leave-game,
+      .prisma-display-controls:not(:has(.prisma-sound-control)),
+      .theme-toggle,.prisma-theme-control,#theme-btn,#theme-top-btn,#leave-lobby,#leave-game,
       #exit-game,#exit-btn,#lobby-back,#cancel-lobby,
       #game .game-top .leave,#game .game-top .leave-room,#game .nav-row>.back-menu,
       #lobby.prisma-lobby>.nav-row,main>footer,main>.foot{display:none!important}

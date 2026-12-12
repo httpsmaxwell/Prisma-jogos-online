@@ -32,6 +32,14 @@ Stop oferece apenas Online; Forca oferece Online, Solo e 2 jogadores. O catálog
 - Na pré-partida, manter as telas principais minimalistas e usar no máximo uma orientação curta e útil por etapa. Explicações e exemplos ficam nos tutoriais, que seguem acessíveis em configuração/entrada; exercícios deixam claro que não alteram a partida. Ajustes opcionais podem ficar recolhidos sem apagar escolhas nem mudar padrões.
 - Textos auxiliares e descrições de opções usam pelo menos 14 px nas telas pré-partida. Preservar contraste dos temas e alvos de toque com pelo menos 44 px.
 
+## Controles e acessibilidade
+
+- Carregar `prisma-controls.js` de forma síncrona no cabeçalho, antes dos motores: migra a preferência de áudio do jogo para `prisma_sound` e mantém compatibilidade com suas chaves anteriores. Tema continua em `prisma_theme`. Ambos sincronizam entre telas, abas e retorno do histórico.
+- O utilitário e `prisma-controls.css` oferecem controles vetoriais de 44 px no canto direito de menus, configuração, lobby e partida. Mostrar áudio somente onde existe motor; não criar sons para Stop, Forca, Traço ou Turma. Preservar os motores originais e evitar controles duplicados no iframe da Turma.
+- Naval: navios de posicionamento são botões nativos com nome, tamanho e estado, foco preservado e seleção por Enter/Espaço. Casas atacadas identificam água/acerto/afundado; os dois últimos disparos ficam em texto com anúncio acessível.
+- Destinos válidos de Damas têm anel de alto contraste, sem destaque da última jogada. Uno diferencia cartas jogáveis por contorno e símbolos maiores, preservando a confirmação por dois toques.
+- Memória e Connect Four mantêm a descrição correspondente ao modo selecionado. Entre Pontos mostra efeito e estado dos alternadores; Stop resume a penalidade na configuração e mantém detalhes no tutorial.
+
 ## Conexão
 
 - Entrada e retomada têm prazo total de 25 segundos. Abrir o canal de dados não basta: o primeiro estado da partida precisa chegar. Cada tentativa pode ter um prazo menor.
@@ -89,7 +97,7 @@ Os transportes PeerJS anteriores permanecem no código como alternativa pelas fl
 - Ambos recebem três argumentos: caminho do módulo Playwright instalado, executável Chromium instalado e diretório de artefatos. Não instalar pacotes nem codificar caminhos pessoais no programa. Em ambientes que bloqueiam loopback, a execução local exige autorização para sair dessa restrição.
 - Evidência em navegador no mesmo computador não equivale a aparelhos diferentes em redes diferentes. Separar os dois resultados no plano e nas respostas ao usuário.
 
-- 2026-12-11: transições de menus com texto legível desde o início, até 180 ms; Forca e Blackjack disponibilizam ações finais imediatamente. Reações aparecem no fluxo da página apenas online. Controles de áudio identificam som do jogo e reutilizam a preferência existente.
+- 2026-12-11: transições de menus com texto legível desde o início, até 180 ms; Forca e Blackjack disponibilizam ações finais imediatamente. Reações aparecem no fluxo da página apenas online. Controles de áudio identificam som do jogo; a home identifica som da roleta.
 
 ## Traço (Gartic)
 

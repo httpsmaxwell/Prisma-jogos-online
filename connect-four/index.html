@@ -3,6 +3,7 @@
 <head>
 <link rel='manifest' href='/prisma.webmanifest'>
 <meta charset="utf-8">
+  <script src="../prisma-controls.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" id="meta-theme" content="#faf8f3">
 <title>Connect Four · Prisma</title>
@@ -202,8 +203,8 @@ canvas#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-in
   </div>
   <div id="challenge-wrap" class="challenge-choice hide">
     <label for="challenge-select">Tipo de partida</label>
-    <select id="challenge-select"><option value="normal">Partida normal</option><option value="comeback">Desafio: vire o jogo</option></select>
-    <p>Comece em desvantagem contra o computador: bloqueie a ameaça de três peças e vença a partida.</p>
+    <select id="challenge-select" aria-describedby="challenge-description"><option value="normal">Partida normal</option><option value="comeback">Desafio: vire o jogo</option></select>
+    <p id="challenge-description">Partida normal: comece com o tabuleiro vazio e conecte quatro peças.</p>
   </div>
   <button id="start-btn" class="full" type="button">Jogar</button>
   <p class="hint" id="setup-feedback" role="status"></p>
@@ -1073,6 +1074,13 @@ function rematch() {
 /* ---------- Início de partida (escolha no menu) ---------- */
 let challengeActive = false;
 let chosen = 'pvp';
+function syncChallengeDescription(){
+  $('challenge-description').textContent=$('challenge-select').value==='comeback'
+    ? 'Comece em desvantagem contra o computador: bloqueie a ameaça de três peças e vença a partida.'
+    : 'Partida normal: comece com o tabuleiro vazio e conecte quatro peças.';
+}
+$('challenge-select').addEventListener('change',syncChallengeDescription);
+syncChallengeDescription();
 document.querySelectorAll('.mc').forEach(b => b.addEventListener('click', () => {
   $('setup-feedback').textContent='';
   chosen = b.dataset.mode;

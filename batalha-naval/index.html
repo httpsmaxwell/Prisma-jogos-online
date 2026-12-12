@@ -3,6 +3,7 @@
 <head>
 <link rel='manifest' href='/prisma.webmanifest'>
 <meta charset="utf-8">
+  <script src="../prisma-controls.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" id="meta-theme" content="#faf8f3">
 <title>Batalha Naval</title>
@@ -214,7 +215,8 @@ button.cell:not(:disabled):hover{background:var(--water-hover);border-color:var(
 .stage-foot button{min-height:36px;padding:6px 10px;font-size:.82rem;flex-shrink:0}
 
 .ship-list{display:grid;gap:6px;margin:12px 0}
-.ship-item{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 11px;border-radius:10px;background:var(--bg);border:1px solid var(--line);font-size:.82rem;cursor:pointer}
+.ship-item{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:44px;padding:8px 11px;border-radius:10px;background:var(--bg);color:var(--fg);border:1px solid var(--line);font-size:.875rem;font-weight:500;text-align:left;cursor:pointer}
+.ship-item:focus-visible{outline:2px solid var(--p1);outline-offset:2px}
 .ship-item.active{border-color:var(--p1);background:var(--card)}
 .ship-item.placed{opacity:.65;cursor:pointer}
 .ship-pips{display:flex;gap:3px}
@@ -452,7 +454,7 @@ canvas#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-in
       </div>
 
       <div class="stage-foot">
-        <p class="shot-log" id="last-shot-info">Aguardando primeiro disparo</p>
+        <p class="shot-log" id="last-shot-info" role="status" aria-live="polite" aria-atomic="true">Aguardando primeiro disparo</p>
         <button type="button" class="sec" id="peek-btn">👁 Ver meu mapa</button>
       </div>
     </div>
@@ -536,6 +538,7 @@ let incomingShots = [null, null];
 let enemyViewShots = [null, null];
 let enemySunk = 0;
 let lastShotText = 'Aguardando primeiro disparo';
+let shotFeedback = [];
 let lastHighlight = null;
 
 // Posicionamento
@@ -1187,11 +1190,15 @@ function renderPlacement() {
   listEl.innerHTML = '';
   for (const s of FLEET) {
     const isPlaced = ownShips[p].some(x => x.id === s.id);
-    const item = document.createElement('div');
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.id = 'ship-choice-'+s.id;
+    item.setAttribute('aria-label', `${s.name}, ${s.size} casas, ${isPlaced ? 'posicionado; selecionar para reposicionar' : 'não posicionado; selecionar navio'}`);
+    item.setAttribute('aria-pressed', String(s.id === selectedShip && !isPlaced));
     item.className = 'ship-item' + (s.id === selectedShip && !isPlaced ? ' active' : '') + (isPlaced ? ' placed' : '');
     item.innerHTML = `
       <span>${s.name} (${s.size})</span>
-      <span class="ship-pips">${Array.from({ length: s.size }, () => '<i></i>').join('')}</span>
+      <span class="ship-pips" aria-hidden="true">${Array.from({ length: s.size }, () => '<i></i>').join('')}</span>
     `;
     item.onclick = () => {
       if (isPlaced) {
@@ -1202,6 +1209,7 @@ function renderPlacement() {
         beep(440, 0.04);
       }
       renderPlacement();
+      $('ship-choice-'+s.id)?.focus();
     };
     listEl.appendChild(item);
   }
@@ -1297,7 +1305,7 @@ function startBattle() {
   clearFx();
   incomingShots = [makeGrid(0), makeGrid(0)];
   enemyViewShots = [makeGrid(0), makeGrid(0)];
-  lastShotText = 'Aguardando primeiro disparo'; enemySunk = 0;
+  lastShotText = 'Aguardando primeiro disparo'; shotFeedback = []; enemySunk = 0;
   lastHighlight = null;
 
   if (mode === 'local') {
@@ -1403,6 +1411,12 @@ function formatOutcomeText(shooterName, outcome) {
   return `${shooterName} atirou em ${outcome.coord} — água`;
 }
 
+// Os dois últimos disparos ficam juntos: a resposta não apaga o tiro anterior.
+function setShotFeedback(shooterName, outcome) {
+  lastShotText = formatOutcomeText(shooterName, outcome);
+  shotFeedback = [...shotFeedback,lastShotText].slice(-2);
+}
+
 function handleAttack(r, c) {
   if (!isMyTurnToFire()) return;
   if(mode==='on'&&cloud){awaitingFire=cloud.send({type:'fire',r,c});renderGame();return;}
@@ -1423,7 +1437,7 @@ function handleAttack(r, c) {
     const outcome = applyShotLocally(1, r, c);
     if (!outcome) return;
     recordAttackOnEnemyView(0, outcome);
-    lastShotText = formatOutcomeText(names[0], outcome);
+    setShotFeedback(names[0], outcome);
     lastHighlight = { view: 'enemy', r, c };
     feedbackShot(outcome.result);
 
@@ -1461,7 +1475,7 @@ function handleAttack(r, c) {
     const outcome = applyShotLocally(defender, r, c);
     if (!outcome) { timerPaused = false; return; }
     recordAttackOnEnemyView(shooter, outcome);
-    lastShotText = formatOutcomeText(names[shooter], outcome);
+    setShotFeedback(names[shooter], outcome);
     lastHighlight = { view: 'enemy', r, c };
     feedbackShot(outcome.result);
 
@@ -1504,7 +1518,7 @@ function scheduleAiShot() {
     if (!outcome) return;
 
     recordAttackOnEnemyView(1, outcome);
-    lastShotText = formatOutcomeText(names[1], outcome);
+    setShotFeedback(names[1], outcome);
     lastHighlight = { view: 'own', r, c };
     feedbackShot(outcome.result);
 
@@ -1658,7 +1672,7 @@ function renderGame() {
     $('peek-btn').textContent = '🎯 Voltar ao ataque';
   }
 
-  $('last-shot-info').textContent = lastShotText;
+  $('last-shot-info').textContent = shotFeedback.length ? shotFeedback.join(' · ') : lastShotText;
 
   const gridEl = $('game-grid');
   gridEl.innerHTML = '';
@@ -1673,8 +1687,8 @@ function renderGame() {
       if (showingEnemy) {
         const st = enemyViewShots[p][r][c];
         if (st === 1) { btn.classList.add('miss'); btn.setAttribute('aria-label', `${ROWS[r]}${c + 1}, água`); }
-        else if (st === 2) { btn.classList.add('hit'); btn.textContent = '✕'; }
-        else if (st === 3) { btn.classList.add('sunk'); btn.textContent = '✕'; }
+        else if (st === 2) { btn.classList.add('hit'); btn.textContent = '✕'; btn.setAttribute('aria-label', `${ROWS[r]}${c + 1}, acerto`); }
+        else if (st === 3) { btn.classList.add('sunk'); btn.textContent = '✕'; btn.setAttribute('aria-label', `${ROWS[r]}${c + 1}, navio afundado`); }
 
         if (lastHighlight && lastHighlight.view === 'enemy' && lastHighlight.r === r && lastHighlight.c === c) {
           btn.classList.add('last-shot');
@@ -1690,8 +1704,8 @@ function renderGame() {
 
         if (hasShip) btn.classList.add('ship');
         if (st === 1) { btn.classList.add('miss'); btn.setAttribute('aria-label', `${ROWS[r]}${c + 1}, água`); }
-        else if (st === 2) { btn.classList.add('hit'); btn.textContent = '✕'; }
-        else if (st === 3) { btn.classList.add('sunk'); btn.textContent = '✕'; }
+        else if (st === 2) { btn.classList.add('hit'); btn.textContent = '✕'; btn.setAttribute('aria-label', `${ROWS[r]}${c + 1}, acerto`); }
+        else if (st === 3) { btn.classList.add('sunk'); btn.textContent = '✕'; btn.setAttribute('aria-label', `${ROWS[r]}${c + 1}, navio afundado`); }
 
         if (lastHighlight && lastHighlight.view === 'own' && lastHighlight.r === r && lastHighlight.c === c) {
           btn.classList.add('last-shot');
@@ -1769,7 +1783,7 @@ function startOnlineBattleFromHost() {
   clearFx();
   incomingShots = [makeGrid(0), makeGrid(0)];
   enemyViewShots = [makeGrid(0), makeGrid(0)];
-  lastShotText = 'Aguardando primeiro disparo'; enemySunk = 0;
+  lastShotText = 'Aguardando primeiro disparo'; shotFeedback = []; enemySunk = 0;
   lastHighlight = null;
   updateAutoFocus();
   resetTurnTimer();
@@ -1791,6 +1805,7 @@ function saveBattle() {
 
 function resumeBattle() {
   window.PrismaMatch?.reset(false);
+  shotFeedback = [];
   ({navalWins=[0,0],navalRounds=0,navalCounted='',battleKey,turn,winner,over,turnLimit,names,ownGrid,ownShips,incomingShots,enemyViewShots,enemySunk,
     lastShotText,lastHighlight,fleetReady,pendingShot,lastReply} = activeRoom.position);
   awaitingFire = Boolean(pendingShot);
@@ -1812,7 +1827,7 @@ function onFire(msg) {
   const outcome = applyShotLocally(me, r, c);
   if (!outcome) return;
   const other = 1 - me;
-  lastShotText = formatOutcomeText(names[other], outcome);
+  setShotFeedback(names[other], outcome);
   lastHighlight = { view: 'own', r, c };
   feedbackShot(outcome.result);
   if (outcome.allSunk) { over = true; winner = other; turnDeadline = 0; } else { turn = me; }
@@ -1833,7 +1848,7 @@ function onShotResult(msg) {
   awaitingFire = false;
   recordAttackOnEnemyView(me, o);
   if (o.result === 'sunk') enemySunk++;
-  lastShotText = msg.lastShotText || formatOutcomeText(names[me], o);
+  setShotFeedback(names[me], o);
   lastHighlight = { view: 'enemy', r: o.r, c: o.c };
   feedbackShot(o.result);
   over = Boolean(msg.over);
@@ -2356,9 +2371,9 @@ function startCloudNaval(host,restore=null,target='',guestName=''){
         cloudPhase='placement';return;
       }
       ownGrid=v.ownGrid;ownShips=v.ownShips;incomingShots=v.incomingShots;enemyViewShots=v.enemyViewShots;
-      if(wasPhase!=='game'||changedRound){window.PrismaMatch?.reset(false);clearFx();manualPeek=false;activeBoardView='enemy';cloudLastShot='';}
+      if(wasPhase!=='game'||changedRound){window.PrismaMatch?.reset(false);clearFx();manualPeek=false;activeBoardView='enemy';cloudLastShot='';shotFeedback=[];}
       cloudPhase='game';const shotKey=battleKey+':'+(v.last?.seq||0),newShot=v.last&&cloudLastShot!==shotKey;
-      if(newShot){lastHighlight={view:v.last.shooter===me?'enemy':'own',r:v.last.r,c:v.last.c};feedbackShot(v.last.result);cloudLastShot=shotKey;}
+      if(newShot){lastHighlight={view:v.last.shooter===me?'enemy':'own',r:v.last.r,c:v.last.c};setShotFeedback(names[v.last.shooter],{...v.last,coord:ROWS[v.last.r]+(v.last.c+1)});feedbackShot(v.last.result);cloudLastShot=shotKey;}
       updateAutoFocus();showScreen('game');$('rematch-btn').disabled=false;renderGame();
       if(newShot)spawnImpactFx(v.last.result,v.last.r,v.last.c,v.last.sunkShip?.cells);
     },
