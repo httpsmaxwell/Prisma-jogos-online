@@ -87,17 +87,16 @@ h1{margin:0;font-size:2rem;letter-spacing:-.03em}
 .roulette-track{display:flex;gap:10px;will-change:transform}
 .roulette-window.is-assembling .roulette-track{opacity:0}
 .r-card{flex:0 0 132px;display:flex;flex-direction:column;border-radius:14px;background:var(--card);border:2px solid var(--line);overflow:hidden;transition:border-color .25s,transform .25s,box-shadow .25s}
-.r-card img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block;background:var(--bg)}
-.r-card span{padding:7px 8px;font-size:.78rem;font-weight:700;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.r-card>span:not(.cover-art){padding:7px 8px;font-size:.78rem;font-weight:700;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .r-card.is-winner{border-color:var(--accent);transform:scale(1.06);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 34%,transparent),0 10px 26px -6px color-mix(in srgb,var(--accent) 55%,transparent);animation:winnerPop .7s cubic-bezier(.22,1,.36,1)}
 @keyframes winnerPop{0%{transform:scale(1)}50%{transform:scale(1.1)}100%{transform:scale(1.06)}}
 .roulette-pointer.is-hit{width:3px;box-shadow:0 0 12px var(--p1)}
 .fly-layer{position:fixed;top:0;bottom:0;pointer-events:none;z-index:40;overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)}
 .fly-card{position:absolute;margin:0;border-radius:14px;background:var(--card);border:2px solid var(--line);overflow:hidden;display:flex;flex-direction:column;transform-origin:top left;will-change:transform,opacity;box-shadow:0 12px 28px rgba(0,0,0,.18)}
-.fly-card img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block;background:var(--bg)}
-.fly-card span{padding:7px 8px;font-size:.78rem;font-weight:700;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fly-card>span:not(.cover-art){padding:7px 8px;font-size:.78rem;font-weight:700;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media (prefers-reduced-motion:reduce){.roulette-panel,.game,.r-card.is-winner{animation:none}.roulette-track,.r-card,.fly-card,.game{transition:none!important}}
-.cover{display:block;margin:-20px -20px 0;width:calc(100% + 40px);aspect-ratio:16/9;object-fit:cover;border-radius:20px 20px 0 0;background:var(--bg)}
+.cover-art{display:block;flex:none;width:100%;aspect-ratio:4/3;overflow:hidden;background:var(--cover-bg,#f5efdf)}
+.cover-art img{display:block;width:100%;height:100%;object-fit:var(--cover-fit,cover);object-position:center;transform:scale(var(--cover-scale,1))}
 main{position:relative}
 @media (max-width:600px){
   header{margin-bottom:20px}
@@ -111,19 +110,18 @@ main{position:relative}
 /* Catálogo compacto: capa e nome, com o cartão inteiro clicável. */
 main{max-width:960px;min-width:0;margin:0}
 .bar{position:absolute;top:8px;right:0;margin:0}
-header{text-align:left;margin-bottom:16px}
+header{text-align:left;margin-bottom:12px}
 .brand{display:flex;align-items:center;gap:10px;padding-right:104px;min-height:40px}
 .logo{width:38px;height:38px;margin:0;flex-shrink:0}
 h1{font-size:1.8rem}
 .tag{font-size:.85rem;margin-top:8px}
 .spectrum{display:none}
-.app-actions{justify-content:center;margin-bottom:16px}
+.app-actions{justify-content:center;margin-bottom:12px}
 .app-actions .pick-btn{font-size:.9rem;padding:9px 16px}
 .games{grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
 .game{padding:0;gap:0;overflow:hidden;border-radius:14px;min-width:0;transition:border-color 150ms,background-color 150ms}
 .game:hover,.game:active{transform:none;box-shadow:none}
 .game:active{background:color-mix(in srgb,var(--accent) 9%,var(--card))}
-.game .cover{display:block;margin:0;width:100%;height:auto;aspect-ratio:4/3;object-fit:cover;border-radius:0}
 .game h2{display:flex;align-items:center;justify-content:center;text-align:center;padding:9px 6px;font-size:.88rem;line-height:1.25;min-height:52px}
 .app-actions--bottom{justify-content:center;margin:24px auto 0}
 .app-actions--bottom a{background:transparent;border-color:transparent;border-radius:6px;font-size:.8125rem;font-weight:400;color:var(--fg);text-decoration:underline;text-underline-offset:3px;padding:8px 10px;box-shadow:none;transition:color .15s}
@@ -152,7 +150,7 @@ h1{font-size:1.8rem}
   .tag{font-size:.8125rem}
 }
 /* Entrada compartilhada e catálogo legível em telas estreitas. */
-.party-entry{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:64px;margin:0 0 20px;padding:12px 16px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--fg);text-decoration:none;transition:border-color 150ms}
+.party-entry{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:56px;margin:0 0 10px;padding:9px 14px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--fg);text-decoration:none;transition:border-color 150ms}
 .party-entry strong{display:block;font-size:.95rem}
 .party-entry small{display:block;margin-top:3px;font-size:.875rem;color:var(--muted)}
 .party-entry>span:last-child{font-size:1.25rem;color:var(--muted)}
@@ -162,14 +160,14 @@ h1{font-size:1.8rem}
 @media (max-width:480px){
   .games{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
   .game h2{min-height:48px}
-  header{margin-bottom:20px}
+  header{margin-bottom:12px}
   .tag{font-size:.875rem;line-height:1.5}
 }
 /* Mais presença no computador, preservando as regras de celular e tablet. */
 @media (min-width:1024px){
   main{max-width:1120px;padding-block:16px}
   .bar{top:16px}
-  header{margin-bottom:24px}
+  header{margin-bottom:16px}
   main>.app-actions:not(.app-actions--bottom){margin-bottom:12px}
   .games{gap:16px}
   .game h2{font-size:.95rem;min-height:56px;padding:11px 8px}
@@ -275,6 +273,7 @@ const GAMES = [
     url: 'uno/index.html',
     cor: 'var(--p2)',
     capa: 'uno/img/capa.svg',
+    capaEscala: 1.06,
     modos: ['Online', 'Contra o computador'],
     icone: '<span aria-hidden="true">▱</span>'
   },
@@ -284,6 +283,7 @@ const GAMES = [
     url: 'traco/index.html',
     cor: 'var(--p1)',
     capa: 'traco/img/capa.svg',
+    capaEscala: 1.04,
     modos: ['Online'],
     icone: '<span aria-hidden="true">✎</span>'
   },
@@ -293,6 +293,7 @@ const GAMES = [
     url: 'forca/index.html',
     cor: 'var(--p1)',
     capa: 'forca/img/capa.svg',
+    capaEscala: 1.12,
     modos: ['Online', 'Solo', '2 jogadores'],
     icone: '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M7 27V5h15v5M3 28h15"/><circle cx="22" cy="14" r="4"/><path d="M22 18v7m0-5-4 3m4-3 4 3"/></svg>'
   },
@@ -329,6 +330,8 @@ const GAMES = [
     url: 'batalha-naval/index.html',
     cor: 'var(--p2)',
     capa: 'batalha-naval/img/og.jpg',
+    capaEncaixe: 'contain',
+    capaFundo: '#f0e5cf',
     modos: ['Online', 'Contra o computador', '2 jogadores'],
     icone: '<svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h24l-3 6H7z"/><path d="M16 20V6l7 9h-7"/><path d="M3 29c3-1.5 5 1.5 8 0s5 1.5 8 0 5 1.5 8 0" stroke-width="1.8"/></svg>'
   },
@@ -356,6 +359,7 @@ const GAMES = [
     url: 'entre-pontos/index.html',
     cor: 'var(--p1)',
     capa: 'entre-pontos/img/capa.svg',
+    capaEncaixe: 'contain',
     modos: ['Online', 'Contra o computador', '2 jogadores'],
     icone: '<svg viewBox="0 0 32 32" fill="none"><line x1="7" y1="7" x2="25" y2="7" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><line x1="25" y1="7" x2="25" y2="25" stroke="var(--p2)" stroke-width="3" stroke-linecap="round"/><line x1="7" y1="7" x2="7" y2="25" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><circle cx="7" cy="7" r="3.2" fill="var(--fg)"/><circle cx="25" cy="7" r="3.2" fill="var(--fg)"/><circle cx="7" cy="25" r="3.2" fill="var(--fg)"/><circle cx="25" cy="25" r="3.2" fill="var(--fg)"/></svg>'
   },
@@ -371,10 +375,15 @@ const GAMES = [
 ];
 
 
+// O mesmo enquadramento acompanha a grade, o voo e os cartões da roleta.
+function coverMarkup(game, lazy = false) {
+  return `<span class="cover-art" style="--cover-fit:${game.capaEncaixe || 'cover'};--cover-scale:${game.capaEscala || 1};--cover-bg:${game.capaFundo || '#f5efdf'}"><img src="${game.capa}" alt=""${lazy ? ' loading="lazy" decoding="async"' : ''}></span>`;
+}
+
 const wrap = document.getElementById('games');
 wrap.innerHTML = GAMES.map(g => `
   <a class="game" href="${g.url}" style="--accent:${g.cor}">
-    <img class="cover" src="${g.capa}" alt="" loading="lazy" decoding="async">
+    ${coverMarkup(g, true)}
     <h2>${g.nome}</h2>
   </a>`).join('');
 
@@ -514,7 +523,7 @@ function spinRoulette() {
   rTrack.style.transform = 'translateX(0px)';
   rTrack.innerHTML = items.map((item, idx) => `
     <div class="r-card" data-slot="${idx}" style="--accent:${item.game.cor}">
-      <img src="${item.game.capa}" alt="">
+      ${coverMarkup(item.game)}
       <span>${item.game.nome}</span>
     </div>`).join('');
 
@@ -543,7 +552,7 @@ function spinRoulette() {
       el.style.top = `${dest.top}px`;
       el.style.width = `${dest.width}px`;
       el.style.transform = `translate3d(${src.left - dest.left}px, ${src.top - dest.top}px, 0) scale(${startScale})`;
-      el.innerHTML = `<img src="${g.capa}" alt=""><span>${g.nome}</span>`;
+      el.innerHTML = `${coverMarkup(g)}<span>${g.nome}</span>`;
       flyLayer.appendChild(el);
       return { el, src, dest, visibleInWindow };
     });
