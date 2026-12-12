@@ -1,8 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="-11.294 -14.294 150.588 150.588">
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 128 128">
   <title>Prisma</title>
-  <rect x="-11.294" y="-14.294" width="150.588" height="150.588" fill="#f5efdf"/>
-  <path d="M64 20 L112 102 L16 102 Z" fill="none" stroke="#1f1f1e" stroke-width="6" stroke-linejoin="round"/>
-  <path d="M8 74 L44 62" fill="none" stroke="#1f1f1e" stroke-width="4.5" stroke-linecap="round"/>
-  <path d="M64 20 L88 102" fill="none" stroke="#2563eb" stroke-width="6" stroke-linecap="round"/>
-  <path d="M64 20 L40 102" fill="none" stroke="#dc2626" stroke-width="6" stroke-linecap="round"/>
+  <rect width="128" height="128" fill="#f5efdf"/>
+  <path d="M62 34 L40 93 L84 93 Z" fill="#242424" stroke="#242424" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M17 71 L48 71" fill="none" stroke="#242424" stroke-width="2" stroke-linecap="round"/>
+  <path d="M48 71 L76 71" fill="none" stroke="#f5efdf" stroke-width="1.5"/>
+  <path d="M76 71 L110 53" fill="none" stroke="#c92a32" stroke-width="3" stroke-linecap="round"/>
+  <path d="M76 71 L110 89" fill="none" stroke="#205cc5" stroke-width="3" stroke-linecap="round"/>
 </svg>
