@@ -1181,7 +1181,7 @@ syncMeta();
 paintSound();
 
 function startCloudMemory(host,restore=null,target='',guestName=''){
-  cleanupNetwork(Boolean(restore));cloudPeer=true;mode='on';me=host?1:2;isHost=host;G=null;
+  cleanupNetwork(Boolean(restore));cloudPeer=false;mode='on';me=host?1:2;isHost=host;G=null;
   const name=host?($('n1').value.trim()||restore?.name||'Jogador 1'):(guestName||restore?.name||'Convidado');saveName(name);
   const saved=(restore?.code||target)?readCloudSession('memoria',restore?.code||target):null;roomCode=restore?.code||target||'';
   if (host) {
@@ -1200,8 +1200,8 @@ function startCloudMemory(host,restore=null,target='',guestName=''){
   cloud=connectCloudTable({prefix:'memoria',endpoint:'jogo-da-memoria',name,saved,create:host&&!saved,roomCode:host?(restore?.code||''):target,config:{size,rule,theme:cardTheme},
     onRoom(id){roomCode=id;$('lobby-code').textContent=id;history.replaceState(history.state,'','#'+id);},
     onStatus:status,onError(text){status(text,'error');$('join-btn').disabled=false;},onRecovered(){status('');},
-    onConnection(ok){window.PrismaParty?.connection(ok?'connected':'reconnecting');if(host)status(ok?'':'Reconectando…');if(G)render();},
-    onState(v){if(v.removed){leaveToHome();return;}cloudPeer=!v.players[1-v.seat]||(!v.players[1-v.seat].left&&v.players[1-v.seat].online);me=v.seat+1;isHost=v.seat===0;activeRoom={code:roomCode,name,guest:!isHost};conn={get open(){return Boolean(cloud?.connected)&&cloudPeer;},send:packet=>cloud?.send({type:'message',message:packet}),close:()=>{}};
+    onConnection(ok){window.PrismaParty?.connection(ok?(G||cloudPeer?'connected':'waiting'):'reconnecting');if(host)status(ok?'':'Reconectando…');if(G)render();},
+    onState(v){if(v.removed){leaveToHome();return;}cloudPeer=Boolean(v.players[1-v.seat]&&!v.players[1-v.seat].left&&v.players[1-v.seat].online);if(!v.g)window.PrismaParty?.connection(cloudPeer?'connected':'waiting');me=v.seat+1;isHost=v.seat===0;activeRoom={code:roomCode,name,guest:!isHost};conn={get open(){return Boolean(cloud?.connected)&&cloudPeer;},send:packet=>cloud?.send({type:'message',message:packet}),close:()=>{}};
       if(!v.g)return;const previous=G;if(!previous||previous.roundKey!==v.g.roundKey){window.PrismaMatch?.reset();endShown=false;prevBy=null;prevF=0;}
       if(previous&&previous.roundKey===v.g.roundKey)Object.assign(previous,v.g);else G=v.g;
       scores=v.sc;names=v.names;rule=v.rule;size=v.size;cardTheme=v.theme;showScreen('game');setMeta();$('join-btn').disabled=false;render();},

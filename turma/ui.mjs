@@ -14,6 +14,7 @@ const players=()=>model?.players?.filter(player=>!player.left)||[];
 const online=()=>players().filter(player=>player.online).length;
 const link=()=>location.origin+location.pathname+'#'+code;
 function notice(message='',error=false){text('notice',message);$('notice').classList.toggle('hide',!message);$('notice').classList.toggle('error',error);}
+function joinError(message=''){text('join-error',message);$('join-error').classList.toggle('hide',!message);$('join-code').setAttribute('aria-invalid',String(Boolean(message)));}
 function show(screen){for(const name of ['menu','setup','join','lobby','table'])$(name).classList.toggle('hide',name!==screen);document.querySelector('main').classList.toggle('playing',screen==='table');}
 function closeActions(){$('table-menu').open=false;}
 function closeDialogs(){closeActions();for(const name of ['return-dialog','exit-dialog','help-dialog'])if($(name).open)$(name).close();}
@@ -23,7 +24,7 @@ function exit(){const old=code;stop(true);if(old)clearPartySession(old);code='';
 function command(type,extra={}){return Boolean(room&&connected&&room.send({type,...extra}));}
 function capacity(game){const count=players().length;return count>=game.min&&count<=game.max;}
 function renderPicker(){
-  const select=$('game-choice');for(const option of select.children){const game=getPartyGame(option.value);option.disabled=!game||!capacity(game);}
+  const select=$('game-choice');for(const option of select.children){const game=getPartyGame(option.value);option.disabled=!game||!capacity(game);if(!option.value)option.textContent=players().length<2?'Aguarde mais uma pessoa':'Escolha um jogo.';}
   if(!getPartyGame(select.value)||!capacity(getPartyGame(select.value))){const next=PARTY_GAMES.find(capacity);select.value=next?.id||'';}
   select.disabled=!connected||!isLeader()||Boolean(model?.current)||launching;
   $('launch').disabled=select.disabled||online()!==players().length||!getPartyGame(select.value)||!capacity(getPartyGame(select.value));
@@ -58,11 +59,11 @@ function render(){
     }
     clearFrame();show('lobby');text('lobby-hint','A turma já está jogando. Você participa do próximo jogo.');return;
   }
-  clearFrame();closeDialogs();show('lobby');
+  clearFrame();if(!$('exit-dialog').open)closeDialogs();show('lobby');
   text('lobby-hint',!connected?'Reconectando à sala…':launching?'Preparando o jogo…':online()<players().length?'Há alguém ausente. Aguarde voltar.':players().length<2?'Convide mais uma pessoa para começar.':isLeader()?'Escolha um jogo. O convite continua o mesmo.':'Aguardando o líder escolher o jogo.');
 }
 function openRoom(name,roomCode='',saved=null){
-  stop(false);const run=generation;code=roomCode||saved?.code||'';attempt={name,roomCode:code,saved};notice();closeDialogs();text('room-code',code);text('leader-name','Preparando a sala…');$('roster').replaceChildren();$('retry').classList.add('hide');show('lobby');renderButtons();
+  stop(false);const run=generation;code=roomCode||saved?.code||'';attempt={name,roomCode:code,saved};notice();joinError();closeDialogs();text('room-code',code);text('leader-name','Preparando a sala…');$('roster').replaceChildren();$('retry').classList.add('hide');show('lobby');renderButtons();
   try{localStorage.setItem('prisma_player_name',name);}catch{}
   room=connectParty({name,roomCode,saved,
     onIdentity:value=>{if(run===generation)identity=value;},
@@ -70,18 +71,19 @@ function openRoom(name,roomCode='',saved=null){
     onState:value=>{if(run!==generation)return;if(value.removed||value.phase==='closed'||identity&&value.players&&!value.players.some(player=>player.id===identity.id&&!player.left)){const old=code;stop(false);if(old)clearPartySession(old);code='';attempt=null;history.replaceState(null,'',location.pathname+location.search);closeDialogs();show('menu');notice('Sua participação nesta sala foi encerrada.',true);return;}model=value;launching=returning=false;render();},
     onConnection:value=>{if(run!==generation)return;connected=value;if(value){notice();$('retry').classList.add('hide');}render();},
     onStatus:value=>{if(run===generation)text('connection-status',value);},
-    onError:(message,details={})=>{if(run!==generation)return;launching=returning=false;if(details.fatal){const old=code;stop(false);if(old)clearPartySession(old);code='';attempt=null;history.replaceState(null,'',location.pathname+location.search);closeDialogs();show('menu');text('connection-status','');$('retry').classList.add('hide');}else{$('retry').classList.remove('hide');render();}notice(message,true);},
+    onError:(message,details={})=>{if(run!==generation)return;launching=returning=false;if(details.fatal){const failed=attempt,returnToJoin=Boolean(failed?.roomCode&&!model),old=code;stop(false);if(old)clearPartySession(old);code='';attempt=null;history.replaceState(null,'',location.pathname+location.search);closeDialogs();text('connection-status','');$('retry').classList.add('hide');renderButtons();if(returnToJoin){openJoin();$('join-code').value=failed.roomCode;$('join-name').value=failed.name;joinError(message);return;}show('menu');}else{$('retry').classList.remove('hide');render();}notice(message,true);},
     onSession:value=>{if(run===generation&&attempt)attempt.saved=value;}
   });renderButtons();
 }
-function openJoin(value=''){notice();$('join-code').value=value;$('code-field').classList.toggle('hide',Boolean(value));$('join-code').required=!value;text('join-badge',value);$('join-badge').classList.toggle('hide',!value);show('join');}
+function openJoin(value=''){notice();joinError();$('join-code').value=value;$('code-field').classList.toggle('hide',Boolean(value));$('join-code').required=!value;text('join-badge',value);$('join-badge').classList.toggle('hide',!value);show('join');}
+const pickerGuide=make('option','','Aguarde mais uma pessoa');pickerGuide.value='';pickerGuide.disabled=true;$('game-choice').append(pickerGuide);
 for(const game of PARTY_GAMES){const option=make('option','',game.name+' · '+(game.min===game.max?game.max:game.min+'–'+game.max)+' pessoas');option.value=game.id;$('game-choice').append(option);}
 $('create-menu').onclick=()=>{notice();show('setup');};$('join-menu').onclick=()=>openJoin();document.querySelectorAll('.back-menu').forEach(button=>button.onclick=()=>{notice();show('menu');});
 $('setup-form').onsubmit=event=>{event.preventDefault();const name=$('name').value.trim();if(name)openRoom(name);};
-$('join-form').onsubmit=event=>{event.preventDefault();const value=$('join-code').value.trim().toLowerCase();if(!validCode(value)){notice('Confira o código: turma- seguido de sete letras ou números.',true);return;}const name=$('join-name').value.trim();if(name)openRoom(name,value,readPartySession(value));};
+$('join-form').onsubmit=event=>{event.preventDefault();const value=$('join-code').value.trim().toLowerCase();if(!validCode(value)){joinError('Confira o código: turma- seguido de sete letras ou números.');return;}const name=$('join-name').value.trim();if(name)openRoom(name,value,readPartySession(value));};
 $('game-choice').onchange=renderPicker;$('launch').onclick=()=>{if($('launch').disabled)return;launching=command('launch',{game:$('game-choice').value});render();};
 $('return').onclick=()=>{if(!$('return').disabled){closeActions();$('return-dialog').showModal();}};$('cancel-return').onclick=()=>$('return-dialog').close();$('confirm-return').onclick=()=>{if(!isLeader()||!connected)return;returning=command('return');$('return-dialog').close();renderButtons();};
-document.querySelectorAll('.leave').forEach(button=>button.onclick=()=>{closeActions();if(model?.current){text('exit-description',model.current.participants?.includes(identity?.id)?'Ao sair, a partida atual será encerrada. A turma poderá escolher outro jogo.':'Você sairá da sala. As outras pessoas poderão continuar juntas.');$('exit-dialog').showModal();}else exit();});$('confirm-exit').onclick=exit;$('cancel-exit').onclick=()=>$('exit-dialog').close();
+document.querySelectorAll('.leave').forEach(button=>button.onclick=()=>{closeActions();if(players().length>1){text('exit-description',model?.current?.participants?.includes(identity?.id)?'Ao sair, a partida atual será encerrada. A turma poderá escolher outro jogo.':isLeader()?'Você sairá da sala. Outra pessoa será o líder e a turma poderá continuar junta.':'Você sairá da sala. As outras pessoas poderão continuar juntas.');$('exit-dialog').showModal();}else exit();});$('confirm-exit').onclick=exit;$('cancel-exit').onclick=()=>$('exit-dialog').close();
 $('help').onclick=()=>$('help-dialog').showModal();$('close-help').onclick=()=>$('help-dialog').close();
 async function copy(value,success){try{await navigator.clipboard.writeText(value);text('invite-feedback',success);if(model?.current)text('table-hint',success);}catch{notice('Não foi possível copiar. Use o código da sala.',true);}}
 $('copy-code').onclick=()=>{if(connected&&code)void copy(code,'Código copiado!');};$('copy-link').onclick=$('table-invite').onclick=()=>{closeActions();if(connected&&code)void copy(link(),'Convite copiado!');};

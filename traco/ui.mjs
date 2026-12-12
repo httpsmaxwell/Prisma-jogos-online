@@ -104,7 +104,7 @@ function paintButtons(){
   setText('room-status',ready?'Sala pronta':room?'Conectando…':'Não conectado');$('room-status').dataset.state=ready?'ready':room?'connecting':'error';
 }
 function renderLobby(){
-  closeDialogs();show('lobby');setText('leader-name',nameOf(model.leaderId)+(isLeader()?' · você é o líder':' · líder da sala'));
+  if(!$('exit-dialog').open)closeDialogs();show('lobby');setText('leader-name',nameOf(model.leaderId)+(isLeader()?' · você é o líder':' · líder da sala'));
   const players=model.players.filter(player=>!player.left);setText('roster-title',lobbyParticipantSummary(players));
   $('roster').replaceChildren(...players.map((player,index)=>{
     const row=colorPlayer(make('li','lobby-player'),player.id,code),info=make('div','player-info'),avatar=make('span','player-avatar',String(index+1));avatar.setAttribute('aria-hidden','true');
@@ -217,7 +217,7 @@ $('start').onclick=()=>{if(!$('start').disabled)command('start');};
 $('guess-form').onsubmit=event=>{event.preventDefault();const input=$('guess'),text=input.value.trim();if(!text||input.disabled)return;if(command('guess',{text}))input.value='';};
 $('next').onclick=()=>{if($('next').disabled)return;const type=model.phase==='finished'?'rematch':'next';if(command(type))$('next').disabled=true;};
 $('see-drawing').onclick=()=>$('result-dialog').close();$('see-result').onclick=()=>{if(ended())$('result-dialog').showModal();};
-for(const button of document.querySelectorAll('.leave'))button.onclick=()=>{if(model&&!['lobby','finished'].includes(model.phase)){endStroke();$('exit-dialog').showModal();}else exit();};
+for(const button of document.querySelectorAll('.leave'))button.onclick=()=>{if(model&&(!['lobby','finished'].includes(model.phase)||(model.phase==='lobby'&&model.players.filter(player=>!player.left).length>1))){endStroke();$('exit-dialog').showModal();}else exit();};
 $('confirm-exit').onclick=exit;$('cancel-exit').onclick=()=>$('exit-dialog').close();
 $('retry').onclick=()=>{if(room)room.reconnect();else if(attempt)openRoom(attempt.name,attempt.roomCode,attempt.saved,attempt.config);};
 async function copy(value,success){try{await navigator.clipboard.writeText(value);setText('invite-feedback',success);}catch{setText('invite-feedback','Não foi possível copiar. Copie o código mostrado acima.');}}

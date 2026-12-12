@@ -15,11 +15,11 @@ function fixture(){
     append(...items){this.children.push(...items);}replaceChildren(...items){this.children=items;}setAttribute(name,value){this.attrs[name]=value;}removeAttribute(name){delete this.attrs[name];}addEventListener(name,callback){this.events[name]=callback;}showModal(){this.open=true;}close(){this.open=false;}
   }
   const html=fs.readFileSync(new URL('./index.html',import.meta.url),'utf8');for(const match of html.matchAll(/id="([^"]+)"/g))nodes.set(match[1],new Element());
-  const main=new Element(),document={getElementById:id=>nodes.get(id),createElement:()=>new Element(),querySelector:()=>main,querySelectorAll:()=>[],documentElement:new Element(),addEventListener(){},hidden:false};
+  const leaveButton=new Element(),main=new Element(),document={getElementById:id=>nodes.get(id),createElement:()=>new Element(),querySelector:()=>main,querySelectorAll:selector=>selector==='.leave'?[leaveButton]:[],documentElement:new Element(),addEventListener(){},hidden:false};
   const context={document,PARTY_GAMES:games,getPartyGame:id=>games.find(game=>game.id===id),createLobbyPlayerColors,lobbyParticipantSummary,playerPresenceLabel:p=>p.online?'Conectado':'Ausente',preparePartyGame(model,identity){if(!model.current.participants.includes(identity.id))return null;return {src:'../'+games.find(game=>game.id===model.current.game).path+'#'+model.current.code};},bindPartyFrame(frame,options){mounts.push(options);return ()=>disposed++;},connectParty(options){callbacks.push(options);return {send:command=>{sent.push(command);return true;},close(){},resume(){},reconnect(){}};},readPartySession(){return null;},clearPartySession(){},location:{hash:'',origin:'http://localhost',pathname:'/turma/index.html',search:''},history:{replaceState(){}},localStorage:{getItem(){return '';},setItem(){}},navigator:{},window:{},matchMedia:()=>({matches:false}),addEventListener(){}};
   const source=fs.readFileSync(new URL('./ui.mjs',import.meta.url),'utf8').replace(/^import .*;\r?\n/gm,'');
   const sandbox={...context,sent};vm.runInNewContext(source+`\nglobalThis.ui={set(value,self='a'){model=value;launching=returning=false;identity={id:self};code='turma-abc1234';connected=true;room={send:command=>{sent.push(command);return true},close(){}};render();},openRoom,render};`,sandbox);
-  return {ui:sandbox.ui,nodes,sent,mounts,callbacks,get loads(){return loads;},get disposed(){return disposed;}};
+  return {ui:sandbox.ui,nodes,sent,mounts,callbacks,leaveButton,get loads(){return loads;},get disposed(){return disposed;}};
 }
 test('only the leader launches a compatible game and guests wait without changing the room',()=>{
   const f=fixture();f.ui.set(view());assert.equal(f.nodes.get('launch').disabled,false);f.nodes.get('launch').onclick();assert.equal(f.sent.at(-1).type,'launch');
@@ -41,4 +41,44 @@ test('late arrivals wait for the next game and an old connection cannot replace 
   const f=fixture();f.ui.set(view({current:{game:'uno',code:'uno-abc1234',participants:['a'],revision:'one'}}),'b');assert.equal(f.loads,0);assert.match(f.nodes.get('lobby-hint').textContent,/próximo jogo/);
   f.ui.openRoom('Ana','turma-abc1234');const old=f.callbacks.at(-1);f.ui.openRoom('Beto','turma-def5678');const active=f.callbacks.at(-1);
   active.onIdentity({id:'b'});active.onRoom('turma-def5678');active.onConnection(true);active.onState(view({leaderId:'b'}));old.onState(view({current:{game:'uno',code:'uno-abc1234',participants:['a','b']}}));assert.equal(f.loads,0);assert.equal(f.nodes.get('room-code').textContent,'turma-def5678');
+});
+
+test('missing invitation keeps the join form, entered name and code, with the error beside the code',()=>{
+  const f=fixture();f.nodes.get('join-menu').onclick();
+  f.nodes.get('join-code').value='turma-abc1234';f.nodes.get('join-name').value='Ana';
+  f.nodes.get('join-form').onsubmit({preventDefault(){}});
+  f.callbacks.at(-1).onError('Sala não encontrada. Confira o código ou peça um novo convite.',{fatal:true});
+  assert.equal(f.nodes.get('join').classes.has('hide'),false);
+  assert.equal(f.nodes.get('menu').classes.has('hide'),true);
+  assert.equal(f.nodes.get('join-code').value,'turma-abc1234');assert.equal(f.nodes.get('join-name').value,'Ana');
+  assert.match(f.nodes.get('join-error').textContent,/Sala não encontrada/);
+  assert.equal(f.nodes.get('retry').classes.has('hide'),true);
+  assert.equal(f.nodes.get('join-button').disabled,false);
+});
+
+test('creating a room has a visible connection status while buttons are blocked',()=>{
+  const f=fixture();f.nodes.get('name').value='Ana';f.nodes.get('setup-form').onsubmit({preventDefault(){}});
+  assert.equal(f.nodes.get('create-button').disabled,true);
+  assert.equal(f.nodes.get('lobby').classes.has('hide'),false);
+  assert.match(f.nodes.get('room-status').textContent,/Conectando/);
+  f.callbacks.at(-1).onStatus('Recuperando sua identificação…');
+  assert.match(f.nodes.get('connection-status').textContent,/identificação/);
+});
+
+test('one-person lobby has an explicit game picker guide instead of an empty value',()=>{
+  const f=fixture();f.ui.set(view({players:[view().players[0]]}));
+  const option=f.nodes.get('game-choice').children.find(option=>option.value==='');
+  assert.ok(option);assert.match(option.textContent,/mais uma pessoa|2 pessoas/);
+  assert.equal(f.nodes.get('game-choice').value,'');assert.equal(f.nodes.get('launch').disabled,true);
+});
+
+test('leaving a lobby with others asks once; cancel preserves it and leaving alone remains immediate',()=>{
+  const f=fixture();f.ui.set(view());f.leaveButton.onclick();assert.equal(f.nodes.get('exit-dialog').open,true);
+  assert.equal(f.nodes.get('lobby').classes.has('hide'),false);
+  f.ui.set(view({version:2}));assert.equal(f.nodes.get('exit-dialog').open,true,'presence updates preserve the pending decision');
+  f.nodes.get('cancel-exit').onclick();assert.equal(f.nodes.get('exit-dialog').open,false);
+  f.leaveButton.onclick();f.nodes.get('confirm-exit').onclick();assert.equal(f.nodes.get('menu').classes.has('hide'),false);
+  const solo=fixture();solo.ui.set(view({players:[view().players[0]]}));solo.leaveButton.onclick();
+  assert.equal(solo.nodes.get('exit-dialog').open,false);assert.equal(solo.nodes.get('menu').classes.has('hide'),false);
+  const guest=fixture();guest.ui.set(view(),'b');guest.leaveButton.onclick();assert.equal(guest.nodes.get('exit-dialog').open,true);
 });

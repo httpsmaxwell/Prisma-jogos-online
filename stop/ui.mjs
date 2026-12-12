@@ -749,7 +749,7 @@ $('share-link').onclick=async()=>{
 };
 $('retry').onclick=()=>{if(room)room.reconnect();else if(lastAttempt)connect(lastAttempt.name,lastAttempt.roomCode,lastAttempt.saved);};
 document.querySelectorAll('.leave-room').forEach(button=>button.onclick=()=>{
-  if(model && model.phase!=='lobby' && model.phase!=='finished')$('exit-dialog').showModal();else goMenu();
+  if(model && ((model.phase!=='lobby' && model.phase!=='finished') || model.players.some(player=>player.id!==identity?.id&&!player.left)))$('exit-dialog').showModal();else goMenu();
 });
 $('confirm-exit').onclick=goMenu;$('cancel-exit').onclick=()=>$('exit-dialog').close();
 $('see-results').onclick=()=>$('result-dialog').close();$('reopen-result').onclick=()=>{if(model?.phase==='finished')$('result-dialog').showModal();};

@@ -30,12 +30,14 @@ function fixture() {
   }
   for(const [,id] of fs.readFileSync(new URL('./index.html',import.meta.url),'utf8').matchAll(/\bid="([^"]+)"/g)){const node=new Element();node.id=id;node.parentElement=new Element();}
   document.body=new Element('body');document.createElement=tag=>new Element(tag);document.getElementById=id=>nodes.get(id);
+  const leaveButton=new Element('button');document.querySelectorAll=selector=>selector==='.leave-room'?[leaveButton]:[];document.querySelector=()=>document.body;
   const code=fs.readFileSync(new URL('./ui.mjs',import.meta.url),'utf8').replace(/^import .*;\r?\n/gm,'').split("document.querySelectorAll('.theme-toggle')")[0];
-  const context={playerPresenceLabel,createLobbyPlayerColors,lobbyParticipantSummary,document,window:{},crypto:globalThis.crypto,createStopVisibility,Date:class extends Date {static now(){return clock;}},sessionStorage:{getItem:k=>saved.get(k)||null,setItem:(k,v)=>saved.set(k,v),removeItem:k=>saved.delete(k)},setTimeout:(fn,ms)=>{const id=++nextTimer;timers.set(id,{fn,at:clock+ms});return id;},clearTimeout:id=>timers.delete(id)};
-  vm.runInNewContext(code+`\nglobalThis.ui={seed(v,c=true){model=v;identity={id:'me'};code='stop-abc1234';connected=c;room={send:command=>{globalThis.sent.push(structuredClone(command));return true;},close(){globalThis.sent.push({type:'closed'});}};},connectionRecovered,notice,failConnection(message){connectionNotice=message;notice(message,true);},renderDraw,updateDrawControls,get drawTimer(){return drawTimer;},leaveSession,reconcileOwn,renderFields,updateClock,renderButtons,renderFinal,flush,recordOuting,returned,get draft(){return draft;},get audits(){return pendingAudits;}};`,Object.assign(context,{sent,structuredClone}));
+  const context={trackNavigation(){},clearStopSession(){},history:{replaceState(){},state:null},location:{pathname:'/stop/',search:''},playerPresenceLabel,createLobbyPlayerColors,lobbyParticipantSummary,document,window:{},crypto:globalThis.crypto,createStopVisibility,Date:class extends Date {static now(){return clock;}},sessionStorage:{getItem:k=>saved.get(k)||null,setItem:(k,v)=>saved.set(k,v),removeItem:k=>saved.delete(k)},setTimeout:(fn,ms)=>{const id=++nextTimer;timers.set(id,{fn,at:clock+ms});return id;},clearTimeout:id=>timers.delete(id)};
+  const binding=fs.readFileSync(new URL('./ui.mjs',import.meta.url),'utf8').match(/document\.querySelectorAll\('\.leave-room'\)[\s\S]*?\n\}\);/)[0];
+  vm.runInNewContext(code+'\n'+binding+`\nglobalThis.ui={seed(v,c=true){model=v;identity={id:'me'};code='stop-abc1234';connected=c;room={send:command=>{globalThis.sent.push(structuredClone(command));return true;},close(){globalThis.sent.push({type:'closed'});}};},connectionRecovered,notice,failConnection(message){connectionNotice=message;notice(message,true);},renderDraw,updateDrawControls,get drawTimer(){return drawTimer;},leaveSession,reconcileOwn,renderFields,updateClock,renderButtons,renderFinal,flush,recordOuting,returned,get draft(){return draft;},get audits(){return pendingAudits;}};`,Object.assign(context,{sent,structuredClone}));
   function tick(ms){const end=clock+ms;for(;;){const item=[...timers].filter(([,t])=>t.at<=end).sort((a,b)=>a[1].at-b[1].at)[0];if(!item)break;clock=item[1].at;timers.delete(item[0]);item[1].fn();}clock=end;}
   const view={phase:'writing',matchId:'match',roundId:'round',round:1,letter:'B',categories:Array.from({length:8},(_,i)=>({id:'cat'+i,label:'Categoria '+i})),config:{rounds:1},ownAnswers:{},ownSalt:'private-salt-123456',ownRevision:0,ownOutingIds:[],deadline:121000,stopUnlockAt:31000,leaderId:'me',players:[{id:'me',name:'Ana',online:true},{id:'other',name:'Beto',online:true}]};
-  return {ui:context.ui,nodes,view,tick,saved,sent,document};
+  return {ui:context.ui,nodes,view,tick,saved,sent,document,leaveButton};
 }
 
 test('typing creates 8 manual fields once, keeps caret/node and private draft through pending recovery',()=>{
@@ -110,3 +112,12 @@ test('manual review hides the clock and only its connected leader can finish it'
 
 
 test('connection recovery clears only its own error and preserves penalty notices',()=>{const f=fixture();f.ui.failConnection('Falha de conexão');f.ui.connectionRecovered();assert.equal(f.nodes.get('notice').textContent,'');f.ui.failConnection('Falha de conexão');f.ui.notice('Desconto de 2 pontos',true);f.ui.connectionRecovered();assert.equal(f.nodes.get('notice').textContent,'Desconto de 2 pontos');});
+
+test('lobby com convidados pede confirmação; sair sozinho continua imediato',()=>{
+  const f=fixture();f.ui.seed({...f.view,phase:'lobby'});f.leaveButton.onclick();
+  assert.equal(f.nodes.get('exit-dialog').open,true);
+  assert.equal(f.sent.some(command=>command.type==='closed'),false);
+  const alone=fixture();alone.ui.seed({...alone.view,phase:'lobby',players:[alone.view.players[0]]});alone.leaveButton.onclick();
+  assert.equal(alone.nodes.get('exit-dialog').open,false);
+  assert.equal(alone.sent.some(command=>command.type==='closed'),true);
+});

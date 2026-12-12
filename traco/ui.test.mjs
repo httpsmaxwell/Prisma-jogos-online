@@ -23,6 +23,12 @@ function fixture(){
 
 function game(){const g=createTrace({leader:{id:'a',name:'Ana'},now:10000,random:()=>0});g.dispatch('b',{type:'join',name:'Beto'},10000);g.dispatch('c',{type:'join',name:'Caio'},10000);g.dispatch('a',{type:'start'},10000);return g;}
 function choose(g){const view=g.view('a',10000);g.dispatch('a',{type:'choose',index:0,matchId:view.matchId,roundId:view.roundId},10000);return g.view('a',10000);}
+test('lobby presence updates preserve an open exit confirmation',()=>{
+ const f=fixture(),g=createTrace({leader:{id:'a',name:'Ana'},now:10000});
+ g.dispatch('b',{type:'join',name:'Beto'},10000);f.ui.set(g.view('a',10000));
+ f.nodes.get('exit-dialog').showModal();f.ui.set(g.view('a',11000));
+ assert.equal(f.nodes.get('exit-dialog').open,true);
+});
 const stroke=(id,points=100)=>({id,color:'#232321',width:5,points:Array.from({length:points},(_,i)=>[i/100,.5])});
 
 test('lobby requires one opponent and lets only the leader start with two connected people',()=>{

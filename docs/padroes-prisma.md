@@ -40,6 +40,8 @@ Stop oferece apenas Online; Forca oferece Online, Solo e 2 jogadores. O catálog
 - Callbacks de pares/canais antigos devem ser ignorados. Uma autenticação encerrada durante uma operação assíncrona não pode acrescentar participante fantasma.
 - Só confirmar recuperação após estado válido ou publicação bem-sucedida. Limpar o aviso de conexão correspondente, preservando avisos diferentes, como penalidades.
 - Reutilizar código e identidade/chave da mesma sessão ao tentar novamente. Finalizar temporizadores e observadores ao sair.
+- Código de sala inexistente ou expirada é erro definitivo de entrada: preservar nome e código em formulário editável, encerrar carregamento e não oferecer reconexão da sala inexistente. Falha temporária de rede mantém a tentativa e a opção de reconectar; função do servidor indisponível não deve ser confundida com sala inexistente.
+- Lobbies distinguem conexão com servidor de presença do adversário. Compartilhar e iniciar só ficam disponíveis quando seus requisitos estão confirmados, com motivo de espera visível. Sair do lobby com outras pessoas pede confirmação; sozinho sai imediatamente. Atualizações de presença não fecham uma confirmação de saída aberta.
 - Canal silencioso: nos duelos modulares, heartbeat é negociado antes de aplicar watchdog, preservando compatibilidade com clientes antigos. Stop/Forca usam snapshots autenticados e seu próprio watchdog.
 
 ### Implementações atuais
