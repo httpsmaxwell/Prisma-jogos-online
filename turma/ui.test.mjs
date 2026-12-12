@@ -34,7 +34,7 @@ test('game frames survive presence updates, follow the next game and preserve th
   f.ui.set(view({current}));assert.equal(f.loads,1);assert.equal(f.mounts[0].code,'turma-abc1234');assert(!f.nodes.get('table').classes.has('hide'));
   f.ui.set(view({current,version:2}));assert.equal(f.loads,1,'a heartbeat must not reload the game');
   f.ui.set(view({current:{...current,game:'traco',code:'traco-abc1234',revision:'two'}}));assert.equal(f.loads,2);assert.match(f.nodes.get('game-frame').src,/traco\/index.html#traco-/);
-  f.nodes.get('return').onclick();assert(f.nodes.get('return-dialog').open);f.nodes.get('confirm-return').onclick();assert.equal(f.sent.at(-1).type,'return');
+  f.nodes.get('table-menu').open=true;f.nodes.get('return').onclick();assert.equal(f.nodes.get('table-menu').open,false);assert(f.nodes.get('return-dialog').open);f.nodes.get('confirm-return').onclick();assert.equal(f.sent.at(-1).type,'return');
   f.ui.set(view());assert(f.nodes.get('table').classes.has('hide'));assert(!f.nodes.get('lobby').classes.has('hide'));assert.equal(f.nodes.get('game-frame').src,undefined);
 });
 test('late arrivals wait for the next game and an old connection cannot replace a newer room',()=>{

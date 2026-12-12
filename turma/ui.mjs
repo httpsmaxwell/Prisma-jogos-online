@@ -15,7 +15,8 @@ const online=()=>players().filter(player=>player.online).length;
 const link=()=>location.origin+location.pathname+'#'+code;
 function notice(message='',error=false){text('notice',message);$('notice').classList.toggle('hide',!message);$('notice').classList.toggle('error',error);}
 function show(screen){for(const name of ['menu','setup','join','lobby','table'])$(name).classList.toggle('hide',name!==screen);document.querySelector('main').classList.toggle('playing',screen==='table');}
-function closeDialogs(){for(const name of ['return-dialog','exit-dialog','help-dialog'])if($(name).open)$(name).close();}
+function closeActions(){$('table-menu').open=false;}
+function closeDialogs(){closeActions();for(const name of ['return-dialog','exit-dialog','help-dialog'])if($(name).open)$(name).close();}
 function clearFrame(){unbindFrame?.();unbindFrame=null;frameCode='';$('game-frame').removeAttribute('src');$('frame-loading').classList.remove('hide');}
 function stop(leave=false){generation++;room?.close({leave});room=null;model=null;identity=null;connected=false;launching=returning=false;clearFrame();}
 function exit(){const old=code;stop(true);if(old)clearPartySession(old);code='';attempt=null;history.replaceState(null,'',location.pathname+location.search);closeDialogs();notice();text('connection-status','');$('retry').classList.add('hide');show('menu');}
@@ -51,8 +52,8 @@ function render(){
   if(current){
     let launch;try{launch=preparePartyGame({...model,code},identity);}catch(error){notice(error.message||'Não foi possível abrir o jogo. Tente novamente.',true);$('retry').classList.remove('hide');}
     if(launch){
-      show('table');text('game-name',getPartyGame(current.game)?.name||'Partida');text('table-hint',isLeader()?'':'O líder pode escolher outro jogo para a turma.');
-      if(frameCode!==current.code){clearFrame();frameCode=current.code;unbindFrame=bindPartyFrame($('game-frame'),{code,onReturn:()=>{if(isLeader())$('return-dialog').showModal();else text('table-hint','Peça ao líder para escolher outro jogo para a turma.');}});$('frame-loading').classList.remove('hide');$('game-frame').src=launch.src;}
+      show('table');text('game-name',getPartyGame(current.game)?.name||'Partida');text('table-hint','');
+      if(frameCode!==current.code){clearFrame();frameCode=current.code;unbindFrame=bindPartyFrame($('game-frame'),{code,onInteract:closeActions,onReturn:()=>{if(isLeader())$('return-dialog').showModal();else text('table-hint','Peça ao líder para escolher outro jogo para a turma.');}});$('frame-loading').classList.remove('hide');$('game-frame').src=launch.src;}
       return;
     }
     clearFrame();show('lobby');text('lobby-hint','A turma já está jogando. Você participa do próximo jogo.');return;
@@ -79,15 +80,17 @@ $('create-menu').onclick=()=>{notice();show('setup');};$('join-menu').onclick=()
 $('setup-form').onsubmit=event=>{event.preventDefault();const name=$('name').value.trim();if(name)openRoom(name);};
 $('join-form').onsubmit=event=>{event.preventDefault();const value=$('join-code').value.trim().toLowerCase();if(!validCode(value)){notice('Confira o código: turma- seguido de sete letras ou números.',true);return;}const name=$('join-name').value.trim();if(name)openRoom(name,value,readPartySession(value));};
 $('game-choice').onchange=renderPicker;$('launch').onclick=()=>{if($('launch').disabled)return;launching=command('launch',{game:$('game-choice').value});render();};
-$('return').onclick=()=>{if(!$('return').disabled)$('return-dialog').showModal();};$('cancel-return').onclick=()=>$('return-dialog').close();$('confirm-return').onclick=()=>{if(!isLeader()||!connected)return;returning=command('return');$('return-dialog').close();renderButtons();};
-document.querySelectorAll('.leave').forEach(button=>button.onclick=()=>{if(model?.current){text('exit-description',model.current.participants?.includes(identity?.id)?'Ao sair, a partida atual será encerrada. A turma poderá escolher outro jogo.':'Você sairá da sala. As outras pessoas poderão continuar juntas.');$('exit-dialog').showModal();}else exit();});$('confirm-exit').onclick=exit;$('cancel-exit').onclick=()=>$('exit-dialog').close();
+$('return').onclick=()=>{if(!$('return').disabled){closeActions();$('return-dialog').showModal();}};$('cancel-return').onclick=()=>$('return-dialog').close();$('confirm-return').onclick=()=>{if(!isLeader()||!connected)return;returning=command('return');$('return-dialog').close();renderButtons();};
+document.querySelectorAll('.leave').forEach(button=>button.onclick=()=>{closeActions();if(model?.current){text('exit-description',model.current.participants?.includes(identity?.id)?'Ao sair, a partida atual será encerrada. A turma poderá escolher outro jogo.':'Você sairá da sala. As outras pessoas poderão continuar juntas.');$('exit-dialog').showModal();}else exit();});$('confirm-exit').onclick=exit;$('cancel-exit').onclick=()=>$('exit-dialog').close();
 $('help').onclick=()=>$('help-dialog').showModal();$('close-help').onclick=()=>$('help-dialog').close();
 async function copy(value,success){try{await navigator.clipboard.writeText(value);text('invite-feedback',success);if(model?.current)text('table-hint',success);}catch{notice('Não foi possível copiar. Use o código da sala.',true);}}
-$('copy-code').onclick=()=>{if(connected&&code)void copy(code,'Código copiado!');};$('copy-link').onclick=$('table-invite').onclick=()=>{if(connected&&code)void copy(link(),'Convite copiado!');};
+$('copy-code').onclick=()=>{if(connected&&code)void copy(code,'Código copiado!');};$('copy-link').onclick=$('table-invite').onclick=()=>{closeActions();if(connected&&code)void copy(link(),'Convite copiado!');};
 $('share-link').onclick=()=>{if(connected&&code)void window.PrismaInvite?.share({url:link(),title:'Sala da turma · Prisma',text:'Entre na nossa turma para jogar no Prisma.',copy:()=>copy(link(),'Convite copiado!')});};
 $('retry').onclick=()=>{if(room)room.reconnect();else if(attempt)openRoom(attempt.name,attempt.roomCode,attempt.saved);};
 $('game-frame').addEventListener('load',()=>{if(frameCode)$('frame-loading').classList.add('hide');});
-for(const button of document.querySelectorAll('.theme-toggle'))button.onclick=()=>{const dark=document.documentElement.dataset.theme==='dark'||!document.documentElement.dataset.theme&&matchMedia('(prefers-color-scheme:dark)').matches;const theme=dark?'light':'dark';document.documentElement.dataset.theme=theme;try{localStorage.setItem('prisma_theme',theme);}catch{}try{const root=$('game-frame').contentDocument?.documentElement;if(root)root.dataset.theme=theme;}catch{}};
+for(const button of document.querySelectorAll('.theme-toggle'))button.onclick=()=>{closeActions();const dark=document.documentElement.dataset.theme==='dark'||!document.documentElement.dataset.theme&&matchMedia('(prefers-color-scheme:dark)').matches;const theme=dark?'light':'dark';document.documentElement.dataset.theme=theme;try{localStorage.setItem('prisma_theme',theme);}catch{}try{const root=$('game-frame').contentDocument?.documentElement;if(root)root.dataset.theme=theme;}catch{}};
+document.addEventListener('click',event=>{if(!event.target.closest?.('#table-menu'))closeActions();});
+document.addEventListener('keydown',event=>{if(event.key==='Escape'&&$('table-menu').open){closeActions();$('table-menu').querySelector('summary')?.focus();}});
 try{const name=localStorage.getItem('prisma_player_name')||'';$('name').value=$('join-name').value=name;}catch{}
 const invitation=location.hash.slice(1).toLowerCase();if(validCode(invitation)){const saved=readPartySession(invitation);if(saved)openRoom(saved.name||$('name').value,invitation,saved);else openJoin(invitation);}else show('menu');
 addEventListener('online',()=>room?.resume());addEventListener('pageshow',()=>room?.resume());document.addEventListener('visibilitychange',()=>{if(!document.hidden)room?.resume();});

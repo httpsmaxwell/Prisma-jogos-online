@@ -13,7 +13,7 @@ export function preparePartyGame(view,identity,storage=globalThis.localStorage){
   return {src:'../'+game.path+'?turma='+view.code+'#'+current.code,key,saved};
 }
 
-export function bindPartyFrame(frame,{code,onReturn=()=>{}}={}){
+export function bindPartyFrame(frame,{code,onReturn=()=>{},onInteract=()=>{}}={}){
   if(!validParty(code))return ()=>{};
   let dispose=()=>{},closed=false;
   function loaded(){
@@ -32,15 +32,26 @@ export function bindPartyFrame(frame,{code,onReturn=()=>{}}={}){
       const url=new URL(target.href,location.href);
       if(url.origin===location.origin&&url.pathname===new URL('../index.html',location.href).pathname){event.preventDefault();event.stopImmediatePropagation();onReturn();}
     };
-    const style=doc.createElement('style');style.textContent='.pp-party,.prisma-invite-actions,#copy-link,#share-link,#copy-code,.pq-trigger{display:none!important}';doc.head.append(style);
+    const style=doc.createElement('style');style.textContent=`
+      body{display:block!important;min-height:0!important;margin:0!important;padding:0!important}
+      main,main.playing{margin:0 auto!important;padding-top:0!important}
+      .pp-party,.prisma-invite-actions,#copy-link,#share-link,#copy-code,.pq-trigger,
+      .theme-toggle,#theme-btn,#theme-top-btn,#leave-lobby,#leave-game,
+      #exit-game,#exit-btn,#lobby-back,#cancel-lobby,
+      #game .game-top .leave,#game .game-top .leave-room,#game .nav-row>.back-menu,
+      #lobby.prisma-lobby>.nav-row,main>footer,main>.foot{display:none!important}
+      #lobby.prisma-lobby{padding:12px 0!important;border:0!important;border-radius:0!important;background:transparent!important}
+      #game .game-top{justify-content:center;margin:0 0 12px}
+    `;doc.head.append(style);
     doc.addEventListener('click',capture,true);
+    doc.addEventListener('pointerdown',onInteract,true);
     let scheduled=0;
-    function resize(){scheduled=0;const main=doc.querySelector('main');if(!main)return;const css=win.getComputedStyle(doc.body);const height=Math.max(480,Math.ceil(main.getBoundingClientRect().height+parseFloat(css.paddingTop||0)+parseFloat(css.paddingBottom||0)+48));if(frame.height!==String(height))frame.height=String(height);}
+    function resize(){scheduled=0;const main=doc.querySelector('main');if(!main)return;const css=win.getComputedStyle(doc.body);const height=Math.max(240,Math.ceil(main.getBoundingClientRect().height+parseFloat(css.paddingTop||0)+parseFloat(css.paddingBottom||0)+16));if(frame.height!==String(height))frame.height=String(height);}
     function schedule(){if(!scheduled)scheduled=requestAnimationFrame(resize);}
     const observer=new MutationObserver(schedule);observer.observe(doc.body,{childList:true,subtree:true,attributes:true,attributeFilter:['class','hidden','open']});
     const sizes=typeof ResizeObserver==='function'?new ResizeObserver(schedule):null;sizes?.observe(doc.querySelector('main')||doc.body);
     schedule();
-    dispose=()=>{observer.disconnect();sizes?.disconnect();if(scheduled)cancelAnimationFrame(scheduled);doc.removeEventListener('click',capture,true);style.remove();};
+    dispose=()=>{observer.disconnect();sizes?.disconnect();if(scheduled)cancelAnimationFrame(scheduled);doc.removeEventListener('click',capture,true);doc.removeEventListener('pointerdown',onInteract,true);style.remove();};
   }
   frame.addEventListener('load',loaded);
   return ()=>{closed=true;frame.removeEventListener('load',loaded);dispose();};
