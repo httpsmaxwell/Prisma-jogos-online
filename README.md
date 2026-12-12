@@ -25,7 +25,6 @@ No Blackjack online, cada pessoa joga uma mão e enfrenta diretamente a outra: v
 
 Regras e limites do Uno: [uno/README.md](uno/README.md). A compra acumulada segue a regra da casa definida para o Prisma.
 
-O card GTA 6 na página inicial é um atalho externo, separado dos 12 jogos do Prisma.
 
 ## Telas antes da partida
 

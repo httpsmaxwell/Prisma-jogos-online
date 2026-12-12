@@ -37,7 +37,7 @@
 body{margin:0;min-height:100dvh;background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;justify-content:center;padding:max(14px,env(safe-area-inset-top)) max(clamp(16px,3vw,24px),env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(clamp(16px,3vw,24px),env(safe-area-inset-left))}
 main{width:100%;max-width:760px;margin:auto 0;padding:8px 0}
 .bar{display:flex;justify-content:flex-end;gap:8px;margin-bottom:6px}
-.bar button{font:inherit;min-height:40px;min-width:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer;font-size:1rem;transition:transform .15s,border-color .15s}
+.bar button{font:inherit;min-height:44px;min-width:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer;font-size:1rem;transition:transform .15s,border-color .15s}
 .bar button:hover{border-color:var(--p1)}
 .bar button:active{transform:scale(.95)}
 header{text-align:center;margin-bottom:28px}
@@ -124,8 +124,6 @@ h1{font-size:1.8rem}
 .game:hover,.game:active{transform:none;box-shadow:none}
 .game:active{background:color-mix(in srgb,var(--accent) 9%,var(--card))}
 .game .cover{display:block;margin:0;width:100%;height:auto;aspect-ratio:4/3;object-fit:cover;border-radius:0}
-.game-external .cover-frame{position:relative;display:block;flex:0 0 auto;width:100%;aspect-ratio:4/3;overflow:hidden}
-.game-external .cover-frame .cover{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto;transform:scale(1.55);object-position:center}
 .game h2{display:flex;align-items:center;justify-content:center;text-align:center;padding:9px 6px;font-size:.88rem;line-height:1.25;min-height:52px}
 .app-actions--bottom{justify-content:center;margin:24px auto 0}
 .app-actions--bottom a{background:transparent;border-color:transparent;border-radius:6px;font-size:.8125rem;font-weight:400;color:var(--fg);text-decoration:underline;text-underline-offset:3px;padding:8px 10px;box-shadow:none;transition:color .15s}
@@ -149,9 +147,23 @@ h1{font-size:1.8rem}
 @media (max-width:600px){
   main{padding-top:0}
   .bar{top:0}
-  .games{grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
-  .game h2{font-size:.8125rem;min-height:49px;padding:7px 4px}
+  .games{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+  .game h2{font-size:.875rem;min-height:52px;padding:8px 6px}
   .tag{font-size:.8125rem}
+}
+/* Entrada compartilhada e catálogo legível em telas estreitas. */
+.party-entry{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:64px;margin:0 0 20px;padding:12px 16px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--fg);text-decoration:none;transition:border-color 150ms}
+.party-entry strong{display:block;font-size:.95rem}
+.party-entry small{display:block;margin-top:3px;font-size:.875rem;color:var(--muted)}
+.party-entry>span:last-child{font-size:1.25rem;color:var(--muted)}
+.party-entry:hover{border-color:var(--p1)}
+.party-entry:focus-visible{outline:2px solid var(--p1);outline-offset:3px}
+@media (min-width:601px){.party-entry{max-width:440px;margin-inline:auto}}
+@media (max-width:480px){
+  .games{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .game h2{min-height:48px}
+  header{margin-bottom:20px}
+  .tag{font-size:.875rem;line-height:1.5}
 }
 /* Mais presença no computador, preservando as regras de celular e tablet. */
 @media (min-width:1024px){
@@ -192,11 +204,16 @@ h1{font-size:1.8rem}
     </svg>
     <h1>Prisma</h1>
     </div>
-    <p class="tag">Jogos para jogar com amigos ou contra o computador</p>
+    <p class="tag">Com amigos ou contra o computador.</p>
     <div class="spectrum" aria-hidden="true">
       <i style="background:var(--p2)"></i><i style="background:var(--p3)"></i><i style="background:var(--p4)"></i><i style="background:var(--p1)"></i>
     </div>
   </header>
+
+  <a class="party-entry" href="./turma/index.html">
+    <span><strong>Sala da turma</strong><small>Vários jogos, um só convite.</small></span>
+    <span aria-hidden="true">→</span>
+  </a>
 
   <div class="app-actions">
     <button type="button" class="pick-btn" id="pick-random-btn">
@@ -210,7 +227,6 @@ h1{font-size:1.8rem}
       </svg>
       <span>Aleatório</span>
     </button>
-    <a href="./turma/index.html">Sala da turma</a>
   </div>
 
   <div class="resume-room" id="resume-room" hidden>
@@ -246,7 +262,7 @@ h1{font-size:1.8rem}
 const GAMES = [
   {
     nome: 'Stop (Adedonha)',
-    desc: 'Uma letra, 12 categorias. Pense rápido e chame STOP!',
+    desc: 'Uma letra, 8 categorias. Pense rápido e chame STOP!',
     url: 'stop/index.html',
     cor: 'var(--p2)',
     capa: 'stop/img/capa-v2.jpg',
@@ -360,11 +376,7 @@ wrap.innerHTML = GAMES.map(g => `
   <a class="game" href="${g.url}" style="--accent:${g.cor}">
     <img class="cover" src="${g.capa}" alt="" loading="lazy" decoding="async">
     <h2>${g.nome}</h2>
-  </a>`).join('') + `
-  <a class="game game-external" href="gta-6/index.html" style="--accent:#c13f9f">
-    <span class="cover-frame"><img class="cover" src="img/gta-6.png" alt="" loading="lazy" decoding="async"></span>
-    <h2>GTA 6</h2>
-  </a>`;
+  </a>`).join('');
 
 /* Roleta de escolha aleatória (FLIP fluido sem vazar da janela) */
 const pickBtn = document.getElementById('pick-random-btn');
@@ -481,7 +493,7 @@ function spinRoulette() {
   spinning = true;
   pickBtn.disabled = true;
 
-  const origRects = wrap.hidden ? [] : Array.from(wrap.querySelectorAll('.game:not(.game-external)')).map(el => el.getBoundingClientRect());
+  const origRects = wrap.hidden ? [] : Array.from(wrap.querySelectorAll('.game')).map(el => el.getBoundingClientRect());
   const reduced = (document.documentElement.classList.contains('prisma-reduce-motion') || matchMedia('(prefers-reduced-motion: reduce)').matches);
 
   wrap.hidden = true;
