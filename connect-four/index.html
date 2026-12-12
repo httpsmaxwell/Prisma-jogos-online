@@ -572,8 +572,7 @@ function renderMsg() {
     message:'msg',end:'end',again:'rematch-btn',over:st.over,key:st.roundKey || JSON.stringify(scores),lost:mode === 'on' && !conn?.open,
     turnLabel:st.over ? '' : '▶ '+names[st.cur-1],result:st.draw ? 'Empate' : names[st.winner-1]+' venceu',
     score:names.map((name,i)=>name+': '+scores[i]).join(' × '),online:mode === 'on',host:isHost,
-    send:packet=>{if(!conn?.open)return false;conn.send(packet);return true;},restart:()=>{if(conn?.cloud){conn.send({type:'rematch'});return;}starter=3-starter;newGame();render();
-  if (mode === 'on' && isHost) sendState();}});
+    send:packet=>{if(!conn?.open)return false;conn.send(packet);return true;},restart:rematch});
 }
 
 function renderBoard() {
@@ -1067,8 +1066,7 @@ function rematch() {
   if (mode === 'on' && !isHost) { conn.send({t: 'rematch'}); return; }
   starter = 3 - starter;
   newGame();
-  render();
-  if (mode === 'on' && isHost) sendState();
+  afterMove();
 }
 
 /* ---------- Início de partida (escolha no menu) ---------- */
