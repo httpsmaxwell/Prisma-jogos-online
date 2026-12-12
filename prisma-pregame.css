@@ -25,6 +25,8 @@
 .prisma-pregame>a.back:hover {border-color:var(--p1);background:color-mix(in srgb,var(--p1) 8%,var(--bg))}
 
 /* Texto auxiliar com tamanho legível em telas pequenas. */
+/* Títulos ativos não herdam a cor secundária das descrições dos jogos. */
+.prisma-mode-menu .mc-txt,.prisma-mode-menu .mc-txt strong{color:var(--fg)}
 .prisma-pregame .sub,.prisma-pregame .hint,.prisma-pregame .wait-hint,
 .prisma-mode-menu .d,.prisma-pregame label.fld,.prisma-pregame label.prisma-field {
   font-size:.9rem;line-height:1.5;
