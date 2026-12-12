@@ -5,6 +5,27 @@
 <link rel="stylesheet" href="/prisma-accessibility.css">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script>
+// A abertura sempre libera a página, mesmo se o script complementar falhar.
+(() => {
+  const root = document.documentElement;
+  try {
+    const theme = localStorage.getItem('prisma_theme');
+    if (theme === 'light' || theme === 'dark') root.dataset.theme = theme;
+  } catch {}
+  const opening = window.prismaHomeOpening = { started: performance.now(), done: false };
+  opening.finish = () => {
+    if (opening.done) return false;
+    opening.done = true;
+    clearTimeout(opening.timeout);
+    root.removeAttribute('data-home-loading');
+    return true;
+  };
+  root.setAttribute('data-home-loading', '');
+  opening.timeout = setTimeout(opening.finish, 2000);
+  addEventListener('pageshow', event => { if (event.persisted) opening.finish(); });
+})();
+</script>
 <meta name="theme-color" id="meta-theme" content="#faf8f3">
 <title>Prisma · Jogos online</title>
 <meta property="og:type" content="website">
@@ -184,8 +205,13 @@ h1{font-size:1.8rem}
 </style>
 <link rel="stylesheet" href="./prisma-pregame.css">
 <link rel="stylesheet" href="./prisma-preferences.css">
+<link rel="stylesheet" href="./prisma-home-opening.css">
 </head>
 <body>
+<div class="home-loader" role="status" aria-live="polite">
+  <div class="prisma-loading-orbit" aria-hidden="true"><span></span><span></span><span></span></div>
+  <span>Abrindo o Prisma…</span>
+</div>
 <main>
   <div class="bar">
     <button id="sound-btn" type="button" aria-label="Alternar som da roleta" title="Som da roleta">🔊</button>
@@ -670,6 +696,7 @@ addEventListener('pageshow', () => {
 syncMeta();
 </script>
 <script src="./prisma-preferences.js" defer></script>
+<script src="./prisma-home-opening.js" defer></script>
 <script type="module" src="./prisma-resume.mjs"></script>
 </body>
 </html>

@@ -1,0 +1,16 @@
+/* Só a home usa esta abertura; a órbita vem do carregamento dos convites. */
+.home-loader { display: none; }
+[data-home-loading] body > main { visibility: hidden; }
+[data-home-loading] .home-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-content: center;
+  padding: 24px;
+  background: var(--bg);
+  color: var(--fg);
+  text-align: center;
+  font-size: .95rem;
+  font-weight: 600;
+}
