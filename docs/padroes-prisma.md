@@ -1,6 +1,6 @@
 # Padrões do Prisma
 
-Referência de implementação dos onze jogos. Atualizada em 2026-12-10. As regras e o conteúdo de cada jogo continuam próprios; apresentação e comportamento de conexão devem seguir o mesmo contrato de experiência.
+Referência de implementação dos doze jogos. Atualizada em 2026-12-10. As regras e o conteúdo de cada jogo continuam próprios; apresentação e comportamento de conexão devem seguir o mesmo contrato de experiência.
 
 ## Nomes exibidos
 
@@ -45,7 +45,7 @@ Stop oferece apenas Online; Forca oferece Online, Solo e 2 jogadores. O catálog
 
 | Jogos | Transporte ativo |
 |---|---|
-| Todos os onze jogos online | Supabase: autenticação anônima, estado privado persistente, visões individuais por RLS, Realtime e leitura HTTP alternativa |
+| Todos os doze jogos online | Supabase: autenticação anônima, estado privado persistente, visões individuais por RLS, Realtime e leitura HTTP alternativa |
 | Damas e Xadrez | Cliente tabuleiro/supabase-room.mjs; regras de sala em tabuleiro/cloud-game.mjs |
 | Entre Pontos, Connect Four e Jogo da Velha | Cliente entre-pontos/cloud-room.mjs; regras de sala em entre-pontos/cloud-engine.mjs |
 | Blackjack, Memória e Batalha Naval | Cliente blackjack/cloud-client.mjs; serviço blackjack/server-common.mjs e adaptadores próprios |
@@ -87,3 +87,7 @@ Os transportes PeerJS anteriores permanecem no código como alternativa pelas fl
 - Evidência em navegador no mesmo computador não equivale a aparelhos diferentes em redes diferentes. Separar os dois resultados no plano e nas respostas ao usuário.
 
 - 2026-12-11: transições de menus com texto legível desde o início, até 180 ms; Forca e Blackjack disponibilizam ações finais imediatamente. Reações aparecem no fluxo da página apenas online. Controles de áudio identificam som do jogo e reutilizam a preferência existente.
+
+## Traço (Gartic)
+
+Novo jogo em `traco/index.html`, com salas Supabase de 3 a 8 pessoas e retomada pelo convite. O servidor controla as escolhas privadas, prazos, palpites e pontos. Desenhos usam coordenadas normalizadas e lotes limitados para persistência; limpar/desfazer só pelo artista. A interface mantém pré-partida, convite, QR e participantes compartilhados. Publicação da função `traco` por `npm run deploy:traco`, sem SQL novo de salas.

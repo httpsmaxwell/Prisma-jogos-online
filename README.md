@@ -1,6 +1,6 @@
 # Prisma · Jogos online
 
-Portal com 11 jogos de navegador. Jogue em salas online, no mesmo aparelho ou contra o computador, conforme o jogo. Não é preciso criar uma conta. No Android, há também um APK opcional.
+Portal com 12 jogos de navegador. Jogue em salas online, no mesmo aparelho ou contra o computador, conforme o jogo. Não é preciso criar uma conta. No Android, há também um APK opcional.
 
 🌐 **Site:** https://prisma-io.netlify.app/
 
@@ -8,6 +8,7 @@ Portal com 11 jogos de navegador. Jogue em salas online, no mesmo aparelho ou co
 
 | Jogo | Descrição | Modos |
 |---|---|---|
+| **Traço (Gartic)** | Uma pessoa desenha, a turma envia palpites e todos se revezam. | Online, 3 a 8 pessoas |
 | **Batalha Naval** | Posicione sua frota e afunde os navios do adversário. | Online, contra o computador e 2 jogadores locais |
 | **Connect Four** | Alinhe quatro peças antes do adversário. | Online, contra o computador e 2 jogadores locais |
 | **Entre Pontos** | Ligue os pontos e feche mais quadrados que o oponente. | Online, contra o computador e 2 jogadores locais |
@@ -17,18 +18,18 @@ Portal com 11 jogos de navegador. Jogue em salas online, no mesmo aparelho ou co
 | **Blackjack (21)** | Peça cartas ou pare para chegar perto de 21, sem apostas. | Online (duelo direto), contra o computador (dealer) e 2 jogadores locais |
 | **Jogo da Velha** | Faça três em linha, coluna ou diagonal. | Online, contra o computador e 2 jogadores locais |
 | **Forca** | Descubra palavras com teclado de A a Z na tela e escolha de palavra em rodízio. | Solo, 2 jogadores locais e online em grupo |
-| **Stop (Adedonha)** | Uma letra e 12 categorias por rodada, com revisão e votação. | Online em grupo |
+| **Stop (Adedonha)** | Uma letra e 8 categorias por rodada, com revisão e votação. | Online em grupo |
 | **Uno** | Combine cores e símbolos, acumule +2/+4 e termine suas cartas. | Online em grupo (2–6) e contra o computador |
 
 No Blackjack online, cada pessoa joga uma mão e enfrenta diretamente a outra: vence quem chegar mais perto de 21 sem estourar; o dealer não participa. No 2 jogadores locais, as duas mãos enfrentam o dealer e também são comparadas entre si. Contra o computador, você joga contra o dealer. Nos modos com dealer, ele compra até chegar a 17 e para com qualquer 17, inclusive com ás valendo 11.
 
 Regras e limites do Uno: [uno/README.md](uno/README.md). A compra acumulada segue a regra da casa definida para o Prisma.
 
-O card GTA 6 na página inicial é um atalho externo, separado dos 11 jogos do Prisma.
+O card GTA 6 na página inicial é um atalho externo, separado dos 12 jogos do Prisma.
 
 ## Telas antes da partida
 
-Os onze jogos usam `prisma-pregame.css` para menus, configuração e convites: mesmas dimensões de cartões, campos e botões, tipografia e organização de ações. A ordem é Online, Contra o computador e 2 jogadores; a Forca usa Solo no lugar de computador, e Stop oferece somente Online. Formulários e convites usam os mesmos nomes, preservando opções específicas de cada jogo. Os estilos são limitados à classe `prisma-pregame`, sem alcançar os tabuleiros ou resultados.
+Os doze jogos usam `prisma-pregame.css` para menus, configuração e convites: mesmas dimensões de cartões, campos e botões, tipografia e organização de ações. A ordem é Online, Contra o computador e 2 jogadores; a Forca usa Solo no lugar de computador, e Stop e Traço oferecem somente Online. Formulários e convites usam os mesmos nomes, preservando opções específicas de cada jogo. Os estilos são limitados à classe `prisma-pregame`, sem alcançar os tabuleiros ou resultados.
 
 ## Padrões comuns
 

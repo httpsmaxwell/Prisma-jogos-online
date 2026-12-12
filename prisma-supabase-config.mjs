@@ -12,5 +12,6 @@ export const SUPABASE_CONFIG = Object.freeze({
   blackjackEnabled: true,
   stopEnabled: true, // Função publicada pela CLI e validada no Supabase real.
   forcaEnabled: true, // Função publicada pela CLI e validada no Supabase real.
+  tracoEnabled: true, // Publicar a função traco antes de disponibilizar o novo jogo.
   unoEnabled: true, // SQL e função validados; publicação do site ainda exige autorização.
 });

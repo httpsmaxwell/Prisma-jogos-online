@@ -43,6 +43,12 @@
       ['Compre ou chame UNO', 'Se não jogar, compre uma carta. Se ela servir, você pode jogá-la ou passar. Com duas cartas, você pode armar UNO! antes de jogar. Ou toque no botão ao ficar com uma, antes da próxima ação. Quem esquecer pode ser denunciado e compra duas cartas.', 'UNO!'],
       ['Convide e jogue novamente', 'Online comporta de duas a seis pessoas por link, código ou QR Code. O líder inicia a partida. No final, todos precisam aceitar a revanche. Uma queda pausa a mesa; após 30 segundos, o líder pode encerrar a participação do ausente. Contra o computador, escolha de um a cinco adversários e a dificuldade.', '2–6']
     ]],
+    traco: ['Traço (Gartic)', [
+      ['Reúna a turma', 'Crie uma sala e compartilhe o convite. Podem jogar de três a oito pessoas. O líder escolhe tempo, dificuldade e quantas vezes cada pessoa vai desenhar.', '✎'],
+      ['Escolha e desenhe', 'Na sua vez, escolha uma das três palavras. Use o pincel, as cores, a borracha e o botão Desfazer. Faça um desenho sem escrever a resposta.', '✎ → □'],
+      ['Adivinhe a palavra', 'Quem não está desenhando envia palpites. Acentos e maiúsculas não mudam o acerto. Respostas corretas ficam escondidas para não entregar a palavra aos outros.', '?'],
+      ['Some pontos e troque de vez', 'Quanto antes acertar, mais pontos ganha. Quem desenha também ganha pontos por cada acerto da turma. Todos se revezam; ao final, vence a maior pontuação.', '🏆']
+    ]],
     forca: ['Forca', [
       ['Jogue com a turma', 'Jogue solo, passe o aparelho no modo local ou convide duas ou mais pessoas por código ou link. No online, o líder inicia a partida.', 'A → Z'],
       ['Escolha a palavra', 'A cada rodada, uma pessoa prepara a palavra e a categoria em segredo. Quem escolheu a palavra não dá palpites. No solo, escolha Fácil, Médio ou Difícil. O jogo sorteia palavras sem repetir na partida; cada acerto aumenta o desafio da próxima palavra.', 'PALAVRA'],
@@ -90,6 +96,7 @@
     'jogo-da-memoria': ['Vire um par', 'Vire duas cartas para encontrar um par. Se forem diferentes, use Virar para baixo para continuar esta demonstração no seu ritmo.'],
     'jogo-da-velha': ['Complete a linha de X', 'Você é X. Escolha uma casa vazia para completar a linha do topo e vencer esta demonstração.'],
     uno: ['Responda à compra acumulada', 'A mesa tem um +4. Escolha a carta que pode responder, seguindo a regra da casa. Esta demonstração não altera a partida.'],
+    traco: ['Adivinhe o desenho', 'Observe o desenho e escolha seu palpite. Este exercício não altera a partida.'],
     forca: ['Experimente uma letra', 'A palavra é GATO. Toque em A no teclado para completar G _ T O. Este exercício não altera a partida.'],
     stop: ['Experimente uma resposta', 'Neste exercício, a letra é B e a categoria é Animal. Digite Baleia para conhecer o preenchimento. Não altera uma partida real.'],
     blackjack: ['Experimente pedir e parar', 'Você começa com 16. Peça uma carta ou pare para comparar sua mão com um dealer de 19. Esta é só uma demonstração, sem alterar suas partidas.']
@@ -327,6 +334,11 @@
         const key=button(letter,()=>{key.disabled=true;if(letter==='A'){word.textContent='G A T O';feedback.textContent='Acertou! Todas as ocorrências da letra são reveladas. Você completou a palavra.';}else feedback.textContent='Essa letra não completa a palavra. Experimente a letra A.';});keyboard.append(key);
       }
       stage.append(word,keyboard);
+    } else if(game === 'traco') {
+      stage.className='pt-stop';
+      const drawing=document.createElement('div');
+      drawing.innerHTML='<svg viewBox="0 0 160 120" width="160" height="120" role="img" aria-label="Desenho de demonstração"><g fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"><path d="M20 55 80 12 140 55M35 48v58h90V48M67 106V70h26v36"/><path d="M46 62h12v14H46z"/></g></svg>';
+      stage.append(drawing,button('Casa',()=>{feedback.textContent='Acertou! Na partida, seu acerto fica escondido dos outros e vale mais pontos quanto antes chegar.';}),button('Gato',()=>{feedback.textContent='Ainda não. Veja o telhado e a porta e tente novamente.';}));
     } else if(game === 'stop') {
       const label=document.createElement('label');label.textContent='Animal com B';label.htmlFor='pt-stop-answer';
       const input=document.createElement('input');input.id='pt-stop-answer';input.type='text';input.autocomplete='off';input.spellcheck=false;input.setAttribute('autocorrect','off');input.placeholder='Digite Baleia';input.maxLength=60;

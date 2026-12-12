@@ -3,7 +3,7 @@ import {getPrismaSupabase} from './prisma-supabase.mjs';
 
 const games=[
   ['uno','Uno','uno','unoEnabled'],['stop','Stop (Adedonha)','stop','stopEnabled'],
-  ['forca','Forca','forca','forcaEnabled'],['damas','Damas','damas','damasEnabled'],
+  ['traco','Traço (Gartic)','traco','tracoEnabled'],['forca','Forca','forca','forcaEnabled'],['damas','Damas','damas','damasEnabled'],
   ['xadrez','Xadrez','xadrez','xadrezEnabled'],
   ['entre-pontos','Entre Pontos','pontinhos','entrePontosEnabled'],
   ['connect-four','Connect Four','connect','connectFourEnabled'],
