@@ -434,7 +434,11 @@ wrap.innerHTML = GAMES.map(g => `
       <h2><span>${g.nome}</span><svg class="game-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></h2>
       <p class="game-desc">${g.desc}</p>
     </div>
-  </a>`).join('');
+  </a>`).join('') + `
+  <a class="game" href="gta-6/index.html" style="--accent:var(--p2)">
+    <span class="cover-art" style="overflow:hidden"><img src="img/gta-6.png" alt="" width="800" height="600" loading="lazy" decoding="async" style="transform:scale(1.45)"></span>
+    <div class="game-info"><h2><span>GTA 6</span><span aria-hidden="true">→</span></h2><p class="game-desc">Modo história</p></div>
+  </a>`;
 
 /* Roleta de escolha aleatória (FLIP fluido sem vazar da janela) */
 const pickBtn = document.getElementById('pick-random-btn');
