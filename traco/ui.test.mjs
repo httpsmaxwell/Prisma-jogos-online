@@ -17,13 +17,22 @@ function fixture(){
  const context={document,createLobbyPlayerColors,lobbyParticipantSummary,playerPresenceLabel:p=>p.online?'Conectado':'Ausente',connectTrace(){},readTraceSession(){return null},clearTraceSession(){},crypto,window:{devicePixelRatio:1},location:{hash:'',pathname:'/traco/',origin:'http://localhost',search:''},history:{replaceState(){}},localStorage:{getItem(){return ''},setItem(){}},navigator:{},addEventListener(){},setInterval(){},Date:class extends Date{static now(){return clock;}},matchMedia:()=>({matches:false})};
  const source=fs.readFileSync(new URL('./ui.mjs',import.meta.url),'utf8').replace(/^import .*;\r?\n/gm,'');
  const sandbox={...context,sent,previews};
- vm.runInNewContext(source+`\nglobalThis.ui={set(view,self='a'){model=view;identity={id:self};connected=true;room={send:packet=>{sent.push(packet);return true},previewDrawing:frame=>{previews.push(frame);return true}};serverOffset=0;reconcileDrawing();render();},add(stroke){pending.push({stroke,sent:false});},flush,flushPreview,receiveDrawing,reconcileDrawing,renderChoices,get drawingAllowed(){return canDraw();},get pending(){return pending;},get remote(){return [...remoteDrawing.values()];},get view(){return model;},disconnect(){connected=false;clearLiveDrawing();renderChoices();},connect(){connected=true;renderChoices();}};`,sandbox);
+ vm.runInNewContext(source+`\nglobalThis.ui={set(view,self='a'){model=view;identity={id:self};connected=true;code='traco-abc1234';room={send:packet=>{sent.push(packet);return true},previewDrawing:frame=>{previews.push(frame);return true}};serverOffset=0;reconcileDrawing();render();},add(stroke){pending.push({stroke,sent:false});},flush,flushPreview,receiveDrawing,reconcileDrawing,renderChoices,get drawingAllowed(){return canDraw();},get pending(){return pending;},get remote(){return [...remoteDrawing.values()];},get view(){return model;},disconnect(){connected=false;clearLiveDrawing();renderChoices();},connect(){connected=true;renderChoices();}};`,sandbox);
  return {ui:sandbox.ui,context:sandbox,nodes,sent,previews,setTime(value){clock=value;}};
 }
 
 function game(){const g=createTrace({leader:{id:'a',name:'Ana'},now:10000,random:()=>0});g.dispatch('b',{type:'join',name:'Beto'},10000);g.dispatch('c',{type:'join',name:'Caio'},10000);g.dispatch('a',{type:'start'},10000);return g;}
 function choose(g){const view=g.view('a',10000);g.dispatch('a',{type:'choose',index:0,matchId:view.matchId,roundId:view.roundId},10000);return g.view('a',10000);}
 const stroke=(id,points=100)=>({id,color:'#232321',width:5,points:Array.from({length:points},(_,i)=>[i/100,.5])});
+
+test('lobby requires one opponent and lets only the leader start with two connected people',()=>{
+ const f=fixture(),g=createTrace({leader:{id:'a',name:'Ana'},now:10000});
+ f.ui.set(g.view('a',10000));assert.equal(f.nodes.get('start').disabled,true);assert.match(f.nodes.get('start-hint').textContent,/mais uma pessoa/);
+ assert(g.dispatch('b',{type:'join',name:'Beto'},10000).ok);f.ui.set(g.view('a',10000));assert.equal(f.nodes.get('start').disabled,false);
+ f.nodes.get('start').onclick();assert.equal(f.sent.at(-1).type,'start');
+ f.ui.set(g.view('b',10000),'b');assert.equal(f.nodes.get('start').disabled,true);assert.match(f.nodes.get('start-hint').textContent,/líder/);
+ assert(g.dispatch('b',{type:'presence',online:false},10000).ok);f.ui.set(g.view('a',10000));assert.equal(f.nodes.get('start').disabled,true);
+});
 test('word choices remain usable after reconnection and are hidden from guessers',()=>{
  const f=fixture(),g=game();f.ui.set(g.view('a',10000));assert.equal(f.nodes.get('choices').children.length,3);f.ui.disconnect();assert(f.nodes.get('choices').children.every(button=>button.disabled));f.ui.connect();assert(f.nodes.get('choices').children.every(button=>!button.disabled));
  f.ui.set(g.view('b',10000),'b');assert.equal(f.nodes.get('choices').children.length,0);

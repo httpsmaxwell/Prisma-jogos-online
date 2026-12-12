@@ -1,7 +1,7 @@
 import {pickChoices} from './words.mjs';
 
 export const DEFAULT_CONFIG=Object.freeze({rounds:3,turnSeconds:90,difficulty:'medium'});
-export const MIN_PLAYERS=3,MAX_PLAYERS=8;
+export const MIN_PLAYERS=2,MAX_PLAYERS=8;
 const phases=['lobby','choosing','drawing','result','finished'];
 const clone=value=>structuredClone(value),uuid=()=>crypto.randomUUID();
 const validId=value=>typeof value==='string'&&/^[\w-]{1,128}$/.test(value);
@@ -82,7 +82,7 @@ function build(state,random){
     if(state.phase!=='lobby')return bad('Configure antes de iniciar.');
     try{state.config=configure(cmd.config,state.config);}catch{return bad('Configuração inválida.');}
    }else if(cmd.type==='start'){
-    if(state.phase!=='lobby')return bad('A partida já começou.');if(available().length<MIN_PLAYERS)return bad('Aguarde pelo menos três pessoas conectadas.');
+    if(state.phase!=='lobby')return bad('A partida já começou.');if(available().length<MIN_PLAYERS)return bad('Aguarde pelo menos duas pessoas conectadas.');
     state.order=available().map(p=>p.id);state.totalTurns=state.order.length*state.config.rounds;state.turn=0;nextTurn(now);
    }else if(cmd.type==='next'){
     if(!roundValid(cmd))return bad('A rodada mudou. Aguarde a atualização.');if(state.phase!=='result')return bad('Aguarde o fim do desenho.');nextTurn(now);

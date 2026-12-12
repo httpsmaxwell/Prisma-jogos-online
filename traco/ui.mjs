@@ -100,7 +100,7 @@ function paintButtons(){
   const ready=connected&&Boolean(code);for(const id of ['copy-code','share-link','copy-link'])$(id).disabled=!ready;
   $('create-button').disabled=$('join-button').disabled=Boolean(room&&!model&&!connected);
   const players=model?.players.filter(player=>player.online&&!player.left)||[];
-  $('start').disabled=!ready||!isLeader()||model?.phase!=='lobby'||players.length<3||Boolean(pendingConfig);
+  $('start').disabled=!ready||!isLeader()||model?.phase!=='lobby'||players.length<2||Boolean(pendingConfig);
   setText('room-status',ready?'Sala pronta':room?'Conectando…':'Não conectado');$('room-status').dataset.state=ready?'ready':room?'connecting':'error';
 }
 function renderLobby(){
@@ -112,7 +112,7 @@ function renderLobby(){
     if(player.id===model.leaderId)info.append(make('small','player-leader','Líder da sala'));row.append(avatar,info);return row;
   }));
   const online=players.filter(player=>player.online).length;
-  setText('start-hint',!connected?'Reconectando à sala…':pendingConfig?'Salvando configuração…':online<3?'Faltam '+(3-online)+' pessoa(s) para iniciar.':isLeader()?'Todos chegaram. Inicie quando quiser.':'Aguardando o líder iniciar.');
+  setText('start-hint',!connected?'Reconectando à sala…':pendingConfig?'Salvando configuração…':online<2?'Convide mais uma pessoa para iniciar.':isLeader()?'Todos chegaram. Inicie quando quiser.':'Aguardando o líder iniciar.');
   setText('rules-summary',model.config.rounds+' rodada(s) · '+model.config.turnSeconds+' segundos por desenho · '+({easy:'Fácil',medium:'Médio',hard:'Difícil'}[model.config.difficulty]||'Médio'));
 }
 function renderChoices(){

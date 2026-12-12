@@ -1,6 +1,6 @@
 # Traço (Gartic) · Prisma
 
-Jogo online de desenhar e adivinhar para 3 a 8 pessoas. O anfitrião cria uma sala persistente, compartilha o convite e inicia quando houver pelo menos três pessoas conectadas. Segue os temas e componentes de pré-partida do Prisma.
+Jogo online de desenhar e adivinhar para 2 a 8 pessoas. O anfitrião cria uma sala persistente, compartilha o convite e inicia quando houver pelo menos duas pessoas conectadas. Segue os temas e componentes de pré-partida do Prisma.
 
 ## Partida
 

@@ -31,7 +31,7 @@ function pickChoices(difficulty = "medium", used = [], random = Math.random) {
 
 // traco/game.mjs
 var DEFAULT_CONFIG = Object.freeze({ rounds: 3, turnSeconds: 90, difficulty: "medium" });
-var MIN_PLAYERS = 3;
+var MIN_PLAYERS = 2;
 var MAX_PLAYERS = 8;
 var phases = ["lobby", "choosing", "drawing", "result", "finished"];
 var clone = (value) => structuredClone(value);
@@ -175,7 +175,7 @@ function build(state, random) {
         }
       } else if (cmd.type === "start") {
         if (state.phase !== "lobby") return bad("A partida já começou.");
-        if (available().length < MIN_PLAYERS) return bad("Aguarde pelo menos três pessoas conectadas.");
+        if (available().length < MIN_PLAYERS) return bad("Aguarde pelo menos duas pessoas conectadas.");
         state.order = available().map((p) => p.id);
         state.totalTurns = state.order.length * state.config.rounds;
         state.turn = 0;

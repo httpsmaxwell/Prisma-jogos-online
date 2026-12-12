@@ -13,13 +13,35 @@ test('catalog offers three distinct drawable words at every level',()=>{
  assert.equal(normalizeWord('Água-viva!'),'AGUAVIVA');
 });
 
-test('lobby validates configuration, three-player minimum, eight-player maximum and leader authority',()=>{
+test('lobby validates configuration, two-player minimum, eight-player maximum and leader authority',()=>{
  const g=createTrace({leader:{id:'a',name:'Ana'}});assert.equal(cmd(g,'a','start').ok,false);
  assert.equal(cmd(g,'a','configure',{config:{turnSeconds:2}}).ok,false);
  for(let i=1;i<8;i++)assert(cmd(g,'p'+i,'join',{name:'Pessoa '+i}).ok);
  assert.equal(cmd(g,'extra','join',{name:'Extra'}).ok,false);assert.equal(cmd(g,'p1','start').ok,false);assert.equal(cmd(g,'p1','configure',{config:{rounds:5}}).ok,false);
  assert(cmd(g,'a','configure',{config:{rounds:2,turnSeconds:60,difficulty:'hard'}}).ok);assert(cmd(g,'a','start').ok);assert.equal(g.view('a').totalTurns,16);
  assert.equal(cmd(g,'a','configure',{config:{rounds:1}}).ok,false);
+});
+
+test('two players complete random artist cycles, restore a drawing and keep speed scores through rematch',()=>{
+ let g=createTrace({leader:{id:'a',name:'Ana'},config:{rounds:2},now:1000,random:()=>.999});
+ assert.equal(cmd(g,'a','start').ok,false);
+ assert(cmd(g,'b','join',{name:'Beto'}).ok);assert(cmd(g,'a','start').ok);
+ const artists=[],expected={a:0,b:0};let time=1000;
+ assert.equal(g.view('a').artistId,'b','the first artist is selected by the random order, not leader status');
+ for(let turn=1;turn<=4;turn++){
+  const v=g.view('a'),artist=v.artistId,guesser=artist==='a'?'b':'a';artists.push(artist);
+  assert.equal(v.totalTurns,4);assert(cmd(g,artist,'choose',{index:0},time).ok);
+  const word=g.view(artist).word;
+  if(turn===1){assert(cmd(g,artist,'draw',{strokes:[stroke()]},time).ok);g=restoreTrace(g.checkpoint(),{random:()=>.999});assert.equal(g.view(artist).word,word);assert.equal(g.view(guesser).word,'');assert.equal(g.view(guesser).strokes.length,1);}
+  const delay=guesser==='a'?0:45000;time+=delay;
+  assert(cmd(g,guesser,'guess',{text:word},time).ok);expected[guesser]+=delay?70:100;expected[artist]+=30;
+  assert.equal(g.view('a').phase,turn===4?'finished':'result','the sole guesser ends the drawing immediately on a correct answer');
+  assert.equal(cmd(g,guesser,'guess',{text:word},time).ok,false);
+  if(turn<4){time++;assert(cmd(g,'a','next',{},time).ok);}
+ }
+ assert.deepEqual([...artists.slice(0,2)].sort(),['a','b']);assert.deepEqual([...artists.slice(2)].sort(),['a','b']);
+ const final=g.view('a');assert.equal(final.ranking[0].id,'a');assert.equal(final.ranking[0].score,expected.a);assert.equal(final.ranking[1].score,expected.b);assert(expected.a>expected.b);
+ assert(cmd(g,'a','rematch',{},time).ok);assert.equal(g.view('a').phase,'lobby');assert(g.view('a').players.every(p=>p.score===0));assert(cmd(g,'a','start',{},time).ok);
 });
 
 test('choices and word stay private and only the artist can choose or draw',()=>{

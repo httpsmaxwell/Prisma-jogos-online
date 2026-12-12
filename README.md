@@ -8,7 +8,7 @@ Portal com 12 jogos de navegador. Jogue em salas online, no mesmo aparelho ou co
 
 | Jogo | Descrição | Modos |
 |---|---|---|
-| **Traço (Gartic)** | Uma pessoa desenha, a turma envia palpites e todos se revezam. | Online, 3 a 8 pessoas |
+| **Traço (Gartic)** | Uma pessoa desenha, a turma envia palpites e todos se revezam. | Online, 2 a 8 pessoas |
 | **Batalha Naval** | Posicione sua frota e afunde os navios do adversário. | Online, contra o computador e 2 jogadores locais |
 | **Connect Four** | Alinhe quatro peças antes do adversário. | Online, contra o computador e 2 jogadores locais |
 | **Entre Pontos** | Ligue os pontos e feche mais quadrados que o oponente. | Online, contra o computador e 2 jogadores locais |
