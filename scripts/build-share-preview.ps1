@@ -1,11 +1,42 @@
-# Gera ícones e prévia social a partir de uma única fonte vetorial.
-# O SVG contém somente fundo sólido e caminhos M/L/Z.
+# Gera ícones e prévia social a partir do símbolo vetorial fornecido pelo usuário.
+# Subconjunto SVG da marca: um grupo translate e caminhos absolutos M/L/H/V/Z.
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 $projectPath = Split-Path -Parent $PSScriptRoot
-[xml]$source = Get-Content -Raw -LiteralPath (Join-Path $projectPath 'img/prisma-share.svg')
-$svg = $source.DocumentElement
-$viewBox = @($svg.GetAttribute('viewBox').Split(' ') | ForEach-Object { [float]::Parse($_, [Globalization.CultureInfo]::InvariantCulture) })
+[xml]$source = Get-Content -Raw -LiteralPath (Join-Path $projectPath 'img/marca/simbolo.svg')
+$group = $source.DocumentElement.SelectSingleNode('*[local-name()="g"]')
+$outputSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="-32 -28 320 320"><title>Prisma</title><rect x="-32" y="-28" width="320" height="320" fill="#F6EEDC"/>' + $group.OuterXml + '</svg>'
+[System.IO.File]::WriteAllText((Join-Path $projectPath 'img/prisma-share.svg'), $outputSvg)
+
+function New-LogoPath([string]$data) {
+  if ($data -match '[^MLHVZ0-9.\s,-]') { throw 'Comando SVG não suportado na fonte da marca.' }
+  $tokens = [regex]::Matches($data, '[MLHVZ]|-?\d+(?:\.\d+)?')
+  $path = New-Object System.Drawing.Drawing2D.GraphicsPath
+  $cursor = New-Object System.Drawing.PointF(0, 0)
+  $command = ''
+  $i = 0
+  while ($i -lt $tokens.Count) {
+    if ($tokens[$i].Value -match '^[MLHVZ]$') {
+      $command = $tokens[$i++].Value
+      if ($command -eq 'Z') { $path.CloseFigure(); continue }
+    }
+    if ($command -eq '') { throw 'Caminho SVG sem comando inicial.' }
+    $first = [float]::Parse($tokens[$i++].Value, [Globalization.CultureInfo]::InvariantCulture)
+    switch ($command) {
+      'H' { $next = New-Object System.Drawing.PointF($first, $cursor.Y) }
+      'V' { $next = New-Object System.Drawing.PointF($cursor.X, $first) }
+      default {
+        $second = [float]::Parse($tokens[$i++].Value, [Globalization.CultureInfo]::InvariantCulture)
+        $next = New-Object System.Drawing.PointF($first, $second)
+      }
+    }
+    if ($command -eq 'M') { $path.StartFigure(); $command = 'L' }
+    else { $path.AddLine($cursor, $next) }
+    $cursor = $next
+  }
+  return ,$path
+}
+
 $outputs = @(
   @{ Name = 'prisma-share.png'; Size = 1024 },
   @{ Name = 'prisma-512.png'; Size = 512 },
@@ -14,38 +45,35 @@ $outputs = @(
   @{ Name = 'favicon-32.png'; Size = 32 }
 )
 foreach ($output in $outputs) {
- $bitmap = New-Object System.Drawing.Bitmap($output.Size, $output.Size)
- $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
- try {
-  $graphics.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
-  $background = $svg.SelectSingleNode('*[local-name()="rect"]')
-  $graphics.Clear([System.Drawing.ColorTranslator]::FromHtml($background.fill))
-  $graphics.ScaleTransform($bitmap.Width / $viewBox[2], $bitmap.Height / $viewBox[3])
-  $graphics.TranslateTransform(-$viewBox[0], -$viewBox[1])
-  foreach ($shape in $svg.SelectNodes('*[local-name()="path"]')) {
-    $pathData = $shape.GetAttribute('d')
-    if ($pathData -match '[^MLZ0-9.\s-]') { throw 'Caminho SVG não suportado: use M/L/Z.' }
-    $numbers = @([regex]::Matches($pathData, '-?\d+(?:\.\d+)?') | ForEach-Object { [float]::Parse($_.Value, [Globalization.CultureInfo]::InvariantCulture) })
-    $points = for ($i = 0; $i -lt $numbers.Count; $i += 2) {
-      New-Object System.Drawing.PointF($numbers[$i], $numbers[$i + 1])
+  $bitmap = New-Object System.Drawing.Bitmap($output.Size, $output.Size)
+  $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+  try {
+    $graphics.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $graphics.Clear([System.Drawing.ColorTranslator]::FromHtml('#F6EEDC'))
+    $graphics.ScaleTransform($output.Size / 320, $output.Size / 320)
+    $graphics.TranslateTransform(32, 28)
+    if ($group.GetAttribute('transform') -ne 'translate(0 4)') { throw 'Transformação da fonte alterada; revisar enquadramento.' }
+    $graphics.TranslateTransform(0, 4)
+    foreach ($shape in $group.SelectNodes('*[local-name()="path"]')) {
+      $path = New-LogoPath $shape.GetAttribute('d')
+      try {
+        if ($shape.fill -and $shape.fill -ne 'none') {
+          $brush = New-Object System.Drawing.SolidBrush([System.Drawing.ColorTranslator]::FromHtml($shape.fill))
+          try { $graphics.FillPath($brush, $path) } finally { $brush.Dispose() }
+        }
+        if ($shape.stroke -and $shape.stroke -ne 'none') {
+          $pen = New-Object System.Drawing.Pen([System.Drawing.ColorTranslator]::FromHtml($shape.stroke), [float]$shape.GetAttribute('stroke-width'))
+          try {
+            $pen.LineJoin = [System.Drawing.Drawing2D.LineJoin]::Round
+            if ($shape.GetAttribute('stroke-linecap') -eq 'round') {
+              $pen.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
+              $pen.EndCap = [System.Drawing.Drawing2D.LineCap]::Round
+            }
+            $graphics.DrawPath($pen, $path)
+          } finally { $pen.Dispose() }
+        }
+      } finally { $path.Dispose() }
     }
-    $path = New-Object System.Drawing.Drawing2D.GraphicsPath
-    $pen = New-Object System.Drawing.Pen([System.Drawing.ColorTranslator]::FromHtml($shape.stroke), [float]$shape.GetAttribute('stroke-width'))
-    try {
-      $pen.LineJoin = [System.Drawing.Drawing2D.LineJoin]::Round
-      if ($shape.GetAttribute('stroke-linecap') -eq 'round') {
-        $pen.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
-        $pen.EndCap = [System.Drawing.Drawing2D.LineCap]::Round
-      }
-      $path.AddLines([System.Drawing.PointF[]]$points)
-      if ($pathData.TrimEnd().EndsWith('Z')) { $path.CloseFigure() }
-      if ($shape.fill -and $shape.fill -ne 'none') {
-        $brush = New-Object System.Drawing.SolidBrush([System.Drawing.ColorTranslator]::FromHtml($shape.fill))
-        try { $graphics.FillPath($brush, $path) } finally { $brush.Dispose() }
-      }
-      $graphics.DrawPath($pen, $path)
-    } finally { $path.Dispose(); $pen.Dispose() }
-  }
-  $bitmap.Save((Join-Path $projectPath "img/$($output.Name)"), [System.Drawing.Imaging.ImageFormat]::Png)
- } finally { $graphics.Dispose(); $bitmap.Dispose() }
+    $bitmap.Save((Join-Path $projectPath "img/$($output.Name)"), [System.Drawing.Imaging.ImageFormat]::Png)
+  } finally { $graphics.Dispose(); $bitmap.Dispose() }
 }
