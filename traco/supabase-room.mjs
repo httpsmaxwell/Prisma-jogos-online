@@ -1,3 +1,4 @@
+import {createDrawingLive} from './drawing-live.mjs';
 import {withConnectionFeedback} from '../prisma-connection.mjs';
 import {SUPABASE_CONFIG} from '../prisma-supabase-config.mjs';
 import {recordConnectionEvent,connectionReason} from '../prisma-diagnostics.mjs';
@@ -15,7 +16,7 @@ export function connectCloudTrace(options={}){
   const code=options.roomCode||saved?.code||('traco-'+crypto.randomUUID().replaceAll('-','').slice(0,7));
   let name=String(options.name||saved?.name||'Jogador').trim().slice(0,20)||'Jogador';
   let client,identity=null,channel=null,timer=null,closed=false,connected=false,started=false,busy=false,lastVersion=-1,lastPresence=0,leaderId=saved?.leaderId||null,realtime=false,errorShown=false,storageWarning=false,currentDeadline=0,currentRoundId=null;
-  const queue=[];let commandRunning=false;
+  const queue=[];let commandRunning=false,drawingLive=null;
   let startupAction=creating?'create':'join',startupId=crypto.randomUUID(),starting=false;
   const controllers=new Set();
   const connection=value=>{if(closed)return;if(connected!==value){connected=value;onConnection(value);}};
@@ -23,7 +24,7 @@ export function connectCloudTrace(options={}){
   function persist(view){if(closed||!identity)return;const record={provider:'supabase',code,name,savedAt:Date.now(),identity:{id:identity.id},leaderId:view.leaderId};try{localStorage.setItem(KEY+code,JSON.stringify(record));localStorage.setItem(KEY+'last',code);storageWarning=false;}catch{storageWarning=true;}onSession(record);}
   function apply(packet){if(closed||!packet||!packet.view||!Number.isFinite(packet.version))return;if(packet.version<lastVersion)return;
     const changed=packet.version>lastVersion;
-    if(changed){lastVersion=packet.version;leaderId=packet.view.leaderId;currentDeadline=Number(packet.view.deadline)>0?Date.now()+Math.max(0,Number(packet.view.deadline)-Number(packet.view.now||Date.now())):0;currentRoundId=packet.view.roundId;onState(packet.view);if(closed)return;}
+    if(changed){lastVersion=packet.version;leaderId=packet.view.leaderId;currentDeadline=Number(packet.view.deadline)>0?Date.now()+Math.max(0,Number(packet.view.deadline)-Number(packet.view.now||Date.now())):0;currentRoundId=packet.view.roundId;if(identity){drawingLive??=createDrawingLive({client,code,identity,onDrawing:frame=>options.onDrawing?.(frame)});drawingLive.update(packet.view);}onState(packet.view);if(closed)return;}
     if(changed||storageWarning)persist(packet.view);
     connection(true);if(errorShown&&!storageWarning){errorShown=false;onRecovered();}onStatus('');
     if(storageWarning)failure('A sala está salva, mas o navegador não conseguiu guardar sua identificação local.');
@@ -50,11 +51,11 @@ export function connectCloudTrace(options={}){
   }
   async function pump(){if(closed||commandRunning||!queue.length)return;if(busy){setTimeout(()=>void pump(),100);return;}commandRunning=true;const next=queue[0];try{if(next.command.roundId&&currentRoundId&&next.command.roundId!==currentRoundId)return;let packet;for(let i=0;i<2;i++){try{packet=await request('command',next.command,next.id);break;}catch(e){if(e.status||i===1)throw e;}}apply(packet);lastPresence=Date.now();}catch(error){if(!error.status||error.status>=500)connection(false);failure(error.name==='AbortError'?'Não recebi confirmação. Reconecte para conferir o progresso salvo.':error.message,!error.status||error.status>=500,{status:error.status,fatal:Boolean(error.fatal)});}finally{queue.shift();commandRunning=false;if(!closed)void pump();}}
   const api={
-    get statusText(){return feedback.statusText;},get code(){return code;},get identity(){return identity;},get connected(){return connected;},get isLeader(){return leaderId===identity?.id;},
+    previewDrawing(payload){return !closed&&connected&&(drawingLive?.send(payload)||false);},get statusText(){return feedback.statusText;},get code(){return code;},get identity(){return identity;},get connected(){return connected;},get isLeader(){return leaderId===identity?.id;},
     send(command){if(closed||!connected||queue.length>=40||(command?.type==='draw'&&queue.filter(item=>item.command.type==='draw').length>=6))return false;const signature=JSON.stringify(command);if(queue.some(item=>item.signature===signature))return true;queue.push({signature,command:structuredClone(command),id:crypto.randomUUID()});void pump();return true;},
     resume(){if(closed)return;if(!started)void boot();else void sync();},reconnect(){if(closed)return;if(!started)void boot();else void sync();},
     leave(){if(closed)return;const id=crypto.randomUUID();if(client&&identity)void request('leave',null,id,{keepalive:true}).catch(()=>{});api.close();clearCloudSession(code);},
-    close({leave=false}={}){if(closed)return;if(leave){api.leave();return;}closed=true;feedback.disposeFeedback();queue.length=0;for(const controller of controllers)controller.abort();controllers.clear();clearInterval(timer);timer=null;if(channel&&client)void client.removeChannel(channel);channel=null;realtime=false;connected=false;},
+    close({leave=false}={}){if(closed)return;if(leave){api.leave();return;}closed=true;drawingLive?.close();drawingLive=null;feedback.disposeFeedback();queue.length=0;for(const controller of controllers)controller.abort();controllers.clear();clearInterval(timer);timer=null;if(channel&&client)void client.removeChannel(channel);channel=null;realtime=false;connected=false;},
   };
   void boot();return api;
 }

@@ -14,11 +14,11 @@ function configure(input={},old=DEFAULT_CONFIG){
 }
 export function createTrace({leader,config,now=Date.now(),random=Math.random}={}){
  if(!validId(leader?.id))throw Error('Líder inválido.');
- return build({schema:1,game:'traco',version:0,matchId:uuid(),roundId:null,phase:'lobby',leaderId:leader.id,config:configure(config),players:[{id:leader.id,name:nameOf(leader.name),online:true,left:false,score:0}],order:[],round:0,turn:0,totalTurns:0,artistId:null,deadline:0,startedAt:0,choices:[],word:'',category:'',strokes:[],chat:[],guessedIds:[],usedWords:[],outcome:null},random);
+ return build({schema:1,game:'traco',version:0,matchId:uuid(),roundId:null,phase:'lobby',leaderId:leader.id,config:configure(config),players:[{id:leader.id,name:nameOf(leader.name),online:true,left:false,score:0}],order:[],round:0,turn:0,totalTurns:0,artistId:null,deadline:0,startedAt:0,choices:[],word:'',category:'',strokes:[],drawingRevision:0,chat:[],guessedIds:[],usedWords:[],outcome:null},random);
 }
 export function restoreTrace(checkpoint,{random=Math.random}={}){
  if(checkpoint?.schema!==1||checkpoint.game!=='traco'||!phases.includes(checkpoint.phase)||!Array.isArray(checkpoint.players)||!checkpoint.players.length||checkpoint.players.length>MAX_PLAYERS||!checkpoint.players.every(p=>validId(p.id)&&Number.isFinite(p.score))||new Set(checkpoint.players.map(p=>p.id)).size!==checkpoint.players.length||!checkpoint.players.some(p=>p.id===checkpoint.leaderId)||!checkpoint.matchId)throw Error('Estado de recuperação inválido.');
- const state=clone(checkpoint);state.config=configure(state.config);
+ const state=clone(checkpoint);state.config=configure(state.config);state.drawingRevision=Number.isSafeInteger(state.drawingRevision)&&state.drawingRevision>=0?state.drawingRevision:0;
  if(!Array.isArray(state.strokes)||!Array.isArray(state.choices)||!Array.isArray(state.order)||!Array.isArray(state.guessedIds)||typeof state.word!=='string')throw Error('Estado de recuperação inválido.');
  return build(state,random);
 }
@@ -30,10 +30,23 @@ function build(state,random){
  function chat(kind,actor,text){state.chat.push({id:uuid(),playerId:actor?.id??null,name:actor?.name??'',kind,text});state.chat=state.chat.slice(-60);}
  function elect(preferred){const next=player(preferred)?.online&&!player(preferred)?.left?player(preferred):available()[0];if(next)state.leaderId=next.id;}
  function finish(reason){state.outcome=reason;state.deadline=0;state.phase=state.turn>=state.totalTurns?'finished':'result';chat('system',null,reason==='all-guessed'?'Todos acertaram!':reason==='artist-left'?'Quem desenhava saiu. O líder pode avançar.':'Tempo de desenho encerrado.');}
+ function shuffleOrder(){
+  // Sorteia uma permutação por rodada completa; a ordem fica no checkpoint.
+  // Cada pessoa aparece uma única vez, inclusive após reconectar/recarregar.
+  for(let i=0;i<state.order.length-1;i++){
+   const value=Number(random()),unit=Number.isFinite(value)?Math.max(0,Math.min(1-Number.EPSILON,value)):0;
+   const index=i+Math.floor(unit*(state.order.length-i));
+   [state.order[i],state.order[index]]=[state.order[index],state.order[i]];
+  }
+ }
  function nextTurn(now){
   let artist;
-  do{state.turn++;if(state.turn>state.totalTurns){state.phase='finished';state.deadline=0;return;}artist=player(state.order[(state.turn-1)%state.order.length]);}while(!artist?.online||artist.left);
-  state.round=Math.floor((state.turn-1)/state.order.length)+1;state.roundId=uuid();state.artistId=artist.id;state.phase='choosing';state.deadline=now+20000;state.startedAt=0;state.choices=pickChoices(state.config.difficulty,state.usedWords,random);state.word='';state.category='';state.strokes=[];state.chat=[];state.guessedIds=[];state.outcome=null;
+  do{
+   state.turn++;if(state.turn>state.totalTurns){state.phase='finished';state.deadline=0;return;}
+   const position=(state.turn-1)%state.order.length;if(position===0)shuffleOrder();
+   artist=player(state.order[position]);
+  }while(!artist?.online||artist.left);
+  state.round=Math.floor((state.turn-1)/state.order.length)+1;state.roundId=uuid();state.artistId=artist.id;state.phase='choosing';state.deadline=now+20000;state.startedAt=0;state.choices=pickChoices(state.config.difficulty,state.usedWords,random);state.word='';state.category='';state.strokes=[];state.drawingRevision=0;state.chat=[];state.guessedIds=[];state.outcome=null;
  }
  function choose(index,now){const choice=state.choices[index];state.word=choice.word;state.category=choice.category;state.usedWords.push(choice.word);state.choices=[];state.phase='drawing';state.startedAt=now;state.deadline=now+state.config.turnSeconds*1000;}
  function tick(now=Date.now()){
@@ -75,7 +88,7 @@ function build(state,random){
     if(!roundValid(cmd))return bad('A rodada mudou. Aguarde a atualização.');if(state.phase!=='result')return bad('Aguarde o fim do desenho.');nextTurn(now);
    }else{
     if(state.phase!=='finished')return bad('A partida ainda não terminou.');
-    state.matchId=uuid();state.roundId=null;state.phase='lobby';state.turn=state.round=state.totalTurns=0;state.deadline=0;state.artistId=null;state.word=state.category='';state.choices=[];state.strokes=[];state.chat=[];state.order=[];state.usedWords=[];state.guessedIds=[];state.players=state.players.filter(p=>!p.left);for(const p of state.players)p.score=0;
+    state.matchId=uuid();state.roundId=null;state.phase='lobby';state.turn=state.round=state.totalTurns=0;state.deadline=0;state.artistId=null;state.word=state.category='';state.choices=[];state.strokes=[];state.drawingRevision=0;state.chat=[];state.order=[];state.usedWords=[];state.guessedIds=[];state.players=state.players.filter(p=>!p.left);for(const p of state.players)p.score=0;
    }
    change();return {ok:true,changed:true};
   }
@@ -85,8 +98,8 @@ function build(state,random){
    if(!Number.isInteger(cmd.index)||!state.choices[cmd.index])return bad('Escolha uma das três palavras.');choose(cmd.index,now);
   }else if(['draw','clear','undo'].includes(cmd.type)){
    if(state.phase!=='drawing'||actorId!==state.artistId)return bad('Só quem desenha pode alterar o quadro.');
-   if(cmd.type==='clear')state.strokes=[];
-   else if(cmd.type==='undo'){const id=state.strokes.at(-1)?.id;if(id)state.strokes=state.strokes.filter(stroke=>stroke.id!==id);}
+   if(cmd.type==='clear'){state.strokes=[];state.drawingRevision++;}
+   else if(cmd.type==='undo'){const id=state.strokes.at(-1)?.id;if(id)state.strokes=state.strokes.filter(stroke=>stroke.id!==id);state.drawingRevision++;}
    else{
     if(!Array.isArray(cmd.strokes)||!cmd.strokes.length||cmd.strokes.length>20)return bad('Traço inválido.');
     let points=0;const validated=[];
@@ -117,7 +130,7 @@ function build(state,random){
  function ranking(){let rank=0,last;return [...state.players].sort((a,b)=>b.score-a.score).map((p,i)=>{if(p.score!==last)rank=i+1;last=p.score;return {id:p.id,name:p.name,score:p.score,rank};});}
  function view(viewerId,now=Date.now()){
   const reveal=['result','finished'].includes(state.phase),artist=viewerId===state.artistId;
-  return clone({schema:state.schema,version:state.version,matchId:state.matchId,roundId:state.roundId,phase:state.phase,config:state.config,players:state.players,leaderId:state.leaderId,artistId:state.artistId,round:state.round,turn:state.turn,totalTurns:state.totalTurns,deadline:state.deadline,category:state.category,maskedWord:[...state.word].map(letter=>/[A-Z]/.test(normalizeWord(letter))&&!reveal?null:letter),word:artist||reveal?state.word:'',choices:artist&&state.phase==='choosing'?state.choices:[],strokes:state.strokes,chat:state.chat,guessedIds:state.guessedIds,ranking:ranking(),outcome:state.outcome,now});
+  return clone({schema:state.schema,version:state.version,matchId:state.matchId,roundId:state.roundId,phase:state.phase,config:state.config,players:state.players,leaderId:state.leaderId,artistId:state.artistId,round:state.round,turn:state.turn,totalTurns:state.totalTurns,deadline:state.deadline,category:state.category,maskedWord:[...state.word].map(letter=>/[A-Z]/.test(normalizeWord(letter))&&!reveal?null:letter),word:artist||reveal?state.word:'',choices:artist&&state.phase==='choosing'?state.choices:[],strokes:state.strokes,drawingRevision:state.drawingRevision,chat:state.chat,guessedIds:state.guessedIds,ranking:ranking(),outcome:state.outcome,now});
  }
  return {dispatch,tick,view,checkpoint:()=>clone(state),migrateLeader(id){if(!player(id)?.online||player(id)?.left)return false;state.leaderId=id;change();return true;}};
 }

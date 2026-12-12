@@ -18,6 +18,7 @@
     "deploy:online": "npm run build:online && supabase functions deploy uno stop forca entre-pontos connect-four jogo-da-velha batalha-naval jogo-da-memoria blackjack damas xadrez traco --remote=asiadzhzjagnxdmqmpvo --use-api --no-verify-jwt --yes",
     "deploy:retomada": "supabase db query --remote=asiadzhzjagnxdmqmpvo --file supabase/migrations/202612100004_resume_rooms.sql --yes",
     "build:traco": "node scripts/build-traco-function.mjs",
+    "deploy:traco-live": "supabase db query --remote=asiadzhzjagnxdmqmpvo --file supabase/migrations/202612110001_traco_live_drawing.sql --yes",
     "deploy:traco": "node scripts/build-traco-function.mjs && supabase functions deploy traco --remote=asiadzhzjagnxdmqmpvo --use-api --no-verify-jwt --yes"
   }
 }

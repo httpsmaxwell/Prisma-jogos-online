@@ -29,7 +29,7 @@ function fixture(){
   throw Error('Unexpected mock route '+url.pathname);
  };
  async function call(actor,action,command=null,requestId=crypto.randomUUID(),extra={}){
-  const response=await handleTraceRequest(new Request('https://local/functions/v1/traco',{method:'POST',headers:{Origin:'http://localhost:3000',Authorization:'Bearer '+actor,'Content-Type':'application/json'},body:JSON.stringify({action,code:'traco-abc1234',name:'Pessoa '+ids.indexOf(actor),command,requestId,...extra})}),{url:'https://mock.local',serviceKey:'sb_secret_test',createTrace,restoreTrace,fetch:fetcher,now:()=>time});
+  const response=await handleTraceRequest(new Request('https://local/functions/v1/traco',{method:'POST',headers:{Origin:'http://localhost:3000',Authorization:'Bearer '+actor,'Content-Type':'application/json'},body:JSON.stringify({action,code:'traco-abc1234',name:'Pessoa '+ids.indexOf(actor),command,requestId,...extra})}),{url:'https://mock.local',serviceKey:'sb_secret_test',createTrace:options=>createTrace({...options,random:()=>0}),restoreTrace:state=>restoreTrace(state,{random:()=>0}),fetch:fetcher,now:()=>time});
   return {status:response.status,body:await response.json()};
  }
  const command=async(actor,type,extra={},requestId)=>{const v=views.get(actor)?.view;return call(actor,'command',{type,matchId:v?.matchId,roundId:v?.roundId,round:v?.round,...extra},requestId);};

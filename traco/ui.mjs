@@ -11,6 +11,10 @@ const validCode=value=>/^traco-[a-z0-9]{7}$/.test(value||'');
 let room=null,model=null,identity=null,code='',connected=false,generation=0,attempt=null,pendingConfig=null,configSent=false;
 let serverOffset=0,shownResult='',screen='menu',drawRound='',choiceKey='',chatKey='',scoreKey='';
 let color='#232321',eraser=false,pointer=null,active=null,pending=[],deferredAction=null,lastFlush=0;
+// O canal rápido só antecipa o lápis. Os traços gravados no servidor continuam definitivos.
+let liveSegment=0,liveSequence=0,lastLiveSend=0,remoteSequence=-1,liveArtist='',liveRevision=0,remoteStream='';
+const retiredStreams=new Set();
+const liveQueue=new Map(),remoteDrawing=new Map();
 const canvas=$('drawing'),ctx=canvas.getContext('2d');
 const link=()=>location.origin+location.pathname+'#'+code;
 const isLeader=()=>Boolean(identity&&model?.leaderId===identity.id);
@@ -28,7 +32,8 @@ function command(type,extra={}){
   return room.send({type,matchId:model.matchId,roundId:model.roundId,round:model.round,...extra});
 }
 function closeDialogs(){for(const id of ['result-dialog','exit-dialog','clear-dialog'])if($(id).open)$(id).close();}
-function discardDrawing(){pointer=null;active=null;pending=[];deferredAction=null;lastFlush=0;}
+function clearLiveDrawing(){liveQueue.clear();remoteDrawing.clear();remoteSequence=-1;lastLiveSend=0;liveSegment=0;remoteStream='';retiredStreams.clear();}
+function discardDrawing(){pointer=null;active=null;pending=[];deferredAction=null;lastFlush=0;clearLiveDrawing();}
 function stopSession(leave=false){generation++;room?.close({leave});room=null;connected=false;model=null;identity=null;pendingConfig=null;configSent=false;discardDrawing();drawRound='';shownResult='';choiceKey=chatKey=scoreKey='';}
 function exit(){const previous=code;stopSession(true);if(previous)clearTraceSession(previous);code='';attempt=null;closeDialogs();history.replaceState(null,'',location.pathname+location.search);notice();setText('connection-status','');$('retry').classList.add('hide');paintButtons();show('menu');}
 function configureIfNeeded(){
@@ -50,7 +55,8 @@ function openRoom(name,roomCode='',saved=null,config=null){
       if(pendingConfig&&Object.keys(pendingConfig).every(key=>value.config[key]===pendingConfig[key])){pendingConfig=null;configSent=false;}
       reconcileDrawing();render();configureIfNeeded();
     },
-    onConnection:value=>{if(run!==generation)return;connected=value;if(value){notice();$('retry').classList.add('hide');}else endStroke();paintButtons();if(model)render();configureIfNeeded();},
+    onConnection:value=>{if(run!==generation)return;connected=value;if(value){notice();$('retry').classList.add('hide');}else{endStroke();clearLiveDrawing();}paintButtons();if(model)render();configureIfNeeded();},
+    onDrawing:frame=>{if(run===generation)receiveDrawing(frame);},
     onStatus:value=>{if(run===generation)setText('connection-status',value);},
     onError:(message,details={})=>{if(run!==generation)return;if(details.fatal===true){const previous=code;stopSession(false);if(previous)clearTraceSession(previous);code='';attempt=null;history.replaceState(null,'',location.pathname+location.search);closeDialogs();paintButtons();show('menu');$('retry').classList.add('hide');setText('connection-status','');notice(message,true);return;}notice(message,true);$('retry').classList.remove('hide');if(pendingConfig)configSent=false;if(/traço|quadro atingiu|rodada mudou/i.test(String(message))){pending=[];active=null;pointer=null;deferredAction=null;paintDrawing();}},
     onRecovered:()=>{if(run!==generation)return;notice();$('retry').classList.add('hide');for(const item of pending)item.sent=false;},
@@ -60,9 +66,35 @@ function openRoom(name,roomCode='',saved=null,config=null){
 function reconcileDrawing(){
   const key=model.matchId+':'+model.roundId;
   if(drawRound!==key){discardDrawing();drawRound=key;shownResult='';choiceKey=chatKey='';}
+  if(liveArtist!==model.artistId||liveRevision!==(model.drawingRevision||0)||model.phase!=='drawing'){clearLiveDrawing();liveArtist=model.artistId;liveRevision=model.drawingRevision||0;}
   const copies=new Map();for(const stroke of model.strokes||[]){const key=signature(stroke);copies.set(key,(copies.get(key)||0)+1);}
   pending=pending.filter(item=>{const key=signature(item.stroke),count=copies.get(key)||0;if(count){copies.set(key,count-1);return false;}return true;});
+  for(const [key,item] of remoteDrawing){if((model.strokes||[]).some(stroke=>containsPreview(stroke,item.stroke)))remoteDrawing.delete(key);}
   if(!isArtist()||model.phase!=='drawing'){active=null;pointer=null;pending=[];deferredAction=null;}
+}
+function containsPreview(stroke,preview){return stroke.id===preview.id&&stroke.color===preview.color&&stroke.width===preview.width&&stroke.points.length>=preview.points.length&&preview.points.every((point,index)=>point[0]===stroke.points[index][0]&&point[1]===stroke.points[index][1]);}
+function queuePreview(stroke,final=false){
+  if(!stroke||!connected||!isArtist()||model?.phase!=='drawing')return;
+  const key=stroke.id+':'+liveSegment;
+  liveQueue.set(key,{matchId:model.matchId,roundId:model.roundId,artistId:identity.id,version:model.version,drawingRevision:model.drawingRevision||0,segment:liveSegment,final,stroke:{...stroke,points:stroke.points.map(point=>[...point])}});
+  while(liveQueue.size>32)liveQueue.delete(liveQueue.keys().next().value);
+  flushPreview();
+}
+function flushPreview(){
+  if(!canDraw()||!liveQueue.size||Date.now()-lastLiveSend<80)return;
+  const [key,frame]=liveQueue.entries().next().value;
+  if(room?.previewDrawing?.({...frame,seq:liveSequence+1})){liveSequence++;lastLiveSend=Date.now();liveQueue.delete(key);}
+}
+function receiveDrawing(frame){
+  if(!connected||!model||isArtist()||model.phase!=='drawing'||now()>=model.deadline||frame?.matchId!==model.matchId||frame.roundId!==model.roundId||frame.artistId!==model.artistId||(frame.drawingRevision||0)!==(model.drawingRevision||0)||!Number.isSafeInteger(frame.seq)||!Number.isInteger(frame.segment)||frame.segment<0||frame.segment>1999)return;
+  const stroke=frame.stroke;
+  if(!stroke||typeof stroke.id!=='string'||stroke.id.length>128||!/^#[a-f0-9]{6}$/i.test(stroke.color)||![2,5,10,18].includes(stroke.width)||!Array.isArray(stroke.points)||!stroke.points.length||stroke.points.length>100||!stroke.points.every(point=>Array.isArray(point)&&point.length===2&&point.every(value=>Number.isFinite(value)&&value>=0&&value<=1)))return;
+  if(typeof frame.streamId!=='string'||!frame.streamId||retiredStreams.has(frame.streamId))return;
+  if(remoteStream!==frame.streamId){if(remoteStream)retiredStreams.add(remoteStream);remoteStream=frame.streamId;remoteSequence=-1;while(retiredStreams.size>16)retiredStreams.delete(retiredStreams.values().next().value);}
+  if(frame.seq<=remoteSequence)return;remoteSequence=frame.seq;
+  if(!(model.strokes||[]).some(saved=>containsPreview(saved,stroke)))remoteDrawing.set(stroke.id+':'+frame.segment,{stroke,received:Date.now()});
+  while(remoteDrawing.size>200)remoteDrawing.delete(remoteDrawing.keys().next().value);
+  paintDrawing();
 }
 function paintButtons(){
   const ready=connected&&Boolean(code);for(const id of ['copy-code','share-link','copy-link'])$(id).disabled=!ready;
@@ -105,9 +137,10 @@ function renderChat(){
 }
 function renderResult(){
   const key=model.matchId+':'+model.roundId+':'+model.phase;
-  setText('result-title',model.phase==='finished'?'Placar final':'Fim do desenho');setText('result-word',model.word?'A palavra era '+model.word:'');
+  const winners=(model.ranking||[]).filter(player=>player.rank===1);
+  setText('result-title',model.phase==='finished'?(winners.length===1?winners[0].name+' venceu!':'Empate no primeiro lugar'):'Fim do desenho');setText('result-word',model.word?'A palavra era '+model.word:'');
   $('ranking').replaceChildren(...(model.ranking||[]).map(player=>{const row=make('li');row.append(make('span','',player.rank+'º'),make('span','name',player.name),make('strong','',player.score+' pts'));return row;}));
-  setText('next',model.phase==='finished'?'Jogar novamente':'Próximo desenho');$('next').disabled=!connected||!isLeader();setText('next-hint',isLeader()?'Continue quando a turma terminar de conferir.':'Aguarde o líder continuar.');$('see-result').classList.remove('hide');
+  setText('next',model.phase==='finished'?'Jogar novamente':'Próximo desenho');$('next').disabled=!connected||!isLeader();setText('next-hint',model.phase==='finished'?'Vence quem somar mais pontos ao longo da partida.':isLeader()?'Continue quando a turma terminar de conferir.':'Aguarde o líder continuar.');$('see-result').classList.remove('hide');
   if(shownResult===key)return;shownResult=key;if(!document.hidden&&!$('exit-dialog').open)$('result-dialog').showModal();
 }
 function render(){
@@ -122,7 +155,7 @@ function render(){
   setText('canvas-message',model.phase==='choosing'?'Aguardando a escolha da palavra…':'');
   $('guess').disabled=$('guess-button').disabled=!connected||model.phase!=='drawing'||artist||correct||now()>=model.deadline;
   $('guess-form').classList.toggle('hide',artist||finished);
-  setText('guess-hint',correct?'Você acertou! Aguarde o próximo desenho.':!connected?'Reconectando. Sua partida está salva.':artist?'Desenhe sem escrever a palavra.':'Escreva seu palpite. Acertos ficam escondidos dos outros.');
+  setText('guess-hint',correct?'Você acertou! Aguarde o próximo desenho.':!connected?'Reconectando. Sua partida está salva.':artist?'Desenhe sem escrever a palavra.':'Quanto antes acertar, mais pontos você ganha.');
   for(const id of ['undo','clear','eraser','brush-width'])$(id).disabled=!canDraw();
   $('see-result').classList.toggle('hide',!finished);if(finished)renderResult();else if($('result-dialog').open)$('result-dialog').close();
   paintClock();paintDrawing();paintDrawingFeedback();
@@ -137,10 +170,12 @@ function paintDrawing(){
   if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;}
   ctx.setTransform(width/800,0,0,height/600,0,0);ctx.fillStyle='#ffffff';ctx.fillRect(0,0,800,600);ctx.lineCap=ctx.lineJoin='round';
   const draw=stroke=>{if(!stroke.points.length)return;ctx.strokeStyle=ctx.fillStyle=stroke.color;ctx.lineWidth=stroke.width;ctx.beginPath();ctx.moveTo(stroke.points[0][0]*800,stroke.points[0][1]*600);for(const [x,y]of stroke.points.slice(1))ctx.lineTo(x*800,y*600);if(stroke.points.length===1){ctx.arc(stroke.points[0][0]*800,stroke.points[0][1]*600,stroke.width/2,0,Math.PI*2);ctx.fill();}else ctx.stroke();};
-  for(const stroke of model?.strokes||[])draw(stroke);for(const item of pending)draw(item.stroke);if(active)draw(active);
+  for(const stroke of model?.strokes||[])draw(stroke);
+  for(const [key,item] of remoteDrawing){if(Date.now()-item.received>15000)remoteDrawing.delete(key);else draw(item.stroke);}
+  for(const item of pending)draw(item.stroke);if(active)draw(active);
 }
 function point(event){const bounds=canvas.getBoundingClientRect();return [Math.max(0,Math.min(1,(event.clientX-bounds.left)/bounds.width)),Math.max(0,Math.min(1,(event.clientY-bounds.top)/bounds.height))].map(value=>Math.round(value*10000)/10000);}
-function queueActive(continueStroke=false){if(!active?.points.length)return;const previous=active;pending.push({stroke:{id:previous.id,color:previous.color,width:previous.width,points:previous.points.map(point=>[...point])},sent:false});active=continueStroke?{...previous,points:[[...previous.points.at(-1)]]}:null;}
+function queueActive(continueStroke=false){if(!active?.points.length)return;const previous=active;queuePreview(previous,true);pending.push({stroke:{id:previous.id,color:previous.color,width:previous.width,points:previous.points.map(point=>[...point])},sent:false});active=continueStroke?{...previous,points:[[...previous.points.at(-1)]]}:null;if(continueStroke)liveSegment++;}
 function endStroke(){if(pointer===null)return;queueActive();const id=pointer;pointer=null;try{canvas.releasePointerCapture(id);}catch{}paintDrawing();paintDrawingFeedback();}
 function paintDrawingFeedback(){
   if(!isArtist()||model?.phase!=='drawing'){setText('drawing-feedback','');return;}
@@ -158,13 +193,13 @@ function flush(){
 canvas.addEventListener('pointerdown',event=>{
   if(!canDraw()||event.button!==0||pointer!==null)return;
   if(pending.reduce((sum,item)=>sum+item.stroke.points.length,0)>=2400){notice('Aguarde o desenho sincronizar para continuar.',true);return;}
-  event.preventDefault();pointer=event.pointerId;canvas.setPointerCapture(pointer);active={id:crypto.randomUUID(),color:eraser?'#ffffff':color,width:Number($('brush-width').value)||5,points:[point(event)]};paintDrawing();
+  event.preventDefault();pointer=event.pointerId;canvas.setPointerCapture(pointer);liveSegment=0;active={id:crypto.randomUUID(),color:eraser?'#ffffff':color,width:Number($('brush-width').value)||5,points:[point(event)]};queuePreview(active);paintDrawing();
 });
 canvas.addEventListener('pointermove',event=>{
   if(pointer!==event.pointerId||!active)return;if(!canDraw()){endStroke();return;}
   const value=point(event),last=active.points.at(-1);if(Math.hypot((value[0]-last[0])*800,(value[1]-last[1])*600)<2)return;
   if(pending.reduce((sum,item)=>sum+item.stroke.points.length,0)>=2400){endStroke();notice('Aguarde o desenho sincronizar para continuar.',true);return;}
-  active.points.push(value);if(active.points.length>=100)queueActive(true);paintDrawing();
+  active.points.push(value);if(active.points.length>=100)queueActive(true);else queuePreview(active);paintDrawing();
 });
 for(const name of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(name,event=>{if(pointer===event.pointerId)endStroke();});
 const swatches=[['#232321','Preto'],['#dc2626','Vermelho'],['#2563eb','Azul'],['#16a34a','Verde'],['#f59e0b','Amarelo'],['#9333ea','Roxo']];
@@ -192,6 +227,7 @@ for(const button of document.querySelectorAll('.theme-toggle'))button.onclick=()
 try{const name=localStorage.getItem('prisma_player_name')||'';$('name').value=$('join-name').value=name;}catch{}
 const invitation=location.hash.slice(1).toLowerCase();if(validCode(invitation)){const saved=readTraceSession(invitation);if(saved)openRoom(saved.name||$('name').value,invitation,saved);else openJoin(invitation);}else show('menu');
 setInterval(()=>{paintClock();flush();},200);
+setInterval(flushPreview,40);
 addEventListener('resize',paintDrawing);if(typeof ResizeObserver!=='undefined')new ResizeObserver(paintDrawing).observe(canvas);
 addEventListener('online',()=>room?.resume());addEventListener('pageshow',()=>room?.resume());
 document.addEventListener('visibilitychange',()=>{if(document.hidden)endStroke();else{room?.resume();paintDrawing();}});

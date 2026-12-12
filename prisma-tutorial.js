@@ -47,7 +47,7 @@
       ['Reúna a turma', 'Crie uma sala e compartilhe o convite. Podem jogar de três a oito pessoas. O líder escolhe tempo, dificuldade e quantas vezes cada pessoa vai desenhar.', '✎'],
       ['Escolha e desenhe', 'Na sua vez, escolha uma das três palavras. Use o pincel, as cores, a borracha e o botão Desfazer. Faça um desenho sem escrever a resposta.', '✎ → □'],
       ['Adivinhe a palavra', 'Quem não está desenhando envia palpites. Acentos e maiúsculas não mudam o acerto. Respostas corretas ficam escondidas para não entregar a palavra aos outros.', '?'],
-      ['Some pontos e troque de vez', 'Quanto antes acertar, mais pontos ganha. Quem desenha também ganha pontos por cada acerto da turma. Todos se revezam; ao final, vence a maior pontuação.', '🏆']
+      ['Some pontos e troque de vez', 'Quanto antes acertar, mais pontos ganha. Quem desenha também ganha pontos por cada acerto da turma. A ordem é sorteada: cada pessoa desenha uma vez por rodada. Ao final, vence a maior pontuação.', '🏆']
     ]],
     forca: ['Forca', [
       ['Jogue com a turma', 'Jogue solo, passe o aparelho no modo local ou convide duas ou mais pessoas por código ou link. No online, o líder inicia a partida.', 'A → Z'],

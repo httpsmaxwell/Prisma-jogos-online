@@ -96,3 +96,62 @@ test('stroke batches reject excessive points atomically and preserve prior board
  assert.deepEqual(g.view('b').strokes,before);assert.equal(cmd(g,'b','clear').ok,false);assert.equal(cmd(g,'b','undo').ok,false);
  assert(cmd(g,'a','draw',{strokes:[{...stroke('rounded'),points:[[.123456,.987654]]}]}).ok);assert.deepEqual(g.view('b').strokes.at(-1).points,[[.1235,.9877]]);
 });
+
+test('each complete round draws a fresh random order without repeating or omitting artists',()=>{
+ let random=0;
+ const g=createTrace({leader:{id:'a',name:'Ana'},config:{rounds:3},now:1000,random:()=>random});
+ for(const id of ['b','c','d'])assert(cmd(g,id,'join',{name:id}).ok);
+ assert(cmd(g,'a','start').ok);const rounds=[[],[],[]];
+ for(let turn=1;turn<=12;turn++){
+  const v=g.view('a');rounds[v.round-1].push(v.artistId);
+  assert.equal(v.turn,turn);assert(cmd(g,v.artistId,'choose',{index:0},turn*1000).ok);
+  const word=g.view(v.artistId).word;
+  for(const p of v.players.filter(p=>p.id!==v.artistId))assert(cmd(g,p.id,'guess',{text:word},turn*1000).ok);
+  if(turn<12){random=turn>=4?.999:0;assert(cmd(g,'a','next',{},turn*1000+1).ok);}
+ }
+ for(const artists of rounds)assert.deepEqual([...artists].sort(),['a','b','c','d']);
+ assert.notDeepEqual(rounds[0],rounds[1]);assert.notDeepEqual(rounds[1],rounds[2]);
+ assert.equal(g.view('a').phase,'finished');
+});
+
+test('saved random order survives reload and legacy checkpoints continue the current round',()=>{
+ const g=createTrace({leader:{id:'a',name:'Ana'},config:{rounds:1},now:1000,random:()=>.999});
+ for(const id of ['b','c','d'])assert(cmd(g,id,'join',{name:id}).ok);
+ assert(cmd(g,'a','start').ok);const order=g.checkpoint().order;
+ assert.notDeepEqual(order,['a','b','c','d']);assert.equal(g.view('a').artistId,order[0]);
+ // No new checkpoint fields are necessary: order was already persisted before this change.
+ let restored=restoreTrace(g.checkpoint(),{random:()=>0});
+ const artists=[];
+ for(let turn=1;turn<=4;turn++){
+  const v=restored.view('a');artists.push(v.artistId);assert(cmd(restored,v.artistId,'choose',{index:0},turn*1000).ok);
+  restored.tick(turn*1000+90000);
+  if(turn<4){assert(cmd(restored,'a','next',{},turn*1000+90001).ok);restored=restoreTrace(restored.checkpoint(),{random:()=>0});}
+ }
+ assert.deepEqual(artists,order);
+});
+
+test('the final winner has the highest accumulated score and tied totals share first place',()=>{
+ const g=fixture();assert(cmd(g,'a','start').ok);
+ for(let turn=1;turn<=3;turn++){
+  const time=1000+(turn-1)*45001,v=g.view('a');assert(cmd(g,v.artistId,'choose',{index:0},time).ok);
+  const word=g.view(v.artistId).word;
+  const guessers=v.players.filter(p=>p.id!==v.artistId).sort((a,b)=>(a.id==='b'?-1:b.id==='b'?1:a.id.localeCompare(b.id)));
+  assert(cmd(g,guessers[0].id,'guess',{text:word},time).ok);
+  assert(cmd(g,guessers[1].id,'guess',{text:word},time+45000).ok);
+  if(turn<3)assert(cmd(g,'a','next',{},time+45001).ok);
+ }
+ const final=g.view('a');assert.equal(final.phase,'finished');assert.equal(final.ranking[0].id,'b');assert.equal(final.ranking[0].rank,1);assert(final.ranking[0].score>final.ranking[1].score);
+ const tied=restoreTrace({...g.checkpoint(),players:g.checkpoint().players.map(p=>({...p,score:100}))});
+ assert.deepEqual(tied.view('a').ranking.map(p=>p.rank),[1,1,1]);
+});
+
+test('drawing revisions invalidate old previews after undo or clear and restore legacy rooms',()=>{
+ const g=fixture();start(g);assert.equal(g.view('b').drawingRevision,0);
+ assert(cmd(g,'a','draw',{strokes:[stroke()]}).ok);assert.equal(g.view('b').drawingRevision,0);
+ assert(cmd(g,'a','undo').ok);assert.equal(g.view('b').drawingRevision,1);
+ assert(cmd(g,'a','clear').ok);assert.equal(g.view('b').drawingRevision,2);
+ assert.equal(restoreTrace(g.checkpoint()).view('b').drawingRevision,2);
+ const legacy=g.checkpoint();delete legacy.drawingRevision;assert.equal(restoreTrace(legacy).view('b').drawingRevision,0);
+ const word=g.view('a').word;assert(cmd(g,'b','guess',{text:word}).ok);assert(cmd(g,'c','guess',{text:word}).ok);
+ assert(cmd(g,'a','next').ok);assert.equal(g.view('a').drawingRevision,0);
+});
