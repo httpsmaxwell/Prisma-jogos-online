@@ -94,7 +94,7 @@ export async function handlePersistentRequest(request, env, adapter) {
     return reply({error:'A mesa recebeu ações ao mesmo tempo. Tente novamente.'},409);
   } catch(error){return reply({error:error?.message&&error?.status?error.message:'Não foi possível sincronizar a sala. Tente reconectar.'},error?.status||503);}
 }
-function persistentEngine(adapter){
+export function persistentEngine(adapter){
   const run=initial=>{
     let state=structuredClone(initial);
     const self=id=>state.players.find(p=>p.id===id);

@@ -13,5 +13,6 @@ export const SUPABASE_CONFIG = Object.freeze({
   stopEnabled: true, // Função publicada pela CLI e validada no Supabase real.
   forcaEnabled: true, // Função publicada pela CLI e validada no Supabase real.
   tracoEnabled: true, // Publicar a função traco antes de disponibilizar o novo jogo.
+  turmaEnabled: true, // Publicar migração e função turma antes do site.
   unoEnabled: true, // SQL e função validados; publicação do site ainda exige autorização.
 });

@@ -2,6 +2,7 @@ import {SUPABASE_CONFIG} from './prisma-supabase-config.mjs';
 import {getPrismaSupabase} from './prisma-supabase.mjs';
 
 const games=[
+  ['turma','Sala da turma','turma','turmaEnabled'],
   ['uno','Uno','uno','unoEnabled'],['stop','Stop (Adedonha)','stop','stopEnabled'],
   ['traco','Traço (Gartic)','traco','tracoEnabled'],['forca','Forca','forca','forcaEnabled'],['damas','Damas','damas','damasEnabled'],
   ['xadrez','Xadrez','xadrez','xadrezEnabled'],
@@ -25,6 +26,11 @@ export function readResumeCandidates(storage,config=SUPABASE_CONFIG){
       try{
         const record=JSON.parse(storage.getItem(key));
         if(record?.provider!=='supabase'||record.code!==code||typeof record.identity?.id!=='string')continue;
+        const partyCode=storage.getItem('prisma_party_parent_'+code);
+        if(game.game!=='turma'&&/^turma-[a-z0-9]{7}$/.test(partyCode||'')){
+          const party=JSON.parse(storage.getItem('prisma_turma_cloud_'+partyCode)||'null');
+          if(party?.provider==='supabase'&&party.identity?.id===record.identity.id)continue;
+        }
         candidates.push({game:game.game,name:game.name,code,userId:record.identity.id,
           savedAt:Number.isFinite(record.savedAt)?record.savedAt:0,
           last:storage.getItem(game.key+'last')===code,url:'/'+game.game+'/index.html#'+code});

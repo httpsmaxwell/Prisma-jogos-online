@@ -1,0 +1,44 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import {createLobbyPlayerColors,lobbyParticipantSummary} from '../prisma-lobby-players.mjs';
+
+const games=[{id:'xadrez',name:'Xadrez',path:'xadrez/index.html',min:2,max:2},{id:'uno',name:'Uno',path:'uno/index.html',min:2,max:6},{id:'traco',name:'Traço',path:'traco/index.html',min:2,max:8}];
+const view=(extra={})=>({phase:'lobby',leaderId:'a',players:[{id:'a',name:'Ana',online:true},{id:'b',name:'Beto',online:true}],current:null,...extra});
+function fixture(){
+  const nodes=new Map(),sent=[],mounts=[],callbacks=[];let loads=0,disposed=0;
+  class Element{
+    children=[];dataset={};style={setProperty(){}};attrs={};value='';textContent='';disabled=false;required=false;open=false;events={};classes=new Set();
+    classList={toggle:(name,force)=>{if(force??!this.classes.has(name))this.classes.add(name);else this.classes.delete(name);},add:name=>this.classes.add(name),remove:name=>this.classes.delete(name)};
+    set src(value){this.attrs.src=value;loads++;}get src(){return this.attrs.src;}
+    append(...items){this.children.push(...items);}replaceChildren(...items){this.children=items;}setAttribute(name,value){this.attrs[name]=value;}removeAttribute(name){delete this.attrs[name];}addEventListener(name,callback){this.events[name]=callback;}showModal(){this.open=true;}close(){this.open=false;}
+  }
+  const html=fs.readFileSync(new URL('./index.html',import.meta.url),'utf8');for(const match of html.matchAll(/id="([^"]+)"/g))nodes.set(match[1],new Element());
+  const main=new Element(),document={getElementById:id=>nodes.get(id),createElement:()=>new Element(),querySelector:()=>main,querySelectorAll:()=>[],documentElement:new Element(),addEventListener(){},hidden:false};
+  const context={document,PARTY_GAMES:games,getPartyGame:id=>games.find(game=>game.id===id),createLobbyPlayerColors,lobbyParticipantSummary,playerPresenceLabel:p=>p.online?'Conectado':'Ausente',preparePartyGame(model,identity){if(!model.current.participants.includes(identity.id))return null;return {src:'../'+games.find(game=>game.id===model.current.game).path+'#'+model.current.code};},bindPartyFrame(frame,options){mounts.push(options);return ()=>disposed++;},connectParty(options){callbacks.push(options);return {send:command=>{sent.push(command);return true;},close(){},resume(){},reconnect(){}};},readPartySession(){return null;},clearPartySession(){},location:{hash:'',origin:'http://localhost',pathname:'/turma/index.html',search:''},history:{replaceState(){}},localStorage:{getItem(){return '';},setItem(){}},navigator:{},window:{},matchMedia:()=>({matches:false}),addEventListener(){}};
+  const source=fs.readFileSync(new URL('./ui.mjs',import.meta.url),'utf8').replace(/^import .*;\r?\n/gm,'');
+  const sandbox={...context,sent};vm.runInNewContext(source+`\nglobalThis.ui={set(value,self='a'){model=value;launching=returning=false;identity={id:self};code='turma-abc1234';connected=true;room={send:command=>{sent.push(command);return true},close(){}};render();},openRoom,render};`,sandbox);
+  return {ui:sandbox.ui,nodes,sent,mounts,callbacks,get loads(){return loads;},get disposed(){return disposed;}};
+}
+test('only the leader launches a compatible game and guests wait without changing the room',()=>{
+  const f=fixture();f.ui.set(view());assert.equal(f.nodes.get('launch').disabled,false);f.nodes.get('launch').onclick();assert.equal(f.sent.at(-1).type,'launch');
+  f.ui.set(view({players:[...view().players,{id:'c',name:'Caio',online:true}]}));const chess=f.nodes.get('game-choice').children.find(node=>node.value==='xadrez');assert.equal(chess.disabled,true);assert.equal(f.nodes.get('game-choice').value,'uno');
+  f.ui.set(view(),'b');assert(f.nodes.get('game-picker').classes.has('hide'));assert.equal(f.nodes.get('launch').disabled,true);assert.match(f.nodes.get('lobby-hint').textContent,/Aguardando o líder/);
+  f.ui.set(view({players:[view().players[0]]}));assert.equal(f.nodes.get('launch').disabled,true);assert.match(f.nodes.get('lobby-hint').textContent,/mais uma pessoa/);
+  f.ui.set(view({players:[view().players[0],{...view().players[1],online:false}]}));assert.equal(f.nodes.get('launch').disabled,true);assert.match(f.nodes.get('lobby-hint').textContent,/ausente/);
+  const remove=f.nodes.get('roster').children[1].children.at(-1);assert.equal(remove.textContent,'Remover');remove.onclick();assert.equal(f.sent.at(-1).type,'remove');assert.equal(f.sent.at(-1).playerId,'b');
+});
+test('game frames survive presence updates, follow the next game and preserve the party invitation',()=>{
+  const f=fixture(),current={game:'uno',code:'uno-abc1234',participants:['a','b'],leaderId:'a',revision:'one'};
+  f.ui.set(view({current}));assert.equal(f.loads,1);assert.equal(f.mounts[0].code,'turma-abc1234');assert(!f.nodes.get('table').classes.has('hide'));
+  f.ui.set(view({current,version:2}));assert.equal(f.loads,1,'a heartbeat must not reload the game');
+  f.ui.set(view({current:{...current,game:'traco',code:'traco-abc1234',revision:'two'}}));assert.equal(f.loads,2);assert.match(f.nodes.get('game-frame').src,/traco\/index.html#traco-/);
+  f.nodes.get('return').onclick();assert(f.nodes.get('return-dialog').open);f.nodes.get('confirm-return').onclick();assert.equal(f.sent.at(-1).type,'return');
+  f.ui.set(view());assert(f.nodes.get('table').classes.has('hide'));assert(!f.nodes.get('lobby').classes.has('hide'));assert.equal(f.nodes.get('game-frame').src,undefined);
+});
+test('late arrivals wait for the next game and an old connection cannot replace a newer room',()=>{
+  const f=fixture();f.ui.set(view({current:{game:'uno',code:'uno-abc1234',participants:['a'],revision:'one'}}),'b');assert.equal(f.loads,0);assert.match(f.nodes.get('lobby-hint').textContent,/próximo jogo/);
+  f.ui.openRoom('Ana','turma-abc1234');const old=f.callbacks.at(-1);f.ui.openRoom('Beto','turma-def5678');const active=f.callbacks.at(-1);
+  active.onIdentity({id:'b'});active.onRoom('turma-def5678');active.onConnection(true);active.onState(view({leaderId:'b'}));old.onState(view({current:{game:'uno',code:'uno-abc1234',participants:['a','b']}}));assert.equal(f.loads,0);assert.equal(f.nodes.get('room-code').textContent,'turma-def5678');
+});

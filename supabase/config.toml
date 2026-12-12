@@ -18,6 +18,10 @@ verify_jwt = false
 # O handler valida o JWT no Auth; o canal de desenho usa autorização privada.
 verify_jwt = false
 
+[functions.turma]
+# O coordenador autentica cada jogador antes de preparar a partida privada.
+verify_jwt = false
+
 [functions.entre-pontos]
 verify_jwt = false
 

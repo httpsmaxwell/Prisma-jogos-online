@@ -1,0 +1,47 @@
+import {getPartyGame} from './catalog.mjs';
+
+const validParty=code=>/^turma-[a-z0-9]{7}$/.test(code||'');
+export function preparePartyGame(view,identity,storage=globalThis.localStorage){
+  const current=view?.current,game=getPartyGame(current?.game);
+  if(!game||!validParty(view.code)||!identity?.id||!current.participants?.includes(identity.id)||!new RegExp('^'+game.prefix+'-[a-z0-9]{7}$').test(current.code||''))return null;
+  const self=view.players?.find(player=>player.id===identity.id&&!player.left);if(!self)return null;
+  const key=game.storageKeyPrefix+current.code;
+  const saved={provider:'supabase',code:current.code,name:self.name,identity:{id:identity.id},leaderId:current.leaderId,guest:true,savedAt:Date.now(),partyCode:view.code};
+  // Somente uma participação confirmada pelo coordenador pode preparar a retomada.
+  storage.setItem(key,JSON.stringify(saved));storage.setItem(game.storageKeyPrefix+'last',current.code);
+  storage.setItem('prisma_party_parent_'+current.code,view.code);
+  return {src:'../'+game.path+'?turma='+view.code+'#'+current.code,key,saved};
+}
+
+export function bindPartyFrame(frame,{code,onReturn=()=>{}}={}){
+  if(!validParty(code))return ()=>{};
+  let dispose=()=>{},closed=false;
+  function loaded(){
+    dispose();if(closed)return;
+    const win=frame.contentWindow,doc=frame.contentDocument;if(!win||!doc)return;
+    const invitation=new URL('./index.html#'+code,location.href).href;
+    // O convite público sempre aponta para a turma, inclusive dentro do jogo.
+    const copy=()=>navigator.clipboard.writeText(invitation);
+    const capture=event=>{
+      const target=event.target?.closest?.('#copy-link,#share-link,#copy-code,a');if(!target)return;
+      if(target.matches('#copy-link,#share-link,#copy-code')){
+        event.preventDefault();event.stopImmediatePropagation();
+        if(target.id==='share-link'&&navigator.share)void navigator.share({title:'Sala da turma · Prisma',text:'Vamos jogar juntos no Prisma?',url:invitation}).catch(error=>{if(error.name!=='AbortError')void copy().catch(()=>{});});
+        else void copy().catch(()=>{});return;
+      }
+      const url=new URL(target.href,location.href);
+      if(url.origin===location.origin&&url.pathname===new URL('../index.html',location.href).pathname){event.preventDefault();event.stopImmediatePropagation();onReturn();}
+    };
+    const style=doc.createElement('style');style.textContent='.pp-party,.prisma-invite-actions,#copy-link,#share-link,#copy-code,.pq-trigger{display:none!important}';doc.head.append(style);
+    doc.addEventListener('click',capture,true);
+    let scheduled=0;
+    function resize(){scheduled=0;const main=doc.querySelector('main');if(!main)return;const css=win.getComputedStyle(doc.body);const height=Math.max(480,Math.ceil(main.getBoundingClientRect().height+parseFloat(css.paddingTop||0)+parseFloat(css.paddingBottom||0)+48));if(frame.height!==String(height))frame.height=String(height);}
+    function schedule(){if(!scheduled)scheduled=requestAnimationFrame(resize);}
+    const observer=new MutationObserver(schedule);observer.observe(doc.body,{childList:true,subtree:true,attributes:true,attributeFilter:['class','hidden','open']});
+    const sizes=typeof ResizeObserver==='function'?new ResizeObserver(schedule):null;sizes?.observe(doc.querySelector('main')||doc.body);
+    schedule();
+    dispose=()=>{observer.disconnect();sizes?.disconnect();if(scheduled)cancelAnimationFrame(scheduled);doc.removeEventListener('click',capture,true);style.remove();};
+  }
+  frame.addEventListener('load',loaded);
+  return ()=>{closed=true;frame.removeEventListener('load',loaded);dispose();};
+}

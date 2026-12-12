@@ -62,6 +62,8 @@ O APK atual é a versão **1.0.2**, compatível com Android 7 ou superior. O apl
 2. Crie uma sala e compartilhe o código com seu amigo.
 3. Seu amigo entra com o código, abre o link ou escaneia o QR Code da sala, e a partida começa.
 
+Pela [Sala da turma](turma/README.md), de 2 a 8 pessoas podem continuar juntas entre jogos com o mesmo convite. O líder escolhe uma opção compatível com o grupo e usa **Escolher outro jogo** para voltar à seleção sem compartilhar outro link.
+
 Se a página recarregar durante a partida, reabra o convite no mesmo perfil do navegador ou use **Retomar sala** na página inicial. O código continua válido enquanto a sala estiver ativa.
 
 Todos os jogos online usam salas persistentes no Supabase, no mesmo projeto/banco. O servidor executa as regras e entrega somente a visão de cada participante. Reabrir o convite no mesmo perfil recupera sua participação, mesmo com o navegador do criador fechado. Há Realtime e leitura HTTP alternativa; os modos locais não dependem do serviço. Consulte [configuração](docs/supabase.md) e [publicação dos clássicos](docs/supabase-classicos.md). Os transportes PeerJS anteriores permanecem desativados pelas flags; convites antigos não são convertidos.
