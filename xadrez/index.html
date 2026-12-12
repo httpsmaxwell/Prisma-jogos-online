@@ -48,6 +48,7 @@ try{if(/^xadrez-[a-z0-9]{7}$/.test(location.hash.slice(1).toLowerCase()))documen
 <script src="../prisma-party.js"></script>
 <script src="../prisma-navigation.js"></script>
 <link rel="stylesheet" href="../prisma-pregame.css">
+<link rel="stylesheet" href="./chess-options.css">
 <script src="../prisma-feedback.js"></script>
 <script src="../prisma-invite.js" data-room-prefix="xadrez"></script>
 </head>
@@ -80,6 +81,16 @@ try{if(/^xadrez-[a-z0-9]{7}$/.test(location.hash.slice(1).toLowerCase()))documen
         <button type="button" data-level="rafael"><strong>Impossível</strong><small>Vai encarar?</small></button>
       </div>
     </div>
+    <div class="chess-time-control">
+      <label class="fld" for="local-clock-minutes">Tempo por pessoa</label>
+      <select id="local-clock-minutes"><option value="0">Sem relógio</option><option value="5">5 minutos</option><option value="10">10 minutos</option><option value="15">15 minutos</option></select>
+      <details class="chess-clock-options">
+        <summary>Mais opções</summary>
+        <label class="fld" for="local-clock-increment">Acréscimo por lance</label>
+        <select id="local-clock-increment" aria-describedby="local-clock-help"><option value="0">Sem acréscimo</option><option value="2">2 segundos</option><option value="5">5 segundos</option><option value="10">10 segundos</option></select>
+        <p id="local-clock-help">Segundos acrescentados após cada lance.</p>
+      </details>
+    </div>
     <button id="start-ai" class="full">Jogar</button>
   </section>
   <section id="lobby" class="hide card prisma-pregame prisma-lobby">
@@ -91,6 +102,16 @@ try{if(/^xadrez-[a-z0-9]{7}$/.test(location.hash.slice(1).toLowerCase()))documen
     <div class="prisma-invite-code hide" id="join-badge"></div>
     <div id="online-setup" class="prisma-step">
       <label class="fld" for="player-name">Seu nome</label><input id="player-name" autocomplete="nickname" maxlength="14" placeholder="Como quer ser chamado(a)?">
+      <div class="chess-time-control">
+        <label class="fld" for="online-clock-minutes">Tempo por pessoa</label>
+        <select id="online-clock-minutes"><option value="0">Sem relógio</option><option value="5">5 minutos</option><option value="10">10 minutos</option><option value="15">15 minutos</option></select>
+        <details class="chess-clock-options">
+          <summary>Mais opções</summary>
+          <label class="fld" for="online-clock-increment">Acréscimo por lance</label>
+          <select id="online-clock-increment" aria-describedby="online-clock-help"><option value="0">Sem acréscimo</option><option value="2">2 segundos</option><option value="5">5 segundos</option><option value="10">10 segundos</option></select>
+          <p id="online-clock-help">Segundos acrescentados após cada lance.</p>
+        </details>
+      </div>
       <button class="full" id="create">Criar sala</button>
     </div>
     <div id="invite" class="hide">
@@ -109,6 +130,14 @@ try{if(/^xadrez-[a-z0-9]{7}$/.test(location.hash.slice(1).toLowerCase()))documen
   <section id="game" class="hide">
     <div class="nav-row"><button class="sec back-menu">← Sair</button><span id="mode"></span><button class="sec theme-toggle" type="button" aria-label="Alternar tema">🌓</button><button class="sec sound" aria-label="Alternar som" id="sound">🔊</button></div>
     <div id="score" class="score"></div>
+    <section id="chess-info" class="chess-info" aria-label="Tempo e material">
+      <div id="chess-clocks" class="chess-clocks" hidden>
+        <div id="clock-white" class="chess-clock"><span>Brancas</span><span id="clock-white-time" class="chess-clock-time" role="timer" aria-label="Tempo das brancas" aria-live="off">00:00</span></div>
+        <div id="clock-black" class="chess-clock"><span>Pretas</span><span id="clock-black-time" class="chess-clock-time" role="timer" aria-label="Tempo das pretas" aria-live="off">00:00</span></div>
+      </div>
+      <p id="chess-material" class="chess-material" aria-describedby="chess-material-help">Material equilibrado</p>
+      <span id="chess-material-help" class="chess-visually-hidden">Vantagem de material: peão vale 1; cavalo e bispo, 3; torre, 5; dama, 9. Isso não determina o vencedor.</span>
+    </section>
     <p id="message" role="status"></p>
     <div id="board" aria-label="Tabuleiro" role="group"></div>
     <div id="promotion" class="hide" role="group" aria-label="Promoção do peão"></div>

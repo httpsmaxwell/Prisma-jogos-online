@@ -1,18 +1,6 @@
 // @ts-nocheck
 // Gerado por node scripts/build-classic-functions.mjs. Não editar diretamente.
 
-// supabase/functions/_shared/heartbeat.mjs
-async function handleRoomHeartbeat({ action, code, actor, game, api, reply, responseView }) {
-  if (action !== "sync") return null;
-  const result = await api("/rest/v1/rpc/prisma_heartbeat_room", { method: "POST", body: { p_code: code, p_actor: actor, p_game: game } });
-  if (result === "touched") return responseView();
-  if (result === "refresh") return null;
-  if (result === "not-found") return reply({ error: "Sala não encontrada. Confira o código ou peça um novo convite." }, 404);
-  if (result === "expired") return reply({ error: "Esta sala expirou após ficar inativa. Crie outra sala." }, 410);
-  if (result === "forbidden") return reply({ error: "Você não participa desta partida. Entre pelo convite novamente." }, 403);
-  return reply({ error: "Não foi possível confirmar a presença. Tente reconectar." }, 503);
-}
-
 // supabase/functions/_shared/duel-pause.mjs
 var DUEL_SILENCE_MS = 3e4;
 var DUEL_WAIT_MS = 6e4;
@@ -30,10 +18,11 @@ function withDuelPause(original, { restore, saved, seen = {}, actor, action, now
   const active = participants.length === 2 && !["lobby", "result", "finished", "closed"].includes(state.phase) && !state.data?.over && !state.data?.g?.over && !state.data?.match?.round?.done;
   const missing = active ? participants.filter((player) => metadata.away.includes(player.id) || Number.isFinite(contact[player.id]) && now - contact[player.id] >= DUEL_SILENCE_MS) : [];
   const clockKeys = ["deadline", "unlockAt"];
+  const clockDeadline = (value) => value.clock && Number.isFinite(value.clock.startedAt) ? value.clock.startedAt + value.clock.remaining[value.clock.turn] : value.data?.deadline;
   if (missing.length) {
     if (!metadata.active) {
       let since = Math.min(...missing.map((player) => metadata.away.includes(player.id) ? now : contact[player.id] + DUEL_SILENCE_MS));
-      if (state.data?.deadline > 0 && state.data.deadline <= since)
+      if (clockDeadline(state) > 0 && clockDeadline(state) <= since)
         since = Math.min(since, ...missing.map((player) => contact[player.id] ?? since));
       metadata.since = since;
     }
@@ -43,6 +32,7 @@ function withDuelPause(original, { restore, saved, seen = {}, actor, action, now
     if (metadata.active && active) {
       const delay = Math.max(0, now - metadata.since);
       for (const key of clockKeys) if (state.data?.[key] > 0) state.data[key] += delay;
+      if (state.clock && Number.isFinite(state.clock.startedAt)) state.clock.startedAt += delay;
       engine = restore(state);
     }
     metadata.active = false;
@@ -50,7 +40,7 @@ function withDuelPause(original, { restore, saved, seen = {}, actor, action, now
   }
   const effectiveTime = (time) => {
     if (metadata.active) return Math.min(time, metadata.since);
-    const deadline = engine.checkpoint().data?.deadline;
+    const deadline = clockDeadline(engine.checkpoint());
     if (active && deadline > 0 && deadline <= time && participants.some((player) => (contact[player.id] ?? 0) < deadline)) return deadline - 1;
     return time;
   };
@@ -3675,6 +3665,48 @@ function createXadrez() {
   };
 }
 
+// tabuleiro/chess-clock.mjs
+function normalizeTimeControl(value) {
+  const minutes = [0, 5, 10, 15].includes(Number(value?.minutes)) ? Number(value.minutes) : 0;
+  const increment = minutes && [0, 2, 5, 10].includes(Number(value?.increment)) ? Number(value.increment) : 0;
+  return { minutes, increment };
+}
+function createClock(control, now, turn = 1) {
+  const value = normalizeTimeControl(control);
+  return value.minutes ? { remaining: { "1": value.minutes * 6e4, "-1": value.minutes * 6e4 }, turn, startedAt: now, incrementMs: value.increment * 1e3 } : null;
+}
+function remainingClock(clock, now) {
+  if (!clock) return null;
+  const remaining = { ...clock.remaining };
+  if (Number.isFinite(clock.startedAt)) remaining[clock.turn] = Math.max(0, remaining[clock.turn] - Math.max(0, now - clock.startedAt));
+  return remaining;
+}
+function settleClock(clock, now) {
+  if (clock) {
+    clock.remaining = remainingClock(clock, now);
+    clock.startedAt = now;
+  }
+  return clock;
+}
+function switchClock(clock, nextTurn, now) {
+  if (!clock) return null;
+  settleClock(clock, now);
+  clock.remaining[clock.turn] += clock.incrementMs;
+  clock.turn = nextTurn;
+  return clock;
+}
+function timeoutResult(engine, flaggedSide) {
+  const board = engine.board(), winner = -flaggedSide;
+  const pieces = board.map((piece, index2) => piece && { ...piece, index: index2 }).filter((piece) => piece && piece.kind !== "k");
+  const own = pieces.filter((piece) => piece.side === winner);
+  if (!own.length) return 0;
+  if (own.some((piece) => ["p", "r", "q"].includes(piece.kind))) return winner;
+  if (own.length === 1 && own[0].kind === "n" && pieces.filter((piece) => piece.side === flaggedSide).every((piece) => piece.kind === "q")) return 0;
+  const bishops = pieces.filter((piece) => piece.kind === "b");
+  if (own.every((piece) => piece.kind === "b") && !pieces.some((piece) => ["p", "n"].includes(piece.kind)) && new Set(bishops.map((piece) => ((piece.index >> 3) + piece.index % 8) % 2)).size === 1) return 0;
+  return winner;
+}
+
 // tabuleiro/cloud-game.mjs
 var clone = (value) => JSON.parse(JSON.stringify(value));
 var factory = (game) => game === "xadrez" ? createXadrez : createDamas;
@@ -3683,8 +3715,8 @@ function findBoardMove(engine, value) {
   if (!value || !Array.isArray(value.path)) return null;
   return engine.moves().find((move) => move.from === value.from && (move.promotion ?? null) === (value.promotion ?? null) && move.path.length === value.path.length && move.path.every((step, i) => step === value.path[i])) || null;
 }
-function createBoardRoom({ game, leader, now = Date.now() }) {
-  return restoreBoardRoom({ game, leaderId: leader.id, players: [{ id: leader.id, name: leader.name, online: true, left: false }], phase: "lobby", moves: [], firstSide: 1, score: [0, 0], roundId: 0, rematch: [], version: 1, createdAt: now });
+function createBoardRoom({ game, leader, timeControl, now = Date.now() }) {
+  return restoreBoardRoom({ game, leaderId: leader.id, players: [{ id: leader.id, name: leader.name, online: true, left: false }], phase: "lobby", moves: [], firstSide: 1, score: [0, 0], roundId: 0, rematch: [], version: 1, createdAt: now, ...game === "xadrez" ? { timeControl: normalizeTimeControl(timeControl), clock: null, result: null, endReason: null } : {} });
 }
 function restoreBoardRoom(checkpoint) {
   const state = clone(checkpoint);
@@ -3699,6 +3731,22 @@ function restoreBoardRoom(checkpoint) {
     return { ok: true };
   };
   const fail = (error) => ({ ok: false, error });
+  function finish(result, reason, time) {
+    settleClock(state.clock, time);
+    if (state.clock) state.clock.startedAt = null;
+    state.phase = "finished";
+    state.result = result;
+    state.endReason = reason;
+    if (result === 1) state.score[0]++;
+    if (result === -1) state.score[1]++;
+  }
+  function tick(time = Date.now()) {
+    if (state.phase !== "playing" || !state.clock) return false;
+    if (remainingClock(state.clock, time)[state.clock.turn] > 0) return false;
+    finish(timeoutResult(engine, state.clock.turn), "timeout", time);
+    changed();
+    return true;
+  }
   function dispatch(actor, command, time = Date.now()) {
     const self = state.players.find((player) => player.id === actor);
     if (command.type === "join") {
@@ -3710,6 +3758,7 @@ function restoreBoardRoom(checkpoint) {
       if (state.phase !== "lobby" || state.players.length >= 2) return fail("A sala já tem dois jogadores.");
       state.players.push({ id: actor, name: String(command.name || "Jogador").slice(0, 20), online: true, left: false });
       state.phase = "playing";
+      if (state.game === "xadrez") state.clock = createClock(state.timeControl, time, engine.turn());
       return changed();
     }
     if (!self || self.left) return fail("Você não participa desta sala.");
@@ -3724,6 +3773,7 @@ function restoreBoardRoom(checkpoint) {
     }
     const index2 = state.players.indexOf(self), side = state.firstSide * (index2 === 0 ? 1 : -1);
     if (command.type === "move") {
+      if (tick(time)) return { ok: true, expired: true };
       if (state.phase !== "playing" || engine.turn() !== side) return fail("Aguarde sua vez.");
       if (command.roundId !== state.roundId || command.ply !== state.moves.length) return fail("A posição mudou. Aguarde a sincronização e tente novamente.");
       if (state.players.some((player) => player.left)) return fail("O adversário saiu desta sala.");
@@ -3731,12 +3781,9 @@ function restoreBoardRoom(checkpoint) {
       if (!move) return fail("Jogada inválida.");
       engine.play(move);
       state.moves.push(normalizedMove(move));
+      switchClock(state.clock, engine.turn(), time);
       const result = engine.result();
-      if (result !== null) {
-        state.phase = "finished";
-        if (result === 1) state.score[0]++;
-        if (result === -1) state.score[1]++;
-      }
+      if (result !== null) finish(result, null, time);
       return changed();
     }
     if (command.type === "rematch") {
@@ -3751,6 +3798,11 @@ function restoreBoardRoom(checkpoint) {
         state.rematch = [];
         state.phase = "playing";
         engine = factory(state.game)();
+        if (state.game === "xadrez") {
+          state.clock = createClock(state.timeControl, time, engine.turn());
+          state.result = null;
+          state.endReason = null;
+        }
       }
       return changed();
     }
@@ -3773,6 +3825,7 @@ function restoreBoardRoom(checkpoint) {
   }
   return {
     dispatch,
+    tick,
     checkpoint: () => clone(state),
     migrateLeader(id) {
       if (state.players.some((player) => player.id === id && !player.left)) state.leaderId = id;
@@ -3784,7 +3837,7 @@ function restoreBoardRoom(checkpoint) {
         selfId: id,
         side: state.firstSide * (host ? 1 : -1),
         now,
-        position: state.phase === "lobby" ? null : { moves: clone(state.moves), roundId: state.roundId, hostSide: state.firstSide, score: state.score.slice(), hostName: state.players[0].name, guestName: state.players[1]?.name || "Adversário" },
+        position: state.phase === "lobby" ? null : { moves: clone(state.moves), roundId: state.roundId, hostSide: state.firstSide, score: state.score.slice(), hostName: state.players[0].name, guestName: state.players[1]?.name || "Adversário", ...state.game === "xadrez" ? { clock: clone(state.clock ?? null), timeControl: normalizeTimeControl(state.timeControl), result: state.result ?? engine.result(), endReason: state.endReason ?? null, now } : {} },
         wantMine: state.rematch.includes(id),
         wantTheirs: state.rematch.some((actor) => actor !== id)
       };
@@ -3839,8 +3892,6 @@ async function handleXadrezRequest(request, env2) {
       if (!rows?.[0]) throw { status: 403, message: "Sua participação nesta sala não foi encontrada." };
       return reply({ code, ...rows[0] });
     };
-    const heartbeat = await handleRoomHeartbeat({ action: input.action, code, actor, game: "xadrez", api, reply, responseView });
-    if (heartbeat) return heartbeat;
     for (let retry = 0; retry < 5; retry++) {
       const time = now(), rows = await api(roomRoute), row = rows?.[0];
       if (row && new Date(row.expires_at).getTime() <= time) return reply({ error: "Esta sala expirou após ficar inativa. Crie outra sala." }, 410);
@@ -3854,7 +3905,7 @@ async function handleXadrezRequest(request, env2) {
         const receipts = await api("/rest/v1/prisma_room_requests?room_code=eq." + code + "&request_id=eq." + input.requestId + "&user_id=eq." + actor + "&select=request_id");
         if (receipts?.length) return responseView();
       }
-      let engine = input.action === "create" ? createUno({ leader: { id: actor, name }, now: time }) : restoreUno(row.state);
+      let engine = input.action === "create" ? createUno({ leader: { id: actor, name }, timeControl: input.timeControl, now: time }) : restoreUno(row.state);
       engine = withDuelPause(engine, { restore: restoreUno, saved: row?.state?.duelPause, seen: row?.last_seen, actor, action: input.action, now: time });
       let state = engine.checkpoint(), self = state.players.find((p) => p.id === actor), seen = { ...row?.last_seen || {} };
       if (!["create", "join"].includes(input.action) && (!self || self.left)) return reply({ error: "Você não participa desta partida. Entre pelo convite novamente." }, 403);
@@ -3871,6 +3922,7 @@ async function handleXadrezRequest(request, env2) {
         const last = Number(seen[p.id]);
         if (Number.isFinite(last) && time - last > 45e3) engine.dispatch(p.id, { type: "presence", online: false }, last + 45e3);
       }
+      if (input.action !== "command") engine.tick(time);
       state = engine.checkpoint();
       const owner = state.players.find((p) => p.id === state.leaderId);
       if (!owner || owner.left || !owner.online) {

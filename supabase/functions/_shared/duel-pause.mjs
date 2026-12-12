@@ -17,12 +17,14 @@ export function withDuelPause(original, {restore, saved, seen = {}, actor, actio
   const missing = active ? participants.filter(player => metadata.away.includes(player.id) ||
     (Number.isFinite(contact[player.id]) && now - contact[player.id] >= DUEL_SILENCE_MS)) : [];
   const clockKeys = ['deadline','unlockAt'];
+  const clockDeadline = value => value.clock && Number.isFinite(value.clock.startedAt)
+    ? value.clock.startedAt + value.clock.remaining[value.clock.turn] : value.data?.deadline;
   if (missing.length) {
     if (!metadata.active) {
       let since = Math.min(...missing.map(player => metadata.away.includes(player.id) ? now : contact[player.id] + DUEL_SILENCE_MS));
       // Um relógio vencido sem confirmação do outro navegador não pode disparar
       // uma jogada automática antes de a ausência ser detectada.
-      if (state.data?.deadline > 0 && state.data.deadline <= since)
+      if (clockDeadline(state) > 0 && clockDeadline(state) <= since)
         since = Math.min(since, ...missing.map(player => contact[player.id] ?? since));
       metadata.since = since;
     }
@@ -31,13 +33,14 @@ export function withDuelPause(original, {restore, saved, seen = {}, actor, actio
     if (metadata.active && active) {
       const delay = Math.max(0, now - metadata.since);
       for (const key of clockKeys) if (state.data?.[key] > 0) state.data[key] += delay;
+      if (state.clock && Number.isFinite(state.clock.startedAt)) state.clock.startedAt += delay;
       engine = restore(state);
     }
     metadata.active = false; metadata.missingIds = [];
   }
   const effectiveTime = time => {
     if (metadata.active) return Math.min(time, metadata.since);
-    const deadline = engine.checkpoint().data?.deadline;
+    const deadline = clockDeadline(engine.checkpoint());
     if (active && deadline > 0 && deadline <= time && participants.some(player => (contact[player.id] ?? 0) < deadline)) return deadline - 1;
     return time;
   };

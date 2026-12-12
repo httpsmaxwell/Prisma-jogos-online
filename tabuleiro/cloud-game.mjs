@@ -1,5 +1,6 @@
 import {createDamas} from './damas.mjs';
 import {createXadrez} from './xadrez.mjs';
+import {normalizeTimeControl,createClock,remainingClock,settleClock,switchClock,timeoutResult} from './chess-clock.mjs';
 
 const clone = value => JSON.parse(JSON.stringify(value));
 const factory = game => game === 'xadrez' ? createXadrez : createDamas;
@@ -11,8 +12,8 @@ export function findBoardMove(engine, value) {
     move.path.length === value.path.length && move.path.every((step,i) => step === value.path[i])) || null;
 }
 
-export function createBoardRoom({game,leader,now=Date.now()}) {
-  return restoreBoardRoom({game,leaderId:leader.id,players:[{id:leader.id,name:leader.name,online:true,left:false}],phase:'lobby',moves:[],firstSide:1,score:[0,0],roundId:0,rematch:[],version:1,createdAt:now});
+export function createBoardRoom({game,leader,timeControl,now=Date.now()}) {
+  return restoreBoardRoom({game,leaderId:leader.id,players:[{id:leader.id,name:leader.name,online:true,left:false}],phase:'lobby',moves:[],firstSide:1,score:[0,0],roundId:0,rematch:[],version:1,createdAt:now,...(game==='xadrez'?{timeControl:normalizeTimeControl(timeControl),clock:null,result:null,endReason:null}:{})});
 }
 
 export function restoreBoardRoom(checkpoint) {
@@ -27,27 +28,42 @@ export function restoreBoardRoom(checkpoint) {
   }
   const changed = () => { state.version++; return {ok:true}; };
   const fail = error => ({ok:false,error});
+  function finish(result, reason, time) {
+    settleClock(state.clock,time);
+    if(state.clock)state.clock.startedAt=null;
+    state.phase='finished';state.result=result;state.endReason=reason;
+    if(result===1)state.score[0]++;if(result===-1)state.score[1]++;
+  }
+  function tick(time=Date.now()) {
+    if(state.phase!=='playing'||!state.clock)return false;
+    if(remainingClock(state.clock,time)[state.clock.turn]>0)return false;
+    finish(timeoutResult(engine,state.clock.turn),'timeout',time);changed();return true;
+  }
   function dispatch(actor,command,time=Date.now()) {
     const self = state.players.find(player => player.id === actor);
     if (command.type === 'join') {
       if (self && !self.left) { self.name=String(command.name||self.name).slice(0,20);self.online=true;return changed(); }
       if (state.phase !== 'lobby' || state.players.length >= 2) return fail('A sala já tem dois jogadores.');
       state.players.push({id:actor,name:String(command.name||'Jogador').slice(0,20),online:true,left:false});
-      state.phase='playing';return changed();
+      state.phase='playing';
+      if(state.game==='xadrez')state.clock=createClock(state.timeControl,time,engine.turn());
+      return changed();
     }
     if (!self || self.left) return fail('Você não participa desta sala.');
     if (command.type === 'presence') { self.online=command.online === true;return changed(); }
     if (command.type === 'leave') { self.left=true;self.online=false;return changed(); }
     const index=state.players.indexOf(self),side=state.firstSide*(index===0?1:-1);
     if (command.type === 'move') {
+      if(tick(time))return {ok:true,expired:true};
       if (state.phase !== 'playing' || engine.turn() !== side) return fail('Aguarde sua vez.');
       if (command.roundId !== state.roundId || command.ply !== state.moves.length) return fail('A posição mudou. Aguarde a sincronização e tente novamente.');
       if (state.players.some(player=>player.left)) return fail('O adversário saiu desta sala.');
       const move=findBoardMove(engine,command);
       if (!move) return fail('Jogada inválida.');
       engine.play(move);state.moves.push(normalizedMove(move));
+      switchClock(state.clock,engine.turn(),time);
       const result=engine.result();
-      if (result !== null) { state.phase='finished';if(result===1)state.score[0]++;if(result===-1)state.score[1]++; }
+      if (result !== null) finish(result,null,time);
       return changed();
     }
     if (command.type === 'rematch') {
@@ -56,6 +72,7 @@ export function restoreBoardRoom(checkpoint) {
       if (!state.rematch.includes(actor)) state.rematch.push(actor);
       if (state.rematch.length === 2) {
         state.firstSide*=-1;state.score.reverse();state.roundId++;state.moves=[];state.rematch=[];state.phase='playing';engine=factory(state.game)();
+        if(state.game==='xadrez'){state.clock=createClock(state.timeControl,time,engine.turn());state.result=null;state.endReason=null;}
       }
       return changed();
     }
@@ -77,12 +94,13 @@ export function restoreBoardRoom(checkpoint) {
   }
   return {
     dispatch,
+    tick,
     checkpoint:()=>clone(state),
     migrateLeader(id) { if(state.players.some(player=>player.id===id&&!player.left))state.leaderId=id; },
     view(id,now=Date.now()) {
       const index=state.players.findIndex(player=>player.id===id),host=index===0;
       return {...clone(state),selfId:id,side:state.firstSide*(host?1:-1),now,
-        position:state.phase==='lobby'?null:{moves:clone(state.moves),roundId:state.roundId,hostSide:state.firstSide,score:state.score.slice(),hostName:state.players[0].name,guestName:state.players[1]?.name||'Adversário'},
+        position:state.phase==='lobby'?null:{moves:clone(state.moves),roundId:state.roundId,hostSide:state.firstSide,score:state.score.slice(),hostName:state.players[0].name,guestName:state.players[1]?.name||'Adversário',...(state.game==='xadrez'?{clock:clone(state.clock??null),timeControl:normalizeTimeControl(state.timeControl),result:state.result??engine.result(),endReason:state.endReason??null,now}: {})},
         wantMine:state.rematch.includes(id),wantTheirs:state.rematch.some(actor=>actor!==id)};
     },
   };

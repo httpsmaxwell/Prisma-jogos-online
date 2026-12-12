@@ -93,6 +93,13 @@ Os transportes PeerJS anteriores permanecem no código como alternativa pelas fl
 
 Novo jogo em `traco/index.html`, com salas Supabase de 2 a 8 pessoas e retomada pelo convite. O servidor controla escolhas privadas, prazos, palpites, pontos e ordem sorteada de artistas a cada rodada. Desenhos usam coordenadas normalizadas e lotes limitados para persistência; prévias rápidas usam Broadcast privado por rodada/artista, com RLS exclusiva na migração `202612110001_traco_live_drawing.sql` (`npm run deploy:traco-live`). Limpar/desfazer só pelo artista e invalidam prévias anteriores. A interface mantém pré-partida, convite, QR e participantes compartilhados. Publicação da função `traco` por `npm run deploy:traco`; as tabelas de salas existentes são reaproveitadas.
 
+## Relógio e material do Xadrez
+
+- Configurações locais, contra o computador e criação online oferecem Sem relógio (padrão), 5, 10 ou 15 minutos por pessoa. Mais opções contém acréscimo de 0, 2, 5 ou 10 segundos por lance. Configuração do criador é autoritativa; convites não a substituem. Salas antigas e partidas da Sala da turma começam sem relógio por padrão.
+- Dois relógios discretos mostram Brancas/Pretas, com borda da vez e números tabulares, sem anúncios contínuos de leitor de tela. No online, o servidor decide o prazo e o resultado; o cliente só projeta os segundos e pede sincronização ao chegar a zero. Pausa por desconexão congela o tempo, retomada preserva o saldo e revanche reinicia os relógios com o mesmo controle.
+- Vantagem de material usa a posição atual: peão 1, cavalo/bispo 3, torre 5, dama 9, rei sem valor numérico. Mostrar Material equilibrado ou Brancas/Pretas +N; não tratar esse saldo como placar de vitória. Promoções e en passant são refletidos pelo tabuleiro canônico. Explicações detalhadas ficam no tutorial.
+- Timeout usa critérios de material insuficiente por lado para empate, incluindo rei sozinho, cavalo contra rei/dama e bispos na mesma cor sem peões/cavalos. Não é um solucionador de fortalezas ou de todas as posições mortas possíveis.
+
 ## Sala da turma
 
 - O coordenador em `turma/index.html` mantém o convite `turma-xxxxxxx` entre os 12 jogos. Não é um jogo adicional. Usa o mesmo padrão de pré-partida, convites, QR, cores dos participantes, tema e reconexão.

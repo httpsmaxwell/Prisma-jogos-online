@@ -1,0 +1,15 @@
+/* Controles exclusivos do Xadrez; a identidade segue os tokens do tabuleiro. */
+.chess-time-control select{width:100%}
+.chess-clock-options{margin-top:8px}
+.chess-clock-options>summary{display:list-item;min-height:44px;padding:12px 0;cursor:pointer;color:var(--muted);font-size:.875rem}
+.chess-clock-options>summary:focus-visible{outline:2px solid var(--p1);outline-offset:2px;border-radius:4px}
+.chess-clock-options>p{margin-top:6px;color:var(--muted);font-size:.875rem;line-height:1.5}
+.chess-info{margin:0 0 10px}
+.chess-clocks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.chess-clocks[hidden]{display:none}
+.chess-clock{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;padding:8px 10px;border:1px solid var(--line);border-radius:10px;color:var(--muted);font-size:.875rem}
+.chess-clock.active{border-color:var(--fg);color:var(--fg)}
+.chess-clock-time{font-size:1.125rem;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--fg)}
+.chess-material{margin-top:8px;text-align:center;color:var(--muted);font-size:.875rem;line-height:1.4}
+.chess-visually-hidden{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+@media(max-width:360px){.chess-clock{padding:8px;gap:4px}}

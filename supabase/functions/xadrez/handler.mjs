@@ -1,4 +1,3 @@
-import {handleRoomHeartbeat} from '../_shared/heartbeat.mjs';
 import {withDuelPause} from '../_shared/duel-pause.mjs';
 import {createBoardRoom,restoreBoardRoom} from '../../../tabuleiro/cloud-game.mjs';
 // Fonte do serviço persistente. Compilada junto do motor pelo script de empacotamento.
@@ -33,8 +32,7 @@ export async function handleXadrezRequest(request, env) {
     const code=input.code,actor=user.id,name=String(input.name||'Jogador').trim().slice(0,20)||'Jogador';
     const roomRoute='/rest/v1/prisma_rooms?code=eq.'+code+'&select=*';
     const responseView=async()=>{const rows=await api('/rest/v1/prisma_room_views?room_code=eq.'+code+'&user_id=eq.'+actor+'&select=version,view');if(!rows?.[0])throw {status:403,message:'Sua participação nesta sala não foi encontrada.'};return reply({code,...rows[0]});};
-    const heartbeat=await handleRoomHeartbeat({action:input.action,code,actor,game:"xadrez",api,reply,responseView});
-    if(heartbeat)return heartbeat;
+    // O relógio precisa passar pelo motor em toda sincronização, inclusive sem lance.
     for(let retry=0;retry<5;retry++){
       const time=now(),rows=await api(roomRoute),row=rows?.[0];
       if(row&&new Date(row.expires_at).getTime()<=time)return reply({error:'Esta sala expirou após ficar inativa. Crie outra sala.'},410);
@@ -45,7 +43,7 @@ export async function handleXadrezRequest(request, env) {
       }
       if(input.action!=='create'&&!row)return reply({error:'Sala não encontrada. Confira o código ou peça um novo convite.'},404);
       if(row&&input.action!=='sync'&&input.action!=='create'){const receipts=await api('/rest/v1/prisma_room_requests?room_code=eq.'+code+'&request_id=eq.'+input.requestId+'&user_id=eq.'+actor+'&select=request_id');if(receipts?.length)return responseView();}
-      let engine=input.action==='create'?createUno({leader:{id:actor,name},now:time}):restoreUno(row.state);
+      let engine=input.action==='create'?createUno({leader:{id:actor,name},timeControl:input.timeControl,now:time}):restoreUno(row.state);
       engine=withDuelPause(engine,{restore:restoreUno,saved:row?.state?.duelPause,seen:row?.last_seen,actor,action:input.action,now:time});
       let state=engine.checkpoint(),self=state.players.find(p=>p.id===actor),seen={...(row?.last_seen||{})};
       if(!['create','join'].includes(input.action)&&(!self||self.left))return reply({error:'Você não participa desta partida. Entre pelo convite novamente.'},403);
@@ -63,6 +61,7 @@ export async function handleXadrezRequest(request, env) {
         const last=Number(seen[p.id]);
         if(Number.isFinite(last)&&time-last>45000)engine.dispatch(p.id,{type:'presence',online:false},last+45000);
       }
+      if(input.action!=='command')engine.tick(time);
       state=engine.checkpoint();
       const owner=state.players.find(p=>p.id===state.leaderId);
       if(!owner||owner.left||!owner.online){const next=state.players.find(p=>p.online&&!p.left);if(next)engine.migrateLeader(next.id,time);}

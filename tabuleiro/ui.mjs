@@ -5,6 +5,8 @@ import {createChessEngine} from './stockfish.mjs';
 import {connectTable} from '../blackjack/room.mjs';
 import {SUPABASE_CONFIG} from '../prisma-supabase-config.mjs';
 import {connectCloudBoard,readBoardCloudSession} from './supabase-room.mjs';
+import {normalizeTimeControl,createClock,remainingClock,settleClock,switchClock,timeoutResult} from './chess-clock.mjs';
+import {materialBalance,materialLabel} from './chess-material.mjs';
 
 const $ = id => document.getElementById(id);
 const family = document.querySelector('main').dataset.game;
@@ -39,6 +41,60 @@ const allowedLevels = chess ? ['easy','mid','hard','master'] : ['easy','mid','ha
 if (!allowedLevels.includes(level)) level = 'mid';
 let onlineSession, moves = [], roundId = 0;
 let onlineNames = {mine:'', theirs:''};
+let matchClock = null, timeControl = {minutes:0,increment:0}, clockAnchor = null, clockFrozenAt = null, timeoutRequestedAt = 0, endReason = null;
+const localClockEpoch = Date.now() - performance.now();
+const localClockNow = () => localClockEpoch + performance.now();
+function selectedTimeControl(prefix) {
+  return normalizeTimeControl({minutes:Number($(prefix+'-clock-minutes')?.value || 0),increment:Number($(prefix+'-clock-increment')?.value || 0)});
+}
+function clockTime() {
+  if (mode !== 'online') return clockFrozenAt ?? localClockNow();
+  const projected = clockAnchor ? clockAnchor.serverAt + performance.now() - clockAnchor.localAt : Date.now();
+  if (cloudView?.pause?.active) return cloudView.pause.since ?? clockAnchor?.serverAt ?? projected;
+  if (lost || finished !== null) return clockFrozenAt ?? clockAnchor?.serverAt ?? projected;
+  return projected;
+}
+function receiveClock(position) {
+  if (!chess) return;
+  matchClock = position.clock ? structuredClone(position.clock) : null;
+  clockAnchor = {serverAt:position.now ?? cloudView?.now ?? Date.now(),localAt:performance.now()};
+  clockFrozenAt = null;
+  timeoutRequestedAt = 0;
+  endReason = position.endReason ?? null;
+}
+function finishOnTime(now) {
+  if (!matchClock || finished !== null) return false;
+  const remaining = remainingClock(matchClock,now);
+  if (remaining[matchClock.turn] > 0) return false;
+  if (mode === 'online') {
+    if (!lost && !cloudView?.pause?.active && performance.now() - timeoutRequestedAt > 1000) {
+      timeoutRequestedAt = performance.now();cloudConnection?.resume();
+    }
+    return true;
+  }
+  settleClock(matchClock,now);
+  clockFrozenAt = now;
+  finished = timeoutResult(rules,matchClock.turn);
+  endReason = 'timeout';roundActive = false;
+  if (finished === 1) score[0]++;
+  if (finished === -1) score[1]++;
+  clearTimeout(timer);stopChessEngine();resetSelection();render();
+  return true;
+}
+function renderChessInfo() {
+  if (!chess || !rules) return;
+  $('chess-material').textContent = materialLabel(materialBalance(rules.board()));
+  $('chess-clocks').hidden = !matchClock;
+  if (!matchClock) return;
+  const remaining = remainingClock(matchClock,clockTime());
+  for (const [side,key] of [[1,'white'],[-1,'black']]) {
+    const total = Math.max(0,Math.ceil(remaining[side]/1000));
+    const text = `${Math.floor(total/60)}:${String(total%60).padStart(2,'0')}`;
+    $('clock-'+key+'-time').textContent = text;
+    $('clock-'+key).classList.toggle('active',finished === null && !lost && !cloudView?.pause?.active && matchClock.turn === side);
+    $('clock-'+key).setAttribute('aria-label',`${label(side)}: ${text}`);
+  }
+}
 const buttons = [];
 const square = i => 'abcdefgh'[i % 8] + (8 - (i >> 3));
 const show = id => { ['menu','setup','lobby','game'].forEach(key => $(key).classList.toggle('hide',key !== id)); window.PrismaEmoji?.refresh(); };
@@ -73,6 +129,11 @@ function start(nextMode, side = 1) {
   wantMine = wantTheirs = false;
   lost = false;
   finished = null;
+  endReason = null;clockFrozenAt = null;clockAnchor = null;
+  if (chess && nextMode !== 'online') {
+    timeControl = selectedTimeControl('local');
+    matchClock = createClock(timeControl,localClockNow(),rules.turn());
+  } else matchClock = null;
   if (!roundActive) score = [0,0];
   roundActive = true;
   resetSelection();
@@ -118,6 +179,8 @@ function render() {
     : thinking ? 'Computador pensando…'
     : path.length ? 'Continue a captura.'
     : (mode !== 'local' && rules.turn() === own ? 'Sua vez' : 'Vez das '+label(rules.turn()).toLowerCase())+(rules.check?.() ? ' · Xeque!' : '.');
+  if (endReason === 'timeout' && finished !== null) $('message').textContent += finished === 0 ? ' Tempo esgotado; não há material para dar mate.' : ' Tempo esgotado.';
+  renderChessInfo();
   renderScore();
   $('end-bar').classList.toggle('hide',finished === null && !lost);
   $('message').classList.toggle('result',finished !== null || lost);
@@ -193,12 +256,19 @@ function animateChessMove(move) {
 }
 
 function apply(move) {
+  if (finished !== null) return;
+  const now = localClockNow();
+  if (chess && mode !== 'online' && finishOnTime(now)) return;
   rules.play(move);
   moves.push({from:move.from,path:move.path,promotion:move.promotion ?? null});
   ply++;
   resetSelection();
   finished = rules.result();
+  if (chess && mode !== 'online' && matchClock) {
+    switchClock(matchClock,rules.turn(),now);
+  }
   if (finished !== null) {
+    if (chess && mode !== 'online') clockFrozenAt = now;
     if (finished === 1) score[0]++;
     if (finished === -1) score[1]++;
     roundActive = false;
@@ -229,6 +299,8 @@ function toggleTheme() {
 }
 
 function submit(move) {
+  if (finished !== null) return;
+  if (chess && finishOnTime(clockTime())) return;
   if (mode === 'online') {
     if (lost || !conn) return;
     if (cloudEnabled) {
@@ -262,7 +334,7 @@ async function ai() {
       chessEngine ||= createChessEngine();
       reply = await chessEngine.find(moves.map(move => square(move.from) + square(move.path[0]) + (move.promotion || '')),level);
     } catch {}
-    if (rules !== position || mode !== 'ai' || !thinking) return;
+    if (rules !== position || mode !== 'ai' || !thinking || finished !== null) return;
     thinking = false;
     const move = rules.moves().find(m => square(m.from) + square(m.path[0]) + (m.promotion || '') === reply);
     if (move) {
@@ -302,6 +374,7 @@ function disconnected() {
 function cleanup(leave = false) {
   clearTimeout(timer);
   stopChessEngine();
+  matchClock = null;clockAnchor = null;clockFrozenAt = null;endReason = null;
   if (leave) cloudConnection?.leave();
   cloudConnection = null;cloudView = null;seenCloudSignals.clear();
   conn?.close();
@@ -345,7 +418,8 @@ function restorePosition(position, host) {
   ply = moves.length;
   roundId = position.roundId;
   score = position.score.slice();
-  finished = rules.result();
+  finished = chess && [0,1,-1].includes(position.result) ? position.result : rules.result();
+  receiveClock(position);
   roundActive = finished === null;
   const last = moves.at(-1);
   lost = cloudEnabled && cloudView ? cloudView.players.some(player=>player.id!==cloudView.selfId&&(!player.online||player.left)) : false;
@@ -492,7 +566,7 @@ function connectPersistent(host,saved=null) {
     $('room-code').textContent=target || '…';
     $('lobby-info').textContent=name;
   }
-  const connected=connectCloudBoard({game:family,roomCode:target,saved:record,name,create:host&&!record,
+  const connected=connectCloudBoard({game:family,roomCode:target,saved:record,name,create:host&&!record,timeControl:chess?selectedTimeControl('online'):undefined,
     onRoom(code) {
       room=onlineSession.room=code;
       history.replaceState(history.state,'',location.pathname+location.search+'#'+code);
@@ -500,20 +574,24 @@ function connectPersistent(host,saved=null) {
     },
     onState(view) {
       if(view.removed) {setInviteActions(false,'Sala encerrada','error');connected.close();status('Você saiu desta sala. Volte ao menu para criar outra.');disconnected();return;}
-      const samePosition=cloudView?.roundId===view.roundId && cloudView?.moves?.length===view.moves?.length;
+      const samePosition=cloudView?.roundId===view.roundId && cloudView?.moves?.length===view.moves?.length && cloudView?.phase===view.phase;
       cloudView=view;
       onlineSession.host=view.players[0]?.id===view.selfId;
       if(view.position) {
         if(!samePosition || mode!=='online' || $('game').classList.contains('hide')) restorePosition(view.position,onlineSession.host);
         else {
+          receiveClock(view.position);
           const peerLost=view.players.some(player=>player.id!==view.selfId&&(!player.online||player.left));
           const changed=wantMine!==view.wantMine||wantTheirs!==view.wantTheirs||lost!==peerLost;
           wantMine=view.wantMine;wantTheirs=view.wantTheirs;lost=peerLost;
-          if(changed)render();
+          if(changed)render();else renderChessInfo();
         }
       } else {
         show('lobby');waitingRoom(true);$('online-setup').classList.add('hide');$('join').classList.add('hide');
-        $('room-code').textContent=room;$('lobby-info').textContent=name;setInviteActions(Boolean(connected.connected));
+        $('room-code').textContent=room;
+        const control=normalizeTimeControl(view.timeControl);
+        $('lobby-info').textContent=name+(chess?(control.minutes?` · ${control.minutes} min${control.increment?' + '+control.increment+' s':''}`:' · Sem relógio'):'');
+        setInviteActions(Boolean(connected.connected));
       }
       for(const signal of view.signals||[]) {
         if(signal?.id && !seenCloudSignals.has(signal.id)) {
@@ -542,6 +620,7 @@ function connectPersistent(host,saved=null) {
     },
     onRecovered(){status('');},
     onConnection(value) {
+      if(chess && !value && !lost) clockFrozenAt = clockTime();
       setInviteActions(Boolean(value&&cloudView&&!cloudView.removed));
       if(cloudView?.position && mode==='online') {lost=!value||cloudView.players.some(player=>player.id!==cloudView.selfId&&(!player.online||player.left));render();}
     },
@@ -661,3 +740,15 @@ const resumePersistent=()=>{if(!document.hidden)cloudConnection?.resume();};
 window.addEventListener('online',resumePersistent);
 window.addEventListener('pageshow',resumePersistent);
 document.addEventListener('visibilitychange',resumePersistent);
+if (chess) {
+  for (const prefix of ['local','online']) {
+    const minutes = $(prefix+'-clock-minutes'), increment = $(prefix+'-clock-increment');
+    const update = () => {increment.disabled = Number(minutes.value) === 0;};
+    minutes.addEventListener('change',update);update();
+  }
+  setInterval(() => {
+    if (!rules || $('game').classList.contains('hide')) return;
+    if (matchClock && finished === null && !lost && !cloudView?.pause?.active) finishOnTime(clockTime());
+    renderChessInfo();
+  },250);
+}

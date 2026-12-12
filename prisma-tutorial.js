@@ -22,6 +22,7 @@
       ['Promova sua peça', 'Ao terminar a jogada na última fileira, a peça vira dama. Ela se move várias casas livres pela diagonal. Vence quem deixar o adversário sem jogadas; nesta versão, repetição de posição três vezes ou 40 jogadas seguidas só de damas sem captura resulta em empate.', '◆']
     ]],
     xadrez: ['Xadrez', [
+      ['Tempo e material', 'Você pode jogar sem relógio ou escolher um tempo por pessoa. Só o relógio de quem está na vez diminui; o acréscimo devolve segundos após cada lance. Se o tempo acabar, o adversário vence, salvo quando não puder dar mate. Material indica a diferença entre as peças: peão 1, cavalo e bispo 3, torre 5 e dama 9. Essa vantagem não garante a vitória.', '♔ ♚'],
       ['Proteja o rei', 'As brancas começam. Selecione uma peça e uma casa destacada. O objetivo é encurralar o rei adversário sem que ele consiga escapar. O rei não é capturado.', '♔ ♚'],
       ['Conheça os movimentos', 'A torre anda em linha reta; o bispo, na diagonal; a dama combina os dois. O cavalo faz um L e pode saltar peças. O rei anda uma casa. O peão avança para a frente e captura na diagonal.', '♜ ♝ ♞'],
       ['Observe xeque e promoção', 'Você precisa proteger seu rei quando ele estiver ameaçado. Ao chegar à última fileira, escolha uma peça para transformar seu peão. Roque e captura en passant aparecem quando podem ser usados. Se alguém não puder jogar e o rei não estiver ameaçado, dá empate.', '♟ → ♛']
