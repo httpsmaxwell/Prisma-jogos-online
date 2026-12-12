@@ -153,6 +153,24 @@ h1{font-size:1.8rem}
   .game h2{font-size:.8125rem;min-height:49px;padding:7px 4px}
   .tag{font-size:.8125rem}
 }
+/* Mais presença no computador, preservando as regras de celular e tablet. */
+@media (min-width:1024px){
+  main{max-width:1120px;padding-block:16px}
+  .bar{top:16px}
+  header{margin-bottom:24px}
+  main>.app-actions:not(.app-actions--bottom){margin-bottom:12px}
+  .games{gap:16px}
+  .game h2{font-size:.95rem;min-height:56px;padding:11px 8px}
+  .game{transition:transform 160ms,border-color 160ms,box-shadow 160ms,background-color 150ms}
+  .game:focus-visible{transform:translateY(-3px);border-color:color-mix(in srgb,var(--fg) 35%,var(--line));box-shadow:0 6px 16px #00000012}
+}
+@media (min-width:1024px) and (hover:hover) and (pointer:fine){
+  .game:hover{transform:translateY(-3px);border-color:color-mix(in srgb,var(--fg) 35%,var(--line));box-shadow:0 6px 16px #00000012}
+  .game:active{transform:translateY(-1px)}
+}
+@media (min-width:1024px) and (prefers-reduced-motion:reduce){
+  .game:hover,.game:focus-visible,.game:active{transform:none}
+}
 </style>
 <link rel="stylesheet" href="./prisma-pregame.css">
 <link rel="stylesheet" href="./prisma-preferences.css">
