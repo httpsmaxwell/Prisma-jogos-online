@@ -1,3 +1,4 @@
+import {connectionStatusText} from '../prisma-connection.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -16,7 +17,7 @@ function fixture(){
   const html=readFileSync(new URL('./index.html',import.meta.url),'utf8');
   for(const m of html.matchAll(/id="([^"]+)"/g))nodes.set(m[1],new Element(m[1]));
   const document={title:'Uno',body:new Element(),documentElement:new Element(),hidden:false,getElementById:id=>nodes.get(id),createElement:()=>new Element(),createDocumentFragment:()=>new Element(),querySelectorAll:()=>[],addEventListener(){}};
-  const context={document,createUno,sortHand,chooseBotMove,createLobbyPlayerColors,lobbyParticipantSummary,playerPresenceLabel:p=>p.online?'Conectado':'Ausente',
+  const context={connectionStatusText,document,createUno,sortHand,chooseBotMove,createLobbyPlayerColors,lobbyParticipantSummary,playerPresenceLabel:p=>p.online?'Conectado':'Ausente',
     requiresPeer:false,connectUno:options=>{const api={close(){api.closed=true;},reconnect(){api.retried=true;}};connections.push({options,api});return api;},readUnoSession:()=>null,clearUnoSession(){},
     window:{addEventListener(){}},history:{pushState(){},replaceState(){}},location:{pathname:'/uno/index.html',search:'',hash:'',origin:'http://local'},localStorage:{getItem:()=>'',setItem(){}},navigator:{},setInterval(){},setTimeout(){return 1;},clearTimeout(){},matchMedia:()=>({matches:true}),console};
   const source=readFileSync(new URL('./ui.mjs',import.meta.url),'utf8').replace(/^import .*;\r?\n/gm,'');

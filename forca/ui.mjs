@@ -1,4 +1,4 @@
-import {playerPresenceLabel} from '../prisma-connection.mjs';
+import {playerPresenceLabel,connectionStatusText} from '../prisma-connection.mjs';
 import {createLobbyPlayerColors,lobbyParticipantSummary} from '../prisma-lobby-players.mjs';
 const colorLobbyPlayer=createLobbyPlayerColors();
 const lobbyPresence=playerPresenceLabel;
@@ -62,15 +62,15 @@ function applyPending(){
 function openRoom(name,code='',saved=null,config=null){
   if(connecting)return;
   closeSession(false);lastAttempt={name,code,saved,config};mode='online';connecting=true;connected=false;roomCode=code||saved?.code||'';identity=saved?.identity||null;pendingConfig=config;configSent=false;
-  const generation=++sessionGeneration;show('lobby');text('room-code',roomCode);lobbyStatus('Conectando…','connecting');text('invite-feedback','');text('leader-name','Preparando a sala…');text('roster-title','Quem já chegou');$('roster').replaceChildren();text('connection-status','Preparando a conexão…');renderButtons();
+  const generation=++sessionGeneration;show('lobby');text('room-code',roomCode);lobbyStatus('Conectando…','connecting');text('invite-feedback','');text('leader-name','Preparando a sala…');text('roster-title','Quem já chegou');$('roster').replaceChildren();text('connection-status','Conectando à sala…');renderButtons();
   if(requiresPeer&&typeof window.Peer!=='function'){connecting=false;notice('A conexão está carregando. Aguarde um momento e tente novamente.',true);$('retry').classList.remove('hide');return;}
   const next=connectHangman({Peer:window.Peer,name,roomCode:code,saved,
     onIdentity:value=>{if(generation===sessionGeneration)identity=value;},
     onRoom:value=>{if(generation!==sessionGeneration)return;roomCode=value;text('room-code',value);try{history.replaceState(history.state,'',location.pathname+location.search+'#'+value);}catch{}renderButtons();},
     onState:value=>{if(generation!==sessionGeneration)return;if(value.removed || identity?.id && Array.isArray(value.players) && !value.players.some(player=>player.id===identity.id)){const removedCode=roomCode;closeSession(false);if(removedCode)clearHangmanSession(removedCode);lastAttempt=null;connectionError='';try{history.replaceState(history.state,'',location.pathname+location.search);}catch{}show('menu');notice('O líder removeu sua participação nesta sala.',true);return;}if(model?.roundId && (value.roundId!==model.roundId || value.phase!=='choosing')){$('secret-word').value='';$('category').value='';}model=value;if(configSent&&pendingConfig&&value.config.rounds===pendingConfig.rounds){pendingConfig=null;configSent=false;}render();applyPending();},
-    onConnection:value=>{if(generation!==sessionGeneration)return;connected=Boolean(value);if(value){connecting=false;recovered();}lobbyStatus(value?'Sala pronta':'Reconectando…',value?'ready':'connecting');text('connection-status',value?'':'Reconectando à sala…');$('retry').classList.toggle('hide',value);render();applyPending();},
-    onStatus:value=>{if(generation===sessionGeneration)text('connection-status',connected&&!String(value).startsWith('Um jogador')?'':value);},
-    onError:value=>{if(generation!==sessionGeneration)return;connecting=false;connectionError=value;notice(value,true);lobbyStatus(connected?'Sala pronta':'Não conectado',connected?'ready':'error');$('retry').classList.remove('hide');renderButtons();},
+    onConnection:value=>{if(generation!==sessionGeneration)return;connected=Boolean(value);if(value){connecting=false;recovered();}lobbyStatus(value?'Sala pronta':connectionError?'Não conectado':model?'Reconectando…':'Conectando…',value?'ready':connectionError?'error':'connecting');text('connection-status',value?'':connectionError?'':connectionStatusText('Reconectando…',{confirmed:Boolean(model)}));$('retry').classList.toggle('hide',value);render();applyPending();},
+    onStatus:value=>{if(generation===sessionGeneration)text('connection-status',connected&&!String(value).startsWith('Um jogador')?'':connectionStatusText(value,{confirmed:Boolean(model)}));},
+    onError:value=>{if(generation!==sessionGeneration)return;connecting=false;connectionError=value;text('connection-status','');notice(value,true);lobbyStatus(connected?'Sala pronta':'Não conectado',connected?'ready':'error');$('retry').classList.remove('hide');renderButtons();},
     onRecovered:()=>{if(generation===sessionGeneration)recovered();},
     onSession:value=>{if(generation!==sessionGeneration)return;identity=value.identity||identity;roomCode=value.code||roomCode;},
   });
@@ -134,7 +134,7 @@ function renderButtons(){
   const online=model?.players?.filter(p=>p.online).length||0;
   const ready=connected&&Boolean(roomCode);for(const id of ['copy-code','copy-link','share-link'])$(id).disabled=!ready;
   $('start').disabled=!connected||!leader()||online<2||Boolean(pendingConfig)||model?.phase!=='lobby';
-  text('start-hint',!connected?'Reconectando à sala…':pendingConfig?'Salvando as regras da partida…':online<2?'Compartilhe o convite para chamar alguém.':leader()?'Todos chegaram. Toque em Iniciar partida.':'Aguardando o líder iniciar.');
+  text('start-hint',!connected?(connectionError?'Confira a conexão e tente novamente.':connectionStatusText('Reconectando…',{confirmed:Boolean(model)})):pendingConfig?'Salvando as regras da partida…':online<2?'Compartilhe o convite para chamar alguém.':leader()?'Todos chegaram. Toque em Iniciar partida.':'Aguardando o líder iniciar.');
   $('create-button').disabled=$('join-button').disabled=connecting;
   $('submit-word').disabled=!connected||model?.phase!=='choosing'||model.authorId!==identity?.id;
   $('next').disabled=!connected||(room?!leader():false);

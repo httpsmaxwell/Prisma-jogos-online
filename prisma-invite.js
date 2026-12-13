@@ -14,19 +14,29 @@
   window.PrismaInvite = {share};
 
   function watchLoadingMessages() {
-    const messages = ['connection-status', 'invite-status', 'network-status', 'lobby-status-join', 'lobby-status', 'room-status', 'room-badge'];
-    const pending = /^(Abrindo|Carregando|Criando|Conectando|Entrando|Reconectando|Registrando sala|Restaurando sua sala|Preparando (a conexão|a sala)|Recuperando (a sala|sua identificação))/i;
+    const messages = ['connection-status', 'invite-status', 'network-status', 'lobby-status-join', 'lobby-status', 'room-status', 'room-badge', 'frame-loading', 'notice', 'join-error'];
+    const pending = /^(Abrindo|Carregando|Criando|Conectando|Entrando|Reconectando|Registrando sala|Restaurando (sua sala|a sala)|Preparando (a conexão|a sala)|Recuperando (a sala|sua sala|sala|a turma|sua identificação)|Tentando novamente|Salvando as regras)/i;
+    const failed = /^(Não (foi possível|consegui|conectado)|Sala não (encontrada|existe)|Sala (expirada|encerrada)|Confira (o código|a internet)|Digite seu nome|Código (inválido|incorreto)|A conexão demorou|Falha (ao|de))/i;
     for (const id of messages) {
       const message = document.getElementById(id);
       if (!message) continue;
-      // Um status pode conter outro status. Animar somente o texto interno.
+      // Um estado pode conter outro estado. Apresentar e anunciar somente o interno.
       if (messages.some(other => other !== id && message.querySelector('#' + other))) continue;
+      const set = (key, value) => { if (message.getAttribute(key) !== value) message.setAttribute(key, value); };
       const update = () => {
-        const loading = pending.test(message.textContent.trim());
+        const text = message.textContent.trim();
+        const explicitError = message.getAttribute('data-state') === 'error' || ['error','err','warning'].some(name => message.classList.contains(name));
+        const error = Boolean(text) && (explicitError || failed.test(text));
+        const loading = Boolean(text) && !error && pending.test(text);
+        message.classList.toggle('prisma-feedback-status', true);
+        message.classList.toggle('prisma-feedback-error', error);
         message.classList.toggle('prisma-loading-status', loading);
-        message.setAttribute('aria-busy', String(loading));
+        set('aria-busy', String(loading));
+        set('role', error ? 'alert' : 'status');
+        set('aria-live', error ? 'assertive' : 'polite');
+        set('aria-atomic', 'true');
       };
-      new MutationObserver(update).observe(message, {childList: true, characterData: true, subtree: true});
+      new MutationObserver(update).observe(message, {childList:true,characterData:true,subtree:true,attributes:true,attributeFilter:['class','data-state']});
       update();
     }
   }

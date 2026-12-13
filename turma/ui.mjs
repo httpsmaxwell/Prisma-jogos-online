@@ -2,17 +2,19 @@ import {connectParty,readPartySession,clearPartySession} from './room.mjs';
 import {PARTY_GAMES,getPartyGame} from './catalog.mjs';
 import {preparePartyGame,bindPartyFrame} from './bridge.mjs';
 import {createLobbyPlayerColors,lobbyParticipantSummary} from '../prisma-lobby-players.mjs';
-import {playerPresenceLabel} from '../prisma-connection.mjs';
+import {playerPresenceLabel,connectionStatusText} from '../prisma-connection.mjs';
 
 const $=id=>document.getElementById(id),colors=createLobbyPlayerColors();
 const make=(tag,cls='',text='')=>{const node=document.createElement(tag);node.className=cls;node.textContent=text;return node;};
 const validCode=value=>/^turma-[a-z0-9]{7}$/.test(value||'');
 const text=(id,value)=>{const node=$(id),next=String(value??'');if(node.textContent!==next)node.textContent=next;};
+let connectionError='';
 let room=null,model=null,identity=null,code='',connected=false,generation=0,attempt=null,launching=false,returning=false,frameCode='',unbindFrame=null;
 const isLeader=()=>Boolean(identity&&model?.leaderId===identity.id);
 const players=()=>model?.players?.filter(player=>!player.left)||[];
 const online=()=>players().filter(player=>player.online).length;
 const link=()=>location.origin+location.pathname+'#'+code;
+function connectionRecovered(){if(connectionError&&$('notice').textContent===connectionError)notice();connectionError='';if(connected)$('retry').classList.add('hide');}
 function notice(message='',error=false){text('notice',message);$('notice').classList.toggle('hide',!message);$('notice').classList.toggle('error',error);}
 function joinError(message=''){text('join-error',message);$('join-error').classList.toggle('hide',!message);$('join-code').setAttribute('aria-invalid',String(Boolean(message)));}
 function show(screen){for(const name of ['menu','setup','join','lobby','table'])$(name).classList.toggle('hide',name!==screen);document.querySelector('main').classList.toggle('playing',screen==='table');}
@@ -41,7 +43,7 @@ function renderRoster(){
 }
 function renderButtons(){
   const ready=connected&&Boolean(model);for(const id of ['copy-code','copy-link','share-link','table-invite'])$(id).disabled=!ready;
-  text('room-status',ready?'Sala pronta':room?'Conectando…':'Não conectado');$('room-status').dataset.state=ready?'ready':room?'connecting':'error';
+  text('room-status',ready?'Sala pronta':connectionError?'Não conectado':model?'Reconectando…':'Conectando…');$('room-status').dataset.state=ready?'ready':connectionError?'error':'connecting';
   $('create-button').disabled=$('join-button').disabled=Boolean(room&&!model);
   $('return').disabled=!ready||!isLeader()||!model?.current||returning;
 }
@@ -60,18 +62,18 @@ function render(){
     clearFrame();show('lobby');text('lobby-hint','A turma já está jogando. Você participa do próximo jogo.');return;
   }
   clearFrame();if(!$('exit-dialog').open)closeDialogs();show('lobby');
-  text('lobby-hint',!connected?'Reconectando à sala…':launching?'Preparando o jogo…':online()<players().length?'Há alguém ausente. Aguarde voltar.':players().length<2?'Convide mais uma pessoa para começar.':isLeader()?'Escolha um jogo. O convite continua o mesmo.':'Aguardando o líder escolher o jogo.');
+  text('lobby-hint',!connected?(connectionError?'Confira a conexão e tente novamente.':connectionStatusText('Reconectando…',{confirmed:Boolean(model)})):launching?'Preparando o jogo…':online()<players().length?'Há alguém ausente. Aguarde voltar.':players().length<2?'Convide mais uma pessoa para começar.':isLeader()?'Escolha um jogo. O convite continua o mesmo.':'Aguardando o líder escolher o jogo.');
 }
 function openRoom(name,roomCode='',saved=null){
-  stop(false);const run=generation;code=roomCode||saved?.code||'';attempt={name,roomCode:code,saved};notice();joinError();closeDialogs();text('room-code',code);text('leader-name','Preparando a sala…');$('roster').replaceChildren();$('retry').classList.add('hide');show('lobby');renderButtons();
+  stop(false);connectionError='';const run=generation;code=roomCode||saved?.code||'';attempt={name,roomCode:code,saved};notice();joinError();closeDialogs();text('room-code',code);text('leader-name','Preparando a sala…');$('roster').replaceChildren();$('retry').classList.add('hide');show('lobby');renderButtons();
   try{localStorage.setItem('prisma_player_name',name);}catch{}
   room=connectParty({name,roomCode,saved,
     onIdentity:value=>{if(run===generation)identity=value;},
     onRoom:value=>{if(run!==generation)return;code=value;text('room-code',value);history.replaceState(null,'',location.pathname+location.search+'#'+value);},
     onState:value=>{if(run!==generation)return;if(value.removed||value.phase==='closed'||identity&&value.players&&!value.players.some(player=>player.id===identity.id&&!player.left)){const old=code;stop(false);if(old)clearPartySession(old);code='';attempt=null;history.replaceState(null,'',location.pathname+location.search);closeDialogs();show('menu');notice('Sua participação nesta sala foi encerrada.',true);return;}model=value;launching=returning=false;render();},
-    onConnection:value=>{if(run!==generation)return;connected=value;if(value){notice();$('retry').classList.add('hide');}render();},
-    onStatus:value=>{if(run===generation)text('connection-status',value);},
-    onError:(message,details={})=>{if(run!==generation)return;launching=returning=false;if(details.fatal){const failed=attempt,returnToJoin=Boolean(failed?.roomCode&&!model),old=code;stop(false);if(old)clearPartySession(old);code='';attempt=null;history.replaceState(null,'',location.pathname+location.search);closeDialogs();text('connection-status','');$('retry').classList.add('hide');renderButtons();if(returnToJoin){openJoin();$('join-code').value=failed.roomCode;$('join-name').value=failed.name;joinError(message);return;}show('menu');}else{$('retry').classList.remove('hide');render();}notice(message,true);},
+    onConnection:value=>{if(run!==generation)return;connected=value;if(value){connectionRecovered();text('connection-status','');}else text('connection-status',connectionError?'':connectionStatusText('Reconectando…',{confirmed:Boolean(model)}));render();},
+    onStatus:value=>{if(run===generation)text('connection-status',connected?'':connectionStatusText(value,{confirmed:Boolean(model)}));},
+    onError:(message,details={})=>{if(run!==generation)return;text('connection-status','');connectionError=message;launching=returning=false;if(details.fatal){const failed=attempt,returnToJoin=Boolean(failed?.roomCode&&!model),old=code;stop(false);if(old)clearPartySession(old);code='';attempt=null;history.replaceState(null,'',location.pathname+location.search);closeDialogs();text('connection-status','');$('retry').classList.add('hide');renderButtons();if(returnToJoin){openJoin();$('join-code').value=failed.roomCode;$('join-name').value=failed.name;joinError(message);return;}show('menu');}else{$('retry').classList.remove('hide');render();}notice(message,true);},
     onSession:value=>{if(run===generation&&attempt)attempt.saved=value;}
   });renderButtons();
 }

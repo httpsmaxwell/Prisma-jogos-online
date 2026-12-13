@@ -1,3 +1,4 @@
+import {connectionStatusText} from '../prisma-connection.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -16,7 +17,7 @@ function fixture(){
   }
   const html=fs.readFileSync(new URL('./index.html',import.meta.url),'utf8');for(const match of html.matchAll(/id="([^"]+)"/g))nodes.set(match[1],new Element());
   const leaveButton=new Element(),main=new Element(),document={getElementById:id=>nodes.get(id),createElement:()=>new Element(),querySelector:()=>main,querySelectorAll:selector=>selector==='.leave'?[leaveButton]:[],documentElement:new Element(),addEventListener(){},hidden:false};
-  const context={document,PARTY_GAMES:games,getPartyGame:id=>games.find(game=>game.id===id),createLobbyPlayerColors,lobbyParticipantSummary,playerPresenceLabel:p=>p.online?'Conectado':'Ausente',preparePartyGame(model,identity){if(!model.current.participants.includes(identity.id))return null;return {src:'../'+games.find(game=>game.id===model.current.game).path+'#'+model.current.code};},bindPartyFrame(frame,options){mounts.push(options);return ()=>disposed++;},connectParty(options){callbacks.push(options);return {send:command=>{sent.push(command);return true;},close(){},resume(){},reconnect(){}};},readPartySession(){return null;},clearPartySession(){},location:{hash:'',origin:'http://localhost',pathname:'/turma/index.html',search:''},history:{replaceState(){}},localStorage:{getItem(){return '';},setItem(){}},navigator:{},window:{},matchMedia:()=>({matches:false}),addEventListener(){}};
+  const context={connectionStatusText,document,PARTY_GAMES:games,getPartyGame:id=>games.find(game=>game.id===id),createLobbyPlayerColors,lobbyParticipantSummary,playerPresenceLabel:p=>p.online?'Conectado':'Ausente',preparePartyGame(model,identity){if(!model.current.participants.includes(identity.id))return null;return {src:'../'+games.find(game=>game.id===model.current.game).path+'#'+model.current.code};},bindPartyFrame(frame,options){mounts.push(options);return ()=>disposed++;},connectParty(options){callbacks.push(options);return {send:command=>{sent.push(command);return true;},close(){},resume(){},reconnect(){}};},readPartySession(){return null;},clearPartySession(){},location:{hash:'',origin:'http://localhost',pathname:'/turma/index.html',search:''},history:{replaceState(){}},localStorage:{getItem(){return '';},setItem(){}},navigator:{},window:{},matchMedia:()=>({matches:false}),addEventListener(){}};
   const source=fs.readFileSync(new URL('./ui.mjs',import.meta.url),'utf8').replace(/^import .*;\r?\n/gm,'');
   const sandbox={...context,sent};vm.runInNewContext(source+`\nglobalThis.ui={set(value,self='a'){model=value;launching=returning=false;identity={id:self};code='turma-abc1234';connected=true;room={send:command=>{sent.push(command);return true},close(){}};render();},openRoom,render};`,sandbox);
   return {ui:sandbox.ui,nodes,sent,mounts,callbacks,leaveButton,get loads(){return loads;},get disposed(){return disposed;}};
@@ -62,7 +63,7 @@ test('creating a room has a visible connection status while buttons are blocked'
   assert.equal(f.nodes.get('lobby').classes.has('hide'),false);
   assert.match(f.nodes.get('room-status').textContent,/Conectando/);
   f.callbacks.at(-1).onStatus('Recuperando sua identificação…');
-  assert.match(f.nodes.get('connection-status').textContent,/identificação/);
+  assert.equal(f.nodes.get('connection-status').textContent,'Conectando à sala…');
 });
 
 test('one-person lobby has an explicit game picker guide instead of an empty value',()=>{

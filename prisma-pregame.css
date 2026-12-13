@@ -291,3 +291,10 @@ main > section:not(.prisma-pregame){animation:none}
 }
 
 .prisma-pregame .challenge-choice :is(label,p){font-size:.9rem;line-height:1.5}
+
+/* Estado de conexão discreto e erro legível, sem ocupar espaço quando vazio. */
+.prisma-feedback-status{box-sizing:border-box;max-width:100%;font-size:.875rem;line-height:1.5;overflow-wrap:anywhere}
+.prisma-feedback-status:not(.prisma-room-status){text-align:center;color:var(--muted)}
+.prisma-feedback-status.prisma-feedback-error:not(.prisma-room-status){padding:10px 12px;border:1px solid var(--p2);border-radius:12px;background:var(--card);color:var(--fg)}
+.prisma-feedback-status.prisma-room-status.prisma-feedback-error{border-color:var(--p2)}
+.prisma-feedback-status:empty:not(.prisma-room-status){display:none}

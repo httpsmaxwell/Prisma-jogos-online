@@ -51,6 +51,9 @@ Auditoria por jogo e comparação antes/depois em [auditoria das telas antes da 
 
 ## Conexão
 
+- Apresentação comum: Conectando à sala… antes do primeiro estado confirmado; Reconectando… Sua sala continua salva. somente após confirmação. Usar connectionStatusText apenas nas fases técnicas, preservando erros e avisos de partida. Indicador ocupado termina no erro/sucesso; espera por jogador não é carregamento.
+- Não apagar avisos de jogada ou penalidades ao recuperar conexão; limpar apenas a mensagem de conexão correspondente. Comparação em [auditoria de estados de conexão](auditoria-estados-conexao.md).
+
 - Entrada e retomada têm prazo total de 25 segundos. Abrir o canal de dados não basta: o primeiro estado da partida precisa chegar. Cada tentativa pode ter um prazo menor.
 - Ao vencer o prazo, encerrar tentativas pendentes e apresentar erro claro com nova tentativa disponível. Não permanecer em Conectando indefinidamente.
 - Retornar do aplicativo de convite tenta recuperar sinalização/canal; canal saudável não é recriado e partida não é reiniciada.

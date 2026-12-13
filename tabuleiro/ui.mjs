@@ -4,6 +4,7 @@ import {PEER_CONFIG} from './peer-config.mjs';
 import {createChessEngine} from './stockfish.mjs';
 import {connectTable} from '../blackjack/room.mjs';
 import {SUPABASE_CONFIG} from '../prisma-supabase-config.mjs';
+import {connectionStatusText} from '../prisma-connection.mjs';
 import {connectCloudBoard,readBoardCloudSession} from './supabase-room.mjs';
 import {normalizeTimeControl,createClock,remainingClock,settleClock,switchClock,timeoutResult} from './chess-clock.mjs';
 import {materialBalance,materialLabel} from './chess-material.mjs';
@@ -550,6 +551,7 @@ function connect(host, saved = null) {
 }
 
 function connectPersistent(host,saved=null) {
+  let roomConfirmed=false;
   cleanup();
   setInviteActions(false, 'Criando sala…');
   const target=host ? saved?.room || saved?.code || '' : saved?.room || saved?.code || $('code').value.trim().toLowerCase();
@@ -570,10 +572,11 @@ function connectPersistent(host,saved=null) {
     onRoom(code) {
       room=onlineSession.room=code;
       history.replaceState(history.state,'',location.pathname+location.search+'#'+code);
-      if(host) {$('online-setup').classList.add('hide');$('lobby-status').textContent='Conectando…';}
+      if(host) {$('online-setup').classList.add('hide');$('lobby-status').textContent='Conectando à sala…';}
     },
     onState(view) {
       if(view.removed) {setInviteActions(false,'Sala encerrada','error');connected.close();status('Você saiu desta sala. Volte ao menu para criar outra.');disconnected();return;}
+      roomConfirmed=true;
       const samePosition=cloudView?.roundId===view.roundId && cloudView?.moves?.length===view.moves?.length && cloudView?.phase===view.phase;
       cloudView=view;
       onlineSession.host=view.players[0]?.id===view.selfId;
@@ -591,7 +594,7 @@ function connectPersistent(host,saved=null) {
         $('room-code').textContent=room;
         const control=normalizeTimeControl(view.timeControl);
         $('lobby-info').textContent=name+(chess?(control.minutes?` · ${control.minutes} min${control.increment?' + '+control.increment+' s':''}`:' · Sem relógio'):'');
-        setInviteActions(Boolean(connected.connected));
+        setInviteActions(Boolean(connected.connected),connected.connected?'Sala pronta':connectionStatusText('Reconectando…',{confirmed:roomConfirmed}));
       }
       for(const signal of view.signals||[]) {
         if(signal?.id && !seenCloudSignals.has(signal.id)) {
@@ -614,14 +617,14 @@ function connectPersistent(host,saved=null) {
         setInviteActions(false,'Conexão indisponível','error');
         const retry=document.createElement('button');
         retry.type='button';retry.className='sec';retry.textContent='Tentar reconectar';
-        retry.onclick=()=>{retry.disabled=true;setInviteActions(false,'Reconectando…');connected.resume();};
+        retry.onclick=()=>{retry.disabled=true;setInviteActions(false,connectionStatusText('Reconectando…',{confirmed:roomConfirmed}));connected.resume();};
         $('lobby-status-join').append(' ',retry);
       }
     },
     onRecovered(){status('');},
     onConnection(value) {
       if(chess && !value && !lost) clockFrozenAt = clockTime();
-      setInviteActions(Boolean(value&&cloudView&&!cloudView.removed));
+      setInviteActions(Boolean(value&&cloudView&&!cloudView.removed),value&&cloudView&&!cloudView.removed?'Sala pronta':connectionStatusText('Reconectando…',{confirmed:roomConfirmed}));
       if(cloudView?.position && mode==='online') {lost=!value||cloudView.players.some(player=>player.id!==cloudView.selfId&&(!player.online||player.left));render();}
     },
   });

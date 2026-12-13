@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import {createHangman} from './game.mjs';
-import {playerPresenceLabel} from '../prisma-connection.mjs';
+import {playerPresenceLabel,connectionStatusText} from '../prisma-connection.mjs';
 import {createLobbyPlayerColors,lobbyParticipantSummary} from '../prisma-lobby-players.mjs';
 function fixture(){
  let clock=0,id=0;const timers=new Map(),nodes=new Map();
@@ -14,7 +14,7 @@ function fixture(){
  for(const [,key]of fs.readFileSync(new URL('./index.html',import.meta.url),'utf8').matchAll(/id="([^"]+)"/g))nodes.set(key,new Node());
  const main=new Node(),body=new Node(),document={hidden:false,body,getElementById:key=>nodes.get(key),createElement:()=>new Node(),querySelector:()=>main,querySelectorAll:()=>[]};
  const keys=new Map('ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map(letter=>[letter,new Node()]));
- const ctx={createHangman,playerPresenceLabel,createLobbyPlayerColors,lobbyParticipantSummary,requiresPeer:false,document,keys,window:{Peer:class{}},crypto,location:{origin:'http://localhost',pathname:'/forca/',search:''},history:{},setTimeout:(fn,ms)=>{const key=++id;timers.set(key,{fn,at:clock+ms});return key;},clearTimeout:key=>timers.delete(key)};
+ const ctx={connectionStatusText,createHangman,playerPresenceLabel,createLobbyPlayerColors,lobbyParticipantSummary,requiresPeer:false,document,keys,window:{Peer:class{}},crypto,location:{origin:'http://localhost',pathname:'/forca/',search:''},history:{},setTimeout:(fn,ms)=>{const key=++id;timers.set(key,{fn,at:clock+ms});return key;},clearTimeout:key=>timers.delete(key)};
  const allSource=fs.readFileSync(new URL('./ui.mjs',import.meta.url),'utf8');
  const resultEvents=allSource.slice(allSource.indexOf("$('see-word').onclick="),allSource.indexOf("document.querySelectorAll('.leave')"));
  const source=allSource.replace(/^import .*;\r?\n/gm,'').split('const keys=new Map();')[0];

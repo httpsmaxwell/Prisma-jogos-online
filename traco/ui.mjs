@@ -1,4 +1,4 @@
-import {playerPresenceLabel} from '../prisma-connection.mjs';
+import {playerPresenceLabel,connectionStatusText} from '../prisma-connection.mjs';
 import {createLobbyPlayerColors,lobbyParticipantSummary} from '../prisma-lobby-players.mjs';
 import {connectTrace,readTraceSession,clearTraceSession} from './online.mjs';
 
@@ -8,6 +8,7 @@ const setText=(id,value)=>{const node=$(id),text=String(value??'');if(node.textC
 const screens=['menu','setup','join','lobby','game'];
 const colorPlayer=createLobbyPlayerColors();
 const validCode=value=>/^traco-[a-z0-9]{7}$/.test(value||'');
+let connectionError='';
 let room=null,model=null,identity=null,code='',connected=false,generation=0,attempt=null,pendingConfig=null,configSent=false;
 let serverOffset=0,shownResult='',screen='menu',drawRound='',choiceKey='',chatKey='',scoreKey='';
 let color='#232321',eraser=false,pointer=null,active=null,pending=[],deferredAction=null,lastFlush=0;
@@ -24,6 +25,7 @@ const ended=()=>['result','finished'].includes(model?.phase);
 const canDraw=()=>connected&&isArtist()&&model?.phase==='drawing'&&now()<model.deadline&&!deferredAction;
 const nameOf=id=>model?.players.find(player=>player.id===id)?.name||'Jogador';
 const signature=stroke=>JSON.stringify(stroke);
+function connectionRecovered(){if(connectionError&&$('notice').textContent===connectionError)notice();connectionError='';if(connected)$('retry').classList.add('hide');}
 function notice(message='',error=false){setText('notice',message);$('notice').classList.toggle('hide',!message);$('notice').classList.toggle('error',error);}
 function show(id){screen=id;screens.forEach(name=>$(name).classList.toggle('hide',name!==id));document.querySelector('main').classList.toggle('playing',id==='game');}
 function saveName(name){try{localStorage.setItem('prisma_player_name',name);}catch{}}
@@ -43,7 +45,7 @@ function configureIfNeeded(){
   configSent=command('configure',{config:pendingConfig});
 }
 function openRoom(name,roomCode='',saved=null,config=null){
-  stopSession(false);const run=generation;code=roomCode||saved?.code||'';attempt={name,roomCode:code,saved,config};pendingConfig=config;
+  stopSession(false);connectionError='';const run=generation;code=roomCode||saved?.code||'';attempt={name,roomCode:code,saved,config};pendingConfig=config;
   setText('room-code',code);setText('leader-name','Preparando a sala…');setText('roster-title','Quem já chegou');$('roster').replaceChildren();setText('invite-feedback','');$('retry').classList.add('hide');notice();show('lobby');paintButtons();saveName(name);
   room=connectTrace({name,roomCode,saved,
     onIdentity:value=>{if(run===generation)identity=value;},
@@ -55,11 +57,11 @@ function openRoom(name,roomCode='',saved=null,config=null){
       if(pendingConfig&&Object.keys(pendingConfig).every(key=>value.config[key]===pendingConfig[key])){pendingConfig=null;configSent=false;}
       reconcileDrawing();render();configureIfNeeded();
     },
-    onConnection:value=>{if(run!==generation)return;connected=value;if(value){notice();$('retry').classList.add('hide');}else{endStroke();clearLiveDrawing();}paintButtons();if(model)render();configureIfNeeded();},
+    onConnection:value=>{if(run!==generation)return;connected=value;if(value){connectionRecovered();setText('connection-status','');}else{setText('connection-status',connectionError?'':connectionStatusText('Reconectando…',{confirmed:Boolean(model)}));endStroke();clearLiveDrawing();}paintButtons();if(model)render();configureIfNeeded();},
     onDrawing:frame=>{if(run===generation)receiveDrawing(frame);},
-    onStatus:value=>{if(run===generation)setText('connection-status',value);},
-    onError:(message,details={})=>{if(run!==generation)return;if(details.fatal===true){const previous=code;stopSession(false);if(previous)clearTraceSession(previous);code='';attempt=null;history.replaceState(null,'',location.pathname+location.search);closeDialogs();paintButtons();show('menu');$('retry').classList.add('hide');setText('connection-status','');notice(message,true);return;}notice(message,true);$('retry').classList.remove('hide');if(pendingConfig)configSent=false;if(/traço|quadro atingiu|rodada mudou/i.test(String(message))){pending=[];active=null;pointer=null;deferredAction=null;paintDrawing();}},
-    onRecovered:()=>{if(run!==generation)return;notice();$('retry').classList.add('hide');for(const item of pending)item.sent=false;},
+    onStatus:value=>{if(run===generation)setText('connection-status',connected?'':connectionStatusText(value,{confirmed:Boolean(model)}));},
+    onError:(message,details={})=>{if(run!==generation)return;setText('connection-status','');connectionError=message;if(details.fatal===true){const previous=code;stopSession(false);if(previous)clearTraceSession(previous);code='';attempt=null;history.replaceState(null,'',location.pathname+location.search);closeDialogs();paintButtons();show('menu');$('retry').classList.add('hide');setText('connection-status','');notice(message,true);return;}notice(message,true);$('retry').classList.remove('hide');if(pendingConfig)configSent=false;if(/traço|quadro atingiu|rodada mudou/i.test(String(message))){pending=[];active=null;pointer=null;deferredAction=null;paintDrawing();}},
+    onRecovered:()=>{if(run!==generation)return;connectionRecovered();for(const item of pending)item.sent=false;},
     onSession:record=>{if(run===generation&&attempt)attempt.saved=record;}
   });
 }
@@ -101,7 +103,7 @@ function paintButtons(){
   $('create-button').disabled=$('join-button').disabled=Boolean(room&&!model&&!connected);
   const players=model?.players.filter(player=>player.online&&!player.left)||[];
   $('start').disabled=!ready||!isLeader()||model?.phase!=='lobby'||players.length<2||Boolean(pendingConfig);
-  setText('room-status',ready?'Sala pronta':room?'Conectando…':'Não conectado');$('room-status').dataset.state=ready?'ready':room?'connecting':'error';
+  setText('room-status',ready?'Sala pronta':connectionError?'Não conectado':model?'Reconectando…':'Conectando…');$('room-status').dataset.state=ready?'ready':connectionError?'error':'connecting';
 }
 function renderLobby(){
   if(!$('exit-dialog').open)closeDialogs();show('lobby');setText('leader-name',nameOf(model.leaderId)+(isLeader()?' · você é o líder':' · líder da sala'));
@@ -112,7 +114,7 @@ function renderLobby(){
     if(player.id===model.leaderId)info.append(make('small','player-leader','Líder da sala'));row.append(avatar,info);return row;
   }));
   const online=players.filter(player=>player.online).length;
-  setText('start-hint',!connected?'Reconectando à sala…':pendingConfig?'Salvando configuração…':online<2?'Convide mais uma pessoa para iniciar.':isLeader()?'Todos chegaram. Inicie quando quiser.':'Aguardando o líder iniciar.');
+  setText('start-hint',!connected?(connectionError?'Confira a conexão e tente novamente.':connectionStatusText('Reconectando…',{confirmed:Boolean(model)})):pendingConfig?'Salvando configuração…':online<2?'Convide mais uma pessoa para iniciar.':isLeader()?'Todos chegaram. Inicie quando quiser.':'Aguardando o líder iniciar.');
   setText('rules-summary',model.config.rounds+' rodada(s) · '+model.config.turnSeconds+' segundos por desenho · '+({easy:'Fácil',medium:'Médio',hard:'Difícil'}[model.config.difficulty]||'Médio'));
 }
 function renderChoices(){
@@ -155,7 +157,7 @@ function render(){
   setText('canvas-message',model.phase==='choosing'?'Aguardando a escolha da palavra…':'');
   $('guess').disabled=$('guess-button').disabled=!connected||model.phase!=='drawing'||artist||correct||now()>=model.deadline;
   $('guess-form').classList.toggle('hide',artist||finished);
-  setText('guess-hint',correct?'Você acertou! Aguarde o próximo desenho.':!connected?'Reconectando. Sua partida está salva.':artist?'Desenhe sem escrever a palavra.':'Quanto antes acertar, mais pontos você ganha.');
+  setText('guess-hint',correct?'Você acertou! Aguarde o próximo desenho.':!connected?connectionStatusText('Reconectando…',{confirmed:Boolean(model)}):artist?'Desenhe sem escrever a palavra.':'Quanto antes acertar, mais pontos você ganha.');
   for(const id of ['undo','clear','eraser','brush-width'])$(id).disabled=!canDraw();
   $('see-result').classList.toggle('hide',!finished);if(finished)renderResult();else if($('result-dialog').open)$('result-dialog').close();
   paintClock();paintDrawing();paintDrawingFeedback();

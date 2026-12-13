@@ -4,6 +4,13 @@ export function playerPresenceLabel(player) {
   return player?.left ? 'Saiu da partida' : player?.online === false ? 'Ausente temporariamente' : 'Conectado';
 }
 
+// Normaliza apenas fases técnicas conhecidas; erros e avisos de jogo não são reescritos.
+export function connectionStatusText(message, {confirmed = false} = {}) {
+  const text = String(message ?? '');
+  const pending = /^(?:Conectando(?:\b|…|\.)|Reconectando(?:\b|…|\.)|Criando sala|Registrando sala|Entrando na sala|Preparando a conexão|Recuperando (?:sua identificação|a identificação|a sala|sua sala|sala|a turma)|Restaurando (?:sua sala|a sala)|Tentando novamente)/iu;
+  return pending.test(text.trim()) ? (confirmed ? 'Reconectando… Sua sala continua salva.' : 'Conectando à sala…') : text;
+}
+
 export function withConnectionFeedback(options, {
   document: page = globalThis.document,
   schedule = setTimeout, cancel = clearTimeout, graceMs = 8000,

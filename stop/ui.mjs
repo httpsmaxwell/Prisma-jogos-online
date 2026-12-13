@@ -1,4 +1,4 @@
-import {playerPresenceLabel} from '../prisma-connection.mjs';
+import {playerPresenceLabel,connectionStatusText} from '../prisma-connection.mjs';
 import {createLobbyPlayerColors,lobbyParticipantSummary} from '../prisma-lobby-players.mjs';
 const colorLobbyPlayer=createLobbyPlayerColors();
 const lobbyPresence=playerPresenceLabel;
@@ -150,8 +150,8 @@ function connectionRecovered(){
 function setConnection(value) {
   connected = Boolean(value);
   $('retry').classList.toggle('hide',connected || !room);
-  lobbyStatus(connected?'Sala pronta':'Reconectando…',connected?'ready':'connecting');
-  const recovery=model?.phase==='drawing'?'Reconectando com a turma… O sorteio será preservado.':model?.phase==='finished'?'Reconectando à sala… O resultado está preservado. Aguarde para preparar a revanche.':model?.phase==='review'?'Reconectando com a turma… A revisão continua aberta.':model?.phase==='writing'?'Reconectando com a turma… O cronômetro continua correndo.':'Reconectando com a turma… Mantenha esta tela aberta.';
+  lobbyStatus(connected?'Sala pronta':connectionNotice?'Não conectado':model?'Reconectando…':'Conectando…',connected?'ready':connectionNotice?'error':'connecting');
+  const recovery=connectionNotice?'':connectionStatusText('Reconectando…',{confirmed:Boolean(model)});
   text('connection-status',!room ? '' : connected ? '' : recovery);
   $('copy-link').disabled = !code || !connected;
   $('share-link').disabled=$('copy-code').disabled=!code || !connected;
@@ -174,7 +174,7 @@ function connect(name,roomCode = '',saved = null) {
   connecting=true;connected=false;
   const generation=++sessionGeneration;
   show('lobby');
-  lobbyStatus('Conectando…','connecting');text('invite-feedback','');text('leader-name','Preparando a sala…');text('roster-title','Quem já chegou');$('roster').replaceChildren();text('room-event','');text('connection-status','Preparando a conexão…');text('room-code',code);
+  lobbyStatus('Conectando…','connecting');text('invite-feedback','');text('leader-name','Preparando a sala…');text('roster-title','Quem já chegou');$('roster').replaceChildren();text('room-event','');text('connection-status','Conectando à sala…');text('room-code',code);
   $('copy-link').disabled=$('share-link').disabled=$('copy-code').disabled=true;
   const current = connectStop({
     Peer:window.Peer,roomCode,name,saved,
@@ -197,10 +197,10 @@ function connect(name,roomCode = '',saved = null) {
       if(generation!==sessionGeneration)return;
       leaveSession(false);lastAttempt=null;show('menu');notice(message,true);
     },
-    onStatus(message) { if(generation===sessionGeneration) {reconnectNotice=message;text('connection-status',connected && !message.startsWith('Um jogador')?'':message);} },
+    onStatus(message) { if(generation===sessionGeneration) {reconnectNotice=message;text('connection-status',connected && !message.startsWith('Um jogador')?'':connectionStatusText(message,{confirmed:Boolean(model)}));} },
     onError(message) {
       if(generation!==sessionGeneration)return;
-      connectionNotice=message;connecting=false;savingConfig=null;lobbyStatus(connected?'Sala pronta':'Não conectado',connected?'ready':'error');notice(message,true);$('create-button').disabled=$('join-button').disabled=false;
+      connectionNotice=message;text('connection-status','');connecting=false;savingConfig=null;lobbyStatus(connected?'Sala pronta':'Não conectado',connected?'ready':'error');notice(message,true);$('create-button').disabled=$('join-button').disabled=false;
       renderButtons();
       $('retry').classList.toggle('hide',!room);
     },

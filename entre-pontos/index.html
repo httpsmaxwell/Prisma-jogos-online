@@ -358,6 +358,7 @@ html{overflow-x:clip}
 
 <script type="module">
 import {SUPABASE_CONFIG} from '../prisma-supabase-config.mjs';
+import {connectionStatusText} from '../prisma-connection.mjs';
 import {connectCloudDuel,readCloudSession} from './cloud-room.mjs';
 const $ = id => document.getElementById(id);
 const cv = $('cv'), ctx = cv.getContext('2d');
@@ -1129,6 +1130,7 @@ function setInviteActions(ready) {
 }
 
 function connectPersistent(guest,restoring=null){
+  let roomConfirmed=false;
   const cd=restoring?.code||(guest?($('invite-code').value||code||'').trim().toLowerCase():'');
   const name=(restoring?.name||(guest?$('invite-name').value:$('n1').value)||'').trim().slice(0,20);
   if(guest&&!/^pontinhos-[a-z0-9]{7}$/.test(cd)){$('invite-status').textContent='Confira o código da sala.';return;}
@@ -1143,8 +1145,9 @@ function connectPersistent(guest,restoring=null){
     onRoom(id){code=id;activeRoom.code=id;$('lobby-code').textContent=id;try{history.replaceState(history.state,'','#'+id);}catch{}},
     onSession(record){activeRoom={...activeRoom,...record};hostRoom.save(activeRoom);},
     onStatus(message){
-      if (guest) $('invite-status').textContent=message;
-      else if (message) $('lobby-status').textContent='Conectando…';
+      const text=connectionStatusText(message,{confirmed:roomConfirmed});
+      if (guest) $('invite-status').textContent=text;
+      else if (text) $('lobby-status').textContent=text;
     },
     onError(message){awaitingSync=false;pendingMove=null;stopAutoFill();$('join-btn').disabled=false;if (guest) $('invite-status').textContent=message;
       else if ($('screen-lobby').classList.contains('hide') === false) {
@@ -1152,7 +1155,7 @@ function connectPersistent(guest,restoring=null){
         $('lobby-status').dataset.state='error';
         const retry=document.createElement('button');
         retry.type='button';retry.className='sec';retry.textContent='Tentar reconectar';
-        retry.onclick=()=>{retry.disabled=true;conn?.resume();};
+        retry.onclick=()=>{retry.disabled=true;$('lobby-status').textContent=connectionStatusText('Reconectando…',{confirmed:roomConfirmed});$('lobby-status').dataset.state='pending';conn?.resume();};
         $('lobby-feedback').replaceChildren(message, ' ', retry);
       }
       if(H){ui();$('msg').textContent=message;}},
@@ -1160,11 +1163,12 @@ function connectPersistent(guest,restoring=null){
     onConnection(value){
       if (!guest) {
         setInviteActions(value);
-        $('lobby-status').textContent=value?'Sala pronta':'Reconectando…';
+        $('lobby-status').textContent=value?'Sala pronta':connectionStatusText('Reconectando…',{confirmed:roomConfirmed});
       }
       window.PrismaParty?.connection(value?'connected':'reconnecting');if(H&&online)ui();},
     onSignal(message){if(window.PrismaEmoji?.handleMessage(message))return;window.PrismaParty?.receive(message);},
     onState(v){
+      roomConfirmed=!v.removed&&v.phase!=='closed';
       me=v.slot;activeRoom.guest=me===1;
       if(v.phase==='closed'||v.removed){setInviteActions(false);hostRoom.clear();roomReturn.clear();conn?.close();room=null;stopAutoFill();if(H){ui();$('msg').textContent='Seu amigo saiu da sala. Crie uma nova partida.';}return;}
       if(v.phase==='lobby'){$('lobby-status').textContent='Sala pronta';return;}

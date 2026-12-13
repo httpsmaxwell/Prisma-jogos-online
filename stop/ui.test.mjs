@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import {createStopVisibility} from './visibility.mjs';
-import {playerPresenceLabel} from '../prisma-connection.mjs';
+import {playerPresenceLabel,connectionStatusText} from '../prisma-connection.mjs';
 import {createLobbyPlayerColors,lobbyParticipantSummary} from '../prisma-lobby-players.mjs';
 
 function fixture() {
@@ -32,7 +32,7 @@ function fixture() {
   document.body=new Element('body');document.createElement=tag=>new Element(tag);document.getElementById=id=>nodes.get(id);
   const leaveButton=new Element('button');document.querySelectorAll=selector=>selector==='.leave-room'?[leaveButton]:[];document.querySelector=()=>document.body;
   const code=fs.readFileSync(new URL('./ui.mjs',import.meta.url),'utf8').replace(/^import .*;\r?\n/gm,'').split("document.querySelectorAll('.theme-toggle')")[0];
-  const context={trackNavigation(){},clearStopSession(){},history:{replaceState(){},state:null},location:{pathname:'/stop/',search:''},playerPresenceLabel,createLobbyPlayerColors,lobbyParticipantSummary,document,window:{},crypto:globalThis.crypto,createStopVisibility,Date:class extends Date {static now(){return clock;}},sessionStorage:{getItem:k=>saved.get(k)||null,setItem:(k,v)=>saved.set(k,v),removeItem:k=>saved.delete(k)},setTimeout:(fn,ms)=>{const id=++nextTimer;timers.set(id,{fn,at:clock+ms});return id;},clearTimeout:id=>timers.delete(id)};
+  const context={connectionStatusText,trackNavigation(){},clearStopSession(){},history:{replaceState(){},state:null},location:{pathname:'/stop/',search:''},playerPresenceLabel,createLobbyPlayerColors,lobbyParticipantSummary,document,window:{},crypto:globalThis.crypto,createStopVisibility,Date:class extends Date {static now(){return clock;}},sessionStorage:{getItem:k=>saved.get(k)||null,setItem:(k,v)=>saved.set(k,v),removeItem:k=>saved.delete(k)},setTimeout:(fn,ms)=>{const id=++nextTimer;timers.set(id,{fn,at:clock+ms});return id;},clearTimeout:id=>timers.delete(id)};
   const binding=fs.readFileSync(new URL('./ui.mjs',import.meta.url),'utf8').match(/document\.querySelectorAll\('\.leave-room'\)[\s\S]*?\n\}\);/)[0];
   vm.runInNewContext(code+'\n'+binding+`\nglobalThis.ui={seed(v,c=true){model=v;identity={id:'me'};code='stop-abc1234';connected=c;room={send:command=>{globalThis.sent.push(structuredClone(command));return true;},close(){globalThis.sent.push({type:'closed'});}};},connectionRecovered,notice,failConnection(message){connectionNotice=message;notice(message,true);},renderDraw,updateDrawControls,get drawTimer(){return drawTimer;},leaveSession,reconcileOwn,renderFields,updateClock,renderButtons,renderFinal,flush,recordOuting,returned,get draft(){return draft;},get audits(){return pendingAudits;}};`,Object.assign(context,{sent,structuredClone}));
   function tick(ms){const end=clock+ms;for(;;){const item=[...timers].filter(([,t])=>t.at<=end).sort((a,b)=>a[1].at-b[1].at)[0];if(!item)break;clock=item[1].at;timers.delete(item[0]);item[1].fn();}clock=end;}

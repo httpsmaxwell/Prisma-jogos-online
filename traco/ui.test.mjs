@@ -1,3 +1,4 @@
+import {connectionStatusText} from '../prisma-connection.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -14,7 +15,7 @@ function fixture(){
  }
  const html=fs.readFileSync(new URL('./index.html',import.meta.url),'utf8');for(const match of html.matchAll(/id="([^"]+)"/g))nodes.set(match[1],new Element());nodes.get('brush-width').value='5';
  const root=new Element(),document={getElementById:id=>nodes.get(id),createElement:()=>new Element(),querySelector:()=>root,querySelectorAll:()=>[],documentElement:new Element(),hidden:false,addEventListener(){}};
- const context={document,createLobbyPlayerColors,lobbyParticipantSummary,playerPresenceLabel:p=>p.online?'Conectado':'Ausente',connectTrace(){},readTraceSession(){return null},clearTraceSession(){},crypto,window:{devicePixelRatio:1},location:{hash:'',pathname:'/traco/',origin:'http://localhost',search:''},history:{replaceState(){}},localStorage:{getItem(){return ''},setItem(){}},navigator:{},addEventListener(){},setInterval(){},Date:class extends Date{static now(){return clock;}},matchMedia:()=>({matches:false})};
+ const context={connectionStatusText,document,createLobbyPlayerColors,lobbyParticipantSummary,playerPresenceLabel:p=>p.online?'Conectado':'Ausente',connectTrace(){},readTraceSession(){return null},clearTraceSession(){},crypto,window:{devicePixelRatio:1},location:{hash:'',pathname:'/traco/',origin:'http://localhost',search:''},history:{replaceState(){}},localStorage:{getItem(){return ''},setItem(){}},navigator:{},addEventListener(){},setInterval(){},Date:class extends Date{static now(){return clock;}},matchMedia:()=>({matches:false})};
  const source=fs.readFileSync(new URL('./ui.mjs',import.meta.url),'utf8').replace(/^import .*;\r?\n/gm,'');
  const sandbox={...context,sent,previews};
  vm.runInNewContext(source+`\nglobalThis.ui={set(view,self='a'){model=view;identity={id:self};connected=true;code='traco-abc1234';room={send:packet=>{sent.push(packet);return true},previewDrawing:frame=>{previews.push(frame);return true}};serverOffset=0;reconcileDrawing();render();},add(stroke){pending.push({stroke,sent:false});},flush,flushPreview,receiveDrawing,reconcileDrawing,renderChoices,get drawingAllowed(){return canDraw();},get pending(){return pending;},get remote(){return [...remoteDrawing.values()];},get view(){return model;},disconnect(){connected=false;clearLiveDrawing();renderChoices();},connect(){connected=true;renderChoices();}};`,sandbox);
