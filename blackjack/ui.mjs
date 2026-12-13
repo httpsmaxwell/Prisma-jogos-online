@@ -1,7 +1,7 @@
 import {SUPABASE_CONFIG} from '../prisma-supabase-config.mjs';
 import {connectionStatusText} from '../prisma-connection.mjs';
 import {connectCloudTable,readCloudSession} from './cloud-client.mjs';
-let cloud=null,cloudPeer=true;
+let cloud=null,cloudPeer=true,rematchPlayers=null;
 import {createMatch, handValue, SUITS} from './game.mjs';
 import {connectTable, roomCode} from './room.mjs';
 import {play, buzz, confetti, stopConfetti, soundOn, toggleSound} from './fx.mjs';
@@ -238,7 +238,7 @@ function render() {
   $('again').hidden = !state.done || connectionLost;
   $('again').disabled = awaiting;
   window.PrismaMatch?.update({mode:mode === 'solo' ? 'ai' : mode,outcome:mode === 'solo' ? ({win:'win',loss:'loss',tie:'draw'}[state.players[0].result]) : state.duelWinner === null ? 'draw' : mode === 'local' ? 'local' : state.duelWinner === seat ? 'win' : 'loss',historyId:(mode === 'online' ? savedOnline?.code : historySeries)+':'+state.version,party:mode === 'online' ? {host:seat === 0,connected:Boolean(table?.open) && !connectionLost,round:code+':'+state.version,name:state.players[seat].name,send:packet=>table?.send(packet) ?? false} : null,
-    immediateResult:true,message:'table-status',end:'end-bar',again:'again',key:String(state.version),over:state.done && !revealing,
+    rematchPlayers:mode==='online'?rematchPlayers:null,immediateResult:true,message:'table-status',end:'end-bar',again:'again',key:String(state.version),over:state.done && !revealing,
     lost:connectionLost,turnLabel:state.done || connectionLost || paused || awaiting ? '' : '▶ '+(state.players[state.turn]?.name || 'Dealer'),
     result:message,score:'Série: '+wins[0]+' × '+wins[1],online:mode === 'online' && !connectionLost,host:seat === 0,
     send:packet=>{if(connectionLost || !table)return false;table.send(packet);return true;},restart:()=>action('again')});
@@ -512,7 +512,7 @@ function connectPersistent(asHost,restore=null){
     onStatus(message){status(connectionStatusText(message,{confirmed:roomConfirmed}));},onRecovered(){status('');},
     onError(text){if(asHost && !state)setRoomStatus('Sala indisponível', 'error');status(text);awaiting=false;$('room-action').disabled=false;if(state)render();},
     onConnection(ok){if(asHost&&!state)setRoomStatus(ok?'Sala pronta':connectionStatusText('Reconectando…',{confirmed:roomConfirmed}),ok?'ready':'pending');connectionLost=!ok||!cloudPeer;window.PrismaParty?.connection(ok?'connected':'reconnecting');if(state)render();},
-    onState(v){if(v.removed){goMenu();return;}roomConfirmed=true;seat=v.seat;savedOnline.guest=seat!==0;cloudPeer=!v.players[1-seat]||(!v.players[1-seat].left&&v.players[1-seat].online);connectionLost=!cloudPeer;
+    onState(v){rematchPlayers=(v.players||[]).map((player,index)=>({...player,self:index===v.seat,accepted:(v.ready||[]).includes(player.id)}));if(v.removed){goMenu();return;}roomConfirmed=true;seat=v.seat;savedOnline.guest=seat!==0;cloudPeer=!v.players[1-seat]||(!v.players[1-seat].left&&v.players[1-seat].online);connectionLost=!cloudPeer;
       if(!v.snapshot)return;showState(v.snapshot);wins=v.wins.slice();renderScore();$('room-action').disabled=false;},
     onMessage(packet){if(window.PrismaEmoji?.handleMessage(packet))return;if(window.PrismaParty?.receive(packet))return;window.PrismaMatch?.receive(packet);}
   });

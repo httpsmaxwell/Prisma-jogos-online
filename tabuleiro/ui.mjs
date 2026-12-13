@@ -192,6 +192,7 @@ function render() {
   $('again').textContent = mode === 'online' ? (wantMine ? 'Aguardando adversário...' : wantTheirs ? 'Aceitar revanche' : 'Pedir revanche') : 'Jogar novamente';
   $('again').disabled = wantMine;
   window.PrismaMatch?.update({mode,outcome:finished === 0 ? 'draw' : mode === 'local' ? 'local' : finished === own ? 'win' : 'loss',historyId:mode === 'online' ? room+':'+roundId : undefined,party:mode === 'online' ? {host:onlineSession.host,connected:Boolean(conn?.open) && !lost,round:room+':'+roundId,name:onlineNames.mine,send:packet=>conn?.send(packet) ?? false} : null,
+    rematchPlayers:mode==='online'?[{name:onlineNames.mine||'Você',self:true,accepted:wantMine,online:!lost},{name:onlineNames.theirs||'Seu amigo',accepted:wantTheirs,online:!lost,left:Boolean(cloudView?.players.some(player=>player.id!==cloudView.selfId&&player.left))}]:null,
     message:'message',end:'end-bar',over:finished !== null,
     lost,turnLabel:finished !== null || lost || mode === 'online' && cloudConnection?.pause?.active ? '' : '▶ '+label(rules.turn()),
     result:finished === 0 ? 'Empate' : label(finished)+' venceram',score:'Série: '+score[0]+' × '+score[1]});

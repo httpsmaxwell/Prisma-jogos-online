@@ -39,6 +39,11 @@ function clearLiveDrawing(){liveQueue.clear();remoteDrawing.clear();remoteSequen
 function discardDrawing(){pointer=null;active=null;pending=[];deferredAction=null;lastFlush=0;clearLiveDrawing();}
 function stopSession(leave=false){generation++;room?.close({leave});room=null;connected=false;model=null;identity=null;pendingConfig=null;configSent=false;pendingGuesses=null;discardDrawing();drawRound='';shownResult='';choiceKey=chatKey=scoreKey='';}
 function exit(){const previous=code;stopSession(true);if(previous)clearTraceSession(previous);code='';attempt=null;closeDialogs();history.replaceState(null,'',location.pathname+location.search);notice();setText('connection-status','');$('retry').classList.add('hide');paintButtons();show('menu');}
+function chooseAnotherGame(event){
+  if(event.defaultPrevented||event.button>0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+  event.preventDefault();if(model?.phase!=='finished')return;
+  const target=event.currentTarget.href;exit();location.href=target;
+}
 function configureIfNeeded(){
   if(!pendingConfig||configSent||!connected||!isLeader()||model?.phase!=='lobby')return;
   const matches=Object.keys(pendingConfig).every(key=>model.config[key]===pendingConfig[key]);
@@ -142,9 +147,10 @@ function renderChat(){
 function renderResult(){
   const key=model.matchId+':'+model.roundId+':'+model.phase;
   const winners=(model.ranking||[]).filter(player=>player.rank===1);
-  setText('result-title',model.phase==='finished'?(winners.length===1?winners[0].name+' venceu!':'Empate no primeiro lugar'):'Fim do desenho');setText('result-word',model.word?'A palavra era '+model.word:'');
+  setText('result-title',model.phase==='finished'?(winners.length===1?winners[0].name+' venceu!':winners.length?'Empate no primeiro lugar':'Partida encerrada'):'Fim do desenho');setText('result-word',(model.outcome==='artist-left'?'Quem desenhava saiu. ':'')+(model.word?'A palavra era '+model.word:''));
   $('ranking').replaceChildren(...(model.ranking||[]).map(player=>{const row=make('li');row.append(make('span','',player.rank+'º'),make('span','name',player.name),make('strong','',player.score+' pts'));return row;}));
   setText('next',model.phase==='finished'?'Jogar novamente':'Próximo desenho');$('next').disabled=!connected||!isLeader();setText('next-hint',!connected?'Reconectando… Aguarde para continuar.':!isLeader()?'Aguarde o líder continuar.':model.phase==='finished'?'Comece outra partida.':'Continue quando a turma terminar de conferir.');$('see-result').classList.remove('hide');
+  $('result-home').hidden=model.phase!=='finished';
   if(shownResult===key)return;shownResult=key;if(!document.hidden&&!$('exit-dialog').open)$('result-dialog').showModal();
 }
 function reconcileGuesses(){
@@ -254,6 +260,7 @@ $('guess-form').onsubmit=event=>{
 };
 $('next').onclick=()=>{if($('next').disabled)return;const type=model.phase==='finished'?'rematch':'next';if(command(type))$('next').disabled=true;};
 $('see-drawing').onclick=()=>$('result-dialog').close();$('see-result').onclick=()=>{if(ended())$('result-dialog').showModal();};
+$('result-home').onclick=chooseAnotherGame;
 for(const button of document.querySelectorAll('.leave'))button.onclick=()=>{if(model&&(!['lobby','finished'].includes(model.phase)||(model.phase==='lobby'&&model.players.filter(player=>!player.left).length>1))){endStroke();$('exit-dialog').showModal();}else exit();};
 $('confirm-exit').onclick=exit;$('cancel-exit').onclick=()=>$('exit-dialog').close();
 $('retry').onclick=()=>{if(room)room.reconnect();else if(attempt)openRoom(attempt.name,attempt.roomCode,attempt.saved,attempt.config);};

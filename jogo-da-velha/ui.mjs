@@ -131,6 +131,7 @@ function render(animatedCell = null) {
   $('again').disabled = waiting;
   $('again').textContent = waiting ? 'Aguardando adversário...' : mode === 'online' && ready[session.guest ? 0 : 1] ? 'Aceitar revanche' : mode === 'online' ? 'Pedir revanche' : 'Jogar novamente';
   window.PrismaMatch?.update({mode:mode === 'solo' ? 'ai' : mode,outcome:!winner ? 'draw' : mode === 'local' ? 'local' : winner === perspective ? 'win' : 'loss',historyId:(mode === 'online' ? session?.code : series.historySeries)+':'+series.round,party:mode === 'online' ? {host:!session.guest,connected:Boolean(connection?.open) && !lost,round:session.code+':'+series.round,name:series.names[perspective],send:packet=>connection?.send(packet) ?? false} : null,
+    rematchPlayers:mode==='online'?[{name:series.names[perspective],self:true,accepted:ready[session.guest?1:0],online:!lost},{name:series.names[other(perspective)],accepted:ready[session.guest?0:1],online:!lost}]:null,
     message:'message',end:'end-bar',over:Boolean(outcome),lost,
     turnLabel:outcome || lost || mode === 'online' && connection?.pause?.active ? '' : turn+' · '+series.names[turn],result:outcome ? winner ? series.names[winner]+' venceu' : 'Empate' : '',
     score:'Rodada '+series.round+' · Série: '+series.wins.X+' × '+series.wins.O+' · Empates: '+(series.draws ?? 0)});

@@ -48,9 +48,9 @@
     cancelButton.hidden = !pending;
     if (pending) {
       const name = GAMES[pending.target][0];
-      notice.textContent = pending.stage === 'opening' ? 'Preparando a próxima sala…'
+      notice.textContent = pending.error || (pending.stage === 'opening' ? 'Preparando a próxima sala…'
         : pending.local ? `Convite para ${name} enviado. Aguardando seu amigo aceitar.`
-        : `Seu amigo quer jogar ${name}. Aceita continuar juntos?`;
+        : `Seu amigo quer jogar ${name}. Aceita continuar juntos?`);
     }
   }
   function mount(summary) {
@@ -82,17 +82,23 @@
     acceptButton.onclick = () => {
       if (!eligible() || !pending || pending.local || pending.accepted) return;
       if (!storageWorks()) { clear('Seu navegador bloqueou a troca automática. Compartilhe um novo convite pelo menu.'); return; }
+      pending.error = '';
       pending.accepted = true;
       if (config.party.host) begin();
-      else { send('prisma-party-accept',{id:pending.id}); pending.stage = 'opening'; paint(); }
+      else {
+        if (!send('prisma-party-accept',{id:pending.id})) {
+          pending.accepted = false;pending.error = 'Não consegui confirmar o convite. Confira a conexão e tente aceitar novamente.';paint();return;
+        }
+        pending.stage = 'opening';paint();
+      }
     };
     cancelButton.onclick = () => { if (pending) send('prisma-party-cancel',{id:pending.id}); clear('Convite cancelado.'); };
     paint();
   }
   function begin() {
     if (!eligible() || !pending?.accepted || !config.party.host) return;
+    if (!send('prisma-party-go',{id:pending.id})) { clear('Não consegui preparar a troca. Confira a conexão e convide novamente.');return; }
     pending.stage = 'opening';
-    send('prisma-party-go',{id:pending.id});
     paint();
   }
   function navigate() {
@@ -190,9 +196,11 @@
       if (['prisma-party-cancel','prisma-party-busy'].includes(packet.type)) { clear('O convite foi cancelado. Escolha novamente quando os dois estiverem prontos.'); return true; }
       if (packet.type === 'prisma-party-accept' && pending.local && config.party.host) { pending.accepted = true; begin(); }
       else if (packet.type === 'prisma-party-go' && !config.party.host && pending.accepted) {
-        pending.stage = 'opening'; send('prisma-party-ack',{id:pending.id}); paint();
+        if (!send('prisma-party-ack',{id:pending.id})) { clear('Não consegui confirmar a troca. Confira a conexão e peça outro convite.');return true; }
+        pending.stage = 'opening';paint();
       } else if (packet.type === 'prisma-party-ack' && config.party.host && pending.accepted && pending.stage === 'opening') {
-        send('prisma-party-start',{id:pending.id}); navigate();
+        if (!send('prisma-party-start',{id:pending.id})) { clear('Não consegui confirmar a troca. Confira a conexão e convide novamente.');return true; }
+        navigate();
       } else if (packet.type === 'prisma-party-start' && !config.party.host && pending.accepted && pending.stage === 'opening') navigate();
       return true;
     },

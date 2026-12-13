@@ -32,7 +32,7 @@ function fixture(){
 }
 
 test('resultado mantém título, aviso, ações e consulta da partida nesta ordem',()=>{
- const f=fixture();f.update();const p=f.panel;assert(p.open);assert.equal(p.children[0].tagName,'h2');assert.equal(p.children[1].className,'pm-notice');assert.equal(p.children[2],f.end);assert.equal(p.children.at(-1).textContent,'Ver partida');
+ const f=fixture();f.update();const p=f.panel;assert(p.open);assert.equal(p.children[0].tagName,'h2');assert.equal(p.children[1].className,'pm-score');assert.equal(p.children[2].className,'pm-notice');assert.equal(p.children[3],f.end);assert.equal(p.children.at(-1).textContent,'Ver partida');
 });
 test('fechar o resultado devolve foco à ação visível e reabrir a oculta',()=>{
  const f=fixture();f.update();f.panel.close();assert.equal(f.reopen.hidden,false);assert.equal(f.reopen.focused,true);f.reopen.onclick();assert.equal(f.panel.open,true);assert.equal(f.reopen.hidden,true);
@@ -45,4 +45,31 @@ test('revanche online continua exigindo os dois participantes, apenas anfitrião
 });
 test('sequência de resultado preserva os tempos existentes',()=>{
  const f=fixture();f.update({immediateResult:false});assert.equal(f.panel.open,false);f.tick(1399);assert.equal(f.panel.open,false);f.tick(1);assert.equal(f.panel.open,false);f.tick(1999);assert.equal(f.panel.open,false);f.tick(1);assert.equal(f.panel.open,true);
+});
+
+test('resultado mostra o placar e oferece outro jogo antes da saída',()=>{
+ const f=fixture();f.update({score:'Série: Ana 2 × Beto 1'});
+ const summary=f.panel.children.find(node=>node.className==='pm-score');assert.equal(summary?.textContent,'Série: Ana 2 × Beto 1');
+ const next=f.end.children.find(node=>node.tagName==='a');assert.equal(next?.textContent,'Escolher outro jogo');
+ assert(f.end.children.indexOf(next)>f.end.children.indexOf(f.again));assert(f.end.children.indexOf(next)<f.end.children.indexOf(f.exit));
+});
+
+test('revanche restaurada identifica quem aceitou e continua indisponível se alguém saiu',()=>{
+ const f=fixture();f.update({mode:'online',rematchPlayers:[{name:'Ana',self:true,accepted:true,online:true},{name:'Beto',accepted:false,online:true}]});
+ const notice=f.panel.children.find(node=>node.className==='pm-notice');assert.match(notice.textContent,/1 de 2/);assert.match(notice.textContent,/Ana/);assert.match(notice.textContent,/Falta: Beto/);assert.equal(f.again.disabled,true);
+ f.update({lost:true,rematchPlayers:[{name:'Ana',self:true,accepted:true,online:true},{name:'Beto',accepted:false,online:false,left:true}]});
+ assert.match(notice.textContent,/Beto saiu/);assert.doesNotMatch(notice.textContent,/aceitar|Reconectando/);assert.equal(f.again.disabled,true);
+});
+
+test('outro jogo encerra a sessão atual apenas na navegação normal da mesma aba',()=>{
+ const f=fixture();let exits=0;f.exit.click=()=>exits++;f.update();
+ const link=f.end.children.find(node=>node.tagName==='a');
+ for(const event of [{defaultPrevented:true},{ctrlKey:true},{metaKey:true},{shiftKey:true},{altKey:true},{button:1}])link.onclick({button:0,...event});
+ assert.equal(exits,0);link.onclick({button:0});assert.equal(exits,1);assert.equal(f.exit.dataset.confirm,'1');
+});
+
+test('aceites nativos atualizam o aviso sem disparar outro protocolo de reinício',()=>{
+ const f=fixture();let restarts=0;
+ f.update({mode:'online',host:true,restart:()=>restarts++,rematchPlayers:[{name:'Ana',self:true,accepted:true,online:true},{name:'Beto',accepted:true,online:true}]});
+ assert.equal(restarts,0);assert.match(f.panel.children.find(node=>node.className==='pm-notice').textContent,/2 de 2/);
 });

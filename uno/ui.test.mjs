@@ -8,7 +8,7 @@ import {chooseBotMove} from './bot.mjs';
 import {createLobbyPlayerColors,lobbyParticipantSummary} from '../prisma-lobby-players.mjs';
 
 function fixture(){
-  const nodes=new Map(),connections=[];
+  const nodes=new Map(),connections=[],timers=[];
   class Element{
     children=[];dataset={};style={setProperty(){}};attrs={};events={};value='';textContent='';disabled=false;hidden=false;open=false;
     constructor(id=''){this.id=id;this.classes=new Set(['retry','setup','join','lobby','game','join-badge'].includes(id)?['hide']:[]);this.classList={add:(...v)=>v.forEach(x=>this.classes.add(x)),remove:(...v)=>v.forEach(x=>this.classes.delete(x)),contains:x=>this.classes.has(x),toggle:(x,on)=>{if(on??!this.classes.has(x))this.classes.add(x);else this.classes.delete(x);}};}
@@ -19,10 +19,10 @@ function fixture(){
   const document={title:'Uno',body:new Element(),documentElement:new Element(),hidden:false,getElementById:id=>nodes.get(id),createElement:()=>new Element(),createDocumentFragment:()=>new Element(),querySelectorAll:()=>[],addEventListener(){}};
   const context={connectionStatusText,document,createUno,sortHand,chooseBotMove,createLobbyPlayerColors,lobbyParticipantSummary,playerPresenceLabel:p=>p.online?'Conectado':'Ausente',
     requiresPeer:false,connectUno:options=>{const api={close(){api.closed=true;},reconnect(){api.retried=true;}};connections.push({options,api});return api;},readUnoSession:()=>null,clearUnoSession(){},
-    window:{addEventListener(){}},history:{pushState(){},replaceState(){}},location:{pathname:'/uno/index.html',search:'',hash:'',origin:'http://local'},localStorage:{getItem:()=>'',setItem(){}},navigator:{},setInterval(){},setTimeout(){return 1;},clearTimeout(){},matchMedia:()=>({matches:true}),console};
+    window:{addEventListener(){}},history:{pushState(){},replaceState(){}},location:{pathname:'/uno/index.html',search:'',hash:'',origin:'http://local'},localStorage:{getItem:()=>'',setItem(){}},navigator:{},setInterval(){},setTimeout(fn){timers.push(fn);return timers.length;},clearTimeout(){},matchMedia:()=>({matches:true}),console};
   const source=readFileSync(new URL('./ui.mjs',import.meta.url),'utf8').replace(/^import .*;\r?\n/gm,'');
   vm.runInNewContext(source+'\nglobalThis.ui={openRoom,setGame(view,{online=true,choice=null}={}){mode="online";code="uno-abc1234";connected=online;identity={id:"a"};model=view;selected=choice;render();},get screen(){return screen;},setLobby(count){mode="online";code="uno-abc1234";connected=true;identity={id:"a"};model={phase:"lobby",players:Array.from({length:count},(_,i)=>({id:i?"b":"a",online:true})),leaderId:"a"};show("lobby");}};',context);
-  return {ui:context.ui,nodes,connections,pasteCode(value){const max=html.match(/id="code"[^>]*maxlength="(\d+)"/);nodes.get('code').value=max?value.slice(0,Number(max[1])):value;}};
+  return {ui:context.ui,nodes,connections,document,runTimer(){timers.shift()?.();},pasteCode(value){const max=html.match(/id="code"[^>]*maxlength="(\d+)"/);nodes.get('code').value=max?value.slice(0,Number(max[1])):value;}};
 }
 
 test('long pasted code is retained and rejected instead of silently joining a truncated room',()=>{
@@ -46,6 +46,19 @@ test('lobby exit asks confirmation with another participant and exits directly a
 });
 
 function playing(){return {phase:'playing',matchId:'test',roundId:'round',round:1,players:[{id:'a',name:'Ana',online:true,count:3},{id:'b',name:'Beto',online:true,count:3}],leaderId:'a',turnId:'a',hand:[{id:'r1',color:'red',value:'1'}],playableIds:['r1'],top:{id:'r2',color:'red',value:'2'},deckCount:10,color:'red',direction:1,pending:0,drawn:null,unoId:null,rematchVotes:[],history:[],message:''};}
+
+test('Uno rematch distinguishes own connection, accepted votes and an absent opponent',()=>{
+ const f=fixture(),view={...playing(),phase:'finished',winnerId:'a',finishReason:'cards',rematchVotes:['a']};
+ f.ui.setGame(view,{online:false});assert.match(f.nodes.get('rematch-status').textContent,/Reconectando/);assert.equal(f.nodes.get('rematch').disabled,true);
+ f.ui.setGame(view);assert.match(f.nodes.get('rematch-status').textContent,/1 de 2 aceitaram.*Beto/);assert.equal(f.nodes.get('rematch').disabled,true);
+ view.players[1].online=false;f.ui.setGame(view);assert.match(f.nodes.get('rematch-status').textContent,/Beto.*ausente/);
+ view.players=view.players.slice(0,1);f.ui.setGame(view);assert.match(f.nodes.get('rematch-status').textContent,/Não há adversários/);
+});
+
+test('Uno draws use a draw celebration and do not announce a loss',()=>{
+ const f=fixture();f.ui.setGame({...playing(),phase:'finished',winnerId:null,finishReason:'empty-deck'});f.runTimer();
+ assert.equal(f.nodes.get('result-title').textContent,'Empate');assert.equal(f.document.body.children.at(-1).className,'pm-celebration pm-draw');
+});
 
 test('Uno connection and pause take priority over turn hints and disable actions',()=>{
  const f=fixture(),view=playing();f.ui.setGame(view,{online:false});assert.match(f.nodes.get('turn').textContent,/Reconectando/);assert.match(f.nodes.get('hand-hint').textContent,/Reconectando/);assert.equal(f.nodes.get('draw').disabled,true);assert.equal(f.nodes.get('pass').disabled,true);assert.equal(f.nodes.get('catch').disabled,true);

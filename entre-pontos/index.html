@@ -387,6 +387,7 @@ const PEER_CONFIG = {
   }
 };
 
+let rematchPlayers=null;
 let mode = 'on', n = 5, H, V, own, turn = 0, starter = 0, score = [0,0], over = false;
 let vsPC = false, online = false, names = ['J1','J2'], ini = ['1','2'], hover = null, dragging = false;
 let W = 300, M = 20, S = 50;
@@ -1171,6 +1172,7 @@ function connectPersistent(guest,restoring=null){
       window.PrismaParty?.connection(value?'connected':'reconnecting');if(H&&online)ui();},
     onSignal(message){if(window.PrismaEmoji?.handleMessage(message))return;window.PrismaParty?.receive(message);},
     onState(v){
+      rematchPlayers=(v.players||[]).map((player,index)=>({...player,self:index===v.slot,accepted:(v.ready||[]).includes(player.id)}));
       roomConfirmed=!v.removed&&v.phase!=='closed';
       me=v.slot;activeRoom.guest=me===1;
       if(v.phase==='closed'||v.removed){setInviteActions(false);hostRoom.clear();roomReturn.clear();conn?.close();room=null;stopAutoFill();if(H){ui();$('msg').textContent='Seu amigo saiu da sala. Crie uma nova partida.';}return;}
@@ -1395,7 +1397,7 @@ function updateMsg() {
     m = `Vez de ${names[turn]}`;
   }
   window.PrismaMatch?.update({mode:online ? 'online' : vsPC ? 'ai' : 'local',outcome:score[0] === score[1] ? 'draw' : !online && !vsPC ? 'local' : (score[0] > score[1] ? 0 : 1) === (online ? me : 0) ? 'win' : 'loss',party:online ? {host:me === 0,connected:Boolean(conn?.open),round:matchRoundKey,name:names[me],send:packet=>{if(!conn?.open)return false;conn.send(packet);return true;}} : null,
-    message:'msg',end:'end-bar',again:'rematch-btn',over,key:matchRoundKey,lost:online && !conn?.open,
+    rematchPlayers:online?rematchPlayers:null,message:'msg',end:'end-bar',again:'rematch-btn',over,key:matchRoundKey,lost:online && !conn?.open,
     turnLabel:over || online && !conn?.open ? '' : ['● ','◆ '][turn]+names[turn],result:over ? m : '',
     score:'Série: '+names.map((name,i)=>name+' '+wins[i]).join(' × '),online,host:me === 0,
     send:packet=>{if(!conn?.open)return false;conn.send(packet);return true;},restart:()=>{if(conn?.cloud){conn.send({type:'rematch'});return;}starter=1-starter;blank();pushState();ui();draw();}});

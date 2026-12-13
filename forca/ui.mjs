@@ -153,10 +153,13 @@ function openResult(){
 function renderEnding(){
   const finished=model.phase==='finished',key=model.matchId+':'+model.roundId+':'+model.phase;
   text('result-title',finished?'Ranking final':model.outcome==='won'?'Palavra descoberta!':'Fim das tentativas');text('result-word',model.word||'');
-  text('result-description',finished?'Confira o placar da partida.':model.outcome==='won'?(mode==='solo'?'Você descobriu a palavra antes dos seis erros.':'A palavra foi descoberta antes dos seis erros.'):mode==='solo'?'As seis tentativas acabaram. Você pode continuar na próxima palavra.':'Quem escolheu a palavra ganhou 3 pontos.');
   const ranking=model.ranking||[...model.players].sort((a,b)=>b.score-a.score).map((p,i)=>({...p,rank:i+1}));
+  const winners=ranking.filter(player=>player.rank===1),ownScore=ranking.find(player=>player.id===identity.id)?.score||0;
+  const finalDescription=mode==='solo'?'Você fez '+ownScore+' pontos.':winners.length>1?'Empate entre '+winners.map(player=>player.name).join(', ')+'.':winners[0]?winners[0].name+' venceu!':'Partida encerrada.';
+  text('result-description',finished?finalDescription:model.outcome==='won'?(mode==='solo'?'Você descobriu a palavra antes dos seis erros.':'A palavra foi descoberta antes dos seis erros.'):mode==='solo'?'As seis tentativas acabaram. Você pode continuar na próxima palavra.':'Quem escolheu a palavra ganhou 3 pontos.');
   $('ranking').replaceChildren(...ranking.map((player,index)=>{const row=el('li','');row.append(el('span','rank',(player.rank||index+1)+'º'),el('span','rank-name',player.name),el('strong','',(player.score||0)+' pts'));return row;}));
   text('next',finished?'Jogar novamente':'Próxima palavra');text('next-hint',room&&!leader()?'Aguardando o líder continuar.':finished?'Comece outra partida.':mode==='solo'?(model.outcome==='won'?'Acertou! A próxima palavra terá um desafio maior.':'Continue no mesmo nível de desafio.'):'Quem escolhe a palavra muda na próxima rodada.');
+  $('result-home').hidden=!finished;
   syncResultAction();
   if(endingKey===key)return;
   cancelEnding();endingKey=key;resultReady=false;
@@ -170,6 +173,11 @@ function closeSession(leave=true){
   $('secret-word').value='';$('category').value='';clearSecret();$('result-dialog').close();$('exit-dialog').close();$('reopen-result').classList.add('hide');$('retry').classList.add('hide');text('connection-status','');notice('');
 }
 function exit(){closeSession();show('menu');}
+function chooseAnotherGame(event){
+  if(event.defaultPrevented||event.button>0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+  event.preventDefault();if(model?.phase!=='finished')return;
+  const target=event.currentTarget.href;exit();location.href=target;
+}
 async function copy(value, success='Link copiado!'){
   if(window.PrismaCopy)return window.PrismaCopy(value,{success});
   try{
@@ -214,6 +222,7 @@ $('share-link').onclick=async()=>{
 };
 $('retry').onclick=()=>{if(room)room.reconnect();else if(lastAttempt)openRoom(lastAttempt.name,lastAttempt.code,lastAttempt.saved,lastAttempt.config);};
 $('see-word').onclick=()=>$('result-dialog').close();$('reopen-result').onclick=()=>{if(model&&['result','finished'].includes(model.phase))openResult();};
+$('result-home').onclick=chooseAnotherGame;
 $('result-dialog').addEventListener('close',()=>{if(syncResultAction())$('reopen-result').focus();});
 document.querySelectorAll('.leave').forEach(button=>button.onclick=()=>{if(model&&(!['lobby','finished'].includes(model.phase)||(mode==='online'&&model.phase==='lobby'&&model.players.filter(player=>!player.left).length>1))){text('exit-description',mode==='online'?'Você deixará esta sala. Os outros jogadores podem continuar juntos.':'Esta partida será encerrada.');$('exit-dialog').showModal();}else exit();});$('confirm-exit').onclick=exit;$('cancel-exit').onclick=()=>$('exit-dialog').close();
 document.querySelectorAll('.back-menu').forEach(button=>button.onclick=()=>{if(navReady&&navIndex>0)history.back();else show('menu');});

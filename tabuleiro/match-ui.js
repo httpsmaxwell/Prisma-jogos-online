@@ -1,6 +1,6 @@
 /* Partidas: ações finais em popup; estado e regras continuam em cada jogo. */
 (() => {
-  let current, panel, notice, title, endNode, reopen, exitOnly, started=0,elapsed=0,ended=false,knownStart=false;
+  let current, panel, notice, title, score, endNode, reopen, exitOnly, started=0,elapsed=0,ended=false,knownStart=false;
   let historyRound=crypto.randomUUID(),remembered=false,presented=false;
   let mine=false,theirs=false,launching=false;
   let endingTimer=null,popupTimer=null,celebration=null;
@@ -22,21 +22,34 @@
   const clock=()=>performance.now();
   function reset(known=true){cancelEnding();historyRound=crypto.randomUUID();remembered=false;knownStart=known;started=clock();elapsed=0;ended=mine=theirs=launching=presented=false;if(panel?.open)panel.close();}
   function paintRequest(){
-    if(!current?.over||!current.online||!current.send||!current.again)return;
-    const button=document.getElementById(current.again);if(!button)return;
+    if(!current?.over||!(current.online||current.mode==='online'))return;
+    const button=document.getElementById(current.again)||endNode?.querySelector('#again,#rematch-btn');if(!button)return;
+    const players=current.rematchPlayers;
+    if(players?.length){
+      mine ||= Boolean(players.find(player=>player.self)?.accepted);
+      theirs ||= players.some(player=>!player.self&&player.accepted);
+      const left=players.find(player=>player.left),explicitlyLeft=Boolean(left)||window.PrismaParty?.presenceState==='left',away=players.find(player=>player.online===false);
+      button.disabled=mine||current.lost||explicitlyLeft||Boolean(away);
+      button.textContent=mine?'Aguardando revanche…':theirs?'Aceitar revanche':'Pedir revanche';
+      const accepted=players.filter(player=>player.accepted||(player.self?mine:theirs)),waiting=players.filter(player=>!accepted.includes(player));
+      notice.textContent=explicitlyLeft?(left?.name||'Seu amigo')+' saiu da partida. Escolha outro jogo ou saia.':current.lost||away?'Reconectando… Aguarde para continuar a revanche.':accepted.length+' de '+players.length+' aceitaram'+(accepted.length?': '+accepted.map(player=>player.name).join(', '):'')+'.'+(waiting.length?' Falta: '+waiting.map(player=>player.name).join(', ')+'.':' Preparando a próxima partida…');
+      return;
+    }
+    if(!current.send||!current.again)return;
     button.disabled=mine||current.lost;
     button.textContent=mine?'Aguardando seu amigo…':theirs?'Aceitar revanche':'Pedir revanche';
-    notice.textContent=mine?'Pedido enviado. Aguardando seu amigo aceitar.':theirs?'Seu amigo pediu revanche. Quer jogar mais uma?':'';
+    notice.textContent=current.lost?'Reconectando… Aguarde para pedir revanche.':mine?'1 de 2 aceitaram. Falta seu amigo aceitar.':theirs?'Seu amigo aceitou. Falta você aceitar.':'0 de 2 aceitaram. Peça revanche para continuar.';
   }
-  function launch(){if(!mine||!theirs||launching||!current.host)return;launching=true;current.restart();}
+  function launch(){if(!mine||!theirs||launching||!current.host||current.lost||!current.online||!current.restart||current.rematchPlayers?.some(player=>player.left||player.online===false))return;launching=true;current.restart();}
   function create(){
     if(panel)return;
     panel=document.createElement('dialog');panel.className='pm-dialog';panel.setAttribute('aria-labelledby','pm-result-title');
     title=document.createElement('h2');title.id='pm-result-title';
+    score=document.createElement('p');score.className='pm-score';
     notice=document.createElement('p');notice.className='pm-notice';notice.setAttribute('role','status');
     const back=document.createElement('button');back.type='button';back.className='ghost pm-board';back.textContent='Ver partida';back.onclick=()=>panel.close();
     exitOnly=document.createElement('button');exitOnly.type='button';exitOnly.className='sec';exitOnly.textContent='Sair da partida';exitOnly.hidden=true;exitOnly.onclick=()=>{const target=endNode?.querySelector('.back-menu,#menu-btn,#back-home-btn')||document.querySelector('#exit-game,#exit-btn');panel.close();if(target){target.dataset.confirm='1';target.click();}};
-    panel.append(title,notice,exitOnly,back);document.body.append(panel);
+    panel.append(title,score,notice,exitOnly,back);document.body.append(panel);
     reopen=document.createElement('button');reopen.type='button';reopen.className='ghost pm-reopen';reopen.textContent='Ver resultado';reopen.hidden=true;reopen.onclick=()=>{reopen.hidden=true;panel.showModal();};
     panel.addEventListener('close',()=>{reopen.hidden=!(current&&(current.over||current.lost)&&active(current));if(!reopen.hidden)reopen.focus();});
   }
@@ -58,11 +71,12 @@
       const transientLoss = config.lost && !config.over && window.PrismaParty?.persistent && window.PrismaParty.presenceState !== 'left';
       if(!config.over&&(!config.lost||transientLoss))reopen.hidden=true;
       const end=document.getElementById(config.end);
-      if(end&&end!==endNode){endNode=end;const exit=end.querySelector('.back-menu,#menu-btn,#back-home-btn');if(exit)exit.textContent='Sair da partida';panel.insertBefore(end,exitOnly);}
+      if(end&&end!==endNode){endNode=end;const exit=end.querySelector('.back-menu,#menu-btn,#back-home-btn');if(exit)exit.textContent='Sair da partida';const choose=document.createElement('a');choose.href='../index.html';choose.className='pm-next-game';choose.textContent='Escolher outro jogo';choose.onclick=event=>{if(event.defaultPrevented||event.button>0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;window.PrismaParty?.leave();if(exit){exit.dataset.confirm='1';exit.click();}};end.insertBefore(choose,exit);panel.insertBefore(end,exitOnly);}
       exitOnly.hidden=!(config.lost&&!config.over);
       window.PrismaParty?.update(config,panel);
       if(config.over&&!ended){elapsed=Math.max(0,clock()-started);ended=true;}
-      if(config.over){title.textContent=config.result||message.textContent;notice.textContent='';paintRequest();}
+      score.textContent=config.over?config.score||'':'';score.hidden=!score.textContent;
+      if(config.over){title.textContent=config.result||message.textContent;notice.textContent='';paintRequest();launch();}
       else if(config.lost) {
         title.textContent=window.PrismaParty?.presenceState==='left'?'Seu amigo saiu da partida':'Conexão interrompida';
         if(window.PrismaParty?.persistent)message.textContent=window.PrismaParty.connectionMessage;

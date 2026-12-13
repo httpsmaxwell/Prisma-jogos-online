@@ -307,6 +307,7 @@ const PEER_CONFIG = {
 };
 
 /* ---------- Estado ---------- */
+let rematchPlayers=null;
 let mode = 'pvp';        // 'on' | 'ai' | 'pvp'
 let level = 'mid';     // IA
 let me = null;           // jogador que este aparelho controla (1 ou 2); null = local
@@ -582,7 +583,7 @@ function renderMsg() {
   }
   $('msg').textContent = text;
   window.PrismaMatch?.update({mode:mode === 'on' ? 'online' : mode === 'ai' ? 'ai' : 'local',outcome:st.draw ? 'draw' : mode === 'pvp' ? 'local' : st.winner === (mode === 'on' ? me : 1) ? 'win' : 'loss',party:mode === 'on' ? {host:isHost,connected:Boolean(conn?.open),round:st.roundKey || JSON.stringify(scores),name:names[me-1],send:packet=>{if(!conn?.open)return false;conn.send(packet);return true;}} : null,
-    message:'msg',end:'end',again:'rematch-btn',over:st.over,key:st.roundKey || JSON.stringify(scores),lost:mode === 'on' && !conn?.open,
+    rematchPlayers:mode==='on'?rematchPlayers:null,message:'msg',end:'end',again:'rematch-btn',over:st.over,key:st.roundKey || JSON.stringify(scores),lost:mode === 'on' && !conn?.open,
     turnLabel:st.over || mode === 'on' && !conn?.open ? '' : '▶ '+names[st.cur-1],result:st.draw ? 'Empate' : names[st.winner-1]+' venceu',
     score:names.map((name,i)=>name+': '+scores[i]).join(' × '),online:mode === 'on',host:isHost,
     send:packet=>{if(!conn?.open)return false;conn.send(packet);return true;},restart:rematch});
@@ -908,6 +909,7 @@ function connectPersistent(guest,restoring=null){
       window.PrismaParty?.connection(value?'connected':'reconnecting');if(st)render();},
     onSignal(message){if(window.PrismaEmoji?.handleMessage(message))return;window.PrismaParty?.receive(message);},
     onState(v){
+      rematchPlayers=(v.players||[]).map((player,index)=>({...player,self:index===v.slot,accepted:(v.ready||[]).includes(player.id)}));
       roomConfirmed=!v.removed&&v.phase!=='closed';
       me=v.slot+1;isHost=v.slot===0;activeRoom.guest=!isHost;
       if(v.phase==='closed'||v.removed){setInviteActions(false);hostRoom.clear();roomReturn.clear();conn?.close();if(st){render();$('msg').textContent='Seu amigo saiu da sala. Crie uma nova partida.';}return;}

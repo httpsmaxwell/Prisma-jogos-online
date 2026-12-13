@@ -57,6 +57,7 @@ Auditoria por jogo e comparação antes/depois em [auditoria das telas antes da 
 - Confirmar saída prioriza Continuar jogando; ação secundária Sair da partida. Consequências específicas da Turma continuam explícitas. Resultado mantém informação antes das ações; não substituir próxima rodada por revanche.
 - PrismaCopy centraliza confirmação acessível e alternativa selecionável quando a cópia automática falha, mantendo rótulos dos botões. QR continua na implementação existente.
 - Comparação por jogo em [auditoria das telas recorrentes](auditoria-telas-recorrentes.md).
+- Fim e continuidade: mostrar resultado e placar da série quando disponíveis; distinguir próxima rodada de revanche. A espera de revanche identifica aceites/faltantes e explica indisponibilidade por conexão/saída, respeitando o protocolo canônico de cada jogo. Priorizar continuar/jogar novamente e manter escolher outro jogo antes de sair, com consulta da última partida disponível. No iframe da Turma, troca e saída passam pelo coordenador e suas confirmações, sem abandonar apenas o jogo filho. Relatório em [fim de partida e continuidade](auditoria-fim-continuidade.md).
 
 ## Controles e acessibilidade
 

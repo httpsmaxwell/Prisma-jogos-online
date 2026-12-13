@@ -618,6 +618,11 @@ function leaveSession(leave=true) {
   try{history.replaceState(history.state,'',location.pathname+location.search);}catch{}
 }
 function goMenu(){leaveSession();show('menu');}
+function chooseAnotherGame(event){
+  if(event.defaultPrevented||event.button>0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+  event.preventDefault();if(model?.phase!=='finished')return;
+  const target=event.currentTarget.href;leaveSession();location.href=target;
+}
 function writeConfig(config){
   $('rounds').value=config.rounds;$('round-seconds').value=config.roundMs/1000;
   $('lock-seconds').value=config.stopLockMs/1000;
@@ -754,6 +759,7 @@ document.querySelectorAll('.leave-room').forEach(button=>button.onclick=()=>{
 });
 $('confirm-exit').onclick=goMenu;$('cancel-exit').onclick=()=>$('exit-dialog').close();
 $('see-results').onclick=()=>$('result-dialog').close();$('reopen-result').onclick=()=>{if(model?.phase==='finished')$('result-dialog').showModal();};
+$('result-home').onclick=chooseAnotherGame;
 document.addEventListener('visibilitychange',()=>{if(document.hidden)recordOuting();else returned();});
 addEventListener('pagehide',recordOuting);addEventListener('pageshow',returned);
 addEventListener('online',()=>room?.reconnect());

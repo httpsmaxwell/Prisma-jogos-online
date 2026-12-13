@@ -13,24 +13,33 @@ export function preparePartyGame(view,identity,storage=globalThis.localStorage){
   return {src:'../'+game.path+'?turma='+view.code+'#'+current.code,key,saved};
 }
 
-export function bindPartyFrame(frame,{code,onReturn=()=>{},onInteract=()=>{}}={}){
+export function bindPartyFrame(frame,{code,onReturn=()=>{},onExit=onReturn,onInteract=()=>{}}={}){
   if(!validParty(code))return ()=>{};
   let dispose=()=>{},closed=false;
   function loaded(){
     dispose();if(closed)return;
     const win=frame.contentWindow,doc=frame.contentDocument;if(!win||!doc)return;
     const invitation=new URL('./index.html#'+code,location.href).href;
+    const home=new URL('../index.html',location.href);
+    const isExit=target=>target.dataset?.partyExit==='true'||target.matches?.('.leave,.leave-room,#leave-result,#leave-game,#exit-game,#exit-btn')||/^←?\s*Sair(?: da (?:partida|mesa|sala|turma))?$/i.test(target.textContent?.trim()||'');
+    const isHome=target=>{if(target.tagName?.toLowerCase()!=='a')return false;try{const url=new URL(target.href,location.href);return url.origin===home.origin&&url.pathname===home.pathname;}catch{return false;}};
+    function syncActions(){
+      for(const target of doc.querySelectorAll('a[href],button')){
+        if(target.tagName?.toLowerCase()==='button'&&isExit(target)){target.dataset.partyExit='true';if(target.textContent!=='Sair da turma')target.textContent='Sair da turma';target.setAttribute('aria-label','Sair da turma');}
+        else if(isHome(target)&&target.textContent!=='Escolher outro jogo')target.textContent='Escolher outro jogo';
+      }
+    }
     // O convite público sempre aponta para a turma, inclusive dentro do jogo.
     const copy=()=>navigator.clipboard.writeText(invitation);
     const capture=event=>{
-      const target=event.target?.closest?.('#copy-link,#share-link,#copy-code,a');if(!target)return;
+      const target=event.target?.closest?.('#copy-link,#share-link,#copy-code,a,button');if(!target)return;
       if(target.matches('#copy-link,#share-link,#copy-code')){
         event.preventDefault();event.stopImmediatePropagation();
         if(target.id==='share-link'&&navigator.share)void navigator.share({title:'Sala da turma · Prisma',text:'Vamos jogar juntos no Prisma?',url:invitation}).catch(error=>{if(error.name!=='AbortError')void copy().catch(()=>{});});
         else void copy().catch(()=>{});return;
       }
-      const url=new URL(target.href,location.href);
-      if(url.origin===location.origin&&url.pathname===new URL('../index.html',location.href).pathname){event.preventDefault();event.stopImmediatePropagation();onReturn();}
+      if(target.tagName?.toLowerCase()==='button'&&isExit(target)){event.preventDefault();event.stopImmediatePropagation();onExit();return;}
+      if(isHome(target)){event.preventDefault();event.stopImmediatePropagation();onReturn();}
     };
     const style=doc.createElement('style');style.textContent=`
       body{display:block!important;min-height:0!important;margin:0!important;padding:0!important}
@@ -44,15 +53,17 @@ export function bindPartyFrame(frame,{code,onReturn=()=>{},onInteract=()=>{}}={}
       #lobby.prisma-lobby{padding:12px 0!important;border:0!important;border-radius:0!important;background:transparent!important}
       #game .game-top{justify-content:center;margin:0 0 12px}
     `;doc.head.append(style);
-    doc.addEventListener('click',capture,true);
+    // A captura na janela antecede confirmações internas dos jogos: só o
+    // coordenador pode explicar e encerrar a participação na turma.
+    syncActions();win.addEventListener('click',capture,true);
     doc.addEventListener('pointerdown',onInteract,true);
     let scheduled=0;
-    function resize(){scheduled=0;const main=doc.querySelector('main');if(!main)return;const css=win.getComputedStyle(doc.body);const height=Math.max(240,Math.ceil(main.getBoundingClientRect().height+parseFloat(css.paddingTop||0)+parseFloat(css.paddingBottom||0)+16));if(frame.height!==String(height))frame.height=String(height);}
+    function resize(){scheduled=0;syncActions();const main=doc.querySelector('main');if(!main)return;const css=win.getComputedStyle(doc.body);const height=Math.max(240,Math.ceil(main.getBoundingClientRect().height+parseFloat(css.paddingTop||0)+parseFloat(css.paddingBottom||0)+16));if(frame.height!==String(height))frame.height=String(height);}
     function schedule(){if(!scheduled)scheduled=requestAnimationFrame(resize);}
     const observer=new MutationObserver(schedule);observer.observe(doc.body,{childList:true,subtree:true,attributes:true,attributeFilter:['class','hidden','open']});
     const sizes=typeof ResizeObserver==='function'?new ResizeObserver(schedule):null;sizes?.observe(doc.querySelector('main')||doc.body);
     schedule();
-    dispose=()=>{observer.disconnect();sizes?.disconnect();if(scheduled)cancelAnimationFrame(scheduled);doc.removeEventListener('click',capture,true);doc.removeEventListener('pointerdown',onInteract,true);style.remove();};
+    dispose=()=>{observer.disconnect();sizes?.disconnect();if(scheduled)cancelAnimationFrame(scheduled);win.removeEventListener('click',capture,true);doc.removeEventListener('pointerdown',onInteract,true);style.remove();};
   }
   frame.addEventListener('load',loaded);
   return ()=>{closed=true;frame.removeEventListener('load',loaded);dispose();};

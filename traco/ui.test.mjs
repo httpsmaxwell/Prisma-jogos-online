@@ -107,6 +107,12 @@ test('final result states the highest-scoring winner and handles a tied lead',()
  view.ranking[1].rank=1;view.ranking[1].score=200;f.ui.set(view);assert.equal(f.nodes.get('result-title').textContent,'Empate no primeiro lugar');
 });
 
+test('drawing result distinguishes an explicit artist departure and keeps leader-only continuation',()=>{
+ const f=fixture(),g=game(),view=choose(g);view.phase='result';view.outcome='artist-left';
+ f.ui.set(view,'b');assert.match(f.nodes.get('result-word').textContent,/Quem desenhava saiu/);assert.equal(f.nodes.get('next').disabled,true);assert.match(f.nodes.get('next-hint').textContent,/líder/);assert.equal(f.nodes.get('result-home').hidden,true);
+ view.phase='finished';f.ui.set(view,'a');assert.equal(f.nodes.get('next').disabled,false);assert.equal(f.nodes.get('next').textContent,'Jogar novamente');assert.equal(f.nodes.get('result-home').hidden,false);
+});
+
 test('guess feedback deduplicates pending texts while preserving distinct guesses',()=>{
  const f=fixture(),g=game();choose(g);const view=g.view('b',10000);f.ui.set(view,'b');
  const submit=text=>{f.nodes.get('guess').value=text;f.nodes.get('guess-form').onsubmit({preventDefault(){}});};

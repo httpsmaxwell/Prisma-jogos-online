@@ -83,3 +83,21 @@ test('leaving a lobby with others asks once; cancel preserves it and leaving alo
   assert.equal(solo.nodes.get('exit-dialog').open,false);assert.equal(solo.nodes.get('menu').classes.has('hide'),false);
   const guest=fixture();guest.ui.set(view(),'b');guest.leaveButton.onclick();assert.equal(guest.nodes.get('exit-dialog').open,true);
 });
+
+test('returning from a child keeps the party and remains pending through presence updates',()=>{
+ const f=fixture(),current={game:'uno',code:'uno-abc1234',participants:['a','b'],leaderId:'a'};
+ f.ui.openRoom('Ana','turma-abc1234');const callbacks=f.callbacks.at(-1);callbacks.onIdentity({id:'a'});callbacks.onRoom('turma-abc1234');callbacks.onConnection(true);callbacks.onState(view({current}));
+ f.nodes.get('return').onclick();f.nodes.get('confirm-return').onclick();assert.equal(f.sent.at(-1).type,'return');
+ assert.match(f.nodes.get('table-hint').textContent,/Encerrando/);assert.equal(f.nodes.get('return').disabled,true);
+ callbacks.onState(view({current,version:2}));assert.equal(f.nodes.get('return').disabled,true,'presence is not a return acknowledgement');assert.match(f.nodes.get('table-hint').textContent,/Encerrando/);assert.equal(f.loads,1);
+ callbacks.onState(view({version:3}));assert.equal(f.nodes.get('lobby').classes.has('hide'),false);assert.equal(f.nodes.get('game-frame').src,undefined);assert.equal(f.nodes.get('room-code').textContent,'turma-abc1234');
+});
+
+test('child exit uses the party confirmation and guests do not accidentally leave to choose a game',()=>{
+ const f=fixture(),current={game:'uno',code:'uno-abc1234',participants:['a','b'],leaderId:'a'};
+ f.ui.set(view({current}),'b');assert.equal(typeof f.mounts[0].onExit,'function');
+ f.mounts[0].onReturn();assert.match(f.nodes.get('table-hint').textContent,/Peça ao líder/);assert.equal(f.nodes.get('return-dialog').open,false);assert.equal(f.sent.length,0);
+ f.mounts[0].onExit();assert.equal(f.nodes.get('exit-dialog').open,true);assert.match(f.nodes.get('exit-description').textContent,/partida atual será encerrada/);
+ f.nodes.get('cancel-exit').onclick();assert.equal(f.nodes.get('exit-dialog').open,false);assert.equal(f.nodes.get('game-frame').src.includes('uno/'),true);
+ const late=fixture();late.ui.set(view({current:{...current,participants:['a']}}),'b');late.leaveButton.onclick();assert.doesNotMatch(late.nodes.get('exit-description').textContent,/partida atual será encerrada/);
+});

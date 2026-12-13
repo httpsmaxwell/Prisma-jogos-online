@@ -8,6 +8,8 @@
 .pm-dialog .end>button.sec,.pm-dialog>button.sec{background:var(--bg);color:var(--fg);border:1px solid var(--line)}
 .pm-dialog .pm-notice{font-size:.9rem;color:var(--muted);line-height:1.5;margin:10px 0}
 .pm-dialog .pm-notice:empty{display:none}
+.pm-dialog .pm-score{font-size:.9rem;color:var(--fg);line-height:1.5;margin:0 0 12px;font-variant-numeric:tabular-nums}
+.pm-dialog .pm-next-game{display:flex;align-items:center;justify-content:center;min-height:44px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;color:var(--fg);text-decoration:none;font:inherit;background:var(--bg)}
 .pm-dialog .pm-board{font-size:.875rem;color:var(--muted);justify-content:center}
 .pm-dialog :focus-visible{outline:3px solid var(--p1);outline-offset:3px}
 .pm-reopen{display:block;margin:4px auto 8px;min-height:44px;padding:10px 14px;font-size:.875rem}

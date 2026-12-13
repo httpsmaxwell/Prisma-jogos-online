@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {preparePartyGame} from './bridge.mjs';
+import {preparePartyGame,bindPartyFrame} from './bridge.mjs';
 import {PARTY_GAMES} from './catalog.mjs';
 import {readResumeCandidates} from '../prisma-resume.mjs';
 
@@ -19,4 +19,26 @@ test('the home resumes the stable party rather than a newer game nested inside i
   preparePartyGame(view(game),{id:self},s);
   const candidates=readResumeCandidates(s,{turmaEnabled:true,unoEnabled:true});assert.equal(candidates.length,1);assert.equal(candidates[0].url,'/turma/index.html#turma-abc1234');
   s.removeItem('prisma_turma_cloud_turma-abc1234');assert.equal(readResumeCandidates(s,{unoEnabled:true})[0].game,'uno');
+});
+
+test('embedded result navigation stays in the party and exits through the party confirmation',()=>{
+ const restore=new Map();for(const key of ['location','navigator','MutationObserver','requestAnimationFrame','cancelAnimationFrame'])restore.set(key,Object.getOwnPropertyDescriptor(globalThis,key));
+ const events=new Map(),docEvents=new Map();let returns=0,exits=0,removed=false,mutation;
+ const target=(tag,text,href='')=>({tagName:tag,textContent:text,href,dataset:{},setAttribute(){},matches(selector){return selector.split(',').some(value=>value.trim().toLowerCase()===tag.toLowerCase());},closest(selector){return this.matches(selector)?this:null;}});
+ const home=target('a','Escolher outro jogo','http://localhost/index.html'),leave=target('button','Sair da partida');
+ const style={remove(){removed=true;}},main={getBoundingClientRect:()=>({height:300})};
+ const doc={body:{},head:{append(){}},createElement:()=>style,querySelector:()=>main,querySelectorAll:()=>[home,leave],addEventListener:(name,fn)=>docEvents.set(name,fn),removeEventListener:name=>docEvents.delete(name)};
+ const win={getComputedStyle:()=>({paddingTop:'0',paddingBottom:'0'}),addEventListener:(name,fn)=>events.set(name,fn),removeEventListener:name=>events.delete(name)};
+ const frame={contentWindow:win,contentDocument:doc,events:new Map(),addEventListener(name,fn){this.events.set(name,fn);},removeEventListener(name){this.events.delete(name);}};
+ try{
+  Object.defineProperty(globalThis,'location',{configurable:true,value:{href:'http://localhost/turma/index.html',origin:'http://localhost'}});
+  Object.defineProperty(globalThis,'navigator',{configurable:true,value:{clipboard:{writeText:async()=>{}}}});
+  globalThis.MutationObserver=class{constructor(callback){mutation=callback;}observe(){}disconnect(){}};globalThis.requestAnimationFrame=fn=>{fn();return 0;};globalThis.cancelAnimationFrame=()=>{};
+  const unbind=bindPartyFrame(frame,{code:'turma-abc1234',onReturn:()=>returns++,onExit:()=>exits++});frame.events.get('load')();
+  assert.equal(leave.textContent,'Sair da turma');
+  const click=node=>{let prevented=false,stopped=false;const event={target:node,preventDefault(){prevented=true;},stopImmediatePropagation(){stopped=true;}};(events.get('click')||docEvents.get('click'))(event);assert(prevented);assert(stopped);};
+  click(home);assert.equal(returns,1);assert.equal(exits,0);click(leave);assert.equal(exits,1);assert.equal(returns,1);
+  leave.textContent='Sair da partida';mutation();assert.equal(leave.textContent,'Sair da turma','game rerenders cannot restore an ambiguous exit label');
+  unbind();assert.equal(frame.events.has('load'),false);assert(removed);assert.equal(events.has('click'),false);
+ }finally{for(const [key,descriptor]of restore){if(descriptor)Object.defineProperty(globalThis,key,descriptor);else delete globalThis[key];}}
 });

@@ -37,6 +37,17 @@ test('solo uses only A-Z buttons for guesses and marks used letters without expo
  const letter=f.ui.checkpoint.word.normalize('NFD').replace(/[\u0300-\u036f]/g,'')[0];assert(f.ui.send('guess',{letter}));assert(f.keys.get(letter).disabled);assert(f.keys.get(letter).classes.has('hit'));
 });
 
+test('final ranking names the winner or tied leaders, while solo reports points',()=>{
+ const f=fixture();let callbacks;
+ f.ctx.connectHangman=value=>{callbacks=value;return {identity:{id:'p1'},code:'forca-abc1234',close(){}};};
+ f.ui.openRoom('Ana');const g=createHangman({leader:{id:'p1',name:'Ana'}});g.dispatch('p2',{type:'join',name:'Beto'});
+ const view={...g.view('p1'),phase:'finished',ranking:[{id:'p1',name:'Ana',score:8,rank:1},{id:'p2',name:'Beto',score:3,rank:2}]};
+ callbacks.onConnection(true);callbacks.onState(view);assert.match(f.nodes.get('result-description').textContent,/Ana venceu/);
+ view.ranking[1]={...view.ranking[1],score:8,rank:1};callbacks.onState(view);assert.match(f.nodes.get('result-description').textContent,/Empate.*Ana.*Beto/);
+ const solo=fixture();solo.ui.startLocal('Ana','',1);const word=solo.ui.checkpoint.word.normalize('NFD').replace(/[\u0300-\u036f]/g,'');for(const letter of new Set(word.replace(/[^A-Z]/g,'')))solo.ui.send('guess',{letter});
+ assert.match(solo.nodes.get('result-description').textContent,/Você fez \d+ pontos/);assert.doesNotMatch(solo.nodes.get('result-description').textContent,/venceu/);
+});
+
 test('online turn and keyboard explain disconnection instead of inviting a disabled move',()=>{
  const f=fixture();let callbacks;
  const game=createHangman({leader:{id:'p1',name:'Ana'}});game.dispatch('p2',{type:'join',name:'Beto'});game.dispatch('p1',{type:'start'});const view=game.view('p1');assert(game.dispatch('p1',{type:'set-word',word:'GATO',category:'Animal',matchId:view.matchId,roundId:view.roundId,round:view.round}).ok);
