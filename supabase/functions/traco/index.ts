@@ -54,6 +54,7 @@ function restoreTrace(checkpoint, { random = Math.random } = {}) {
   state.config = configure(state.config);
   state.drawingRevision = Number.isSafeInteger(state.drawingRevision) && state.drawingRevision >= 0 ? state.drawingRevision : 0;
   if (!Array.isArray(state.strokes) || !Array.isArray(state.choices) || !Array.isArray(state.order) || !Array.isArray(state.guessedIds) || typeof state.word !== "string") throw Error("Estado de recuperação inválido.");
+  if (state.phase === "finished" && state.turn > state.totalTurns) state.turn = state.totalTurns;
   return build(state, random);
 }
 function build(state, random) {
@@ -87,12 +88,12 @@ function build(state, random) {
   function nextTurn(now) {
     let artist;
     do {
-      state.turn++;
-      if (state.turn > state.totalTurns) {
+      if (state.turn >= state.totalTurns) {
         state.phase = "finished";
         state.deadline = 0;
         return;
       }
+      state.turn++;
       const position = (state.turn - 1) % state.order.length;
       if (position === 0) shuffleOrder();
       artist = player(state.order[position]);

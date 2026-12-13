@@ -1241,12 +1241,12 @@ function build4(state, random) {
   function nextTurn(now) {
     let artist;
     do {
-      state.turn++;
-      if (state.turn > state.totalTurns) {
+      if (state.turn >= state.totalTurns) {
         state.phase = "finished";
         state.deadline = 0;
         return;
       }
+      state.turn++;
       const position = (state.turn - 1) % state.order.length;
       if (position === 0) shuffleOrder();
       artist = player(state.order[position]);

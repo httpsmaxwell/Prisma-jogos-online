@@ -177,3 +177,25 @@ test('drawing revisions invalidate old previews after undo or clear and restore 
  const word=g.view('a').word;assert(cmd(g,'b','guess',{text:word}).ok);assert(cmd(g,'c','guess',{text:word}).ok);
  assert(cmd(g,'a','next').ok);assert.equal(g.view('a').drawingRevision,0);
 });
+
+test('an absent final artist cannot leave the finished turn beyond the total',()=>{
+ const g=fixture({rounds:2,turnSeconds:45},2);
+ assert.equal(start(g),'a');
+ assert(cmd(g,'b','presence',{online:false},1001).ok);
+ assert(g.tick(46000));
+ assert(cmd(g,'a','next',{},46001).ok);
+ assert.equal(g.view('a').round,2);
+ assert(cmd(g,'a','choose',{index:0},46001).ok);
+ assert(g.tick(91001));
+ assert(cmd(g,'a','next',{},91002).ok);
+ for(const id of ['a','b']){
+  const view=g.view(id);
+  assert.equal(view.phase,'finished');
+  assert.equal(view.turn,view.totalTurns);
+  assert.equal(view.round,view.config.rounds);
+  assert.equal(view.outcome,'timeout');
+ }
+ const oldCheckpoint=g.checkpoint();
+ oldCheckpoint.turn++;
+ assert.equal(restoreTrace(oldCheckpoint).view('a').turn,oldCheckpoint.totalTurns);
+});

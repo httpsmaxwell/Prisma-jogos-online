@@ -132,3 +132,41 @@ test('partidas completas só com bots sempre terminam sem comandos inválidos', 
     assert.equal(total, 108);
   }
 });
+
+test('duas pessoas empilham +2 e +4, bloqueiam +2 após +4 e compram o total correto', () => {
+  const cases = [
+    {pile:['draw2'], total:2},
+    {pile:['draw4'], total:4},
+    {pile:['draw2','draw2'], total:4},
+    {pile:['draw2','draw4'], total:6},
+    {pile:['draw4','draw4'], total:8},
+  ];
+  for(const {pile,total} of cases){
+    const hands={
+      p1:[card('red','3','p1-base'),card('red','draw2','p1-dois'),card('wild','draw4','p1-quatro')],
+      p2:[card('red','5','p2-base'),card('red','draw2','p2-dois'),card('wild','draw4','p2-quatro')],
+    };
+    const e=setup(table(2),{hands,top:card('red','7','top')});
+    const play=(id,cardId)=>e.dispatch(id,{...base(e),type:'play',cardId,color:'red',uno:true});
+    for(const [i,type] of pile.entries()){
+      const actor=i===0?'p1':'p2';
+      assert.equal(play(actor,actor+(type==='draw2'?'-dois':'-quatro')).ok,true);
+    }
+    const buyer=pile.length===1?'p2':'p1';
+    const other=buyer==='p1'?'p2':'p1';
+    const before=e.view(buyer);
+    const otherHand=e.view(other).hand;
+    assert.equal(before.pending,total);
+    assert.equal(before.turnId,buyer);
+    assert.equal(play(buyer,buyer+'-base').ok,false);
+    if(pile.at(-1)==='draw4')assert.equal(play(buyer,buyer+'-dois').ok,false);
+    assert.equal(e.dispatch(buyer,{...base(e),type:'draw'}).ok,true);
+    const after=e.view(buyer);
+    assert.equal(after.hand.length-before.hand.length,total);
+    assert.equal(before.deckCount-after.deckCount,total);
+    assert.deepEqual(after.hand.slice(0,before.hand.length),before.hand);
+    assert.deepEqual(e.view(other).hand,otherHand);
+    assert.equal(after.pending,0);
+    assert.equal(after.turnId,other);
+  }
+});

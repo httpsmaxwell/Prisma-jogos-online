@@ -310,7 +310,7 @@ test('complete two-round match: shared reroll, drafts, voting, penalty, reconnec
       clients[i].room.send({type:'draft',...context(v),revision:1,salt:crypto.randomUUID(),answers:{[cat]:answer}});
     }
     await until(()=>clients.every(c=>c.state.view?.ownRevision===1),'draft acknowledgements');
-    if(round===1){clock+=10;clients[1].room.send({type:'outing',...context(v),eventId:'test-departure',at:clock});await until(()=>host.state.view.players[1].roundPenalty===2,'penalty');}
+    if(round===1){clock+=10;clients[1].room.send({type:'outing',...context(v),eventId:'test-departure',at:clock});await until(()=>host.state.view.players.find(player=>player.id===clients[1].room.identity.id)?.roundPenalty===2,'penalty');}
     clock+=10;host.room.send({type:'stop',...context(v)});
     await until(()=>clients.every(c=>c.state.view?.phase==='review'),'review');
     if(round===1){
@@ -323,7 +323,7 @@ test('complete two-round match: shared reroll, drafts, voting, penalty, reconnec
     clock+=86400000;await new Promise(resolve=>setTimeout(resolve,280));assert.equal(host.state.view.phase,'review','no review timeout');
     host.room.send({type:'finish-review',...context(v)});
     await until(()=>clients.every(c=>c.state.view?.phase===(round===1?'results':'finished')),'scored');
-    assert.deepEqual(host.state.view.players.map(p=>p.score),round===1?[5,3,0]:[15,13,10]);
+    assert.deepEqual(clients.map(client=>host.state.view.players.find(player=>player.id===client.room.identity.id)?.score),round===1?[5,3,0]:[15,13,10]);
     if(round===1){clients[1].room.reconnect();await until(()=>clients[1].room.connected && clients[1].state.view?.phase==='results','reconnect results');}
     host.room.send({type:'next'});
     await until(()=>clients.every(c=>c.state.view?.phase===(round===1?'drawing':'finished')),'advance');

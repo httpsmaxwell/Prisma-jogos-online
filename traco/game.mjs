@@ -20,6 +20,7 @@ export function restoreTrace(checkpoint,{random=Math.random}={}){
  if(checkpoint?.schema!==1||checkpoint.game!=='traco'||!phases.includes(checkpoint.phase)||!Array.isArray(checkpoint.players)||!checkpoint.players.length||checkpoint.players.length>MAX_PLAYERS||!checkpoint.players.every(p=>validId(p.id)&&Number.isFinite(p.score))||new Set(checkpoint.players.map(p=>p.id)).size!==checkpoint.players.length||!checkpoint.players.some(p=>p.id===checkpoint.leaderId)||!checkpoint.matchId)throw Error('Estado de recuperação inválido.');
  const state=clone(checkpoint);state.config=configure(state.config);state.drawingRevision=Number.isSafeInteger(state.drawingRevision)&&state.drawingRevision>=0?state.drawingRevision:0;
  if(!Array.isArray(state.strokes)||!Array.isArray(state.choices)||!Array.isArray(state.order)||!Array.isArray(state.guessedIds)||typeof state.word!=='string')throw Error('Estado de recuperação inválido.');
+ if(state.phase==='finished'&&state.turn>state.totalTurns)state.turn=state.totalTurns;
  return build(state,random);
 }
 function build(state,random){
@@ -42,7 +43,12 @@ function build(state,random){
  function nextTurn(now){
   let artist;
   do{
-   state.turn++;if(state.turn>state.totalTurns){state.phase='finished';state.deadline=0;return;}
+   if(state.turn>=state.totalTurns){
+    state.phase='finished';
+    state.deadline=0;
+    return;
+   }
+   state.turn++;
    const position=(state.turn-1)%state.order.length;if(position===0)shuffleOrder();
    artist=player(state.order[position]);
   }while(!artist?.online||artist.left);
