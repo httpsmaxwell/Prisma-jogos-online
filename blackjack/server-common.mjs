@@ -128,7 +128,7 @@ export function persistentEngine(adapter){
             }
             state.events.push({id:crypto.randomUUID(),actor,at:time,message});state.events=state.events.slice(-12);return {ok:true};
           }
-          if(command.revision!==state.revision)throw Error('A partida foi atualizada. Aguarde a sincronização e tente novamente.');
+          if(command.revision!==state.revision&&!adapter.acceptPreviousRevision?.(state,index,command))throw Error('A partida foi atualizada. Aguarde a sincronização e tente novamente.');
           if(command.type==='rematch'){
             if(!adapter.over(state)||!state.players.every(x=>!x.left&&(state.ready||[]).includes(x.id)))throw Error('Aguarde seu amigo aceitar a revanche.');
             state.ready=[];

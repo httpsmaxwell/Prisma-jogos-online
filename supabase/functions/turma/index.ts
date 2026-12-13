@@ -5455,7 +5455,7 @@ function persistentEngine(adapter) {
             state.events = state.events.slice(-12);
             return { ok: true };
           }
-          if (command.revision !== state.revision) throw Error("A partida foi atualizada. Aguarde a sincronização e tente novamente.");
+          if (command.revision !== state.revision && !adapter.acceptPreviousRevision?.(state, index2, command)) throw Error("A partida foi atualizada. Aguarde a sincronização e tente novamente.");
           if (command.type === "rematch") {
             if (!adapter.over(state) || !state.players.every((x) => !x.left && (state.ready || []).includes(x.id))) throw Error("Aguarde seu amigo aceitar a revanche.");
             state.ready = [];
@@ -5696,6 +5696,11 @@ var navalAdapter = {
   join(s) {
     s.phase = "placement";
   },
+  // A confirmação do adversário modifica somente a frota dele, uma vez nesta preparação.
+  acceptPreviousRevision(s, p, c) {
+    const d = s.data;
+    return c.type === "fleet" && c.confirm === true && s.phase === "placement" && !d.ready[p] && d.ready[1 - p] && c.revision === s.revision - 1 && (c.round === void 0 || c.round === d.battleKey);
+  },
   tick(s, time) {
     const d = s.data;
     if (s.phase !== "game" || d.over || !d.deadline || time < d.deadline) return false;
@@ -5713,6 +5718,7 @@ var navalAdapter = {
       return;
     }
     if (c.type === "fleet") {
+      if (c.round !== void 0 && c.round !== d.battleKey) throw Error("Esta frota pertence a outra rodada.");
       if (s.phase !== "placement" || d.ready[p]) throw Error("Sua frota já foi confirmada.");
       const f = fleet(c.ships, Boolean(c.confirm));
       d.fleets[p] = f;

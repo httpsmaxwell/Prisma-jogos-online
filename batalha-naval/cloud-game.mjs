@@ -7,8 +7,14 @@ export const navalAdapter={
  game:'batalha-naval',prefix:'naval',fields:{fleet:['ships','confirm'],fire:['r','c'],rematch:[]},
  create(config){const d={turnLimit:config?.timed?30:0,wins:[0,0],rounds:0};reset(d);return d;},
  join(s){s.phase='placement';},
+ // A confirmação do adversário modifica somente a frota dele, uma vez nesta preparação.
+ acceptPreviousRevision(s,p,c){
+   const d=s.data;
+   return c.type==='fleet'&&c.confirm===true&&s.phase==='placement'&&!d.ready[p]&&d.ready[1-p]&&
+     c.revision===s.revision-1&&(c.round===undefined||c.round===d.battleKey);
+ },
  tick(s,time){const d=s.data;if(s.phase!=='game'||d.over||!d.deadline||time<d.deadline)return false;const avail=[];for(let r=0;r<N;r++)for(let c=0;c<N;c++)if(!d.shots[d.turn][r][c])avail.push([r,c]);if(!avail.length)return false;fire(s,d.turn,...avail[Math.floor(Math.random()*avail.length)],time);return true;},
- command(s,p,c,time){const d=s.data;if(c.type==='rematch'){reset(d);s.phase='placement';return;}if(c.type==='fleet'){if(s.phase!=='placement'||d.ready[p])throw Error('Sua frota já foi confirmada.');const f=fleet(c.ships,Boolean(c.confirm));d.fleets[p]=f;d.grids[p]=grid(-1);for(const ship of f)for(const [r,c] of ship.cells)d.grids[p][r][c]=ship.id;if(c.confirm)d.ready[p]=true;if(d.ready.every(Boolean)){s.phase='game';d.deadline=d.turnLimit?time+d.turnLimit*1000:0;}return;}if(s.phase!=='game'||d.over||p!==d.turn)throw Error('Aguarde sua vez de disparar.');fire(s,p,c.r,c.c,time);},
+ command(s,p,c,time){const d=s.data;if(c.type==='rematch'){reset(d);s.phase='placement';return;}if(c.type==='fleet'){if(c.round!==undefined&&c.round!==d.battleKey)throw Error('Esta frota pertence a outra rodada.');if(s.phase!=='placement'||d.ready[p])throw Error('Sua frota já foi confirmada.');const f=fleet(c.ships,Boolean(c.confirm));d.fleets[p]=f;d.grids[p]=grid(-1);for(const ship of f)for(const [r,c] of ship.cells)d.grids[p][r][c]=ship.id;if(c.confirm)d.ready[p]=true;if(d.ready.every(Boolean)){s.phase='game';d.deadline=d.turnLimit?time+d.turnLimit*1000:0;}return;}if(s.phase!=='game'||d.over||p!==d.turn)throw Error('Aguarde sua vez de disparar.');fire(s,p,c.r,c.c,time);},
  over:s=>s.data.over,round:s=>s.data.battleKey,
  view(s,p){const d=s.data,ownGrid=[grid(-1),grid(-1)],ownShips=[[],[]],incomingShots=[grid(0),grid(0)],enemyViewShots=[grid(0),grid(0)];ownGrid[p]=d.grids[p];ownShips[p]=d.fleets[p];incomingShots[p]=d.shots[1-p];enemyViewShots[p]=d.shots[p];return {names:s.players.map(p=>p.name),ownGrid,ownShips,incomingShots,enemyViewShots,enemySunk:d.fleets[1-p].filter(x=>x.hits.length===x.size).length,fleetReady:d.ready,turn:d.turn,winner:d.winner,over:d.over,turnLimit:d.turnLimit,turnDeadline:d.deadline,battleKey:d.battleKey,lastShotText:d.lastShotText,last:d.last,navalWins:d.wins,navalRounds:d.rounds};}
 };

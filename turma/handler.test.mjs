@@ -1,13 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {handlePartyRequest} from '../supabase/functions/turma/handler.mjs';
+import {handleNavalRequest} from '../supabase/functions/batalha-naval/handler.mjs';
 import {handleUnoRequest} from '../supabase/functions/uno/handler.mjs';
 import {createUno,restoreUno} from '../uno/game.mjs';
 import fs from 'node:fs';
 const ids=Array.from({length:4},(_,i)=>'10000000-0000-4000-8000-'+String(i+1).padStart(12,'0'));
 const clone=value=>structuredClone(value),code='turma-abc1234';
 function fixture(){
-  let time=1000,conflicts=0;const rows=new Map(),views=new Map(),receipts=new Set(),bindings=new Map();let commitCount=0;
+  let time=1000,conflicts=0;const rows=new Map(),views=new Map(),receipts=new Set(),bindings=new Map();let commitCount=0,roomConflicts=0;
   const json=(value,status=200)=>new Response(JSON.stringify(value),{status,headers:{'Content-Type':'application/json'}});
   const fetcher=async(input,options={})=>{
     const url=new URL(input),body=options.body?JSON.parse(options.body):null,equal=key=>url.searchParams.get(key)?.replace(/^eq\./,'');
@@ -15,11 +16,12 @@ function fixture(){
     if(url.pathname==='/rest/v1/prisma_rooms'){const row=rows.get(equal('code'));return json(row?[clone(row)]:[]);}
     if(url.pathname==='/rest/v1/prisma_room_views'){const v=views.get(equal('room_code')+':'+equal('user_id'));return json(v?[clone(v)]:[]);}
     if(url.pathname==='/rest/v1/prisma_room_requests')return json(receipts.has(equal('request_id')+':'+equal('user_id'))?[{request_id:equal('request_id')}]:[]);
+    if(url.pathname==='/rest/v1/rpc/prisma_heartbeat_room')return json('refresh');
     if(url.pathname==='/rest/v1/rpc/prisma_commit_room'){
       const allowed=bindings.get(body.p_code);
       // Simula os dois guards privados antes de qualquer gravação da transação.
       if(allowed&&(body.p_state.players.some(p=>!allowed.includes(p.id))||body.p_views.some(p=>!allowed.includes(p.user_id))))return json({message:'Você não participa desta partida da turma.'},403);
-      const current=rows.get(body.p_code);if(current?.version!==body.p_expected)return json('conflict');
+      const current=rows.get(body.p_code);if(current?.version!==body.p_expected){roomConflicts++;return json('conflict');}
       const version=current.version+1;rows.set(body.p_code,{...current,version,state:clone(body.p_state),last_seen:clone(body.p_seen)});
       for(const v of body.p_views)views.set(body.p_code+':'+v.user_id,{version,view:clone(v.view)});return json('applied');
     }
@@ -41,7 +43,12 @@ function fixture(){
   async function joinChild(actor,childCode){
     const response=await handleUnoRequest(new Request('https://local/functions/v1/uno',{method:'POST',headers:{Origin:'http://localhost:3000',Authorization:'Bearer '+actor,'Content-Type':'application/json'},body:JSON.stringify({action:'join',code:childCode,name:'Pessoa',requestId:crypto.randomUUID()})}),{url:'https://mock.local',serviceKey:'sb_secret_test',fetch:fetcher,now:()=>time,createUno,restoreUno});return {status:response.status,body:await response.json()};
   }
-  return {call,joinChild,rows,views,bindings,advance:ms=>time+=ms,conflict:()=>conflicts++,get commits(){return commitCount;}};
+  async function naval(actor,child,action,command=null){
+    const request=new Request('https://local/functions/v1/batalha-naval',{method:'POST',headers:{Authorization:'Bearer '+actor},body:JSON.stringify({action,code:child,command,requestId:crypto.randomUUID()})});
+    const response=await handleNavalRequest(request,{url:'https://mock.local',serviceKey:'sb_secret_test',fetch:fetcher,now:()=>time});
+    return {status:response.status,body:await response.json()};
+  }
+  return {call,joinChild,naval,fetcher,rows,views,bindings,get roomConflicts(){return roomConflicts;},advance:ms=>time+=ms,conflict:()=>conflicts++,get commits(){return commitCount;}};
 }
 async function ready(f){assert.equal((await f.call(ids[0],'create')).status,200);assert.equal((await f.call(ids[1],'join')).status,200);}
 test('party service authenticates, launches a private child once, swaps games and keeps late guests waiting',async()=>{
@@ -77,4 +84,42 @@ test('leaving a playing member atomically revokes the child but leaving a late g
   const f=fixture();await ready(f);const launch=await f.call(ids[0],'command',{type:'launch',game:'uno'}),child=launch.body.view.current.code;
   await f.call(ids[2],'join');await f.call(ids[2],'leave');assert.equal(f.rows.get(code).state.current.code,child);assert(Date.parse(f.rows.get(child).expires_at)>1000);
   assert.equal((await f.call(ids[0],'leave')).status,200);assert.equal(f.rows.get(code).state.current,null);assert.equal(f.rows.get(code).state.leaderId,ids[1]);assert(Date.parse(f.rows.get(child).expires_at)<1000);
+});
+
+test('a Turma aceita as duas confirmações Naval na mesma revisão e conserva o primeiro tiro na retomada',async()=>{
+  const f=fixture();
+  await ready(f);
+  const opened=await f.call(ids[0],'command',{type:'launch',game:'batalha-naval'});
+  assert.equal(opened.status,200);
+  const child=opened.body.view.current.code;
+  const initial=f.views.get(child+':'+ids[0]).view;
+  const revision=initial.revision,round=initial.battleKey;
+  const ships=[5,4,3,3,2].map((size,id)=>({id,cells:Array.from({length:size},(_,col)=>[id,col])}));
+  const guestShips=ships.map(({id,cells})=>({id,cells:cells.map(([row,col])=>[row+5,col])}));
+  const send=(id,command)=>f.naval(id,child,'command',command);
+  const first={type:'fleet',confirm:true,ships,revision,round};
+  const second={type:'fleet',confirm:true,ships:guestShips,revision,round};
+  const invalid=await send(ids[1],{...second,round:'rodada-anterior'});
+  assert.equal(invalid.status,409);
+  const pair=await Promise.all([send(ids[0],first),send(ids[1],second)]);
+  assert.deepEqual(pair.map(result=>result.status),[200,200]);
+  assert.equal(f.roomConflicts,1,'as duas gravações concorrem pelo mesmo estado');
+  for(const id of ids.slice(0,2)){
+    const {view}=f.views.get(child+':'+id);
+    assert.equal(view.phase,'game');
+    assert.deepEqual(view.fleetReady,[true,true]);
+    assert.equal(view.ownShips[1-view.seat].length,0);
+  }
+  const stale=await send(ids[0],{type:'fire',r:0,c:0,revision});
+  assert.equal(stale.status,409);
+  const current=f.views.get(child+':'+ids[0]).view.revision;
+  const shot=await send(ids[0],{type:'fire',r:0,c:0,revision:current});
+  assert.equal(shot.status,200);
+  const resumed=await f.naval(ids[1],child,'join');
+  assert.equal(resumed.body.view.last.seq,1);
+  assert.equal(resumed.body.view.last.result,'miss');
+  assert.equal((await f.call(ids[0],'command',{type:'return'})).status,200);
+  const next=await f.call(ids[0],'command',{type:'launch',game:'connect-four'});
+  assert.equal(next.body.view.current.game,'connect-four');
+  assert.equal(next.body.view.code,code);
 });

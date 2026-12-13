@@ -30,10 +30,11 @@ function withDuelPause(original, { restore, saved, seen = {}, actor, action, now
   const active = participants.length === 2 && !["lobby", "result", "finished", "closed"].includes(state.phase) && !state.data?.over && !state.data?.g?.over && !state.data?.match?.round?.done;
   const missing = active ? participants.filter((player) => metadata.away.includes(player.id) || Number.isFinite(contact[player.id]) && now - contact[player.id] >= DUEL_SILENCE_MS) : [];
   const clockKeys = ["deadline", "unlockAt"];
+  const clockDeadline = (value) => value.clock && Number.isFinite(value.clock.startedAt) ? value.clock.startedAt + value.clock.remaining[value.clock.turn] : value.data?.deadline;
   if (missing.length) {
     if (!metadata.active) {
       let since = Math.min(...missing.map((player) => metadata.away.includes(player.id) ? now : contact[player.id] + DUEL_SILENCE_MS));
-      if (state.data?.deadline > 0 && state.data.deadline <= since)
+      if (clockDeadline(state) > 0 && clockDeadline(state) <= since)
         since = Math.min(since, ...missing.map((player) => contact[player.id] ?? since));
       metadata.since = since;
     }
@@ -43,6 +44,7 @@ function withDuelPause(original, { restore, saved, seen = {}, actor, action, now
     if (metadata.active && active) {
       const delay = Math.max(0, now - metadata.since);
       for (const key of clockKeys) if (state.data?.[key] > 0) state.data[key] += delay;
+      if (state.clock && Number.isFinite(state.clock.startedAt)) state.clock.startedAt += delay;
       engine = restore(state);
     }
     metadata.active = false;
@@ -50,7 +52,7 @@ function withDuelPause(original, { restore, saved, seen = {}, actor, action, now
   }
   const effectiveTime = (time) => {
     if (metadata.active) return Math.min(time, metadata.since);
-    const deadline = engine.checkpoint().data?.deadline;
+    const deadline = clockDeadline(engine.checkpoint());
     if (active && deadline > 0 && deadline <= time && participants.some((player) => (contact[player.id] ?? 0) < deadline)) return deadline - 1;
     return time;
   };
@@ -273,7 +275,7 @@ function persistentEngine(adapter) {
             state.events = state.events.slice(-12);
             return { ok: true };
           }
-          if (command.revision !== state.revision) throw Error("A partida foi atualizada. Aguarde a sincronização e tente novamente.");
+          if (command.revision !== state.revision && !adapter.acceptPreviousRevision?.(state, index, command)) throw Error("A partida foi atualizada. Aguarde a sincronização e tente novamente.");
           if (command.type === "rematch") {
             if (!adapter.over(state) || !state.players.every((x) => !x.left && (state.ready || []).includes(x.id))) throw Error("Aguarde seu amigo aceitar a revanche.");
             state.ready = [];
@@ -370,6 +372,11 @@ var navalAdapter = {
   join(s) {
     s.phase = "placement";
   },
+  // A confirmação do adversário modifica somente a frota dele, uma vez nesta preparação.
+  acceptPreviousRevision(s, p, c) {
+    const d = s.data;
+    return c.type === "fleet" && c.confirm === true && s.phase === "placement" && !d.ready[p] && d.ready[1 - p] && c.revision === s.revision - 1 && (c.round === void 0 || c.round === d.battleKey);
+  },
   tick(s, time) {
     const d = s.data;
     if (s.phase !== "game" || d.over || !d.deadline || time < d.deadline) return false;
@@ -387,6 +394,7 @@ var navalAdapter = {
       return;
     }
     if (c.type === "fleet") {
+      if (c.round !== void 0 && c.round !== d.battleKey) throw Error("Esta frota pertence a outra rodada.");
       if (s.phase !== "placement" || d.ready[p]) throw Error("Sua frota já foi confirmada.");
       const f = fleet(c.ships, Boolean(c.confirm));
       d.fleets[p] = f;

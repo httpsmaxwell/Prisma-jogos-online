@@ -1290,7 +1290,7 @@ $('confirm-fleet-btn').onclick = () => {
   }
 
   if (mode === 'on') {
-    if(cloud){if(cloud.send({type:'fleet',ships:ownShips[me].map(x=>({id:x.id,cells:x.cells})),confirm:true})){$('confirm-fleet-btn').disabled=true;$('place-sub').textContent='Confirmando sua frota…';}return;}
+    if(cloud){if(cloud.send({type:'fleet',round:battleKey,ships:ownShips[me].map(x=>({id:x.id,cells:x.cells})),confirm:true})){$('confirm-fleet-btn').disabled=true;$('place-sub').textContent='Confirmando sua frota…';}return;}
     fleetReady[me] = true;
     $('confirm-fleet-btn').disabled = true;
     $('place-sub').textContent = 'Frota confirmada! Aguardando o outro jogador...';
@@ -2374,7 +2374,13 @@ function startCloudNaval(host,restore=null,target='',guestName=''){
   };
   cloud=connectCloudTable({prefix:'naval',endpoint:'batalha-naval',name,saved,create:host&&!saved,roomCode:host?(restore?.code||''):target,config:{timed:Boolean(turnLimit)},
     onRoom(id){code=id;$('lobby-code').textContent=id;history.replaceState(history.state,'','#'+id);},onStatus:status,
-    onError(text){awaitingFire=false;status(text,'error');$('join-btn').disabled=false;if(cloudPhase==='placement'&&!fleetReady[me])$('confirm-fleet-btn').disabled=ownShips[me].length!==FLEET.length;},onRecovered(){status('');},
+    onError(text){
+      awaitingFire=false;status(text,'error');$('join-btn').disabled=false;
+      if(cloudPhase==='placement'&&!fleetReady[me]){
+        $('confirm-fleet-btn').disabled=ownShips[me].length!==FLEET.length;
+        $('place-sub').textContent=text;
+      }
+    },onRecovered(){status('');},
     onConnection(ok){peerConnected=ok;window.PrismaParty?.connection(ok?'connected':'reconnecting');if(host)status(ok?'':'Reconectando…');if(cloudPhase==='game')renderGame();},
     onState(v){rematchPlayers=(v.players||[]).map((player,index)=>({...player,self:index===v.seat,accepted:(v.ready||[]).includes(player.id)}));if(v.removed){goHome();return;}roomConfirmed=true;cloudPeer=!v.players[1-v.seat]||(!v.players[1-v.seat].left&&v.players[1-v.seat].online);me=v.seat;activeRoom={code,name,guest:me!==0};conn={get open(){return Boolean(cloud?.connected)&&cloudPeer;},send:packet=>cloud?.send({type:'message',message:packet}),close:()=>{}};
       const changedRound=battleKey!==v.battleKey,wasPhase=cloudPhase,wasReady=fleetReady[me];
