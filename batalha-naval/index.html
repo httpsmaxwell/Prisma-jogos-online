@@ -729,7 +729,7 @@ function spawnVictoryConfetti() {
       w: (Math.random() - 0.5) * 0.25
     });
   }
-  [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => beep(f, 0.22), i * 120));
+  [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => beep(f,0.22,window.PrismaFeedback?.audio?.resultPeak ?? .08), i * 120));
   kickFx();
 }
 
@@ -798,16 +798,18 @@ function makeGrid(val = 0) {
 }
 
 /* ---------- Áudio & Vibração (vibra apenas ao afundar) ---------- */
-function beep(freq, dur) {
-  if (!sound) return;
+function beep(freq, dur, peak = window.PrismaFeedback?.audio?.actionPeak ?? .05) {
+  if (!sound || document.hidden) return;
   try {
     actx = actx || new (window.AudioContext || window.webkitAudioContext)();
     if (actx.state === 'suspended') actx.resume();
+    const level = Math.max(.0001, Math.min(window.PrismaFeedback?.audio?.maxPeak ?? .10, peak));
     const o = actx.createOscillator();
     const g = actx.createGain();
     o.frequency.value = freq;
     o.type = 'triangle';
-    g.gain.setValueAtTime(0.11, actx.currentTime);
+    g.gain.setValueAtTime(.0001, actx.currentTime);
+    g.gain.exponentialRampToValueAtTime(level, actx.currentTime + .008);
     g.gain.exponentialRampToValueAtTime(0.001, actx.currentTime + dur);
     o.connect(g);
     g.connect(actx.destination);
@@ -819,7 +821,7 @@ function feedbackShot(kind) {
   if (kind === 'sunk') {
     beep(520, 0.12);
     setTimeout(() => beep(780, 0.18), 110);
-    if (sound && navigator.vibrate) navigator.vibrate([45, 35, 70]);
+    if (sound && !document.hidden && navigator.vibrate) navigator.vibrate([45, 35, 70]);
   } else if (kind === 'hit') {
     beep(660, 0.11);
   } else {

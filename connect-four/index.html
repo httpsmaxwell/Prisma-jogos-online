@@ -351,25 +351,27 @@ let actx = null;
 let endShown = false, lastCount = 0;
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 
-function beep(freq, dur, type = 'triangle', delay = 0) {
-  if (!sound) return;
+function beep(freq, dur, type = 'triangle', delay = 0, peak = window.PrismaFeedback?.audio?.actionPeak ?? .05) {
+  if (!sound || document.hidden) return;
   try {
     actx = actx || new (window.AudioContext || window.webkitAudioContext)();
     if (actx.state === 'suspended') actx.resume();
     const t0 = actx.currentTime + delay;
+    const level = Math.max(.0001, Math.min(window.PrismaFeedback?.audio?.maxPeak ?? .10, peak));
     const o = actx.createOscillator(), g = actx.createGain();
     o.type = type; o.frequency.value = freq;
-    g.gain.setValueAtTime(0.11, t0);
+    g.gain.setValueAtTime(.0001, t0);
+    g.gain.exponentialRampToValueAtTime(level, t0 + .008);
     g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
     o.connect(g); g.connect(actx.destination);
     o.start(t0); o.stop(t0 + dur);
   } catch (e) {}
 }
 function sfxDrop() { beep(420, 0.06, 'sine'); beep(180, 0.12, 'triangle', 0.03); }
-function sfxWin() { [523, 659, 784, 1047].forEach((f, i) => beep(f, 0.22, 'triangle', i * 0.12)); }
-function sfxLose() { beep(330, 0.2); beep(220, 0.35, 'triangle', 0.18); }
-function sfxDraw() { beep(330, 0.2); beep(330, 0.2, 'triangle', 0.22); }
-function vibe(p) { if (sound && navigator.vibrate) navigator.vibrate(p); }
+function sfxWin() { [523, 659, 784, 1047].forEach((f, i) => beep(f, 0.22, 'triangle', i * 0.12, window.PrismaFeedback?.audio?.resultPeak ?? .08)); }
+function sfxLose() { const peak=window.PrismaFeedback?.audio?.resultPeak ?? .08; beep(330,0.2,'triangle',0,peak); beep(220,0.35,'triangle',0.18,peak); }
+function sfxDraw() { const peak=window.PrismaFeedback?.audio?.resultPeak ?? .08; beep(330,0.2,'triangle',0,peak); beep(330,0.2,'triangle',0.22,peak); }
+function vibe(p) { if (sound && !document.hidden && navigator.vibrate) navigator.vibrate(p); }
 function paintSound() { $('snd-btn').textContent = sound ? '🔊' : '🔇'; }
 $('snd-btn').onclick = () => {
   sound = !sound;

@@ -12,6 +12,7 @@ let connectionError='';
 let room=null,model=null,identity=null,code='',connected=false,generation=0,attempt=null,pendingConfig=null,configSent=false;
 let serverOffset=0,shownResult='',screen='menu',drawRound='',choiceKey='',chatKey='',scoreKey='';
 let color='#232321',eraser=false,pointer=null,active=null,pending=[],deferredAction=null,lastFlush=0;
+let pendingGuesses=null;
 // O canal rápido só antecipa o lápis. Os traços gravados no servidor continuam definitivos.
 let liveSegment=0,liveSequence=0,lastLiveSend=0,remoteSequence=-1,liveArtist='',liveRevision=0,remoteStream='';
 const retiredStreams=new Set();
@@ -36,7 +37,7 @@ function command(type,extra={}){
 function closeDialogs(){for(const id of ['result-dialog','exit-dialog','clear-dialog'])if($(id).open)$(id).close();}
 function clearLiveDrawing(){liveQueue.clear();remoteDrawing.clear();remoteSequence=-1;lastLiveSend=0;liveSegment=0;remoteStream='';retiredStreams.clear();}
 function discardDrawing(){pointer=null;active=null;pending=[];deferredAction=null;lastFlush=0;clearLiveDrawing();}
-function stopSession(leave=false){generation++;room?.close({leave});room=null;connected=false;model=null;identity=null;pendingConfig=null;configSent=false;discardDrawing();drawRound='';shownResult='';choiceKey=chatKey=scoreKey='';}
+function stopSession(leave=false){generation++;room?.close({leave});room=null;connected=false;model=null;identity=null;pendingConfig=null;configSent=false;pendingGuesses=null;discardDrawing();drawRound='';shownResult='';choiceKey=chatKey=scoreKey='';}
 function exit(){const previous=code;stopSession(true);if(previous)clearTraceSession(previous);code='';attempt=null;closeDialogs();history.replaceState(null,'',location.pathname+location.search);notice();setText('connection-status','');$('retry').classList.add('hide');paintButtons();show('menu');}
 function configureIfNeeded(){
   if(!pendingConfig||configSent||!connected||!isLeader()||model?.phase!=='lobby')return;
@@ -60,7 +61,7 @@ function openRoom(name,roomCode='',saved=null,config=null){
     onConnection:value=>{if(run!==generation)return;connected=value;if(value){connectionRecovered();setText('connection-status','');}else{setText('connection-status',connectionError?'':connectionStatusText('Reconectando…',{confirmed:Boolean(model)}));endStroke();clearLiveDrawing();}paintButtons();if(model)render();configureIfNeeded();},
     onDrawing:frame=>{if(run===generation)receiveDrawing(frame);},
     onStatus:value=>{if(run===generation)setText('connection-status',connected?'':connectionStatusText(value,{confirmed:Boolean(model)}));},
-    onError:(message,details={})=>{if(run!==generation)return;setText('connection-status','');connectionError=message;if(details.fatal===true){const previous=code;stopSession(false);if(previous)clearTraceSession(previous);code='';attempt=null;history.replaceState(null,'',location.pathname+location.search);closeDialogs();paintButtons();show('menu');$('retry').classList.add('hide');setText('connection-status','');notice(message,true);return;}notice(message,true);$('retry').classList.remove('hide');if(pendingConfig)configSent=false;if(/traço|quadro atingiu|rodada mudou/i.test(String(message))){pending=[];active=null;pointer=null;deferredAction=null;paintDrawing();}},
+    onError:(message,details={})=>{if(run!==generation)return;pendingGuesses=null;paintGuessFeedback();setText('connection-status','');connectionError=message;if(details.fatal===true){const previous=code;stopSession(false);if(previous)clearTraceSession(previous);code='';attempt=null;history.replaceState(null,'',location.pathname+location.search);closeDialogs();paintButtons();show('menu');$('retry').classList.add('hide');setText('connection-status','');notice(message,true);return;}notice(message,true);$('retry').classList.remove('hide');if(pendingConfig)configSent=false;if(/traço|quadro atingiu|rodada mudou/i.test(String(message))){pending=[];active=null;pointer=null;deferredAction=null;paintDrawing();}},
     onRecovered:()=>{if(run!==generation)return;connectionRecovered();for(const item of pending)item.sent=false;},
     onSession:record=>{if(run===generation&&attempt)attempt.saved=record;}
   });
@@ -145,8 +146,24 @@ function renderResult(){
   setText('next',model.phase==='finished'?'Jogar novamente':'Próximo desenho');$('next').disabled=!connected||!isLeader();setText('next-hint',model.phase==='finished'?'Vence quem somar mais pontos ao longo da partida.':isLeader()?'Continue quando a turma terminar de conferir.':'Aguarde o líder continuar.');$('see-result').classList.remove('hide');
   if(shownResult===key)return;shownResult=key;if(!document.hidden&&!$('exit-dialog').open)$('result-dialog').showModal();
 }
+function reconcileGuesses(){
+  if(!pendingGuesses)return;
+  if(pendingGuesses.matchId!==model.matchId||pendingGuesses.roundId!==model.roundId||model.phase!=='drawing'||model.guessedIds.includes(identity.id)){pendingGuesses=null;return;}
+  for(const message of model.chat||[]){
+    if(pendingGuesses.knownIds.has(message.id)||message.playerId!==identity.id||message.kind!=='guess')continue;
+    const index=pendingGuesses.texts.indexOf(message.text);
+    if(index>=0)pendingGuesses.texts.splice(index,1);
+  }
+  pendingGuesses.knownIds=new Set((model.chat||[]).map(message=>message.id));
+  if(!pendingGuesses.texts.length)pendingGuesses=null;
+}
+function paintGuessFeedback(){
+  if(!model||!identity)return;
+  setText('guess-hint',model.guessedIds.includes(identity.id)?'Você acertou! Aguarde o próximo desenho.':!connected?connectionStatusText('Reconectando…',{confirmed:Boolean(model)}):isArtist()?'Desenhe sem escrever a palavra.':pendingGuesses?'Enviando palpite…':'Quanto antes acertar, mais pontos você ganha.');
+}
 function render(){
   paintButtons();if(!model||!identity)return;
+  reconcileGuesses();
   if(model.phase==='lobby'){renderLobby();return;}
   show('game');setText('round-meta','Rodada '+model.round+' de '+model.config.rounds+' · Desenho '+model.turn+'/'+model.totalTurns);
   renderChoices();renderScores();renderChat();
@@ -157,7 +174,7 @@ function render(){
   setText('canvas-message',model.phase==='choosing'?'Aguardando a escolha da palavra…':'');
   $('guess').disabled=$('guess-button').disabled=!connected||model.phase!=='drawing'||artist||correct||now()>=model.deadline;
   $('guess-form').classList.toggle('hide',artist||finished);
-  setText('guess-hint',correct?'Você acertou! Aguarde o próximo desenho.':!connected?connectionStatusText('Reconectando…',{confirmed:Boolean(model)}):artist?'Desenhe sem escrever a palavra.':'Quanto antes acertar, mais pontos você ganha.');
+  paintGuessFeedback();
   for(const id of ['undo','clear','eraser','brush-width'])$(id).disabled=!canDraw();
   $('see-result').classList.toggle('hide',!finished);if(finished)renderResult();else if($('result-dialog').open)$('result-dialog').close();
   paintClock();paintDrawing();paintDrawingFeedback();
@@ -216,7 +233,15 @@ $('join-menu').onclick=()=>openJoin();document.querySelectorAll('.back-menu').fo
 $('setup-form').onsubmit=event=>{event.preventDefault();const name=$('name').value.trim();if(!name)return;openRoom(name,'',null,{rounds:Number($('rounds').value),turnSeconds:Number($('turn-seconds').value),difficulty:$('difficulty').value});};
 $('join-form').onsubmit=event=>{event.preventDefault();const roomCode=$('join-code').value.trim().toLowerCase(),name=$('join-name').value.trim();if(!validCode(roomCode)){notice('Confira o código: traco- seguido de sete letras ou números.',true);return;}if(name)openRoom(name,roomCode,readTraceSession(roomCode));};
 $('start').onclick=()=>{if(!$('start').disabled)command('start');};
-$('guess-form').onsubmit=event=>{event.preventDefault();const input=$('guess'),text=input.value.trim();if(!text||input.disabled)return;if(command('guess',{text}))input.value='';};
+$('guess-form').onsubmit=event=>{
+  event.preventDefault();const input=$('guess'),text=input.value.trim();if(!text||input.disabled)return;
+  if(!pendingGuesses)pendingGuesses={matchId:model.matchId,roundId:model.roundId,knownIds:new Set((model.chat||[]).map(message=>message.id)),texts:[]};
+  const normalized=text.normalize('NFC').replace(/\s+/g,' '),created=!pendingGuesses.texts.includes(normalized);
+  if(created)pendingGuesses.texts.push(normalized);
+  if(command('guess',{text}))input.value='';
+  else{if(created&&pendingGuesses){const index=pendingGuesses.texts.indexOf(normalized);if(index>=0)pendingGuesses.texts.splice(index,1);}if(!pendingGuesses?.texts.length)pendingGuesses=null;}
+  paintGuessFeedback();
+};
 $('next').onclick=()=>{if($('next').disabled)return;const type=model.phase==='finished'?'rematch':'next';if(command(type))$('next').disabled=true;};
 $('see-drawing').onclick=()=>$('result-dialog').close();$('see-result').onclick=()=>{if(ended())$('result-dialog').showModal();};
 for(const button of document.querySelectorAll('.leave'))button.onclick=()=>{if(model&&(!['lobby','finished'].includes(model.phase)||(model.phase==='lobby'&&model.players.filter(player=>!player.left).length>1))){endStroke();$('exit-dialog').showModal();}else exit();};

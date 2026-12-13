@@ -459,21 +459,23 @@ document.querySelectorAll('.lvl-btn').forEach(btn => {
 renderAiRecord();
 
 /* ---------- Som e vibração ---------- */
-function beep(f, d) {
-  if (!sound) return;
+function beep(f, d, peak = window.PrismaFeedback?.audio?.actionPeak ?? .05) {
+  if (!sound || document.hidden) return;
   try {
     actx = actx || new (window.AudioContext || window.webkitAudioContext)();
     if (actx.state === 'suspended') actx.resume();
+    const level = Math.max(.0001, Math.min(window.PrismaFeedback?.audio?.maxPeak ?? .10, peak));
     const o = actx.createOscillator(), g = actx.createGain();
     o.frequency.value = f; o.type = 'sine';
-    g.gain.setValueAtTime(.12, actx.currentTime);
+    g.gain.setValueAtTime(.0001, actx.currentTime);
+    g.gain.exponentialRampToValueAtTime(level, actx.currentTime + .008);
     g.gain.exponentialRampToValueAtTime(.001, actx.currentTime + d);
     o.connect(g); g.connect(actx.destination); o.start(); o.stop(actx.currentTime + d);
   } catch (e) {}
 }
 function fx(boxes) {
   beep(boxes ? 760 : 380, boxes ? .22 : .08);
-  if (sound && navigator.vibrate) navigator.vibrate(boxes ? [25,40,25] : 12);
+  if (sound && !document.hidden && navigator.vibrate) navigator.vibrate(boxes ? [25,40,25] : 12);
 }
 function paintSound() { $('snd-btn').textContent = sound ? '🔊' : '🔇'; }
 
@@ -1450,7 +1452,7 @@ function confetti() {
   const ks = [css('--p1'), css('--p2'), '#f59e0b', '#16a34a', '#a855f7'];
   resizeFx();
   for (let i = 0; i < 140; i++) conf.push({x: Math.random() * innerWidth, y: -10 - Math.random() * 120, vx: (Math.random() - .5) * 3, vy: 2 + Math.random() * 4, life: 3, c: ks[i % 5], g: .05, r: 4 + Math.random() * 4, a: Math.random() * 6, w: Math.random() * .3});
-  [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => beep(f, .25), i * 130));
+  [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => beep(f,.25,window.PrismaFeedback?.audio?.resultPeak ?? .08), i * 130));
   kick();
 }
 function kick() { if (!raf) raf = requestAnimationFrame(tick); }

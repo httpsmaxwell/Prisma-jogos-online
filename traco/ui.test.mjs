@@ -7,7 +7,7 @@ import {createTrace} from './game.mjs';
 import {createLobbyPlayerColors,lobbyParticipantSummary} from '../prisma-lobby-players.mjs';
 
 function fixture(){
- const nodes=new Map();let clock=10000;const sent=[],previews=[];
+ const nodes=new Map();let clock=10000,callbacks;const sent=[],previews=[];
  class Element{
   children=[];dataset={};style={setProperty(){}};attrs={};events={};value='';textContent='';disabled=false;hidden=false;open=false;scrollTop=0;scrollHeight=0;clientHeight=200;
   classList={toggle(){},add(){},remove(){}};
@@ -15,11 +15,11 @@ function fixture(){
  }
  const html=fs.readFileSync(new URL('./index.html',import.meta.url),'utf8');for(const match of html.matchAll(/id="([^"]+)"/g))nodes.set(match[1],new Element());nodes.get('brush-width').value='5';
  const root=new Element(),document={getElementById:id=>nodes.get(id),createElement:()=>new Element(),querySelector:()=>root,querySelectorAll:()=>[],documentElement:new Element(),hidden:false,addEventListener(){}};
- const context={connectionStatusText,document,createLobbyPlayerColors,lobbyParticipantSummary,playerPresenceLabel:p=>p.online?'Conectado':'Ausente',connectTrace(){},readTraceSession(){return null},clearTraceSession(){},crypto,window:{devicePixelRatio:1},location:{hash:'',pathname:'/traco/',origin:'http://localhost',search:''},history:{replaceState(){}},localStorage:{getItem(){return ''},setItem(){}},navigator:{},addEventListener(){},setInterval(){},Date:class extends Date{static now(){return clock;}},matchMedia:()=>({matches:false})};
+ const context={connectionStatusText,document,createLobbyPlayerColors,lobbyParticipantSummary,playerPresenceLabel:p=>p.online?'Conectado':'Ausente',connectTrace(options){callbacks=options;return {close(){}};},readTraceSession(){return null},clearTraceSession(){},crypto,window:{devicePixelRatio:1},location:{hash:'',pathname:'/traco/',origin:'http://localhost',search:''},history:{replaceState(){}},localStorage:{getItem(){return ''},setItem(){}},navigator:{},addEventListener(){},setInterval(){},Date:class extends Date{static now(){return clock;}},matchMedia:()=>({matches:false})};
  const source=fs.readFileSync(new URL('./ui.mjs',import.meta.url),'utf8').replace(/^import .*;\r?\n/gm,'');
  const sandbox={...context,sent,previews};
- vm.runInNewContext(source+`\nglobalThis.ui={set(view,self='a'){model=view;identity={id:self};connected=true;code='traco-abc1234';room={send:packet=>{sent.push(packet);return true},previewDrawing:frame=>{previews.push(frame);return true}};serverOffset=0;reconcileDrawing();render();},add(stroke){pending.push({stroke,sent:false});},flush,flushPreview,receiveDrawing,reconcileDrawing,renderChoices,get drawingAllowed(){return canDraw();},get pending(){return pending;},get remote(){return [...remoteDrawing.values()];},get view(){return model;},disconnect(){connected=false;clearLiveDrawing();renderChoices();},connect(){connected=true;renderChoices();}};`,sandbox);
- return {ui:sandbox.ui,context:sandbox,nodes,sent,previews,setTime(value){clock=value;}};
+ vm.runInNewContext(source+`\nglobalThis.ui={openRoom,set(view,self='a'){model=view;identity={id:self};connected=true;code='traco-abc1234';room={send:packet=>{if(packet.type!=='guess'||!sent.some(previous=>JSON.stringify(previous)===JSON.stringify(packet)))sent.push(packet);return true},previewDrawing:frame=>{previews.push(frame);return true}};serverOffset=0;reconcileDrawing();render();},add(stroke){pending.push({stroke,sent:false});},flush,flushPreview,receiveDrawing,reconcileDrawing,renderChoices,get drawingAllowed(){return canDraw();},get pending(){return pending;},get remote(){return [...remoteDrawing.values()];},get view(){return model;},disconnect(){connected=false;clearLiveDrawing();renderChoices();},connect(){connected=true;renderChoices();}};`,sandbox);
+ return {ui:sandbox.ui,context:sandbox,nodes,sent,previews,get callbacks(){return callbacks;},setTime(value){clock=value;}};
 }
 
 function game(){const g=createTrace({leader:{id:'a',name:'Ana'},now:10000,random:()=>0});g.dispatch('b',{type:'join',name:'Beto'},10000);g.dispatch('c',{type:'join',name:'Caio'},10000);g.dispatch('a',{type:'start'},10000);return g;}
@@ -84,4 +84,29 @@ test('final result states the highest-scoring winner and handles a tied lead',()
  const f=fixture(),g=game();const view=choose(g);view.phase='finished';view.deadline=0;view.ranking=[{id:'b',name:'Beto',rank:1,score:200},{id:'a',name:'Ana',rank:2,score:100}];
  f.ui.set(view);assert.equal(f.nodes.get('result-title').textContent,'Beto venceu!');
  view.ranking[1].rank=1;view.ranking[1].score=200;f.ui.set(view);assert.equal(f.nodes.get('result-title').textContent,'Empate no primeiro lugar');
+});
+
+test('guess feedback deduplicates pending texts while preserving distinct guesses',()=>{
+ const f=fixture(),g=game();choose(g);const view=g.view('b',10000);f.ui.set(view,'b');
+ const submit=text=>{f.nodes.get('guess').value=text;f.nodes.get('guess-form').onsubmit({preventDefault(){}});};
+ submit('primeiro palpite');submit('primeiro palpite');submit('segundo palpite');
+ assert.equal(f.sent.length,2);assert.equal(f.nodes.get('guess').disabled,false);assert.equal(f.nodes.get('guess-button').disabled,false);
+ assert.equal(f.nodes.get('guess').value,'');assert.equal(f.nodes.get('guess-hint').textContent,'Enviando palpite…');
+ view.chat.push({id:'other',playerId:'c',kind:'guess',text:'primeiro palpite'});f.ui.set(view,'b');
+ assert.equal(f.nodes.get('guess-hint').textContent,'Enviando palpite…','another player is not an acknowledgement');
+ view.chat.push({id:'own-1',playerId:'b',kind:'guess',text:'primeiro palpite'});f.ui.set(view,'b');f.ui.set(view,'b');
+ assert.equal(f.nodes.get('guess-hint').textContent,'Enviando palpite…','the distinct guess still needs its own echo');
+ view.chat.push({id:'own-2',playerId:'b',kind:'guess',text:'segundo palpite'});f.ui.set(view,'b');
+ assert.match(f.nodes.get('guess-hint').textContent,/Quanto antes acertar/);
+});
+
+test('guess feedback clears on success, a new round, rejection and send failure',()=>{
+ const f=fixture(),g=game();choose(g);const view=g.view('b',10000);f.ui.openRoom('Beto');f.ui.set(view,'b');
+ const submit=()=>{f.nodes.get('guess').value='palpite';f.nodes.get('guess-form').onsubmit({preventDefault(){}});};
+ submit();view.guessedIds.push('b');f.ui.set(view,'b');assert.match(f.nodes.get('guess-hint').textContent,/Você acertou/);
+ view.guessedIds=[];submit();view.roundId='next-round';f.ui.set(view,'b');assert.match(f.nodes.get('guess-hint').textContent,/Quanto antes acertar/);
+ submit();f.callbacks.onError('Escreva apenas seu palpite, sem frases.');assert.match(f.nodes.get('guess-hint').textContent,/Quanto antes acertar/);assert.match(f.nodes.get('notice').textContent,/sem frases/);
+ submit();f.ui.disconnect();submit();f.ui.set(view,'b');assert.equal(f.nodes.get('guess-hint').textContent,'Enviando palpite…','a rejected duplicate does not remove the earlier pending send');
+ view.chat.push({id:'ack',playerId:'b',kind:'guess',text:'palpite'});f.ui.set(view,'b');assert.match(f.nodes.get('guess-hint').textContent,/Quanto antes acertar/);
+ f.ui.disconnect();submit();assert.equal(f.nodes.get('guess').value,'palpite','failed send preserves the typed guess');f.ui.set(view,'b');assert.match(f.nodes.get('guess-hint').textContent,/Quanto antes acertar/);
 });

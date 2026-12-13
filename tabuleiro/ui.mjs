@@ -322,7 +322,21 @@ function submit(move) {
 }
 
 function moveFeedback(move) {
-  if (sound) { try { const audio = new AudioContext(); const tone = audio.createOscillator(); tone.connect(audio.destination); tone.frequency.value = move.captured || move.victims?.length ? 260 : 420; tone.start(); tone.stop(audio.currentTime + .07); tone.onended = () => audio.close(); if (navigator.vibrate) navigator.vibrate(move.captured || move.victims?.length ? [25,40,25] : 12); } catch {} }
+  if (!sound || document.hidden) return;
+  try {
+    const Audio = window.AudioContext || window.webkitAudioContext;
+    if (!Audio) return;
+    const audio = new Audio(), tone = audio.createOscillator(), volume = audio.createGain();
+    const peak = Math.max(.0001,Math.min(window.PrismaFeedback?.audio?.maxPeak ?? .10,window.PrismaFeedback?.audio?.actionPeak ?? .05));
+    tone.frequency.value = move.captured || move.victims?.length ? 260 : 420;
+    volume.gain.setValueAtTime(.0001,audio.currentTime);
+    volume.gain.exponentialRampToValueAtTime(peak,audio.currentTime + .008);
+    volume.gain.exponentialRampToValueAtTime(.0001,audio.currentTime + .07);
+    tone.connect(volume).connect(audio.destination);
+    tone.start();tone.stop(audio.currentTime + .07);
+    tone.onended = () => { tone.disconnect();volume.disconnect();audio.close(); };
+    if (navigator.vibrate) navigator.vibrate(move.captured || move.victims?.length ? [25,40,25] : 12);
+  } catch {}
 }
 
 async function ai() {

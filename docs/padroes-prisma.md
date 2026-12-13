@@ -60,6 +60,7 @@ Auditoria por jogo e comparação antes/depois em [auditoria das telas antes da 
 ## Controles e acessibilidade
 
 - Carregar `prisma-controls.js` de forma síncrona no cabeçalho, antes dos motores: migra a preferência de áudio do jogo para `prisma_sound` e mantém compatibilidade com suas chaves anteriores. Tema continua em `prisma_theme`. Ambos sincronizam entre telas, abas e retorno do histórico.
+- Sons de ação usam pico .05 e resultados .08, limitados a .10 por voz, pelo contrato `PrismaFeedback.audio`. Preservar timbres e manter ataque suave. Som desligado ou aba oculta impedem novas notas e vibração; nunca usar áudio como único retorno. Não alterar o som aprovado da roleta ao ajustar motores dos jogos. Ver `auditoria-sons-feedback.md` para cobertura e limites de cancelamento.
 - O utilitário e `prisma-controls.css` oferecem controles vetoriais de 44 px no canto direito de menus, configuração, lobby e partida. Mostrar áudio somente onde existe motor; não criar sons para Stop, Forca, Traço ou Turma. Preservar os motores originais e evitar controles duplicados no iframe da Turma.
 - Naval: navios de posicionamento são botões nativos com nome, tamanho e estado, foco preservado e seleção por Enter/Espaço. Casas atacadas identificam água/acerto/afundado; os dois últimos disparos ficam em texto com anúncio acessível.
 - Destinos válidos de Damas têm anel de alto contraste, sem destaque da última jogada. Uno diferencia cartas jogáveis por contorno e símbolos maiores, preservando a confirmação por dois toques.

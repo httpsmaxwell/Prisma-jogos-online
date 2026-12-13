@@ -2,12 +2,29 @@
 export const calm = () => (document.documentElement.classList.contains('prisma-reduce-motion') || matchMedia('(prefers-reduced-motion: reduce)').matches);
 
 let audio, noise;
+const activeSources = new Set();
+function peak(result = false) {
+  const shared = globalThis.window?.PrismaFeedback?.audio;
+  const limit = Math.min(.10, Math.max(.0001, Number(shared?.maxPeak) || .10));
+  return Math.min(limit, Math.max(.0001, Number(result ? shared?.resultPeak : shared?.actionPeak) || (result ? .08 : .05)));
+}
+function track(source) {
+  activeSources.add(source);
+  source.onended = () => { activeSources.delete(source); source.disconnect(); };
+  return source;
+}
+function stopAudio() {
+  for (const source of activeSources) { try { source.stop(); source.disconnect(); } catch {} }
+  activeSources.clear();
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) stopAudio(); });
 let enabled = true;
 try { enabled = localStorage.getItem('blackjack_sound') !== '0'; } catch {}
 
 export const soundOn = () => enabled;
 export function toggleSound() {
   enabled = !enabled;
+  if (!enabled) stopAudio();
   try { localStorage.setItem('blackjack_sound',enabled ? '1' : '0'); } catch {}
   return enabled;
 }
@@ -27,12 +44,12 @@ function envelope(ac, at, length, peak) {
   return gain;
 }
 
-function note(frequency, delay = 0, length = .14, type = 'triangle', peak = .12) {
+function note(frequency, delay = 0, length = .14, type = 'triangle', volume = peak()) {
   const ac = context(), at = ac.currentTime + delay;
-  const tone = ac.createOscillator();
+  const tone = track(ac.createOscillator());
   tone.type = type;
   tone.frequency.value = frequency;
-  tone.connect(envelope(ac,at,length,peak));
+  tone.connect(envelope(ac,at,length,Math.min(volume,peak(true))));
   tone.start(at);
   tone.stop(at + length);
 }
@@ -45,35 +62,35 @@ function swish(delay = 0, frequency = 2600, length = .09) {
     const data = noise.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
   }
-  const source = ac.createBufferSource(), filter = ac.createBiquadFilter();
+  const source = track(ac.createBufferSource()), filter = ac.createBiquadFilter();
   source.buffer = noise;
   filter.type = 'bandpass';
   filter.frequency.value = frequency;
-  source.connect(filter).connect(envelope(ac,at,length,.22));
+  source.connect(filter).connect(envelope(ac,at,length,peak()));
   source.start(at);
   source.stop(at + length);
 }
 
 const SOUNDS = {
   deal: delay => swish(delay),
-  flip: delay => { swish(delay,1400,.12); note(520,delay + .05,.07,'sine',.07); },
+  flip: delay => { swish(delay,1400,.12); note(520,delay + .05,.07,'sine',peak()); },
   stand: () => { note(330,0,.08,'sine'); note(247,.07,.1,'sine'); },
-  turn: delay => { note(660,delay,.09,'sine',.08); note(880,delay + .09,.12,'sine',.08); },
-  bust: delay => { note(196,delay,.18,'sawtooth',.08); note(130,delay + .12,.3,'sawtooth',.08); },
-  win: () => [523,659,784,1047].forEach((f,i) => note(f,i * .09,.22)),
-  blackjack: () => [523,659,784,1047,1319,1568].forEach((f,i) => note(f,i * .075,.28)),
-  loss: () => [392,330,262].forEach((f,i) => note(f,i * .15,.26,'sine')),
-  tie: () => { note(440,0,.16,'sine'); note(440,.18,.2,'sine'); },
+  turn: delay => { note(660,delay,.09,'sine',peak()); note(880,delay + .09,.12,'sine',peak()); },
+  bust: delay => { note(196,delay,.18,'sawtooth',peak()); note(130,delay + .12,.3,'sawtooth',peak()); },
+  win: () => [523,659,784,1047].forEach((f,i) => note(f,i * .09,.22,'triangle',peak(true))),
+  blackjack: () => [523,659,784,1047,1319,1568].forEach((f,i) => note(f,i * .075,.28,'triangle',peak(true))),
+  loss: () => [392,330,262].forEach((f,i) => note(f,i * .15,.26,'sine',peak(true))),
+  tie: () => { note(440,0,.16,'sine',peak(true)); note(440,.18,.2,'sine',peak(true)); },
   click: () => note(520,0,.08,'sine'),
 };
 
 export function play(name, delay = 0) {
-  if (!enabled) return;
+  if (!enabled || document.hidden) return;
   try { SOUNDS[name](delay); } catch {}
 }
 
 export function buzz(pattern) {
-  if (enabled) navigator.vibrate?.(pattern);
+  if (enabled && !document.hidden) navigator.vibrate?.(pattern);
 }
 
 let frame = 0;

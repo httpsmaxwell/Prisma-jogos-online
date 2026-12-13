@@ -38,7 +38,7 @@ let sound = true, audio;
 try { sound = localStorage.getItem('velha_sound') !== '0'; } catch {}
 function playSound(symbol, win) {
   const Audio = window.AudioContext || window.webkitAudioContext;
-  if (!sound || !Audio || navigator.userActivation?.hasBeenActive === false) return;
+  if (!sound || document.hidden || !Audio || navigator.userActivation?.hasBeenActive === false) return;
   try {
     audio ||= new Audio();
     if (audio.state === 'suspended') audio.resume().catch(() => {});
@@ -48,7 +48,9 @@ function playSound(symbol, win) {
       const tone = audio.createOscillator(), volume = audio.createGain();
       tone.frequency.value = frequency;
       volume.gain.setValueAtTime(.0001,start);
-      volume.gain.exponentialRampToValueAtTime(.13,start + .008);
+      const policy = window.PrismaFeedback?.audio;
+      const peak = Math.max(.0001,Math.min(policy?.maxPeak ?? .10,win ? policy?.resultPeak ?? .08 : policy?.actionPeak ?? .05));
+      volume.gain.exponentialRampToValueAtTime(peak,start + .008);
       volume.gain.exponentialRampToValueAtTime(.0001,start + .11);
       tone.connect(volume).connect(audio.destination);
       tone.start(start);
