@@ -110,5 +110,14 @@ for(const button of document.querySelectorAll('.theme-toggle'))button.onclick=()
 document.addEventListener('click',event=>{if(!event.target.closest?.('#table-menu'))closeActions();});
 document.addEventListener('keydown',event=>{if(event.key==='Escape'&&$('table-menu').open){closeActions();$('table-menu').querySelector('summary')?.focus();}});
 try{const name=localStorage.getItem('prisma_player_name')||'';$('name').value=$('join-name').value=name;}catch{}
-const invitation=location.hash.slice(1).toLowerCase();if(validCode(invitation)){const saved=readPartySession(invitation);if(saved)openRoom(saved.name||$('name').value,invitation,saved);else openJoin(invitation);}else show('menu');
+function openLocationInvite(){
+  const invitation=location.hash.slice(1).toLowerCase();
+  if(room||!validCode(invitation))return false;
+  const saved=readPartySession(invitation);
+  if(saved)openRoom(saved.name||$('name').value,invitation,saved);
+  else openJoin(invitation);
+  return true;
+}
+if(!openLocationInvite())show('menu');
+addEventListener('hashchange',openLocationInvite);
 addEventListener('online',()=>room?.resume());addEventListener('pageshow',()=>room?.resume());document.addEventListener('visibilitychange',()=>{if(!document.hidden)room?.resume();});
