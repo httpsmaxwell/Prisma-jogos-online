@@ -488,6 +488,7 @@ function newGame() {
   clearTimeout(timer); timer = null;
   memoryChallenge = mode === 'ai' && $('challenge-select').value === 'pairs' ? {attempts:0,result:null} : null;
   if (memoryChallenge) {
+    scores = [0, 0];
     size = 4; rule = 'classic'; starter = 1;
     document.querySelectorAll('.size').forEach(item => item.classList.toggle('active',item.dataset.size === '4'));
     document.querySelectorAll('.rule').forEach(item => item.classList.toggle('active',item.dataset.rule === 'classic'));

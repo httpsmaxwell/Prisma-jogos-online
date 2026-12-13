@@ -4,33 +4,36 @@
       ['Ligue os pontos', 'Toque no espaço entre dois pontos vizinhos para traçar uma linha horizontal ou vertical. Cada jogador coloca uma linha por vez.', '• ─ •'],
       ['Feche um quadrado', 'Quem traça o quarto lado de um quadrado ganha esse quadrado e joga novamente. Você pode fechar mais de um quadrado com a mesma linha!', '□ → ■'],
       ['Pense na próxima jogada', 'Cuidado ao deixar um quadrado com três lados: o adversário pode fechar o quarto e continuar jogando. Vence quem conquistar mais quadrados quando a grade estiver completa.', '🏆'],
-      ['Use os controles', 'No computador, use as setas para escolher uma linha e Enter ou Espaço para jogar. O botão 👆 ativa a confirmação por segundo toque; ⚡ ajuda a fechar vários quadrados seguidos.', '👆 ⚡']
+      ['Use os controles', 'No computador, use as setas para escolher uma linha e Enter ou Espaço para jogar. Dois toques exige confirmação antes de traçar. Preenchimento completa cadeias de pelo menos dois quadrados com três lados.', '👆 ⚡'],
+      ['Tempo opcional', 'No online, o limite opcional de 30 segundos faz uma jogada automática quando o tempo acaba. Sem esse limite, cada pessoa joga no seu ritmo.', '⏱']
     ]],
     'connect-four': ['Connect Four', [
       ['Escolha uma coluna', 'Toque ou clique em uma coluna para soltar sua peça. Ela cai até o espaço vazio mais baixo. Depois, é a vez do adversário.', '🔵 ↓'],
       ['Conecte quatro', 'Vence quem alinhar primeiro quatro peças da própria cor: na horizontal, na vertical ou na diagonal.', '🔵 🔵 🔵 🔵'],
-      ['Ataque e defenda', 'Observe as sequências do adversário e bloqueie antes que ele complete quatro. Colunas cheias não aceitam peças. Se o tabuleiro encher sem vencedor, a partida empata.', '🛡️']
+      ['Ataque e defenda', 'Observe as sequências do adversário e bloqueie antes que ele complete quatro. Colunas cheias não aceitam peças. Se o tabuleiro encher sem vencedor, a partida empata. Contra o computador, Desafio: vire o jogo começa com uma ameaça de três peças do rival para você bloquear.', '🛡️']
     ]],
     'batalha-naval': ['Batalha Naval', [
       ['Prepare sua frota', 'Posicione seus cinco navios no tabuleiro antes do combate. Escolha um navio, gire para deixá-lo na horizontal ou vertical e toque onde ele deve ficar. Se preferir, peça ao jogo para posicionar todos.', '🚢'],
       ['Encontre os navios', 'Na sua vez, escolha uma casa ainda não atacada no tabuleiro inimigo. Água significa que não havia navio ali; acerto revela parte de um navio. Mesmo depois de acertar, a vez passa ao outro jogador.', '🎯'],
-      ['Afunde a frota adversária', 'Um navio afunda quando todas as suas casas são atingidas. Vence quem afundar todos os navios do adversário primeiro. No modo local, passe o aparelho quando a tela pedir.', '🏆']
+      ['Afunde a frota adversária', 'Um navio afunda quando todas as suas casas são atingidas. Vence quem afundar todos os navios do adversário primeiro. No modo local, passe o aparelho quando a tela pedir. Com o limite opcional de 30 segundos, o jogo faz um disparo automático ao acabar o tempo.', '🏆']
     ]],
     damas: ['Damas', [
       ['Mova pelas diagonais', 'Você joga nas casas escuras. Selecione uma peça e depois uma casa destacada. Peças comuns avançam uma casa na diagonal quando não há captura.', '●'],
       ['Capture quando puder', 'Para capturar, pule uma peça adversária e pare numa casa vazia. Peças comuns também capturam para trás. A captura é obrigatória: se houver alternativas, deve ser feita a sequência que captura mais peças. Continue com a mesma peça até terminar.', '● ↗'],
-      ['Promova sua peça', 'Ao terminar a jogada na última fileira, a peça vira dama. Ela se move várias casas livres pela diagonal. Vence quem deixar o adversário sem jogadas; nesta versão, repetição de posição três vezes ou 40 jogadas seguidas só de damas sem captura resulta em empate.', '◆']
+      ['Promova sua peça', 'Ao terminar a jogada na última fileira, a peça vira dama. Ela se move várias casas livres pela diagonal. Vence quem deixar o adversário sem jogadas; nesta versão, repetir uma posição três vezes ou completar 40 lances seguidos só de damas, sem captura, resulta em empate.', '◆']
     ]],
     xadrez: ['Xadrez', [
-      ['Tempo e material', 'Você pode jogar sem relógio ou escolher um tempo por pessoa. Só o relógio de quem está na vez diminui; o acréscimo devolve segundos após cada lance. Se o tempo acabar, o adversário vence, salvo quando não puder dar mate. Material indica a diferença entre as peças: peão 1, cavalo e bispo 3, torre 5 e dama 9. Essa vantagem não garante a vitória.', '♔ ♚'],
       ['Proteja o rei', 'As brancas começam. Selecione uma peça e uma casa destacada. O objetivo é encurralar o rei adversário sem que ele consiga escapar. O rei não é capturado.', '♔ ♚'],
       ['Conheça os movimentos', 'A torre anda em linha reta; o bispo, na diagonal; a dama combina os dois. O cavalo faz um L e pode saltar peças. O rei anda uma casa. O peão avança para a frente e captura na diagonal.', '♜ ♝ ♞'],
-      ['Observe xeque e promoção', 'Você precisa proteger seu rei quando ele estiver ameaçado. Ao chegar à última fileira, escolha uma peça para transformar seu peão. Roque e captura en passant aparecem quando podem ser usados. Se alguém não puder jogar e o rei não estiver ameaçado, dá empate.', '♟ → ♛']
+      ['Observe xeque e promoção', 'Você precisa proteger seu rei quando ele estiver ameaçado. Ao chegar à última fileira, escolha uma peça para transformar seu peão. Roque e captura en passant aparecem quando podem ser usados.', '♟ → ♛'],
+      ['Conheça os empates', 'Dá empate quando não há jogada legal e o rei não está em xeque. O jogo também reconhece repetição da posição três vezes, material insuficiente e 50 lances por lado sem captura nem movimento de peão.', '＝'],
+      ['Tempo e material', 'Você pode jogar sem relógio ou escolher um tempo por pessoa. O acréscimo soma segundos após cada lance. Se o tempo acabar, o jogo verifica o material para decidir vitória ou empate. Material mostra o saldo das peças: peão 1, cavalo e bispo 3, torre 5 e dama 9. Essa vantagem não garante a vitória.', '♔ ♚']
     ]],
     'jogo-da-memoria': ['Jogo da Memória', [
       ['Encontre dois iguais', 'Na sua vez, vire duas cartas e procure imagens iguais. Cada par vale 1 ponto e permite jogar novamente. Escolha com atenção onde cada imagem apareceu.', '🦊 🦊'],
-      ['Memorize as posições', 'Se as imagens forem diferentes, elas ficam visíveis por 1,8 segundo e depois viram para baixo. A vez passa ao outro jogador. Vence quem terminar com mais pontos; pontuações iguais empatam.', '🧠'],
-      ['Escolha a regra', 'No Clássico, cartas já vistas são pistas para os próximos pares. Em Risco & Roubo, errar um par que tenha pelo menos uma carta já vista também dá 1 ponto ao rival.', '🎯']
+      ['Memorize as posições', 'Se as imagens forem diferentes, elas ficam visíveis por 1,8 segundo e depois viram para baixo. A vez passa ao outro jogador. Na partida normal, vence quem tiver mais pontos no placar; pontuações iguais empatam. Nas revanches normais, o placar continua acumulado e quem começa alterna.', '🧠'],
+      ['Escolha a regra', 'No Clássico, cartas já vistas são pistas para os próximos pares. Em Risco & Roubo, errar um par que tenha pelo menos uma carta já vista também dá 1 ponto ao rival.', '🎯'],
+      ['Experimente o desafio', 'Contra o computador, você pode escolher 5 pares em 12 tentativas. Cada duas cartas que você vira contam como uma tentativa. O desafio usa 4×4 e regra Clássico. Conquiste 5 pares em até 12 tentativas; sem a meta, acabar as tentativas ou os pares encerra o desafio. Jogar novamente reinicia pontos e tentativas.', '5 / 12']
     ]],
     'jogo-da-velha': ['Jogo da Velha', [
       ['Escolha uma casa', 'Cada pessoa usa X ou O. Na sua vez, toque numa casa vazia para colocar seu símbolo. Uma casa ocupada não pode ser usada de novo.', 'X O'],
@@ -42,34 +45,34 @@
       ['Mude o rumo da mesa', 'Bloquear pula o próximo jogador. Inverter muda o sentido; com duas pessoas, também pula o adversário. O coringa comum troca a cor e o +4 troca a cor e soma quatro à compra.', '⊘ ⇄'],
       ['Acumule as compras', 'Nesta regra da casa, +2 pode responder a +2. +4 pode responder a +2 ou +4. +2 nunca responde a +4. Sem responder, compre o total acumulado e perca a vez. O +4 pode ser usado sem desafio. A última carta vence imediatamente, inclusive +2 ou +4.', '+2 → +4'],
       ['Compre ou chame UNO', 'Se não jogar, compre uma carta. Se ela servir, você pode jogá-la ou passar. Com duas cartas, você pode armar UNO! antes de jogar. Ou toque no botão ao ficar com uma, antes da próxima ação. Quem esquecer pode ser denunciado e compra duas cartas.', 'UNO!'],
-      ['Convide e jogue novamente', 'Online comporta de duas a seis pessoas por link, código ou QR Code. O líder inicia a partida. No final, todos precisam aceitar a revanche. Uma queda pausa a mesa; após 30 segundos, o líder pode encerrar a participação do ausente. Contra o computador, escolha de um a cinco adversários e a dificuldade.', '2–6']
+      ['Convide e jogue novamente', 'Online comporta de duas a seis pessoas por link, código ou QR Code. O líder inicia e todos precisam aceitar a revanche. Uma queda pausa a mesa; após 30 segundos, o líder pode retirar o ausente. Se o monte acabar e ninguém conseguir jogar, dá empate. Contra o computador, escolha de um a cinco adversários e a dificuldade.', '2–6']
     ]],
     traco: ['Traço (Gartic)', [
       ['Reúna a turma', 'Crie uma sala e compartilhe o convite. Podem jogar de duas a oito pessoas. O líder escolhe tempo, dificuldade e quantas vezes cada pessoa vai desenhar.', '✎'],
-      ['Escolha e desenhe', 'Na sua vez, escolha uma das três palavras. Use o pincel, as cores, a borracha e o botão Desfazer. Faça um desenho sem escrever a resposta.', '✎ → □'],
+      ['Escolha e desenhe', 'Na sua vez, escolha uma das três palavras em até 20 segundos. Sem escolher, a primeira opção é usada. Use pincel, cores, borracha e Desfazer para desenhar sem escrever a resposta.', '✎ → □'],
       ['Adivinhe a palavra', 'Quem não está desenhando envia palpites. Acentos e maiúsculas não mudam o acerto. Respostas corretas ficam escondidas para não entregar a palavra aos outros.', '?'],
-      ['Some pontos e troque de vez', 'Quanto antes acertar, mais pontos ganha. Quem desenha também ganha pontos por cada acerto da turma. A ordem é sorteada: cada pessoa desenha uma vez por rodada. Ao final, vence a maior pontuação.', '🏆']
+      ['Some pontos e troque de vez', 'Acertar vale de 40 a 100 pontos: quanto antes, mais pontos. Quem desenha ganha 30 por acerto. Cada pessoa presente desenha uma vez por rodada, em ordem sorteada. Quando os adivinhadores conectados acertam ou o tempo acaba, o líder avança. Ao final, vence a maior pontuação.', '🏆']
     ]],
     forca: ['Forca', [
-      ['Jogue com a turma', 'Jogue solo, passe o aparelho no modo local ou convide duas ou mais pessoas por código ou link. No online, o líder inicia a partida.', 'A → Z'],
-      ['Escolha a palavra', 'A cada rodada, uma pessoa prepara a palavra e a categoria em segredo. Quem escolheu a palavra não dá palpites. No solo, escolha Fácil, Médio ou Difícil. O jogo sorteia palavras sem repetir na partida; cada acerto aumenta o desafio da próxima palavra.', 'PALAVRA'],
+      ['Escolha como jogar', 'Jogue solo, passe o aparelho no modo local ou convide duas ou mais pessoas por código ou link. No online, o líder inicia a partida.', 'A → Z'],
+      ['Escolha a palavra', 'No online e local, uma pessoa prepara a palavra e a categoria em segredo e não dá palpites. No solo, escolha a dificuldade inicial. Acertar aumenta o desafio; errar mantém o nível. Palavras não se repetem na partida. A revanche volta à dificuldade inicial.', 'PALAVRA'],
       ['Toque em uma letra', 'Use o teclado de A a Z na tela. Cada pessoa escolhe uma letra por turno; acertos e erros passam a vez. Uma letra usada não pode ser repetida. Acentos e Ç correspondem às letras sem acento.', 'A B C'],
       ['Descubra antes de seis erros', 'Acertos revelam todas as ocorrências da letra. São seis erros compartilhados por rodada. Espaços e hífens já aparecem na palavra.', '6'],
-      ['Some pontos', 'Cada letra correta escolhida vale 1 ponto; completar a palavra rende mais 3. Quem preparou a palavra ganha 3 pontos se a turma atingir seis erros. O maior total vence a partida.', '+1 · +3']
+      ['Some pontos', 'Cada letra correta escolhida vale 1 ponto; completar a palavra rende mais 3. Quem preparou a palavra ganha 3 se o grupo atingir seis erros. No online e local, vence o maior total; no solo, acompanhe sua pontuação.', '+1 · +3']
     ]],
     stop: ['Stop (Adedonha)', [
       ['Entre com seus amigos', 'Crie uma sala ou entre por código ou link. O líder escolhe as rodadas e inicia quando houver pelo menos duas pessoas. A partida não começa sozinha.', 'A → Z'],
       ['Sorteie a letra com a turma', 'Todos acompanham a roleta. Só o líder pode girar novamente ou confirmar a letra para começar. O tempo de resposta começa após a confirmação; letras confirmadas não se repetem na partida.', 'A → Z'],
       ['Uma letra, 8 categorias', 'A cada rodada, vocês respondem em 8 categorias. O líder escolhe se elas serão sorteadas ou se ele seleciona as 8 para toda a partida. As respostas ficam escondidas até a revisão.', '✎'],
-      ['Chame STOP', 'A rodada dura 120 segundos por padrão. O botão STOP libera após 30 segundos; qualquer pessoa pode encerrá-la, mesmo sem preencher tudo. Se ninguém chamar, o relógio encerra a rodada.', '⏱'],
-      ['Revise e pontue', 'Resposta válida exclusiva vale 10 pontos; repetida na mesma categoria, 5; vazia ou inválida, 0. Conteste respostas duvidosas e vote sem limite de tempo. O líder encerra a revisão quando a turma terminar. As penalidades são descontadas do placar.', '10 · 5 · 0'],
+      ['Chame STOP', 'Por padrão, a rodada dura 120 segundos e STOP libera após 30. O líder pode ajustar os dois tempos. Qualquer pessoa pode encerrar, mesmo sem preencher tudo. Se ninguém chamar, o relógio encerra a rodada.', '⏱'],
+      ['Revise e pontue', 'Resposta válida exclusiva vale 10 pontos; repetida na mesma categoria, 5; vazia ou inválida, 0. A turma confere se as respostas valem na categoria; ninguém vota na própria. A revisão não tem limite de tempo. Empate nos votos mantém uma resposta com letra correta válida. O líder confirma os pontos e as penalidades são descontadas.', '10 · 5 · 0'],
       ['Fique na rodada', 'Sair da tela durante o preenchimento desconta 2 pontos por saída detectada. Trocar de aba, abrir outro aplicativo ou bloquear a tela pode contar como saída; abrir o teclado e uma queda de internet não contam como saída. Ao voltar, tente retomar a mesma sala.', '−2']
     ]],
     blackjack: ['Blackjack (21)', [
       ['Chegue perto de 21', 'Cada pessoa começa com uma carta. O objetivo é chegar perto de 21 sem passar. O ás vale sempre 1; cartas de 2 a 10 valem seu número; J, Q e K valem 10.', 'A + K = 11'],
-      ['Pedir ou parar', 'Na sua vez, peça outra carta para aumentar o total ou pare para manter sua mão. Passou de 21? Você estourou. Todo 21 tem o mesmo valor, independentemente da quantidade de cartas.', '🃏'],
+      ['Pedir ou parar', 'Na sua vez, peça outra carta ou pare para manter sua mão. Ao chegar a 21, sua vez termina automaticamente. Passou de 21? Você estourou. Todo 21 tem o mesmo valor, independentemente da quantidade de cartas.', '🃏'],
       ['Contra a banca', 'Contra o computador e no modo local, cada pessoa disputa com a banca do computador. Ela pede cartas enquanto tiver menos de 17 e para ao chegar a 17 ou mais. Totais iguais empatam; passar de 21 faz você perder. Aqui a partida é sem fichas.', '♠ ♥'],
-      ['Duelo online', 'No online, você enfrenta seu amigo diretamente, sem a banca do computador. Cada pessoa vê apenas a própria mão durante as jogadas. No fim, as duas mãos são reveladas: vence a melhor mão válida; mãos iguais empatam.', '🤝']
+      ['Duelo online', 'No online, você enfrenta seu amigo diretamente, sem banca. Cada pessoa vê apenas a própria mão durante as jogadas. No fim, as duas mãos são reveladas: vence a melhor mão válida. Totais iguais ou duas mãos estouradas empatam.', '🤝']
     ]]
   };
   const triggers = [...document.querySelectorAll('[data-tutorial]')];
@@ -235,10 +238,10 @@
       stage.append(hand, total, controls);
       paint();
     } else if (game === 'batalha-naval') {
-      const ship = new Set([3,4]);
+      const ship = new Set([1,4]);
       const hits = new Set();
       grid(3, 9, (control, i) => {
-        const coordinate = 'ABC'[i % 3] + (Math.floor(i / 3) + 1);
+        const coordinate = 'ABC'[Math.floor(i / 3)] + (i % 3 + 1);
         control.textContent = coordinate;
         control.setAttribute('aria-label', 'Atacar ' + coordinate);
         control.onclick = () => {
@@ -332,7 +335,8 @@
       const word=document.createElement('strong');word.textContent='G _ T O';
       const keyboard=document.createElement('div');keyboard.className='pt-forca-keys';
       for(const letter of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'){
-        const key=button(letter,()=>{key.disabled=true;if(letter==='A'){word.textContent='G A T O';feedback.textContent='Acertou! Todas as ocorrências da letra são reveladas. Você completou a palavra.';}else feedback.textContent='Essa letra não completa a palavra. Experimente a letra A.';});keyboard.append(key);
+        const key=button(letter,()=>{if(key.disabled)return;key.disabled=true;if(letter==='A'){word.textContent='G A T O';keyboard.querySelectorAll('button').forEach(item=>{item.disabled=true;});feedback.textContent='Acertou! Todas as ocorrências da letra são reveladas. Você completou a palavra.';}else feedback.textContent='Essa letra não completa a palavra. Experimente a letra A.';});
+        key.disabled='GTO'.includes(letter);key.setAttribute('aria-label',letter+(key.disabled?', já revelada':', escolher letra'));keyboard.append(key);
       }
       stage.append(word,keyboard);
     } else if(game === 'traco') {
