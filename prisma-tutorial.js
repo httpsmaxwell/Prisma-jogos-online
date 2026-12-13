@@ -18,12 +18,12 @@
       ['Afunde a frota adversária', 'Um navio afunda quando todas as suas casas são atingidas. Vence quem afundar todos os navios do adversário primeiro. No modo local, passe o aparelho quando a tela pedir. Com o limite opcional de 30 segundos, o jogo faz um disparo automático ao acabar o tempo.', '🏆']
     ]],
     damas: ['Damas', [
-      ['Mova pelas diagonais', 'Você joga nas casas escuras. Selecione uma peça e depois uma casa destacada. Peças comuns avançam uma casa na diagonal quando não há captura.', '●'],
+      ['Mova pelas diagonais', 'Você joga nas casas escuras. Selecione uma peça e depois uma casa destacada. Peças comuns avançam uma casa na diagonal quando não há captura. No teclado, use as setas para navegar e Enter ou Espaço para selecionar.', '●'],
       ['Capture quando puder', 'Para capturar, pule uma peça adversária e pare numa casa vazia. Peças comuns também capturam para trás. A captura é obrigatória: se houver alternativas, deve ser feita a sequência que captura mais peças. Continue com a mesma peça até terminar.', '● ↗'],
       ['Promova sua peça', 'Ao terminar a jogada na última fileira, a peça vira dama. Ela se move várias casas livres pela diagonal. Vence quem deixar o adversário sem jogadas; nesta versão, repetir uma posição três vezes ou completar 40 lances seguidos só de damas, sem captura, resulta em empate.', '◆']
     ]],
     xadrez: ['Xadrez', [
-      ['Proteja o rei', 'As brancas começam. Selecione uma peça e uma casa destacada. O objetivo é encurralar o rei adversário sem que ele consiga escapar. O rei não é capturado.', '♔ ♚'],
+      ['Proteja o rei', 'As brancas começam. Selecione uma peça e uma casa destacada. O objetivo é encurralar o rei adversário sem que ele consiga escapar. O rei não é capturado. No teclado, use as setas para navegar e Enter ou Espaço para selecionar.', '♔ ♚'],
       ['Conheça os movimentos', 'A torre anda em linha reta; o bispo, na diagonal; a dama combina os dois. O cavalo faz um L e pode saltar peças. O rei anda uma casa. O peão avança para a frente e captura na diagonal.', '♜ ♝ ♞'],
       ['Observe xeque e promoção', 'Você precisa proteger seu rei quando ele estiver ameaçado. Ao chegar à última fileira, escolha uma peça para transformar seu peão. Roque e captura en passant aparecem quando podem ser usados.', '♟ → ♛'],
       ['Conheça os empates', 'Dá empate quando não há jogada legal e o rei não está em xeque. O jogo também reconhece repetição da posição três vezes, material insuficiente e 50 lances por lado sem captura nem movimento de peão.', '＝'],
@@ -109,7 +109,7 @@
   const dialog = document.createElement('dialog');
   dialog.className = 'pt-dialog';
   dialog.setAttribute('aria-labelledby', 'pt-title');
-  dialog.innerHTML = `<div class="pt-head"><small>Tutorial · <span></span></small><button type="button" class="ghost" aria-label="Fechar tutorial">✕</button></div><div class="pt-art" aria-hidden="true"></div><div class="pt-count"></div><h2 id="pt-title" tabindex="-1"></h2><p class="pt-description"></p><div class="pt-practice" hidden></div><div class="pt-actions"><button type="button" class="sec">Anterior</button><button type="button">Próximo</button></div>`;
+  dialog.innerHTML = `<div class="pt-head"><small>Tutorial · <span></span></small><button type="button" class="ghost" aria-label="Fechar tutorial">✕</button></div><div class="pt-art" aria-hidden="true"></div><div class="pt-count" id="pt-count"></div><h2 id="pt-title" tabindex="-1" aria-describedby="pt-count pt-description"></h2><p class="pt-description" id="pt-description"></p><div class="pt-practice" hidden></div><div class="pt-actions"><button type="button" class="sec">Anterior</button><button type="button">Próximo</button></div>`;
   document.body.append(dialog);
   dialog.querySelector('.pt-head span').textContent = name;
   const title = dialog.querySelector('h2');

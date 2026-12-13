@@ -32,7 +32,7 @@
     help.textContent = 'Não foi possível copiar automaticamente. Copie o texto abaixo.';
     const label = document.createElement('label'); label.htmlFor = 'prisma-copy-value'; label.textContent = 'Texto do convite';
     field = document.createElement('input'); field.id = 'prisma-copy-value'; field.type = 'text';
-    field.readOnly = true; field.autocomplete = 'off'; field.spellcheck = false; field.style.fontSize = '16px';
+    field.readOnly = true; field.autocomplete = 'off'; field.spellcheck = false; field.style.fontSize = 'max(1rem, 16px)';
     const actions = document.createElement('div'); actions.className = 'prisma-dialog-actions';
     const select = document.createElement('button'); select.type = 'button'; select.textContent = 'Selecionar texto';
     select.onclick = () => { field.focus(); field.select(); };

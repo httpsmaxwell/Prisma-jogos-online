@@ -5,12 +5,14 @@ import vm from 'node:vm';
 const html=fs.readFileSync(new URL('./index.html',import.meta.url),'utf8');
 class Element {
   constructor(tag='div'){this.tagName=tag.toUpperCase();this.children=[];this.attrs={};this.textContent='';this.disabled=false;this.style={};this.classes=new Set();this.classList={add:x=>this.classes.add(x),toggle:(x,on)=>on?this.classes.add(x):this.classes.delete(x)};}
-  set innerHTML(value){this.children=[];this.markup=value;}get innerHTML(){return this.markup||'';}
-  setAttribute(k,v){this.attrs[k]=String(v);}appendChild(n){this.children.push(n);}addEventListener(){}focus(){this.focused=true;}
+  set innerHTML(value){if(this.contains(this.ownerDocument?.activeElement)&&this.ownerDocument.activeElement!==this)this.ownerDocument.activeElement=null;this.children=[];this.markup=value;}get innerHTML(){return this.markup||'';}
+  setAttribute(k,v){this.attrs[k]=String(v);}appendChild(n){n.parentElement=this;this.children.push(n);}addEventListener(){}focus(){if(this.disabled)return;this.focused=true;if(this.ownerDocument)this.ownerDocument.activeElement=this;}
+  contains(target){return this===target||this.children.some(child=>child.contains(target));}
 }
 function base(){
-  const nodes=new Map();const $=id=>{if(!nodes.has(id))nodes.set(id,new Element());return nodes.get(id);};
-  return {nodes,$,document:{createElement:tag=>new Element(tag),getElementById:$},cloud:null,mode:'ai',me:0,N:2,ROWS:['A','B'],names:['Ana','Computador'],ownGrid:[[[-1,-1],[-1,-1]],[[-1,-1],[-1,-1]]],ownShips:[[],[]],fleetReady:[false,false],FLEET:[{id:0,name:'Barco',size:1},{id:1,name:'Submarino',size:2}],setupPlayer:0,selectedShip:0,hoverCell:null,vertical:false,localPrivacy:{protect:()=>true,release(){}},getShipCells:()=>[],canPlaceCells:()=>true,updatePlacementPreview(){},beep(){},removeShip(){},placeShipAt:()=>true};
+  const nodes=new Map(),document={activeElement:null};const make=tag=>Object.assign(new Element(tag),{ownerDocument:document});const $=id=>{if(!nodes.has(id))nodes.set(id,make());return nodes.get(id);};
+  Object.assign(document,{createElement:make,getElementById:$});
+  return {nodes,$,document,cloud:null,mode:'ai',me:0,N:2,ROWS:['A','B'],names:['Ana','Computador'],ownGrid:[[[-1,-1],[-1,-1]],[[-1,-1],[-1,-1]]],ownShips:[[],[]],fleetReady:[false,false],FLEET:[{id:0,name:'Barco',size:1},{id:1,name:'Submarino',size:2}],setupPlayer:0,selectedShip:0,hoverCell:null,vertical:false,localPrivacy:{protect:()=>true,release(){}},getShipCells:()=>[],canPlaceCells:()=>true,updatePlacementPreview(){},beep(){},removeShip(){},placeShipAt:()=>true};
 }
 test('navios podem ser escolhidos por controle nativo com nome e estado',()=>{
   const ctx=base();vm.runInNewContext(html.slice(html.indexOf('function renderPlacement()'),html.indexOf('function updatePlacementPreview()'))+'\nrenderPlacement();',ctx);
@@ -19,6 +21,13 @@ test('navios podem ser escolhidos por controle nativo com nome e estado',()=>{
   assert.match(ships[0].attrs['aria-label'],/Barco.*1/);assert.equal(ships[0].attrs['aria-pressed'],'true');
   ships[1].onclick();assert.equal(ctx.selectedShip,1);
   assert.equal(ctx.$('ship-list').children[1].attrs['aria-pressed'],'true');
+});
+
+test('posicionar um navio preserva a casa focada após reconstruir a grade',()=>{
+ const ctx=base();vm.runInNewContext(html.slice(html.indexOf('function renderPlacement()'),html.indexOf('function updatePlacementPreview()'))+'\nrenderPlacement();',ctx);
+ const grid=ctx.$('place-grid'),previous=grid.children[1];previous.focus();previous.onclick();
+ assert.notEqual(grid.children[1],previous);assert.equal(ctx.document.activeElement,grid.children[1]);
+ const outside=ctx.$('rotate-btn');outside.focus();ctx.renderPlacement();assert.equal(ctx.document.activeElement,outside,'a renderização não toma foco de outro controle');
 });
 test('casas atacadas expõem água, acerto e navio afundado no nome acessível',()=>{
   const ctx={...base(),window:{},over:false,battleKey:'a',navalCounted:'',winner:-1,navalWins:[0,0],navalRounds:0,turn:0,conn:null,saveBattle(){},activePlayerIndex:()=>0,fleetRemaining:()=>2,renderMeta(){},updateTimerBar(){},activeBoardView:'enemy',manualPeek:false,awaitingFire:false,lastShotText:'Ana acertou em A2',shotFeedback:[],lastHighlight:null,enemyViewShots:[[[1,2],[3,0]]],incomingShots:[[[0,0],[0,0]]],isMyTurnToFire:()=>true,handleAttack(){}};

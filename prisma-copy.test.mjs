@@ -52,7 +52,7 @@ test('ausência ou recusa do clipboard mostra texto selecionável no diálogo',a
     const app=fixture(options);assert.equal(await app.copy('uno-1234567'),false);
     const dialog=app.body.querySelector('dialog'),field=dialog.querySelector('input');
     assert.equal(dialog.open,true);assert(dialog.className.includes('prisma-dialog'));assert(dialog.className.includes('prisma-copy-dialog'));
-    assert.equal(dialog.querySelector('h2').textContent,'Copiar convite');assert.equal(field.value,'uno-1234567');assert.equal(field.readOnly,true);assert.equal(field.style.fontSize,'16px');
+    assert.equal(dialog.querySelector('h2').textContent,'Copiar convite');assert.equal(field.value,'uno-1234567');assert.equal(field.readOnly,true);assert.equal(field.style.fontSize,'max(1rem, 16px)');
     assert.equal(app.document.activeElement,field);assert.equal(field.selected,true);
     assert.equal(dialog.querySelector('label').htmlFor,field.id);assert.equal(dialog.listeners.cancel,undefined,'Escape nativo permanece permitido');
     assert.equal(dialog.querySelectorAll('button').map(node=>node.textContent).join('|'),'Selecionar texto|Fechar');

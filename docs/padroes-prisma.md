@@ -63,6 +63,8 @@ Auditoria por jogo e comparação antes/depois em [auditoria das telas antes da 
 
 ## Controles e acessibilidade
 
+- Ao reconstruir grades, preservar a casa focada quando o foco estava na própria grade; não tomar foco de controles externos. Damas/Xadrez usam setas para navegação espacial, sem capturar Enter/Espaço/Tab nem combinações Alt/Ctrl/Meta/Shift. Título focado de tutorial referencia instrução/contador, sem anúncios contínuos. Relações ARIA e testes de DOM não equivalem à escuta de leitor de tela real. Evidências separadas em [jornada e acessibilidade](auditoria-jornada-acessibilidade.md).
+
 - Carregar `prisma-controls.js` de forma síncrona no cabeçalho, antes dos motores: migra a preferência de áudio do jogo para `prisma_sound` e mantém compatibilidade com suas chaves anteriores. Tema continua em `prisma_theme`. Ambos sincronizam entre telas, abas e retorno do histórico.
 - Sons de ação usam pico .05 e resultados .08, limitados a .10 por voz, pelo contrato `PrismaFeedback.audio`. Preservar timbres e manter ataque suave. Som desligado ou aba oculta impedem novas notas e vibração; nunca usar áudio como único retorno. Não alterar o som aprovado da roleta ao ajustar motores dos jogos. Ver `auditoria-sons-feedback.md` para cobertura e limites de cancelamento.
 - O utilitário e `prisma-controls.css` oferecem controles vetoriais de 44 px no canto direito de menus, configuração, lobby e partida. Mostrar áudio somente onde existe motor; não criar sons para Stop, Forca, Traço ou Turma. Preservar os motores originais e evitar controles duplicados no iframe da Turma.

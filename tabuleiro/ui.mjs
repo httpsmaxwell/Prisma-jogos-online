@@ -118,6 +118,19 @@ for (let i = 0; i < 64; i++) {
   buttons.push(cell);
 }
 
+enableBoardKeys();
+function enableBoardKeys() {
+  const steps = {ArrowLeft:-1,ArrowRight:1,ArrowUp:-8,ArrowDown:8};
+  $('board').addEventListener('keydown',event=>{
+    if(event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return;
+    const index=buttons.indexOf(document.activeElement);
+    if(index<0||!(event.key in steps))return;
+    const step=steps[event.key],next=index+step,column=index%8+(Math.abs(step)===1?step:0);
+    if(column<0||column>7||next<0||next>=buttons.length)return;
+    event.preventDefault();buttons[next].focus();
+  });
+}
+
 function start(nextMode, side = 1) {
   window.PrismaMatch?.reset();
   clearTimeout(timer);
