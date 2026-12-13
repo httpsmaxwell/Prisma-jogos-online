@@ -436,7 +436,7 @@ function coverMarkup(game, lazy = false) {
 
 const wrap = document.getElementById('games');
 wrap.innerHTML = GAMES.map(g => `
-  <a class="game" href="${g.url}" style="--accent:${g.cor}">
+  <a class="game" data-roulette-game href="${g.url}" style="--accent:${g.cor}">
     ${coverMarkup(g, true)}
     <div class="game-info">
       <h2><span>${g.nome}</span><svg class="game-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></h2>
@@ -563,7 +563,8 @@ function spinRoulette() {
   spinning = true;
   pickBtn.disabled = true;
 
-  const origRects = wrap.hidden ? [] : Array.from(wrap.querySelectorAll('.game')).map(el => el.getBoundingClientRect());
+  // Só os jogos do sorteio voam: atalhos extras não podem cancelar a montagem.
+  const origRects = wrap.hidden ? [] : Array.from(wrap.querySelectorAll('.game[data-roulette-game]')).map(el => el.getBoundingClientRect());
   const reduced = (document.documentElement.classList.contains('prisma-reduce-motion') || matchMedia('(prefers-reduced-motion: reduce)').matches);
 
   wrap.hidden = true;
