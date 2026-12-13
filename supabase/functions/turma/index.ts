@@ -5489,33 +5489,31 @@ function shuffledDeck(random = Math.random) {
   return cards;
 }
 function handValue(cards) {
-  let total = 0, aces = 0;
+  let total = 0;
   for (const card of cards) {
     const rank2 = card.slice(0, -1);
-    if (rank2 === "A") aces++;
     total += rank2 === "A" ? 1 : Number(rank2) || 10;
   }
-  return total + (aces && total <= 11 ? 10 : 0);
+  return total;
 }
-var isBlackjack = (cards) => cards.length === 2 && handValue(cards) === 21;
 function rankHand(cards) {
   const total = handValue(cards);
   if (total > 21) return 0;
-  return isBlackjack(cards) ? 22 : total;
+  return total;
 }
 function createRound(playerNames, deck2 = shuffledDeck(), againstDealer = true, saved = null) {
   const players = saved ? structuredClone(saved.players) : playerNames.map((name) => ({ name, cards: [], result: null }));
   const dealer = saved ? saved.dealer.slice() : [];
   const remaining = (saved ? saved.remaining : deck2).slice();
   const draw = (cards) => cards.push(remaining.pop());
-  for (let pass = 0; !saved && pass < 2; pass++) {
+  for (let pass = 0; !saved && pass < 1; pass++) {
     players.forEach(({ cards }) => draw(cards));
     if (againstDealer) draw(dealer);
   }
   let { turn, done, duelWinner } = saved ?? { turn: -1, done: false, duelWinner: null };
   function finish() {
     if (againstDealer) {
-      if (players.some(({ cards }) => rankHand(cards) > 0 && !isBlackjack(cards))) {
+      if (players.some(({ cards }) => rankHand(cards) > 0)) {
         while (handValue(dealer) < 17) draw(dealer);
       }
       const house = rankHand(dealer);
@@ -5546,10 +5544,7 @@ function createRound(playerNames, deck2 = shuffledDeck(), againstDealer = true, 
     }
     finish();
   }
-  if (!saved) {
-    if (againstDealer && isBlackjack(dealer)) finish();
-    else advance();
-  }
+  if (!saved) advance();
   return {
     // Estado privado do anfitrião. Nunca enviar ao convidado.
     checkpoint: () => structuredClone({ players, dealer, remaining, turn, done, duelWinner }),
@@ -5567,7 +5562,7 @@ function createRound(playerNames, deck2 = shuffledDeck(), againstDealer = true, 
         duelWinner,
         players: players.map((player) => ({ ...player, cards: player.cards.slice() })),
         againstDealer,
-        dealer: !againstDealer ? [] : done ? dealer.slice() : [dealer[0], null]
+        dealer: !againstDealer ? [] : done ? dealer.slice() : dealer.map((card, index2) => index2 === 0 ? card : null)
       };
     }
   };

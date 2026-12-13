@@ -30,10 +30,11 @@ function withDuelPause(original, { restore, saved, seen = {}, actor, action, now
   const active = participants.length === 2 && !["lobby", "result", "finished", "closed"].includes(state.phase) && !state.data?.over && !state.data?.g?.over && !state.data?.match?.round?.done;
   const missing = active ? participants.filter((player) => metadata.away.includes(player.id) || Number.isFinite(contact[player.id]) && now - contact[player.id] >= DUEL_SILENCE_MS) : [];
   const clockKeys = ["deadline", "unlockAt"];
+  const clockDeadline = (value) => value.clock && Number.isFinite(value.clock.startedAt) ? value.clock.startedAt + value.clock.remaining[value.clock.turn] : value.data?.deadline;
   if (missing.length) {
     if (!metadata.active) {
       let since = Math.min(...missing.map((player) => metadata.away.includes(player.id) ? now : contact[player.id] + DUEL_SILENCE_MS));
-      if (state.data?.deadline > 0 && state.data.deadline <= since)
+      if (clockDeadline(state) > 0 && clockDeadline(state) <= since)
         since = Math.min(since, ...missing.map((player) => contact[player.id] ?? since));
       metadata.since = since;
     }
@@ -43,6 +44,7 @@ function withDuelPause(original, { restore, saved, seen = {}, actor, action, now
     if (metadata.active && active) {
       const delay = Math.max(0, now - metadata.since);
       for (const key of clockKeys) if (state.data?.[key] > 0) state.data[key] += delay;
+      if (state.clock && Number.isFinite(state.clock.startedAt)) state.clock.startedAt += delay;
       engine = restore(state);
     }
     metadata.active = false;
@@ -50,7 +52,7 @@ function withDuelPause(original, { restore, saved, seen = {}, actor, action, now
   }
   const effectiveTime = (time) => {
     if (metadata.active) return Math.min(time, metadata.since);
-    const deadline = engine.checkpoint().data?.deadline;
+    const deadline = clockDeadline(engine.checkpoint());
     if (active && deadline > 0 && deadline <= time && participants.some((player) => (contact[player.id] ?? 0) < deadline)) return deadline - 1;
     return time;
   };
@@ -307,33 +309,31 @@ function shuffledDeck(random = Math.random) {
   return cards;
 }
 function handValue(cards) {
-  let total = 0, aces = 0;
+  let total = 0;
   for (const card of cards) {
     const rank = card.slice(0, -1);
-    if (rank === "A") aces++;
     total += rank === "A" ? 1 : Number(rank) || 10;
   }
-  return total + (aces && total <= 11 ? 10 : 0);
+  return total;
 }
-var isBlackjack = (cards) => cards.length === 2 && handValue(cards) === 21;
 function rankHand(cards) {
   const total = handValue(cards);
   if (total > 21) return 0;
-  return isBlackjack(cards) ? 22 : total;
+  return total;
 }
 function createRound(playerNames, deck = shuffledDeck(), againstDealer = true, saved = null) {
   const players = saved ? structuredClone(saved.players) : playerNames.map((name) => ({ name, cards: [], result: null }));
   const dealer = saved ? saved.dealer.slice() : [];
   const remaining = (saved ? saved.remaining : deck).slice();
   const draw = (cards) => cards.push(remaining.pop());
-  for (let pass = 0; !saved && pass < 2; pass++) {
+  for (let pass = 0; !saved && pass < 1; pass++) {
     players.forEach(({ cards }) => draw(cards));
     if (againstDealer) draw(dealer);
   }
   let { turn, done, duelWinner } = saved ?? { turn: -1, done: false, duelWinner: null };
   function finish() {
     if (againstDealer) {
-      if (players.some(({ cards }) => rankHand(cards) > 0 && !isBlackjack(cards))) {
+      if (players.some(({ cards }) => rankHand(cards) > 0)) {
         while (handValue(dealer) < 17) draw(dealer);
       }
       const house = rankHand(dealer);
@@ -364,10 +364,7 @@ function createRound(playerNames, deck = shuffledDeck(), againstDealer = true, s
     }
     finish();
   }
-  if (!saved) {
-    if (againstDealer && isBlackjack(dealer)) finish();
-    else advance();
-  }
+  if (!saved) advance();
   return {
     // Estado privado do anfitrião. Nunca enviar ao convidado.
     checkpoint: () => structuredClone({ players, dealer, remaining, turn, done, duelWinner }),
@@ -385,7 +382,7 @@ function createRound(playerNames, deck = shuffledDeck(), againstDealer = true, s
         duelWinner,
         players: players.map((player) => ({ ...player, cards: player.cards.slice() })),
         againstDealer,
-        dealer: !againstDealer ? [] : done ? dealer.slice() : [dealer[0], null]
+        dealer: !againstDealer ? [] : done ? dealer.slice() : dealer.map((card, index) => index === 0 ? card : null)
       };
     }
   };

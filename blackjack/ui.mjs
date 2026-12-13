@@ -3,7 +3,7 @@ import {connectCloudTable,readCloudSession} from './cloud-client.mjs';
 let cloud=null,cloudPeer=true;
 import {createMatch, handValue, SUITS} from './game.mjs';
 import {connectTable, roomCode} from './room.mjs';
-import {play, buzz, confetti, stopConfetti, soundOn, toggleSound, calm} from './fx.mjs';
+import {play, buzz, confetti, stopConfetti, soundOn, toggleSound} from './fx.mjs';
 
 const $ = id => document.getElementById(id);
 const suitGlyph = {S:'♠', H:'♥', D:'♦', C:'♣'};
@@ -23,6 +23,7 @@ let savedOnline = null;
 let historySeries = crypto.randomUUID();
 let wins = [0,0], counted = -1;
 let reveal = null, revealTimer, bannerTimer;
+const DEALER_CARD_MS = 900, DEALER_RESULT_MS = 1600;
 const shown = new Map(); // cartas que já estão na mesa, para animar só as novas
 const privacy = window.PrismaPrivacy.create({
   onLock() {
@@ -134,17 +135,14 @@ function celebrate() {
   const winner = mode === 'solo' ? (players[0].result === 'win' ? 0 : null) : duelWinner;
   const tone = mode === 'solo' ? players[0].result
     : duelWinner === null ? 'tie' : mode === 'local' || duelWinner === seat ? 'win' : 'loss';
-  const winningCards = winner === null ? [] : players[winner].cards;
-  const natural = winningCards.length === 2 && winningCards.every(Boolean) && handValue(winningCards) === 21;
-  const text = natural && tone === 'win' ? 'Blackjack!'
-    : tone === 'tie' ? 'Empate'
+  const text = tone === 'tie' ? 'Empate'
     : mode === 'local' ? `${players[duelWinner].name} venceu!`
     : tone === 'win' ? 'Você venceu!' : 'Você perdeu';
   banner(text,tone);
-  play(natural && tone === 'win' ? 'blackjack' : tone);
+  play(tone);
   if (tone === 'win') {
-    confetti(natural ? 160 : 90);
-    buzz(natural ? [30,40,30,40,80] : [25,40,25]);
+    confetti(90);
+    buzz([25,40,25]);
   } else if (tone === 'loss') buzz(120);
   if (winner !== null) $(`v${winner+1}`).classList.add('bump');
   else if (mode === 'solo' && tone === 'loss') $('v2').classList.add('bump');
@@ -161,9 +159,9 @@ function settle() {
 function revealNext(delay) {
   revealTimer = setTimeout(() => {
     if (reveal < state.dealer.length) {
-      reveal = reveal < 2 ? 2 : reveal + 1;
+      reveal++;
       render();
-      revealNext(150);
+      revealNext(reveal < state.dealer.length ? DEALER_CARD_MS : DEALER_RESULT_MS);
     } else {
       settle();
       celebrate();
@@ -198,7 +196,7 @@ function render() {
   const revealing = reveal !== null && !connectionLost;
   const queue = {count:0};
   const dealer = !revealing ? state.dealer
-    : reveal < 2 ? [state.dealer[0],null] : state.dealer.slice(0,reveal);
+    : state.dealer.slice(0,reveal);
   const hands = state.players.map(({name,cards:dealt,result},i) =>
 {
     // Even after confirmation, the other local player's cards and total stay absent from the DOM.
@@ -219,7 +217,7 @@ function render() {
   $('hands').replaceChildren(...(dealerView ? [dealerView,...hands] : hands));
   let message;
   if (connectionLost) message = cloud?.statusText || 'A conexão caiu. Tentem voltar pelo mesmo convite para retomar; se não funcionar, criem outra sala.';
-  else if (revealing) message = 'Vez do dealer…';
+  else if (revealing) message = reveal < state.dealer.length ? 'Vez do computador: acompanhando as cartas…' : `Computador: ${handValue(dealer)} pontos. Conferindo o resultado…`;
   else if (state.done && mode === 'solo') {
     message = {win:'Você ganhou!',loss:'O dealer ganhou.',tie:'Empate.'}[state.players[0].result];
   } else if (state.done) {
@@ -260,14 +258,14 @@ function showState(snapshot) {
   awaiting = false;
   localPrivacy(); // apply the opaque handoff before exposing or rendering the next player's hand
   if (ended) {
-    if (calm() || !snapshot.againstDealer) countRound(state);
-    else reveal = 1;
+    if (!snapshot.againstDealer) countRound(state);
+    else reveal = Math.min(1,snapshot.dealer.length);
   }
   show('game');
   render();
   if (ended) {
-    if (calm() || !state.againstDealer) celebrate();
-    else revealNext(150);
+    if (!state.againstDealer) celebrate();
+    else revealNext(reveal < state.dealer.length ? DEALER_CARD_MS : DEALER_RESULT_MS);
   } else if (myTurnNow) play('turn',newRound ? .6 : .2);
   if (entering) $('table-title').focus();
 }

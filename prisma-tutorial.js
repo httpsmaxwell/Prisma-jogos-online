@@ -66,8 +66,8 @@
       ['Fique na rodada', 'Sair da tela durante o preenchimento desconta 2 pontos por saída detectada. Trocar de aba, abrir outro aplicativo ou bloquear a tela pode contar como saída; abrir o teclado e uma queda de internet não contam como saída. Ao voltar, tente retomar a mesma sala.', '−2']
     ]],
     blackjack: ['Blackjack (21)', [
-      ['Chegue perto de 21', 'O objetivo é ter a melhor mão sem passar de 21. Cartas de 2 a 10 valem o número indicado; J, Q e K valem 10. O Ás vale 1 ou 11, conforme for melhor para sua mão.', 'A + K = 21'],
-      ['Pedir ou parar', 'Na sua vez, peça outra carta para aumentar o total ou pare para manter sua mão. Passou de 21? Você estourou. Um Ás com uma carta de valor 10 nas duas cartas iniciais forma um blackjack, que supera um 21 com mais cartas.', '🃏'],
+      ['Chegue perto de 21', 'Cada pessoa começa com uma carta. O objetivo é chegar perto de 21 sem passar. O ás vale sempre 1; cartas de 2 a 10 valem seu número; J, Q e K valem 10.', 'A + K = 11'],
+      ['Pedir ou parar', 'Na sua vez, peça outra carta para aumentar o total ou pare para manter sua mão. Passou de 21? Você estourou. Todo 21 tem o mesmo valor, independentemente da quantidade de cartas.', '🃏'],
       ['Contra a banca', 'Contra o computador e no modo local, cada pessoa disputa com a banca do computador. Ela pede cartas enquanto tiver menos de 17 e para ao chegar a 17 ou mais. Totais iguais empatam; passar de 21 faz você perder. Aqui a partida é sem fichas.', '♠ ♥'],
       ['Duelo online', 'No online, você enfrenta seu amigo diretamente, sem a banca do computador. Cada pessoa vê apenas a própria mão durante as jogadas. No fim, as duas mãos são reveladas: vence a melhor mão válida; mãos iguais empatam.', '🤝']
     ]]
@@ -99,7 +99,7 @@
     traco: ['Adivinhe o desenho', 'Observe o desenho e escolha seu palpite. Este exercício não altera a partida.'],
     forca: ['Experimente uma letra', 'A palavra é GATO. Toque em A no teclado para completar G _ T O. Este exercício não altera a partida.'],
     stop: ['Experimente uma resposta', 'Neste exercício, a letra é B e a categoria é Animal. Digite Baleia para conhecer o preenchimento. Não altera uma partida real.'],
-    blackjack: ['Experimente pedir e parar', 'Você começa com 16. Peça uma carta ou pare para comparar sua mão com um dealer de 19. Esta é só uma demonstração, sem alterar suas partidas.']
+    blackjack: ['Experimente pedir e parar', 'Você começa com uma carta de 6. Peça cartas ou pare para comparar sua mão com um dealer de 19. Esta é só uma demonstração, sem alterar suas partidas.']
   };
   steps.push([...exercises[game], '']);
 
@@ -204,7 +204,7 @@
       const total = document.createElement('strong');
       const controls = document.createElement('div');
       controls.className = 'pt-demo-actions';
-      let cards = [10, 6];
+      let cards = [6];
       let done = false;
       function paint() {
         hand.replaceChildren(...cards.map(value => {
@@ -216,19 +216,20 @@
       }
       const hit = button('Pedir carta', () => {
         if (done) return;
-        cards.push(cards.length === 2 ? 4 : 5);
+        cards.push(cards.length === 1 ? 10 : cards.length === 2 ? 4 : 5);
         paint();
         if (cards.length === 4) {
           done = true;
           hit.disabled = stand.disabled = true;
           feedback.textContent = '25: você estourou e perdeu. Depois de chegar a 20, parar teria protegido uma mão melhor que o 19 do dealer.';
-        } else feedback.textContent = 'Veio um 4! Agora você tem 20. Pode parar ou arriscar outra carta, lembrando do limite de 21.';
+        } else feedback.textContent = cards.length === 2 ? 'Veio um 10! Agora você tem 16. Pode pedir outra carta ou parar.' : 'Veio um 4! Agora você tem 20. Pode parar ou arriscar outra carta, lembrando do limite de 21.';
       });
       const stand = button('Parar', () => {
         if (done) return;
         done = true;
         hit.disabled = stand.disabled = true;
-        feedback.textContent = cards.length === 2 ? 'Você parou com 16. O dealer tem 19 e vence esta demonstração. Pedir uma carta poderia melhorar sua mão, mas sempre há risco de estourar.' : 'Você parou com 20 e venceu o dealer de 19! Você manteve uma boa mão sem arriscar ultrapassar 21.';
+        const sum = cards.reduce((value, card) => value + card, 0);
+        feedback.textContent = sum < 19 ? `Você parou com ${sum}. O dealer tem 19 e vence esta demonstração. Pedir uma carta poderia melhorar sua mão, mas sempre há risco de estourar.` : 'Você parou com 20 e venceu o dealer de 19! Você manteve uma boa mão sem arriscar ultrapassar 21.';
       });
       controls.append(hit, stand);
       stage.append(hand, total, controls);
