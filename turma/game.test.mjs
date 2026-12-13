@@ -21,8 +21,8 @@ test('stable party restores selection, transfers leadership and only removes abs
   restored.dispatch(ids[0],{type:'leave'});assert.equal(restored.view(ids[1]).leaderId,ids[1]);assert(restored.dispatch(ids[1],{type:'return'}).ok);
   assert.equal(restored.dispatch(ids[1],{type:'remove',playerId:ids[2]}).ok,false);restored.dispatch(ids[2],{type:'presence',online:false});assert(restored.dispatch(ids[1],{type:'remove',playerId:ids[2]}).ok);assert.equal(restored.view(ids[2]).removed,true);
 });
-test('all twelve child factories preserve real identities, player-specific views and game capacity',()=>{
-  assert.equal(PARTY_GAMES.length,12);assert.equal(new Set(PARTY_GAMES.map(g=>g.id)).size,12);
+test('all thirteen child factories preserve real identities, player-specific views and game capacity',()=>{
+  assert.equal(PARTY_GAMES.length,13);assert.equal(new Set(PARTY_GAMES.map(g=>g.id)).size,13);
   for(const game of PARTY_GAMES){
     const party=group(2);assert(launch(party,game.id).ok);const state=party.checkpoint(),child=createPartyChild({current:state.current,players:state.players,now:1000});
     assert.equal(child.game,game.id);assert.deepEqual(child.state.players.map(p=>p.id),ids.slice(0,2));assert.equal(child.state.leaderId,ids[0]);assert.equal(child.views.length,2);assert(child.views.every(v=>v.view));

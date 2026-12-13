@@ -37,6 +37,9 @@ verify_jwt = false
 [functions.jogo-da-memoria]
 verify_jwt = false
 
+[functions.the-mind]
+verify_jwt = false
+
 [functions.blackjack]
 verify_jwt = false
 

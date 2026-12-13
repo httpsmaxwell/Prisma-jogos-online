@@ -1,0 +1,124 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { persistentEngine } from '../blackjack/server-common.mjs';
+import { mindAdapter } from './cloud-game.mjs';
+
+const factory = persistentEngine(mindAdapter);
+const players = ['dupla-a', 'dupla-b'];
+const now = 1000;
+
+function createRoom() {
+  return factory.create({ leader: { id: players[0], name: 'Ana' }, now });
+}
+
+function createMatch() {
+  const room = createRoom();
+  assert.ok(room.dispatch(players[1], { type: 'join', name: 'Bia' }, now).ok);
+  return room;
+}
+
+function play(room, id, card, overrides = {}) {
+  const { revision, round } = room.view(id, now);
+  return room.dispatch(id, { type: 'play', revision, round, card, ...overrides }, now);
+}
+
+function allCards(room) {
+  return players.flatMap(id => room.view(id, now).hand.map(card => ({ id, card })));
+}
+
+test('uma dupla joga seis rodadas alternadas com mãos privadas e aceita uma revanche', () => {
+  const lobby = createRoom();
+  assert.equal(lobby.view(players[0], now).phase, 'lobby');
+  assert.deepEqual(lobby.view(players[0], now).hand, []);
+  assert.equal(play(lobby, players[0], 1).ok, false);
+  assert.ok(lobby.dispatch(players[1], { type: 'join', name: 'Bia' }, now).ok);
+  assert.equal(lobby.dispatch('terceiro', { type: 'join' }, now).ok, false);
+
+  let match = lobby;
+  const originalMatchId = match.view(players[0], now).matchId;
+  for (let round = 1; round <= 6; round++) {
+    const cards = allCards(match);
+    const count = 2 + Math.floor((round - 1) / 2);
+    assert.equal(cards.length, count * 2);
+    assert.equal(new Set(cards.map(({ card }) => card)).size, cards.length);
+    assert.ok(cards.every(({ card }) => Number.isInteger(card) && card >= 1 && card <= 72));
+
+    for (const id of players) {
+      const view = match.view(id, now);
+      assert.equal(view.round, round);
+      assert.equal(view.partnerCount, count);
+      assert.equal(view.hand.length, count);
+      assert.equal(view.direction, round % 2 === 1 ? 'asc' : 'desc');
+      assert.equal(Object.hasOwn(view, 'hands'), false);
+      assert.equal(Object.hasOwn(view, 'data'), false);
+    }
+
+    cards.sort((a, b) => round % 2 === 1 ? a.card - b.card : b.card - a.card);
+    for (const { id, card } of cards) {
+      assert.ok(play(match, id, card).ok);
+      assert.equal(match.view(id, now).lastPlay.correct, true);
+      assert.equal(match.view(id, now).lastPlay.round, round);
+      assert.equal(match.view(id, now).mistakes, 0);
+      match = factory.restore(match.checkpoint());
+    }
+  }
+
+  for (const id of players) {
+    const view = match.view(id, now);
+    assert.equal(view.outcome, 'win');
+    assert.equal(view.round, view.totalRounds);
+    assert.equal(view.hand.length, 0);
+    assert.equal(view.partnerCount, 0);
+  }
+
+  const rematch = id => match.dispatch(id, { type: 'rematch', revision: match.view(id, now).revision }, now);
+  const accept = id => match.dispatch(id, {
+    type: 'message', message: { type: 'prisma-rematch-ready', round: originalMatchId },
+  }, now);
+  assert.ok(accept(players[0]).ok);
+  assert.equal(rematch(players[0]).ok, false);
+  assert.ok(accept(players[1]).ok);
+  assert.ok(rematch(players[1]).ok);
+  const replay = match.view(players[0], now);
+  assert.notEqual(replay.matchId, originalMatchId);
+  assert.equal(replay.round, 1);
+  assert.equal(replay.outcome, null);
+  assert.equal(replay.lastPlay, null);
+  assert.deepEqual(replay.ready, []);
+});
+
+test('jogadas incorretas removem apenas a carta jogada e três erros encerram a partida', () => {
+  const match = createMatch();
+  const wrong = allCards(match).sort((a, b) => b.card - a.card).slice(0, 3);
+  for (const [{ id, card }, index] of wrong.map((entry, index) => [entry, index])) {
+    const partner = players.find(other => other !== id);
+    const partnerHand = match.view(partner, now).hand;
+    assert.ok(play(match, id, card).ok);
+    const view = match.view(id, now);
+    assert.equal(view.mistakes, index + 1);
+    assert.equal(view.lastPlay.correct, false);
+    assert.ok(!view.hand.includes(card));
+    assert.deepEqual(match.view(partner, now).hand, partnerHand);
+    assert.equal(view.outcome, index === 2 ? 'loss' : null);
+  }
+  const [last] = allCards(match);
+  assert.equal(play(match, last.id, last.card).ok, false);
+});
+
+test('o motor bloqueia carta alheia, comandos obsoletos e jogadas durante ausência', () => {
+  const match = createMatch();
+  const [{ id, card }, second] = allCards(match).sort((a, b) => a.card - b.card);
+  const partner = players.find(other => other !== id);
+  assert.equal(play(match, partner, card).ok, false);
+  assert.equal(play(match, id, card, { round: 0 }).ok, false);
+  assert.ok(match.dispatch(partner, { type: 'presence', online: false }, now).ok);
+  assert.equal(play(match, id, card).ok, false);
+  assert.ok(match.dispatch(partner, { type: 'join', name: 'Bia' }, now).ok);
+
+  const revision = match.view(id, now).revision;
+  assert.ok(play(match, id, card).ok);
+  const saved = match.checkpoint();
+  assert.equal(play(match, second.id, second.card, { revision }).ok, false);
+  assert.deepEqual(match.checkpoint(), saved);
+  assert.ok(play(match, second.id, second.card).ok);
+});

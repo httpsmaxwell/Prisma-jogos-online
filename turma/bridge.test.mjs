@@ -7,8 +7,8 @@ import {readResumeCandidates} from '../prisma-resume.mjs';
 const self='10000000-0000-4000-8000-000000000001';
 function storage(){const data=new Map();return {get length(){return data.size;},key:i=>[...data.keys()][i],getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,String(v)),removeItem:k=>data.delete(k)};}
 function view(game,participants=[self]){return {code:'turma-abc1234',players:[{id:self,name:'Ana'}],current:{game:game.id,code:game.prefix+'-abc1234',leaderId:self,participants}};}
-test('all twelve games receive a compatible saved identity before their frame is opened',()=>{
-  const s=storage();assert.equal(PARTY_GAMES.length,12);
+test('all thirteen games receive a compatible saved identity before their frame is opened',()=>{
+  const s=storage();assert.equal(PARTY_GAMES.length,13);
   for(const game of PARTY_GAMES){const result=preparePartyGame(view(game),{id:self},s);assert.equal(result.src,'../'+game.path+'?turma=turma-abc1234#'+game.prefix+'-abc1234');const saved=JSON.parse(s.getItem(result.key));assert.equal(saved.identity.id,self);assert.equal(saved.guest,true);assert.equal(saved.provider,'supabase');assert.equal(s.getItem(game.storageKeyPrefix+'last'),saved.code);}
 });
 test('unassigned arrivals and forged game paths cannot seed private game sessions',()=>{

@@ -11,6 +11,7 @@ export const PARTY_GAMES=Object.freeze([
   ['connect-four','Connect Four','connect-four','connect',2,'prisma_connect-four_cloud_'],
   ['xadrez','Xadrez','xadrez','xadrez',2,'prisma_xadrez_cloud_'],
   ['entre-pontos','Entre Pontos','entre-pontos','pontinhos',2,'prisma_entre-pontos_cloud_'],
+  ['the-mind','The Mind','the-mind','mind',2,'prisma_cloud_mind_'],
   ['blackjack','Blackjack (21)','blackjack','blackjack',2,'prisma_cloud_blackjack_'],
 ].map(([id,name,path,prefix,max,storageKeyPrefix])=>Object.freeze({id,name,path:path+'/index.html',prefix,min:2,max,storageKeyPrefix})));
 export const getPartyGame=id=>PARTY_GAMES.find(game=>game.id===id)||null;

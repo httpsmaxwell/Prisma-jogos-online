@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+  <meta name="theme-color" content="#faf8f3">
+  <meta name="description" content="Joguem em dupla e encontrem o momento certo para baixar cada carta.">
+  <title>The Mind · Prisma</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="../img/favicon-32.png?v=4">
+  <link rel="stylesheet" href="../tabuleiro/prisma.css">
+  <link rel="stylesheet" href="../prisma-qr.css">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="../prisma-pregame.css">
+  <script>try { const theme = localStorage.getItem('prisma_theme'); if (theme) document.documentElement.dataset.theme = theme; } catch {}</script>
+  <script src="../prisma-controls.js"></script>
+  <script src="../prisma-dialogs.js"></script>
+  <script src="../prisma-copy.js"></script>
+  <script src="../prisma-invite.js" data-room-prefix="mind"></script>
+  <script type="module" src="ui.mjs"></script>
+</head>
+<body>
+<script src="../prisma-early-click.js"></script>
+<main>
+  <section id="menu" class="card prisma-pregame prisma-menu">
+    <div class="nav-row"><a class="back" href="../index.html">← Página inicial</a></div>
+    <h1>The Mind</h1>
+    <p class="sub">Joguem em dupla e descubram quando baixar cada carta.</p>
+    <div class="prisma-mode-menu">
+      <button id="create-menu" class="mc" type="button"><span class="mc-txt"><strong>Online</strong><span class="d">Com um amigo por link ou código</span></span><span class="chev" aria-hidden="true">›</span></button>
+    </div>
+    <button id="join-menu" class="lk" type="button">Entrar com código</button>
+    <button class="pt-trigger how-to" type="button">ⓘ Tutorial · Como jogar</button>
+  </section>
+  <section id="setup" class="card prisma-pregame" hidden>
+    <div class="nav-row"><button class="ghost back-menu" type="button">← Voltar</button></div>
+    <h1 class="setup-title">Partida online</h1>
+    <form id="create-form">
+      <label class="fld" for="name">Seu nome</label>
+      <input id="name" maxlength="20" autocomplete="nickname" inputmode="text" autocorrect="off" spellcheck="false" enterkeyhint="done" required>
+      <button class="full" type="submit">Criar sala</button>
+    </form>
+    <button class="pt-trigger how-to" type="button">ⓘ Tutorial · Como jogar</button>
+  </section>
+  <section id="join" class="card prisma-pregame" hidden>
+    <div class="nav-row"><button class="ghost back-menu" type="button">← Voltar</button></div>
+    <h1 class="setup-title">Entrar na sala</h1>
+    <form id="join-form">
+      <label class="fld" for="join-code">Código da sala</label>
+      <input id="join-code" placeholder="mind-xxxxxxx" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" required>
+      <label class="fld" for="guest-name">Seu nome</label>
+      <input id="guest-name" maxlength="20" autocomplete="nickname" inputmode="text" autocorrect="off" spellcheck="false" enterkeyhint="done" required>
+      <button class="full" type="submit">Entrar na sala</button>
+    </form>
+  </section>
+  <section id="lobby" class="card prisma-pregame prisma-lobby" hidden>
+    <div class="nav-row">
+      <button id="leave-lobby" class="ghost" type="button">← Sair da sala</button>
+      <span id="room-status" class="prisma-room-status" role="status"></span>
+    </div>
+    <h1>Aguardando amigo</h1>
+    <p id="lobby-info" class="sub"></p>
+    <div class="prisma-invite-actions">
+      <button id="share-link" class="wa" type="button" disabled>Compartilhar convite</button>
+      <button id="copy-link" class="sec" type="button" disabled>Copiar link</button>
+    </div>
+    <button id="copy-code" class="room" type="button" disabled><strong id="room-code">—</strong><small>Copiar código da sala</small></button>
+    <p class="prisma-invite-feedback" role="status"></p>
+  </section>
+  <section id="game" class="card mind-table" hidden>
+    <div class="game-top">
+      <button id="leave-game" class="ghost" type="button">← Sair</button>
+      <h1>The Mind</h1>
+      <button class="sec theme-toggle" type="button" aria-label="Alternar tema">◐</button>
+    </div>
+    <div class="round-band">
+      <p id="round-number"></p>
+      <strong id="direction"></strong>
+      <p id="errors"></p>
+    </div>
+    <section class="play-area" aria-label="Mesa">
+      <p id="last-card-label">Última carta</p>
+      <output id="last-card" aria-labelledby="last-card-label">—</output>
+      <p id="move-status" role="status"></p>
+    </section>
+    <section class="hand-area" aria-labelledby="hand-title">
+      <div class="hand-header"><h2 id="hand-title">Sua mão</h2><p id="partner-count"></p></div>
+      <div id="hand"></div>
+      <p id="actions-status"></p>
+    </section>
+    <button id="show-result" class="sec full prisma-result-reopen" type="button" hidden>Ver resultado</button>
+    <button class="pt-trigger how-to" type="button">ⓘ Como jogar</button>
+  </section>
+  <p id="connection-status" class="hint" role="status" hidden></p>
+  <p id="notice" class="hint" role="alert" hidden></p>
+  <button id="retry" class="sec full" type="button" hidden>Tentar reconectar</button>
+</main>
+<dialog id="help-dialog" class="prisma-dialog" aria-labelledby="help-title">
+  <h2 id="help-title">Como jogar</h2>
+  <ol>
+    <li>Joguem sem revelar suas cartas ou combinar a ordem. Qualquer pessoa pode baixar uma carta a qualquer momento.</li>
+    <li>Nas rodadas crescentes, baixem a menor carta da dupla. Nas decrescentes, baixem a maior.</li>
+    <li>Uma carta fora da ordem sai da mão e conta como um erro da dupla.</li>
+    <li>Completem as seis rodadas juntos. O terceiro erro encerra a partida.</li>
+  </ol>
+  <div class="prisma-dialog-actions"><button id="close-help" type="button">Entendi</button></div>
+</dialog>
+<dialog id="exit-dialog" class="prisma-dialog" aria-labelledby="exit-title">
+  <h2 id="exit-title">Sair da partida?</h2>
+  <p>Ao sair, a dupla não poderá continuar esta partida.</p>
+  <div class="prisma-dialog-actions">
+    <button id="exit-cancel" class="full" type="button">Continuar jogando</button>
+    <button id="exit-confirm" class="sec full" type="button">Sair da partida</button>
+  </div>
+</dialog>
+<dialog id="result-dialog" class="prisma-dialog" aria-labelledby="result-title">
+  <h2 id="result-title"></h2>
+  <p id="result-text"></p>
+  <div class="prisma-dialog-actions">
+    <button id="rematch" class="full" type="button">Jogar novamente</button>
+    <p id="rematch-status" class="hint" role="status"></p>
+    <a class="back" href="../index.html">Escolher outro jogo</a>
+    <button id="leave-result" class="sec full" type="button">Sair da partida</button>
+  </div>
+</dialog>
+<script src="../prisma-preferences.js" defer></script>
+<script src="../prisma-qr.js" defer></script>
+</body>
+</html>

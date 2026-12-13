@@ -3,8 +3,12 @@ import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const games = ['entre-pontos', 'connect-four', 'jogo-da-velha', 'batalha-naval', 'jogo-da-memoria', 'blackjack', 'damas', 'xadrez'];
-for (const game of games) {
+const games = ['entre-pontos', 'connect-four', 'jogo-da-velha', 'batalha-naval', 'jogo-da-memoria', 'blackjack', 'damas', 'xadrez', 'the-mind'];
+const requested = process.argv.slice(2);
+for (const game of requested) {
+  if (!games.includes(game)) throw Error('Função desconhecida: ' + game);
+}
+for (const game of requested.length ? requested : games) {
   const handler = `supabase/functions/${game}/handler.mjs`;
   const source = await readFile(new URL('../' + handler, import.meta.url), 'utf8');
   const name = source.match(/export\s+(?:(?:async\s+)?function|const)\s+(handle\w+Request)\b/)?.[1];

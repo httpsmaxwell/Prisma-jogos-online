@@ -8,6 +8,7 @@ import {persistentEngine} from '../blackjack/server-common.mjs';
 import {blackjackAdapter} from '../blackjack/cloud-game.mjs';
 import {navalAdapter} from '../batalha-naval/cloud-game.mjs';
 import {memoryAdapter} from '../jogo-da-memoria/cloud-game.mjs';
+import {mindAdapter} from '../the-mind/cloud-game.mjs';
 import {getPartyGame} from './catalog.mjs';
 export function createPartyChild({current,players,config,now=Date.now()}){
   const game=getPartyGame(current?.game),chosen=(current?.players||[]).map(id=>players.find(p=>p.id===id));
@@ -20,7 +21,7 @@ export function createPartyChild({current,players,config,now=Date.now()}){
   else if(game.id==='traco')engine=createTrace(options);
   else if(['damas','xadrez'].includes(game.id))engine=createBoardRoom({...options,game:game.id});
   else if(['entre-pontos','connect-four','jogo-da-velha'].includes(game.id))engine=createDuel(game.id,options);
-  else engine=persistentEngine({'blackjack':blackjackAdapter,'batalha-naval':navalAdapter,'jogo-da-memoria':memoryAdapter}[game.id]).create(options);
+  else engine=persistentEngine({'blackjack':blackjackAdapter,'batalha-naval':navalAdapter,'jogo-da-memoria':memoryAdapter,'the-mind':mindAdapter}[game.id]).create(options);
   for(const player of chosen){if(player.id===leader.id)continue;const result=engine.dispatch(player.id,{type:'join',name:player.name},now);if(!result.ok)throw Error(result.error);}
   const state=engine.checkpoint(),seen=Object.fromEntries(chosen.map(p=>[p.id,now]));
   return {code:current.code,game:game.id,state,seen,views:chosen.map(p=>({user_id:p.id,view:engine.view(p.id,now)}))};

@@ -14,6 +14,7 @@ var PARTY_GAMES = Object.freeze([
   ["connect-four", "Connect Four", "connect-four", "connect", 2, "prisma_connect-four_cloud_"],
   ["xadrez", "Xadrez", "xadrez", "xadrez", 2, "prisma_xadrez_cloud_"],
   ["entre-pontos", "Entre Pontos", "entre-pontos", "pontinhos", 2, "prisma_entre-pontos_cloud_"],
+  ["the-mind", "The Mind", "the-mind", "mind", 2, "prisma_cloud_mind_"],
   ["blackjack", "Blackjack (21)", "blackjack", "blackjack", 2, "prisma_cloud_blackjack_"]
 ].map(([id2, name, path, prefix, max, storageKeyPrefix]) => Object.freeze({ id: id2, name, path: path + "/index.html", prefix, min: 2, max, storageKeyPrefix })));
 var getPartyGame = (id2) => PARTY_GAMES.find((game) => game.id === id2) || null;
@@ -5567,15 +5568,15 @@ function createRound(playerNames, deck2 = shuffledDeck(), againstDealer = true, 
     }
   };
 }
-function createMatch(names, deal2 = shuffledDeck, { againstDealer = true, saved = null } = {}) {
-  let round = createRound(names, saved ? [] : deal2(), againstDealer, saved?.round);
+function createMatch(names, deal3 = shuffledDeck, { againstDealer = true, saved = null } = {}) {
+  let round = createRound(names, saved ? [] : deal3(), againstDealer, saved?.round);
   let version = saved?.version ?? 0;
   return {
     checkpoint: () => ({ version, round: round.checkpoint() }),
     state: () => ({ ...round.snapshot(), version }),
     act(seat, { action, version: expected }) {
       if (expected !== version) return false;
-      if (action === "again" && round.snapshot().done) round = createRound(names, deal2(), againstDealer);
+      if (action === "again" && round.snapshot().done) round = createRound(names, deal3(), againstDealer);
       else if (!round.play(seat, action)) return false;
       version++;
       return true;
@@ -5889,6 +5890,98 @@ var memoryAdapter = {
   }
 };
 
+// the-mind/cloud-game.mjs
+var TOTAL_ROUNDS = 6;
+var MAX_MISTAKES = 3;
+var NUMBER_LIMIT = 72;
+function deal2(round) {
+  const count = 2 + Math.floor((round - 1) / 2);
+  const deck2 = Array.from({ length: NUMBER_LIMIT }, (_, index2) => index2 + 1);
+  const cards = new Uint32Array(count * 2);
+  crypto.getRandomValues(cards);
+  for (const [index2, random] of cards.entries()) {
+    const next = index2 + Math.floor(random / 2 ** 32 * (deck2.length - index2));
+    [deck2[index2], deck2[next]] = [deck2[next], deck2[index2]];
+  }
+  return [
+    deck2.slice(0, count).sort((a, b) => a - b),
+    deck2.slice(count, count * 2).sort((a, b) => a - b)
+  ];
+}
+function startMindMatch(state) {
+  state.phase = "game";
+  state.data = {
+    matchId: crypto.randomUUID(),
+    round: 1,
+    hands: deal2(1),
+    mistakes: 0,
+    outcome: null,
+    lastPlay: null
+  };
+}
+var mindAdapter = {
+  game: "the-mind",
+  prefix: "mind",
+  fields: { play: ["card"], rematch: [] },
+  create: () => ({
+    matchId: null,
+    round: 0,
+    hands: [[], []],
+    mistakes: 0,
+    outcome: null,
+    lastPlay: null
+  }),
+  join: startMindMatch,
+  command(state, seat, command) {
+    const data = state.data;
+    if (command.type === "rematch") {
+      startMindMatch(state);
+      return;
+    }
+    if (command.type !== "play" || state.phase !== "game" || data.outcome)
+      throw new Error("Esta partida não aceita jogadas agora.");
+    if (state.players.some((player) => !player.online || player.left))
+      throw new Error("Aguarde a volta da dupla para jogar.");
+    if (command.round !== data.round)
+      throw new Error("A rodada mudou. Aguarde a atualização da partida.");
+    const hand = data.hands[seat];
+    const index2 = hand.indexOf(command.card);
+    if (index2 < 0) throw new Error("Esta carta não está na sua mão.");
+    const remaining = data.hands.flat();
+    const expected = data.round % 2 === 1 ? Math.min(...remaining) : Math.max(...remaining);
+    const correct = command.card === expected;
+    hand.splice(index2, 1);
+    data.lastPlay = { card: command.card, seat, correct, round: data.round };
+    if (!correct) data.mistakes++;
+    if (data.mistakes === MAX_MISTAKES) {
+      data.outcome = "loss";
+    } else if (data.hands.every((cards) => cards.length === 0)) {
+      if (data.round === TOTAL_ROUNDS) {
+        data.outcome = "win";
+      } else {
+        data.round++;
+        data.hands = deal2(data.round);
+      }
+    }
+  },
+  over: (state) => state.data.outcome !== null,
+  round: (state) => state.data.matchId,
+  view({ data }, seat) {
+    return {
+      matchId: data.matchId,
+      round: data.round,
+      totalRounds: TOTAL_ROUNDS,
+      direction: data.round % 2 === 0 ? "desc" : "asc",
+      hand: [...data.hands[seat]],
+      partnerCount: data.hands[1 - seat].length,
+      mistakes: data.mistakes,
+      maxMistakes: MAX_MISTAKES,
+      outcome: data.outcome,
+      lastPlay: data.lastPlay ? { ...data.lastPlay } : null
+    };
+  }
+};
+
 // turma/child-game.mjs
 function createPartyChild({ current, players, config, now = Date.now() }) {
   const game = getPartyGame(current?.game), chosen = (current?.players || []).map((id2) => players.find((p) => p.id === id2));
@@ -5903,7 +5996,7 @@ function createPartyChild({ current, players, config, now = Date.now() }) {
   else if (game.id === "traco") engine = createTrace(options);
   else if (["damas", "xadrez"].includes(game.id)) engine = createBoardRoom({ ...options, game: game.id });
   else if (["entre-pontos", "connect-four", "jogo-da-velha"].includes(game.id)) engine = createDuel(game.id, options);
-  else engine = persistentEngine({ "blackjack": blackjackAdapter, "batalha-naval": navalAdapter, "jogo-da-memoria": memoryAdapter }[game.id]).create(options);
+  else engine = persistentEngine({ "blackjack": blackjackAdapter, "batalha-naval": navalAdapter, "jogo-da-memoria": memoryAdapter, "the-mind": mindAdapter }[game.id]).create(options);
   for (const player of chosen) {
     if (player.id === leader.id) continue;
     const result2 = engine.dispatch(player.id, { type: "join", name: player.name }, now);

@@ -1,0 +1,24 @@
+[hidden] { display: none !important }
+body { min-height: 100dvh }
+main { width: 100%; max-width: 31rem }
+main.playing { max-width: 38rem }
+.mind-table { display: grid; gap: 1rem }
+.game-top { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .65rem }
+.game-top h1 { font-size: 1.25rem }
+.game-top > button.ghost { min-height: 44px; padding-inline: .45rem }
+.how-to { min-height: 44px; background: none; color: var(--muted); font-size: .875rem; font-weight: 600; justify-self: center }
+.how-to:hover { color: var(--fg) }
+.mind-table :is(button,a):focus-visible, #help-dialog button:focus-visible { outline: 2px solid var(--p1); outline-offset: 2px }
+.round-band, .hand-header { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .6rem }
+.round-band { border-block: 1px solid var(--line); padding-block: .75rem }
+.round-band p, .hand-header p, .play-area p { margin: 0 }
+.round-band p, .hand-header p, #last-card-label { color: var(--muted); font-size: .875rem }
+.play-area { display: grid; justify-items: center; align-content: center; gap: .35rem; min-height: 8.75rem; border-radius: 1rem; background: var(--bg); border: 1px solid var(--line); padding: .75rem; text-align: center }
+#last-card { font-size: clamp(2.125rem, 12vw, 3.125rem); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1 }
+#move-status { min-height: 1.4em; font-size: .875rem; overflow-wrap: anywhere }
+.hand-header h2 { font-size: 1rem }
+#hand { display: flex; flex-wrap: wrap; gap: .55rem; padding-block: .65rem }
+#hand button { flex: 1 0 3rem; max-width: 7rem; min-height: 3.35rem; padding: .45rem; font-size: 1.2rem; font-variant-numeric: tabular-nums }
+#actions-status { min-height: 1.4em; margin: 0; color: var(--muted); font-size: .875rem }
+#help-dialog ol { padding-inline-start: 1.4rem; display: grid; gap: .6rem }
+@media (max-width: 26rem) { .mind-table { padding: .8rem; gap: .85rem } }
