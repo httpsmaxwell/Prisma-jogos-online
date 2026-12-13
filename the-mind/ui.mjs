@@ -7,6 +7,8 @@ const screens = ['menu', 'setup', 'join', 'lobby', 'game'];
 const get = id => document.getElementById(id);
 const applyLobbyColor = createLobbyPlayerColors();
 const modeHints = {
+  classic: 'Uma pilha em ordem crescente. A equipe pode cometer até dois erros.',
+  hard: 'Uma pilha em ordem crescente. O primeiro erro encerra a partida.',
   quick: 'Uma pilha. A ordem muda a cada rodada.',
   duel: 'Duas pilhas. Ímpares em ordem crescente e pares em ordem decrescente.',
   blind: 'Uma pilha de cartas viradas, reveladas no fim da rodada.',
@@ -86,6 +88,7 @@ function renderLobby() {
   const leader = Boolean(identity && view?.leaderId === identity.id);
   const enough = players.length >= 2;
   const everyoneOnline = players.every(player => player.online);
+  message('lobby-capacity', ready && view.settings ? 'Até ' + view.settings.capacity + ' jogadores' : '');
   get('mode-settings').hidden = !leader;
   get('mode').disabled = !ready || Boolean(pending);
   text('mode-hint', modeHints[get('mode').value]);
@@ -113,7 +116,8 @@ function closeSession({leave = false} = {}) {
   shownResult = null;
   rosterKey = '';
   handsKey = '';
-  get('mode').value = 'quick';
+  get('mode').value = 'classic';
+  get('mode-settings').open = false;
   for (const id of ['exit-dialog', 'result-dialog']) {
     if (get(id).open) get(id).close();
   }
@@ -214,7 +218,7 @@ function revealedCards(mode) {
 }
 
 function renderTable(mode, direction) {
-  get('single-pile').hidden = mode !== 'quick';
+  get('single-pile').hidden = mode === 'duel' || mode === 'blind';
   get('dual-piles').hidden = mode !== 'duel';
   get('blind-pile').hidden = mode !== 'blind';
   text('direction', mode === 'duel' ? 'Duas pilhas' : direction);
@@ -347,6 +351,7 @@ function openTable(options) {
         notice('A sala foi encerrada.');
         return;
       }
+      if (!view && value.phase === 'lobby') get('mode').value = value.settings?.mode ?? 'quick';
       if (pending?.type === 'start' && value.phase !== 'lobby') pending = null;
       if (pending?.type === 'message' && value.ready?.includes(identity?.id)) pending = null;
       if (pending?.type === 'play' && (value.outcome || value.round !== pending.round || !value.hand?.includes(pending.card))) pending = null;
@@ -413,7 +418,8 @@ function enter(event, create) {
     return;
   }
   try { localStorage.setItem('prisma_player_name', name); } catch {}
-  openTable({name, roomCode, create, saved: create ? null : readCloudSession(prefix, roomCode)});
+  const config = create ? {mode: get('setup-mode').value, capacity: Number(get('capacity').value)} : undefined;
+  openTable({name, roomCode, create, config, saved: create ? null : readCloudSession(prefix, roomCode)});
 }
 
 get('create-menu').onclick = () => changeScreen('setup');
@@ -443,6 +449,9 @@ get('retry').onclick = () => {
   else if (attempt) openTable(attempt);
 };
 
+const showSetupHint = () => text('setup-mode-hint', modeHints[get('setup-mode').value]);
+get('setup-mode').onchange = showSetupHint;
+showSetupHint();
 get('mode').onchange = () => text('mode-hint', modeHints[get('mode').value]);
 get('start').onclick = () => { if (!get('start').disabled) command('start', {mode: get('mode').value}); };
 get('round-next').onclick = () => { if (!get('round-next').disabled) command('next', {round: view.round}); };

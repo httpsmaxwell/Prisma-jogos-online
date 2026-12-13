@@ -109,7 +109,7 @@ export function persistentEngine(adapter){
           const p=self(actor),index=seat(actor);tick(time);
           if(command.type==='join'){
             if(p){if(p.left)throw Error('Sua participação foi encerrada. Peça uma nova sala.');p.online=true;p.name=String(command.name||p.name).slice(0,20);return {ok:true};}
-            const maxPlayers=adapter.maxPlayers??2;
+            const maxPlayers=adapter.capacity?.(state)??adapter.maxPlayers??2;
             const seated=adapter.maxPlayers?state.players.filter(player=>!player.left):state.players;
             if(seated.length>=maxPlayers||state.phase!=='lobby')throw Error(adapter.maxPlayers?'A sala está cheia ou a partida já começou.':'Esta sala já tem dois jogadores.');
             state.players=seated;

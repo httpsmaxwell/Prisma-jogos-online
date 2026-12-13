@@ -7,8 +7,8 @@ const factory = persistentEngine(mindAdapter);
 const players = ['ana', 'bia', 'caio', 'dani'];
 const now = 1000;
 
-function createRoom() {
-  return factory.create({ leader: { id: players[0], name: 'Ana' }, now });
+function createRoom(config) {
+  return factory.create({ leader: { id: players[0], name: 'Ana' }, now, config });
 }
 
 function start(room, id = players[0], mode) {
@@ -56,7 +56,7 @@ for (const playerCount of [2, 3, 4]) test(`${playerCount} pessoas jogam seis rod
   assert.ok(lobby.dispatch(participants[1], { type: 'presence', online: false }, now).ok);
   assert.equal(start(lobby).ok, false);
   assert.ok(lobby.dispatch(participants[1], { type: 'join' }, now).ok);
-  assert.ok(start(lobby).ok);
+  assert.ok(start(lobby, players[0], 'quick').ok);
   assert.equal(lobby.dispatch('atrasado', { type: 'join' }, now).ok, false);
 
   let match = lobby;
@@ -273,13 +273,43 @@ test('Às cegas retoma sem vazar a pilha e preserva o segredo após abandono', (
   assert.deepEqual(view.reveal, []);
 });
 
-test('um modo inválido não inicia a partida e a ausência de modo inicia o Rápido', () => {
+test('um modo inválido não inicia a partida e o modo padrão é Clássico e partidas antigas continuam no Rápido', () => {
   const room = createRoom();
   assert.ok(room.dispatch(players[1], { type: 'join' }, now).ok);
   assert.equal(start(room, players[0], 'invalid').ok, false);
   assert.equal(room.view(players[0], now).phase, 'lobby');
   assert.ok(start(room).ok);
+  assert.equal(room.view(players[0], now).mode, 'classic');
   const saved = room.checkpoint();
   delete saved.data.mode;
+  delete saved.data.settings;
   assert.equal(factory.restore(saved).view(players[0], now).mode, 'quick');
+});
+
+test('o limite de vagas é persistido e não impede a retomada de quem já entrou', () => {
+  const room = createRoom({mode: 'hard', capacity: 2});
+  assert.deepEqual(room.view(players[0], now).settings, {mode: 'hard', capacity: 2});
+  assert.ok(room.dispatch(players[1], {type: 'join'}, now).ok);
+  const restored = factory.restore(room.checkpoint());
+  assert.equal(restored.dispatch(players[2], {type: 'join'}, now).ok, false);
+  assert.ok(restored.dispatch(players[1], {type: 'join'}, now).ok);
+  assert.ok(start(restored).ok);
+  assert.equal(restored.view(players[0], now).mode, 'hard');
+  const {id, card} = allCards(restored).sort((a, b) => b.card - a.card)[0];
+  assert.ok(play(restored, id, card).ok);
+  assert.equal(restored.view(id, now).outcome, 'loss');
+});
+
+test('o Clássico mantém ordem crescente nas seis rodadas da variante', () => {
+  const room = createMatch('classic', 4);
+  for (let round = 1; round <= 6; round++) {
+    const before = room.view(players[0], now);
+    assert.equal(before.direction, 'asc');
+    assert.equal(before.round, round);
+    assert.equal(before.maxMistakes, 3);
+    const cards = allCards(room).sort((a, b) => a.card - b.card);
+    assert.ok(cards.every(({card}) => card >= 1 && card <= 100));
+    for (const {id, card} of cards) assert.ok(play(room, id, card).ok);
+  }
+  assert.equal(room.view(players[0], now).outcome, 'win');
 });

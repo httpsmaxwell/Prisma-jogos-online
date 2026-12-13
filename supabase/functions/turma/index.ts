@@ -5422,7 +5422,7 @@ function persistentEngine(adapter) {
               p.name = String(command.name || p.name).slice(0, 20);
               return { ok: true };
             }
-            const maxPlayers = adapter.maxPlayers ?? 2;
+            const maxPlayers = adapter.capacity?.(state) ?? adapter.maxPlayers ?? 2;
             const seated = adapter.maxPlayers ? state.players.filter((player) => !player.left) : state.players;
             if (seated.length >= maxPlayers || state.phase !== "lobby") throw Error(adapter.maxPlayers ? "A sala está cheia ou a partida já começou." : "Esta sala já tem dois jogadores.");
             state.players = seated;
@@ -5900,13 +5900,15 @@ var MAX_MISTAKES = 3;
 var NUMBER_LIMIT = 72;
 var MIN_PLAYERS2 = 2;
 var MAX_PLAYERS2 = 4;
-var MODES = ["quick", "duel", "blind"];
-var directionFor = (round) => round % 2 === 0 ? "desc" : "asc";
+var MODES = ["classic", "hard", "quick", "duel", "blind"];
+var isAscending = (mode) => mode === "classic" || mode === "hard";
+var errorLimit = (mode) => mode === "hard" ? 1 : MAX_MISTAKES;
+var directionFor = (round, mode) => !isAscending(mode) && round % 2 === 0 ? "desc" : "asc";
 var pileFor = (card) => card % 2 === 0 ? "desc" : "asc";
 var emptyPiles = () => ({ asc: null, desc: null });
 function deal2(round, playerCount, mode) {
   const count = 2 + Math.floor((round - 1) / 2);
-  const deck2 = Array.from({ length: NUMBER_LIMIT }, (_, index2) => index2 + 1);
+  const deck2 = Array.from({ length: isAscending(mode) ? 100 : NUMBER_LIMIT }, (_, index2) => index2 + 1);
   const cards = new Uint32Array(count * playerCount);
   crypto.getRandomValues(cards);
   for (const [index2, random] of cards.entries()) {
@@ -5925,6 +5927,7 @@ function startMindMatch(state, mode) {
   state.data = {
     matchId: crypto.randomUUID(),
     round: 1,
+    settings: state.data.settings,
     mode,
     hands: deal2(1, state.players.length, mode),
     mistakes: 0,
@@ -5958,8 +5961,13 @@ var mindAdapter = {
   game: "the-mind",
   prefix: "mind",
   maxPlayers: MAX_PLAYERS2,
+  capacity: (state) => state.data.settings?.capacity ?? MAX_PLAYERS2,
   fields: { start: ["mode"], play: ["card"], next: [], rematch: [] },
-  create: () => ({
+  create: (config) => ({
+    settings: {
+      mode: MODES.includes(config?.mode) ? config.mode : "classic",
+      capacity: [2, 3, 4].includes(config?.capacity) ? config.capacity : MAX_PLAYERS2
+    },
     matchId: null,
     round: 0,
     hands: [],
@@ -5984,7 +5992,7 @@ var mindAdapter = {
         throw new Error("Reúna de 2 a 4 pessoas para começar.");
       if (players.some((player) => !player.online))
         throw new Error("Aguarde todos se conectarem para começar.");
-      const selectedMode = command.mode ?? "quick";
+      const selectedMode = command.mode ?? data.settings?.mode ?? "quick";
       if (!MODES.includes(selectedMode)) throw new Error("Escolha um modo de jogo válido.");
       state.players = players;
       startMindMatch(state, selectedMode);
@@ -6016,7 +6024,7 @@ var mindAdapter = {
       return;
     }
     let remaining = data.hands.flat();
-    const direction = mode === "duel" ? pileFor(command.card) : directionFor(data.round);
+    const direction = mode === "duel" ? pileFor(command.card) : directionFor(data.round, mode);
     if (mode === "duel") remaining = remaining.filter((card) => pileFor(card) === direction);
     const expected = direction === "asc" ? Math.min(...remaining) : Math.max(...remaining);
     const correct = command.card === expected;
@@ -6024,7 +6032,7 @@ var mindAdapter = {
     data.lastPlay = { card: command.card, seat, correct, round: data.round };
     if (mode === "duel") data.piles[direction] = data.lastPlay;
     if (!correct) data.mistakes++;
-    if (data.mistakes === MAX_MISTAKES) {
+    if (data.mistakes >= errorLimit(mode)) {
       data.outcome = "loss";
     } else if (data.hands.every((cards) => cards.length === 0)) {
       if (data.round === TOTAL_ROUNDS) {
@@ -6046,12 +6054,13 @@ var mindAdapter = {
       round: data.round,
       totalRounds: TOTAL_ROUNDS,
       mode,
-      direction: directionFor(data.round),
+      direction: directionFor(data.round, mode),
+      settings: data.settings ?? { mode: "quick", capacity: MAX_PLAYERS2 },
       hand: [...data.hands[seat] || []],
       cardCounts: mode === "blind" && !review ? cardCounts.map((count, index2) => index2 === seat ? count : null) : cardCounts,
       partnerCount: cardCounts.reduce((total, count) => total + count, 0) - cardCounts[seat],
       mistakes: data.mistakes,
-      maxMistakes: MAX_MISTAKES,
+      maxMistakes: errorLimit(mode),
       outcome: data.outcome,
       lastPlay: data.lastPlay ? { ...data.lastPlay } : null,
       piles: data.piles ? structuredClone(data.piles) : emptyPiles(),

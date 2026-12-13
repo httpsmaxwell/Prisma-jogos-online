@@ -37,6 +37,14 @@
     <form id="create-form">
       <label class="fld" for="name">Seu nome</label>
       <input id="name" maxlength="20" autocomplete="nickname" inputmode="text" autocorrect="off" spellcheck="false" enterkeyhint="done" required>
+      <details class="prisma-settings-details">
+        <summary><span class="prisma-settings-label">Personalizar partida<small>Modo e vagas</small></span><svg class="prisma-settings-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+        <label class="fld" for="setup-mode">Modo de jogo</label>
+        <select id="setup-mode" aria-describedby="setup-mode-hint"><option value="classic">Clássico</option><option value="hard">Difícil</option><option value="blind">Às cegas</option><option value="duel">Desafio</option><option value="quick">Rápido</option></select>
+        <p id="setup-mode-hint" class="hint"></p>
+        <label class="fld" for="capacity">Máximo de jogadores</label>
+        <select id="capacity"><option value="4">4 jogadores</option><option value="3">3 jogadores</option><option value="2">2 jogadores</option></select>
+      </details>
       <button class="full" type="submit">Criar sala</button>
     </form>
     <button class="pt-trigger how-to" type="button">ⓘ Tutorial · Como jogar</button>
@@ -66,15 +74,13 @@
     <p class="prisma-invite-feedback" role="status"></p>
     <p id="roster-title" class="prisma-lobby-heading" aria-live="polite">Quem já chegou</p>
     <ul id="roster" class="prisma-lobby-roster"></ul>
-    <div id="mode-settings" hidden>
+    <p id="lobby-capacity" class="hint" hidden></p>
+    <details id="mode-settings" class="prisma-settings-details" hidden>
+      <summary><span class="prisma-settings-label">Personalizar partida<small>Modo de jogo</small></span><svg class="prisma-settings-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
       <label class="fld" for="mode">Modo de jogo</label>
-      <select id="mode" aria-describedby="mode-hint">
-        <option value="quick">Rápido</option>
-        <option value="duel">Desafio</option>
-        <option value="blind">Às cegas</option>
-      </select>
+      <select id="mode" aria-describedby="mode-hint"><option value="classic">Clássico</option><option value="hard">Difícil</option><option value="blind">Às cegas</option><option value="duel">Desafio</option><option value="quick">Rápido</option></select>
       <p id="mode-hint" class="hint"></p>
-    </div>
+    </details>
     <button id="start" class="full" type="button" disabled>Iniciar partida</button>
     <p id="start-hint" class="hint" role="status"></p>
   </section>
@@ -129,11 +135,12 @@
   <h2 id="help-title">Como jogar</h2>
   <ol>
     <li>Joguem sem revelar suas cartas ou combinar a ordem. Qualquer pessoa pode baixar uma carta a qualquer momento.</li>
+    <li><strong>Clássico e Difícil.</strong> Baixem sempre a menor carta da equipe. No Difícil, um erro encerra a partida.</li>
     <li><strong>Rápido.</strong> Na ordem crescente, baixem a menor carta da equipe. Na decrescente, baixem a maior.</li>
     <li><strong>Desafio.</strong> As cartas ímpares vão para a pilha crescente e as pares para a decrescente. Cada pilha tem sua própria ordem.</li>
     <li><strong>Às cegas.</strong> As cartas ficam viradas. Quando todas forem baixadas, a equipe vê a sequência e confere a ordem.</li>
-    <li>No Rápido e no Desafio, cada carta fora da ordem conta como um erro. No Às cegas, a rodada fora da ordem conta como um erro.</li>
-    <li>Completem as seis rodadas juntos. O terceiro erro encerra a partida.</li>
+    <li>Cada carta fora da ordem conta como um erro. No Às cegas, o erro é contado por rodada.</li>
+    <li>Completem as seis rodadas juntos, respeitando o limite de erros do modo escolhido.</li>
   </ol>
   <div class="prisma-dialog-actions"><button id="close-help" type="button">Entendi</button></div>
 </dialog>
