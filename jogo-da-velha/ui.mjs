@@ -85,7 +85,7 @@ const namesFor = (first, second, symbol) => symbol === 'X' ? {X:first,O:second} 
 const newSeries = names => ({historySeries:crypto.randomUUID(),names, wins:{X:0,O:0}, draws:0, moves:[], round:1});
 const replaySeries = value => replay(value.moves, starterOf(value.round));
 const canMove = () => Boolean(position && !position.outcome &&
-  (mode === 'local' || (position.turn === perspective && (mode !== 'online' || connected && !pending))));
+  (mode === 'local' || (position.turn === perspective && (mode !== 'online' || connected && !pending && !connection?.pause?.active))));
 
 function render(animatedCell = null) {
   const {board, turn, outcome} = position;
@@ -94,6 +94,7 @@ function render(animatedCell = null) {
     const symbol = board[index] || '';
     button.dataset.mark = symbol;
     button.setAttribute('aria-disabled', String(!readyToMove || Boolean(symbol)));
+    button.setAttribute('aria-describedby','message');
     button.setAttribute('aria-label', `Linha ${Math.floor(index / 3) + 1}, coluna ${index % 3 + 1}: ${symbol || 'vazia'}`);
     button.classList.toggle('win', Boolean(outcome?.line.includes(index)));
     if (button.textContent !== symbol) {
@@ -111,13 +112,15 @@ function render(animatedCell = null) {
   }
   $('series-info').textContent = `Rodada ${series.round} · Empates ${series.draws ?? 0} · ${series.names[starterOf(series.round)]} começa`;
   const winner = outcome?.winner;
-  const message = lost ? (connection?.statusText || 'A conexão caiu. Tente reconectar pelo mesmo convite.')
+  const message = mode === 'online' && connection?.pause?.active && !outcome ? 'Partida pausada. Aguarde a reconexão.'
+    : lost ? (connection?.statusText || 'Reconectando… Aguarde para jogar.')
     : outcome ? !winner ? 'Empate!'
       : mode === 'local' ? `${series.names[winner]} venceu!`
       : winner === perspective ? 'Você ganhou!' : 'Você perdeu!'
+    : pending ? 'Enviando jogada…'
     : mode === 'local' ? `Vez de ${series.names[turn]}`
-    : turn === perspective ? 'Sua vez.'
-    : mode === 'solo' ? 'Computador pensando…' : `Vez de ${series.names[turn]}`;
+    : turn === perspective ? 'Sua vez. Escolha uma casa vazia.'
+    : mode === 'solo' ? 'Vez do computador. Aguarde.' : `Vez de ${series.names[turn]}`;
   if ($('message').textContent !== message) $('message').textContent = message;
   $('message').classList.toggle('result', Boolean(outcome || lost));
   $('mode').textContent = mode === 'local' ? labels.local : `${labels[mode]} · Você é ${perspective}`;
@@ -129,7 +132,7 @@ function render(animatedCell = null) {
   $('again').textContent = waiting ? 'Aguardando adversário...' : mode === 'online' && ready[session.guest ? 0 : 1] ? 'Aceitar revanche' : mode === 'online' ? 'Pedir revanche' : 'Jogar novamente';
   window.PrismaMatch?.update({mode:mode === 'solo' ? 'ai' : mode,outcome:!winner ? 'draw' : mode === 'local' ? 'local' : winner === perspective ? 'win' : 'loss',historyId:(mode === 'online' ? session?.code : series.historySeries)+':'+series.round,party:mode === 'online' ? {host:!session.guest,connected:Boolean(connection?.open) && !lost,round:session.code+':'+series.round,name:series.names[perspective],send:packet=>connection?.send(packet) ?? false} : null,
     message:'message',end:'end-bar',over:Boolean(outcome),lost,
-    turnLabel:outcome || lost ? '' : turn+' · '+series.names[turn],result:outcome ? winner ? series.names[winner]+' venceu' : 'Empate' : '',
+    turnLabel:outcome || lost || mode === 'online' && connection?.pause?.active ? '' : turn+' · '+series.names[turn],result:outcome ? winner ? series.names[winner]+' venceu' : 'Empate' : '',
     score:'Rodada '+series.round+' · Série: '+series.wins.X+' × '+series.wins.O+' · Empates: '+(series.draws ?? 0)});
 }
 

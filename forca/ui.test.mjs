@@ -37,6 +37,19 @@ test('solo uses only A-Z buttons for guesses and marks used letters without expo
  const letter=f.ui.checkpoint.word.normalize('NFD').replace(/[\u0300-\u036f]/g,'')[0];assert(f.ui.send('guess',{letter}));assert(f.keys.get(letter).disabled);assert(f.keys.get(letter).classes.has('hit'));
 });
 
+test('online turn and keyboard explain disconnection instead of inviting a disabled move',()=>{
+ const f=fixture();let callbacks;
+ const game=createHangman({leader:{id:'p1',name:'Ana'}});game.dispatch('p2',{type:'join',name:'Beto'});game.dispatch('p1',{type:'start'});const view=game.view('p1');assert(game.dispatch('p1',{type:'set-word',word:'GATO',category:'Animal',matchId:view.matchId,roundId:view.roundId,round:view.round}).ok);
+ f.ctx.connectHangman=value=>{callbacks=value;return {identity:{id:'p2'},code:'forca-abc1234',close(){}};};
+ f.ui.openRoom('Beto');callbacks.onState(game.view('p2'));callbacks.onConnection(true);
+ assert.match(f.nodes.get('turn-message').textContent,/Sua vez/);assert.equal(f.keys.get('A').disabled,false);
+ callbacks.onConnection(false);
+ assert.match(f.nodes.get('turn-message').textContent,/Reconectando/);assert.match(f.nodes.get('keyboard-help').textContent,/Reconectando/);assert.equal(f.keys.get('A').disabled,true);
+ callbacks.onConnection(true);assert.match(f.nodes.get('turn-message').textContent,/Sua vez/);
+ callbacks.onState({...game.view('p2'),phase:'result'});callbacks.onConnection(false);
+ assert.equal(f.nodes.get('next').disabled,true);assert.match(f.nodes.get('next-hint').textContent,/Reconectando/);assert.doesNotMatch(f.nodes.get('turn-message').textContent,/Sua vez/);
+});
+
 
 test('online lobby waits for configuration acknowledgement and uses the current game identifiers',()=>{
  const f=fixture();let options;const game=createHangman({leader:{id:'p1',name:'Ana'}});game.dispatch('p2',{type:'join',name:'Beto'});

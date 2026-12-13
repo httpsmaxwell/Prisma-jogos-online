@@ -111,7 +111,7 @@ function render(){
     if(locked){text('handoff-title','Passe para '+nameOf(identity.id));text('handoff-text',choosing?'A outra pessoa não deve ver a palavra escolhida.':'Agora é sua vez de descobrir. A palavra já está escondida.');$('secret-word').value='';$('category').value='';clearSecret();}
     else if(choosing&&author){clearSecret();}
     else{
-      text('turn-message',choosing?nameOf(model.authorId)+' está escolhendo a palavra…':ended?model.outcome==='won'?'A palavra foi descoberta!':'As tentativas acabaram.':author?'Acompanhe os palpites da turma.':model.turnId===identity.id?'Sua vez! Escolha uma letra.':'Vez de '+nameOf(model.turnId)+'.');
+      text('turn-message',ended?model.outcome==='won'?'A palavra foi descoberta!':'As tentativas acabaram.':!connected?'Reconectando… Aguarde para jogar.':choosing?nameOf(model.authorId)+' está escolhendo a palavra…':author?'Vez de '+nameOf(model.turnId)+'. Acompanhe os palpites.':mode==='local'?'Vez de '+nameOf(model.turnId)+'. Escolha uma letra.':model.turnId===identity.id?'Sua vez. Escolha uma letra.':'Vez de '+nameOf(model.turnId)+'.');
       text('category-label',model.category||'Aguardando palavra');
       const errors=model.wrongLetters?.length||0;const max=model.maxErrors||6;
       text('errors-label',errors+' de '+max+' erros');$('hangman').setAttribute('aria-label',errors+' de '+max+' erros');
@@ -121,7 +121,7 @@ function render(){
       const guessed=new Set(model.guessedLetters||[]),wrong=new Set(model.wrongLetters||[]);
       for(const [letter,button]of keys){const used=guessed.has(letter);button.disabled=!connected||model.phase!=='guessing'||model.turnId!==identity.id||used;button.classList.toggle('hit',used&&!wrong.has(letter));button.classList.toggle('miss',wrong.has(letter));button.setAttribute('aria-label',letter+(used?(wrong.has(letter)?', não está na palavra':', acertou'):', escolher letra'));}
       $('letter-keyboard').classList.toggle('hide',choosing||author);
-      text('keyboard-help',choosing?'Aguarde a escolha da palavra.':ended?'A última palavra permanece aqui para conferir.':author?'Você não participa dos palpites nesta rodada.':'Use os botões de A a Z. Acentos e Ç são reconhecidos pela letra base.');
+      text('keyboard-help',ended?'A última palavra permanece aqui para conferir.':!connected?'Reconectando… As letras ficam disponíveis ao voltar.':choosing?'Aguarde a escolha da palavra.':author?'Você escolheu a palavra e acompanha os palpites.':model.turnId!==identity.id?'Aguarde sua vez para escolher uma letra.':'Escolha uma letra ainda não usada. Acentos e Ç valem a letra base.');
       $('author-secret').classList.toggle('hide',!author||ended||mode==='local');text('author-word',author&&!ended&&mode!=='local'?model.word||'':'');
     }
     $('score-list').replaceChildren(...model.players.map(player=>{const row=el('li','');row.append(el('span','',player.name),el('strong','',(player.score||0)+' pts'));return row;}));
@@ -137,7 +137,9 @@ function renderButtons(){
   text('start-hint',!connected?(connectionError?'Confira a conexão e tente novamente.':connectionStatusText('Reconectando…',{confirmed:Boolean(model)})):pendingConfig?'Salvando as regras da partida…':online<2?'Compartilhe o convite para chamar alguém.':leader()?'Todos chegaram. Toque em Iniciar partida.':'Aguardando o líder iniciar.');
   $('create-button').disabled=$('join-button').disabled=connecting;
   $('submit-word').disabled=!connected||model?.phase!=='choosing'||model.authorId!==identity?.id;
+  text('word-setup-hint',!connected?'Reconectando… Aguarde para guardar a palavra.':mode==='local'?'Escolha em segredo. Depois passe o aparelho.':'Sua vez. Escolha a palavra e uma dica.');
   $('next').disabled=!connected||(room?!leader():false);
+  if(model&&['result','finished'].includes(model.phase)&&!connected)text('next-hint','Reconectando… Aguarde para continuar.');
 }
 function cancelEnding(reset=false){clearTimeout(endingTimer);clearTimeout(popupTimer);endingTimer=popupTimer=null;celebration?.remove();celebration=null;if(reset){endingKey='';resultReady=false;}}
 function syncResultAction(){

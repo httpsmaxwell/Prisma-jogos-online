@@ -7,6 +7,11 @@
   const animations = [];
   let revealTimer;
   const stopAnimations = () => animations.splice(0).forEach(animation => animation.cancel());
+  const skipOpening = () => {
+    clearTimeout(revealTimer);
+    opening.finish();
+    stopAnimations();
+  };
 
   function reveal() {
     if (!opening.finish()) return;
@@ -16,11 +21,20 @@
     let cardIndex = 0;
     for (const element of elements) {
       const isCard = element.classList.contains('game');
-      const delay = isCard ? Math.min(cardIndex++, 5) * 20 : 0;
-      animations.push(element.animate([
-        { transform: `translateY(${isCard ? 14 : 6}px)` },
-        { transform: 'translateY(0)' }
-      ], { duration: 180, delay, fill: 'backwards', easing: 'cubic-bezier(.22,1,.36,1)' }));
+      const index = isCard ? cardIndex++ : 0;
+      const direction = index % 2 ? 1 : -1;
+      // Um pequeno salto coordenado, sem apagar nomes nem prolongar o loader.
+      const frames = isCard ? [
+        { transform: `translateY(28px) scale(.94) rotate(${direction * 1.4}deg)`, offset: 0, easing: 'cubic-bezier(.16,.8,.25,1)' },
+        { transform: `translateY(-3px) scale(1.012) rotate(${direction * -.15}deg)`, offset: .72, easing: 'cubic-bezier(.22,1,.36,1)' },
+        { transform: 'translateY(0) scale(1) rotate(0deg)', offset: 1 }
+      ] : [{ transform: 'translateY(6px)' }, { transform: 'translateY(0)' }];
+      animations.push(element.animate(frames, {
+        duration: isCard ? 760 : 180,
+        delay: isCard ? Math.min(index, 7) * 55 : 0,
+        fill: 'backwards',
+        easing: isCard ? 'linear' : 'cubic-bezier(.22,1,.36,1)'
+      }));
     }
   }
 
@@ -49,14 +63,10 @@
   }
 
   // Qualquer interação fica imediata; voltar de uma partida não repete a abertura.
-  document.addEventListener('pointerdown', stopAnimations, { once: true, capture: true });
-  document.addEventListener('keydown', stopAnimations, { once: true, capture: true });
+  document.addEventListener('pointerdown', skipOpening, { once: true, capture: true });
+  document.addEventListener('keydown', skipOpening, { once: true, capture: true });
   reducedMotion.addEventListener('change', event => {
-    if (event.matches) { clearTimeout(revealTimer); opening.finish(); stopAnimations(); }
+    if (event.matches) skipOpening();
   });
-  addEventListener('pagehide', () => {
-    clearTimeout(revealTimer);
-    opening.finish();
-    stopAnimations();
-  }, { once: true });
+  addEventListener('pagehide', skipOpening, { once: true });
 })();

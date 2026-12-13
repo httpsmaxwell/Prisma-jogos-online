@@ -569,17 +569,21 @@ function renderMsg() {
     if (st.draw) text = 'Empate!';
     else if (me && st.winner === me) text = 'Você venceu!';
     else text = `${names[st.winner - 1]} venceu!`;
-  } else if (me && st.cur === me) {
-    text = 'Sua vez';
-  } else if (mode === 'ai' && thinking) {
-    text = 'Computador pensando...';
+  } else if (mode === 'on' && conn?.pause?.active) {
+    text = 'Partida pausada. Aguarde a reconexão.';
+  } else if (mode === 'on' && !conn?.open) {
+    text = 'Reconectando… Aguarde para jogar.';
+  } else if (mode === 'ai' && st.cur === 2) {
+    text = 'Vez do computador. Aguarde.';
+  } else if (mode !== 'pvp' && st.cur === (mode === 'ai' ? 1 : me)) {
+    text = 'Sua vez. Escolha uma coluna livre.';
   } else {
     text = `Vez de ${names[st.cur - 1]}`;
   }
   $('msg').textContent = text;
   window.PrismaMatch?.update({mode:mode === 'on' ? 'online' : mode === 'ai' ? 'ai' : 'local',outcome:st.draw ? 'draw' : mode === 'pvp' ? 'local' : st.winner === (mode === 'on' ? me : 1) ? 'win' : 'loss',party:mode === 'on' ? {host:isHost,connected:Boolean(conn?.open),round:st.roundKey || JSON.stringify(scores),name:names[me-1],send:packet=>{if(!conn?.open)return false;conn.send(packet);return true;}} : null,
     message:'msg',end:'end',again:'rematch-btn',over:st.over,key:st.roundKey || JSON.stringify(scores),lost:mode === 'on' && !conn?.open,
-    turnLabel:st.over ? '' : '▶ '+names[st.cur-1],result:st.draw ? 'Empate' : names[st.winner-1]+' venceu',
+    turnLabel:st.over || mode === 'on' && !conn?.open ? '' : '▶ '+names[st.cur-1],result:st.draw ? 'Empate' : names[st.winner-1]+' venceu',
     score:names.map((name,i)=>name+': '+scores[i]).join(' × '),online:mode === 'on',host:isHost,
     send:packet=>{if(!conn?.open)return false;conn.send(packet);return true;},restart:rematch});
 }
@@ -596,6 +600,7 @@ function renderBoard() {
     const col = document.createElement('button');
     col.type = 'button';
     col.disabled = !canPlay() || avail(st.b,c) < 0;
+    col.setAttribute('aria-describedby','msg');
     col.setAttribute('aria-label', `Coluna ${c+1}: ${avail(st.b,c)<0 ? 'cheia' : 'jogar na linha '+(avail(st.b,c)+1)}`);
     col.addEventListener('focus', () => preview(c, true));
     col.addEventListener('blur', () => preview(c, false));

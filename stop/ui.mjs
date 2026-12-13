@@ -500,7 +500,7 @@ function renderResults() {
   }));
   $('next-round').classList.toggle('hide',model.phase==='finished');
   text('next-round',model.round>=model.config.rounds?'Ver ranking final':'Próxima rodada');
-  text('next-hint',model.phase==='finished'?'Partida encerrada.':leader()?'Quando todos terminarem de conferir, avance para continuar.':'Aguardando o líder continuar a partida.');
+  text('next-hint',model.phase==='finished'?'Partida encerrada.':!connected?'Reconectando… Aguarde para continuar.':leader()?'Quando todos terminarem de conferir, avance para continuar.':'Aguardando o líder continuar a partida.');
 }
 function renderFinal() {
   const ranking=model.ranking || [];
@@ -567,7 +567,7 @@ function updateClock() {
   if(active){
     const unlock=Math.max(0,Math.ceil((model.stopUnlockAt-now())/1000));
     $('stop').disabled=!connected || unlock>0 || remaining<=0;
-    text('stop-hint',remaining<=0?'Tempo encerrado. Aguardando sincronização.':unlock?'Liberado em '+unlock+'s':'Encerrar rodada');
+    text('stop-hint',remaining<=0?'Tempo encerrado. Aguardando sincronização.':!connected?'Reconectando… Aguarde para apertar STOP.':unlock?'Liberado em '+unlock+'s':'Encerrar rodada');
     if(remaining<=0)for(const input of fieldMap.values())input.disabled=true;
     text('round-message',remaining<=0?'Tempo encerrado. Suas respostas estão bloqueadas.':'Use a letra '+model.letter+' no início de cada resposta.');
   }else{

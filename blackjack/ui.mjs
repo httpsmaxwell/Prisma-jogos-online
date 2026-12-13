@@ -182,7 +182,7 @@ function countRound(snapshot) {
 function renderScore() {
   const names = state.players.map(player => player.name);
   if (mode === 'solo') names.push('Dealer');
-  const playing = !state.done && !connectionLost;
+  const playing = !state.done && !connectionLost && !awaiting && !cloud?.pause?.active;
   for (const id of ['v1','v2']) $(id).classList.remove('bump');
   names.forEach((name,i) => {
     $(`l${i+1}`).textContent = ['● ','◆ '][i]+(mode === 'online' && i === seat ? `${name} (você)` : name);
@@ -194,6 +194,7 @@ function renderScore() {
 function render() {
   if (!localPrivacy()) return;
   $('mode-label').textContent = labels[mode];
+  const paused = mode === 'online' && cloud?.pause?.active;
   const revealing = reveal !== null && !connectionLost;
   const queue = {count:0};
   const dealer = !revealing ? state.dealer
@@ -203,7 +204,7 @@ function render() {
     // Even after confirmation, the other local player's cards and total stay absent from the DOM.
     const cards = mode === 'local' && !state.done && i !== state.turn ? dealt.map(() => null) : dealt;
     const motions = motionsFor(`p${i}`,cards,queue);
-    const view = handView(i === seat && mode === 'online' ? `${name} (você)` : name,cards,state.turn === i,
+    const view = handView(i === seat && mode === 'online' ? `${name} (você)` : name,cards,!connectionLost && !paused && !awaiting && !state.done && state.turn === i,
       revealing ? null : result,`p${i+1}`,motions,mode === 'online' ? duelOutcomes : outcomes);
     if (cards.every(Boolean) && handValue(cards) > 21 && motions.at(-1)) {
       view.classList.add('shake');
@@ -217,7 +218,8 @@ function render() {
     ? handView('Dealer',dealer,revealing,null,'',motionsFor('d',dealer,queue)) : null;
   $('hands').replaceChildren(...(dealerView ? [dealerView,...hands] : hands));
   let message;
-  if (connectionLost) message = cloud?.statusText || 'A conexão caiu. Tentem voltar pelo mesmo convite para retomar; se não funcionar, criem outra sala.';
+  if (paused) message = 'Partida pausada. Aguarde todos voltarem para jogar.';
+  else if (connectionLost) message = connectionStatusText('Reconectando…',{confirmed:true});
   else if (revealing) message = reveal < state.dealer.length ? 'Vez do computador: acompanhando as cartas…' : `Computador: ${handValue(dealer)} pontos. Conferindo o resultado…`;
   else if (state.done && mode === 'solo') {
     message = {win:'Você ganhou!',loss:'O dealer ganhou.',tie:'Empate.'}[state.players[0].result];
@@ -227,16 +229,17 @@ function render() {
   else if (mode === 'solo' || (mode === 'online' && state.turn === seat)) message = 'Sua vez. Peça uma carta ou pare.';
   else message = `Vez de ${state.players[state.turn].name}.`;
   $('table-status').textContent = message;
+  for (const id of ['hit','stand']) $(id).setAttribute('aria-describedby','table-status');
   if (state.done || connectionLost) resetExit();
   $('play-actions').hidden = state.done || connectionLost;
-  const canPlay = !awaiting && (mode !== 'online' || state.turn === seat);
+  const canPlay = !state.done && !revealing && !connectionLost && !paused && !awaiting && (mode !== 'online' || state.turn === seat);
   $('hit').disabled = $('stand').disabled = !canPlay;
   $('end-bar').hidden = (!state.done || revealing) && !connectionLost;
   $('again').hidden = !state.done || connectionLost;
   $('again').disabled = awaiting;
   window.PrismaMatch?.update({mode:mode === 'solo' ? 'ai' : mode,outcome:mode === 'solo' ? ({win:'win',loss:'loss',tie:'draw'}[state.players[0].result]) : state.duelWinner === null ? 'draw' : mode === 'local' ? 'local' : state.duelWinner === seat ? 'win' : 'loss',historyId:(mode === 'online' ? savedOnline?.code : historySeries)+':'+state.version,party:mode === 'online' ? {host:seat === 0,connected:Boolean(table?.open) && !connectionLost,round:code+':'+state.version,name:state.players[seat].name,send:packet=>table?.send(packet) ?? false} : null,
     immediateResult:true,message:'table-status',end:'end-bar',again:'again',key:String(state.version),over:state.done && !revealing,
-    lost:connectionLost,turnLabel:state.done || connectionLost ? '' : '▶ '+(state.players[state.turn]?.name || 'Dealer'),
+    lost:connectionLost,turnLabel:state.done || connectionLost || paused || awaiting ? '' : '▶ '+(state.players[state.turn]?.name || 'Dealer'),
     result:message,score:'Série: '+wins[0]+' × '+wins[1],online:mode === 'online' && !connectionLost,host:seat === 0,
     send:packet=>{if(connectionLost || !table)return false;table.send(packet);return true;},restart:()=>action('again')});
 }

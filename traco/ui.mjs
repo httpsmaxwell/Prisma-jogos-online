@@ -120,10 +120,11 @@ function renderLobby(){
 }
 function renderChoices(){
   const visible=model.phase==='choosing'&&isArtist();$('word-choice').classList.toggle('hide',!visible);
+  const unavailable=!connected||Boolean(model.deadline&&now()>=model.deadline);
   const key=model.roundId+':'+JSON.stringify(model.choices);
-  if(key===choiceKey){for(const button of $('choices').children)button.disabled=!connected;return;}choiceKey=key;
+  if(key===choiceKey){for(const button of $('choices').children)button.disabled=unavailable;return;}choiceKey=key;
   $('choices').replaceChildren(...(model.choices||[]).map((choice,index)=>{
-    const button=make('button','',choice.word);button.type='button';button.disabled=!connected;button.append(make('small','',choice.category));button.onclick=()=>{if(command('choose',{index}))button.disabled=true;};return button;
+    const button=make('button','',choice.word);button.type='button';button.disabled=unavailable;button.setAttribute('aria-describedby','turn-title');button.append(make('small','',choice.category));button.onclick=()=>{if(!button.disabled&&command('choose',{index}))button.disabled=true;};return button;
   }));
 }
 function renderScores(){
@@ -143,7 +144,7 @@ function renderResult(){
   const winners=(model.ranking||[]).filter(player=>player.rank===1);
   setText('result-title',model.phase==='finished'?(winners.length===1?winners[0].name+' venceu!':'Empate no primeiro lugar'):'Fim do desenho');setText('result-word',model.word?'A palavra era '+model.word:'');
   $('ranking').replaceChildren(...(model.ranking||[]).map(player=>{const row=make('li');row.append(make('span','',player.rank+'º'),make('span','name',player.name),make('strong','',player.score+' pts'));return row;}));
-  setText('next',model.phase==='finished'?'Jogar novamente':'Próximo desenho');$('next').disabled=!connected||!isLeader();setText('next-hint',model.phase==='finished'?'Vence quem somar mais pontos ao longo da partida.':isLeader()?'Continue quando a turma terminar de conferir.':'Aguarde o líder continuar.');$('see-result').classList.remove('hide');
+  setText('next',model.phase==='finished'?'Jogar novamente':'Próximo desenho');$('next').disabled=!connected||!isLeader();setText('next-hint',!connected?'Reconectando… Aguarde para continuar.':!isLeader()?'Aguarde o líder continuar.':model.phase==='finished'?'Comece outra partida.':'Continue quando a turma terminar de conferir.');$('see-result').classList.remove('hide');
   if(shownResult===key)return;shownResult=key;if(!document.hidden&&!$('exit-dialog').open)$('result-dialog').showModal();
 }
 function reconcileGuesses(){
@@ -159,7 +160,14 @@ function reconcileGuesses(){
 }
 function paintGuessFeedback(){
   if(!model||!identity)return;
-  setText('guess-hint',model.guessedIds.includes(identity.id)?'Você acertou! Aguarde o próximo desenho.':!connected?connectionStatusText('Reconectando…',{confirmed:Boolean(model)}):isArtist()?'Desenhe sem escrever a palavra.':pendingGuesses?'Enviando palpite…':'Quanto antes acertar, mais pontos você ganha.');
+  const expired=Boolean(model.deadline&&now()>=model.deadline);
+  setText('guess-hint',ended()?'Desenho encerrado. Confira os pontos.':!connected?'Reconectando… Aguarde para jogar.':expired?model.phase==='choosing'?'Tempo encerrado. Aguardando a palavra…':'Tempo encerrado. Aguarde o resultado.':model.phase==='choosing'?'Aguarde a escolha da palavra.':model.guessedIds.includes(identity.id)?'Você acertou! Aguarde o próximo desenho.':isArtist()?'Desenhe sem escrever a palavra.':pendingGuesses?'Enviando palpite…':'Envie seu palpite. Quanto antes acertar, mais pontos você ganha.');
+}
+function paintTurnFeedback(){
+  if(!model||!identity)return;
+  const artist=isArtist();
+  setText('turn-title',ended()?'Desenho encerrado':!connected?'Reconectando…':model.deadline&&now()>=model.deadline?'Tempo encerrado':model.phase==='choosing'?(artist?'Sua vez. Escolha a palavra.':nameOf(model.artistId)+' está escolhendo…'):artist?'Sua vez de desenhar':nameOf(model.artistId)+' está desenhando');
+  paintGuessFeedback();
 }
 function render(){
   paintButtons();if(!model||!identity)return;
@@ -168,20 +176,22 @@ function render(){
   show('game');setText('round-meta','Rodada '+model.round+' de '+model.config.rounds+' · Desenho '+model.turn+'/'+model.totalTurns);
   renderChoices();renderScores();renderChat();
   const artist=isArtist(),finished=ended(),correct=model.guessedIds.includes(identity.id);
-  setText('turn-title',finished?'Desenho encerrado':model.phase==='choosing'?(artist?'Escolha sua palavra':nameOf(model.artistId)+' está escolhendo…'):artist?'Sua vez de desenhar':nameOf(model.artistId)+' está desenhando');
+  paintTurnFeedback();
   setText('word-hint',model.phase==='choosing'?'Três palavras para escolher.':artist||finished?model.word:(model.category?model.category+' · ':'')+(model.maskedWord||[]).map(letter=>letter??'_').join(' '));
   canvas.classList.toggle('drawable',canDraw());$('tools').classList.toggle('hide',!artist||model.phase!=='drawing');
   setText('canvas-message',model.phase==='choosing'?'Aguardando a escolha da palavra…':'');
   $('guess').disabled=$('guess-button').disabled=!connected||model.phase!=='drawing'||artist||correct||now()>=model.deadline;
   $('guess-form').classList.toggle('hide',artist||finished);
-  paintGuessFeedback();
   for(const id of ['undo','clear','eraser','brush-width'])$(id).disabled=!canDraw();
+  for(const button of $('colors').children)button.disabled=!canDraw();
   $('see-result').classList.toggle('hide',!finished);if(finished)renderResult();else if($('result-dialog').open)$('result-dialog').close();
   paintClock();paintDrawing();paintDrawingFeedback();
 }
 function paintClock(){
   if(!model)return;const seconds=Math.max(0,Math.ceil((model.deadline-now())/1000));setText('clock',model.deadline?Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0'):'—');$('clock').classList.toggle('warn',model.deadline>0&&seconds<=10);
-  if(seconds===0&&model.deadline){canvas.classList.remove('drawable');$('guess').disabled=$('guess-button').disabled=true;}
+  paintTurnFeedback();
+  if(model.phase==='choosing')renderChoices();
+  if(seconds===0&&model.deadline){canvas.classList.remove('drawable');$('guess').disabled=$('guess-button').disabled=true;for(const id of ['undo','clear','eraser','brush-width'])$(id).disabled=true;for(const button of $('colors').children)button.disabled=true;}
 }
 function paintDrawing(){
   const bounds=canvas.getBoundingClientRect();if(!bounds.width)return;

@@ -1377,20 +1377,26 @@ function updateMsg() {
   let m;
   if (over) {
     m = score[0] === score[1] ? 'Empate! 🤝' : `Fim de jogo! ${names[score[0] > score[1] ? 0 : 1]} venceu 🎉`;
+  } else if (online && conn?.pause?.active) {
+    m = 'Partida pausada. Aguarde a reconexão.';
+  } else if (online && !conn?.open) {
+    m = 'Reconectando… Aguarde para jogar.';
   } else if (autoFilling) {
-    m = 'Preenchendo sequência automaticamente... ⚡';
+    m = 'Completando sequência. Aguarde.';
   } else if (awaitingSync) {
-    m = 'Enviando jogada...';
+    m = 'Enviando jogada…';
   } else if (confirmTap && hover && myTurn()) {
     m = 'Toque novamente na linha para confirmar';
   } else if (online && room) {
-    m = turn === me ? 'Sua vez!' : `Vez de ${names[turn]}`;
+    m = turn === me ? 'Sua vez. Escolha uma linha livre.' : `Vez de ${names[turn]}`;
+  } else if (vsPC) {
+    m = turn === 0 ? 'Sua vez. Escolha uma linha livre.' : 'Vez do computador. Aguarde.';
   } else {
     m = `Vez de ${names[turn]}`;
   }
   window.PrismaMatch?.update({mode:online ? 'online' : vsPC ? 'ai' : 'local',outcome:score[0] === score[1] ? 'draw' : !online && !vsPC ? 'local' : (score[0] > score[1] ? 0 : 1) === (online ? me : 0) ? 'win' : 'loss',party:online ? {host:me === 0,connected:Boolean(conn?.open),round:matchRoundKey,name:names[me],send:packet=>{if(!conn?.open)return false;conn.send(packet);return true;}} : null,
     message:'msg',end:'end-bar',again:'rematch-btn',over,key:matchRoundKey,lost:online && !conn?.open,
-    turnLabel:over ? '' : ['● ','◆ '][turn]+names[turn],result:over ? m : '',
+    turnLabel:over || online && !conn?.open ? '' : ['● ','◆ '][turn]+names[turn],result:over ? m : '',
     score:'Série: '+names.map((name,i)=>name+' '+wins[i]).join(' × '),online,host:me === 0,
     send:packet=>{if(!conn?.open)return false;conn.send(packet);return true;},restart:()=>{if(conn?.cloud){conn.send({type:'rematch'});return;}starter=1-starter;blank();pushState();ui();draw();}});
   if ($('msg').textContent !== m) {
@@ -1494,6 +1500,8 @@ function drawTakenEdge(e, ownerVal, col) {
 }
 function updateAccessibleEdges() {
   const select = $('edge-choice'), play = $('edge-play');
+  select.setAttribute('aria-describedby','msg');
+  play.setAttribute('aria-describedby','msg');
   const edges = orderedFreeEdges();
   const signature = edges.map(e=>[e.t,e.r,e.c].join(',')).join(';');
   if (select.dataset.edges !== signature) {

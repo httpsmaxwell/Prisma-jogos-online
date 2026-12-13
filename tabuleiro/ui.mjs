@@ -106,7 +106,7 @@ window.PrismaEmoji?.init({
   getMyName: () => onlineNames.mine || 'Você',
   getPeerName: () => onlineNames.theirs || 'Adversário',
 });
-const canPlay = () => finished === null && !lost && (mode === 'local' || rules.turn() === own);
+const canPlay = () => finished === null && !lost && !(mode === 'online' && cloudConnection?.pause?.active) && (mode === 'local' || rules.turn() === own);
 const status = text => { $('lobby-status-join').textContent = text; };
 
 for (let i = 0; i < 64; i++) {
@@ -165,6 +165,8 @@ function render() {
     cell.classList.toggle('selected',active);
     cell.classList.toggle('target',targets.has(i));
     cell.setAttribute('aria-pressed',String(active));
+    cell.setAttribute('aria-disabled',String(!canPlay()));
+    cell.setAttribute('aria-describedby','message');
     cell.setAttribute('aria-label',square(i)+(piece ? ', '+(names[piece.kind] || piece.kind)+' · '+label(piece.side) : '')+(targets.has(i) ? ', destino válido' : ''));
     cell.replaceChildren();
     if (!piece) return;
@@ -174,10 +176,11 @@ function render() {
     token.setAttribute('aria-hidden','true');
     cell.append(token);
   });
-  $('message').textContent = lost ? (cloudConnection?.statusText || 'A conexão caiu. Tentem voltar pelo mesmo convite para retomar; se não funcionar, criem outra sala.')
+  $('message').textContent = mode === 'online' && cloudConnection?.pause?.active && finished === null ? 'Partida pausada. Aguarde a reconexão.'
+    : lost ? (cloudConnection?.statusText || 'Reconectando… Aguarde para jogar.')
     : finished === 0 ? 'Empate.'
     : finished !== null ? (mode === 'local' ? label(finished)+' venceram!' : finished === own ? 'Você venceu! 🎉' : 'Você perdeu.')
-    : thinking ? 'Computador pensando…'
+    : thinking || mode === 'ai' && rules.turn() !== own ? 'Vez do computador. Aguarde.'
     : path.length ? 'Continue a captura.'
     : (mode !== 'local' && rules.turn() === own ? 'Sua vez' : 'Vez das '+label(rules.turn()).toLowerCase())+(rules.check?.() ? ' · Xeque!' : '.');
   if (endReason === 'timeout' && finished !== null) $('message').textContent += finished === 0 ? ' Tempo esgotado; não há material para dar mate.' : ' Tempo esgotado.';
@@ -190,7 +193,7 @@ function render() {
   $('again').disabled = wantMine;
   window.PrismaMatch?.update({mode,outcome:finished === 0 ? 'draw' : mode === 'local' ? 'local' : finished === own ? 'win' : 'loss',historyId:mode === 'online' ? room+':'+roundId : undefined,party:mode === 'online' ? {host:onlineSession.host,connected:Boolean(conn?.open) && !lost,round:room+':'+roundId,name:onlineNames.mine,send:packet=>conn?.send(packet) ?? false} : null,
     message:'message',end:'end-bar',over:finished !== null,
-    lost,turnLabel:finished !== null || lost ? '' : '▶ '+label(rules.turn()),
+    lost,turnLabel:finished !== null || lost || mode === 'online' && cloudConnection?.pause?.active ? '' : '▶ '+label(rules.turn()),
     result:finished === 0 ? 'Empate' : label(finished)+' venceram',score:'Série: '+score[0]+' × '+score[1]});
 }
 
@@ -591,7 +594,7 @@ function connectPersistent(host,saved=null) {
     onState(view) {
       if(view.removed) {setInviteActions(false,'Sala encerrada','error');connected.close();status('Você saiu desta sala. Volte ao menu para criar outra.');disconnected();return;}
       roomConfirmed=true;
-      const samePosition=cloudView?.roundId===view.roundId && cloudView?.moves?.length===view.moves?.length && cloudView?.phase===view.phase;
+      const samePosition=cloudView?.roundId===view.roundId && cloudView?.moves?.length===view.moves?.length && cloudView?.phase===view.phase && Boolean(cloudView?.pause?.active)===Boolean(view.pause?.active);
       cloudView=view;
       onlineSession.host=view.players[0]?.id===view.selfId;
       if(view.position) {

@@ -587,7 +587,7 @@ function canClick(i) {
   if (!G || G.over || G.locked) return false;
   const c = G.cards[i];
   if (c.rev || c.by) return false;
-  if (mode === 'on') return G.turn === me && (isHost || (conn && conn.open));
+  if (mode === 'on') return G.turn === me && Boolean(conn?.open) && !cloud?.pause?.active;
   if (mode === 'ai') return G.turn === 1;
   return true;
 }
@@ -1097,21 +1097,23 @@ function renderMsg() {
     if (G.draw) text = 'Empate!';
     else if (me && G.winner === me) text = 'Você venceu!';
     else text = `${names[G.winner - 1]} venceu!`;
+  } else if (mode === 'on' && cloud?.pause?.active) {
+    text = 'Partida pausada. Aguarde a reconexão.';
+  } else if (mode === 'on' && !conn?.open) {
+    text = 'Reconectando… Aguarde para jogar.';
   } else if (G.locked) {
-    text = G.lastMsg || 'Aguarde...';
-  } else if (G.flipped.length === 1) {
-    text = `${names[G.turn - 1]} virou ${G.cards[G.flipped[0]].name}. Escolha a segunda carta.`;
-  } else if (me && G.turn === me) {
-    text = 'Sua vez! Escolha uma carta.';
+    text = (G.lastMsg ? G.lastMsg+' ' : '')+'Aguarde as cartas virarem.';
   } else if (mode === 'ai' && G.turn === 2) {
-    text = 'Computador pensando...';
+    text = 'Vez do computador. Aguarde.';
+  } else if (mode !== 'pvp' && G.turn === (mode === 'ai' ? 1 : me)) {
+    text = G.flipped.length === 1 ? 'Sua vez. Escolha a segunda carta.' : 'Sua vez. Escolha uma carta.';
   } else {
-    text = `Vez de ${names[G.turn - 1]}`;
+    text = `Vez de ${names[G.turn - 1]}`+(mode === 'pvp' && G.flipped.length === 1 ? '. Escolha a segunda carta.' : '');
   }
   $('msg').textContent = text;
   window.PrismaMatch?.update({mode:mode === 'on' ? 'online' : mode === 'ai' ? 'ai' : 'local',outcome:G.draw ? 'draw' : mode === 'pvp' ? 'local' : G.winner === (mode === 'on' ? me : 1) ? 'win' : 'loss',party:mode === 'on' ? {host:isHost,connected:Boolean(conn?.open),round:G.roundKey || JSON.stringify(scores),name:names[me-1],send:packet=>{if(!conn?.open)return false;conn.send(packet);return true;}} : null,
     message:'msg',end:'end',again:'rematch-btn',over:G.over,key:G.roundKey || JSON.stringify(scores),lost:mode === 'on' && !conn?.open,
-    turnLabel:G.over ? '' : '▶ '+names[G.turn-1],result:G.draw ? 'Empate' : names[G.winner-1]+' venceu',
+    turnLabel:G.over || mode === 'on' && (!conn?.open || cloud?.pause?.active) ? '' : '▶ '+names[G.turn-1],result:G.draw ? 'Empate' : names[G.winner-1]+' venceu',
     score:names.map((name,i)=>name+': '+scores[i]).join(' × '),online:mode === 'on',host:isHost,
     send:packet=>{if(!conn?.open)return false;conn.send(packet);return true;},restart:()=>{if(cloud){cloud.send({type:'rematch'});return;}starter=3-starter;newGame();step();}});
 }
@@ -1145,6 +1147,8 @@ function renderBoard() {
     if (c.seen && !up) cls.push('seen');
     b.className = cls.join(' ');
     b.disabled = !canClick(i);
+    b.setAttribute('aria-describedby','msg');
+    b.setAttribute('aria-label',`Carta ${i+1}: ${c.by ? 'par encontrado' : up ? c.name : 'virada para baixo'}`);
     const front = b.querySelector('.front');
     if (up && front.dataset.k !== c.name) {
       front.dataset.k = c.name;

@@ -21,7 +21,7 @@ function fixture(){
     requiresPeer:false,connectUno:options=>{const api={close(){api.closed=true;},reconnect(){api.retried=true;}};connections.push({options,api});return api;},readUnoSession:()=>null,clearUnoSession(){},
     window:{addEventListener(){}},history:{pushState(){},replaceState(){}},location:{pathname:'/uno/index.html',search:'',hash:'',origin:'http://local'},localStorage:{getItem:()=>'',setItem(){}},navigator:{},setInterval(){},setTimeout(){return 1;},clearTimeout(){},matchMedia:()=>({matches:true}),console};
   const source=readFileSync(new URL('./ui.mjs',import.meta.url),'utf8').replace(/^import .*;\r?\n/gm,'');
-  vm.runInNewContext(source+'\nglobalThis.ui={openRoom,get screen(){return screen;},setLobby(count){mode="online";code="uno-abc1234";connected=true;identity={id:"a"};model={phase:"lobby",players:Array.from({length:count},(_,i)=>({id:i?"b":"a",online:true})),leaderId:"a"};show("lobby");}};',context);
+  vm.runInNewContext(source+'\nglobalThis.ui={openRoom,setGame(view,{online=true,choice=null}={}){mode="online";code="uno-abc1234";connected=online;identity={id:"a"};model=view;selected=choice;render();},get screen(){return screen;},setLobby(count){mode="online";code="uno-abc1234";connected=true;identity={id:"a"};model={phase:"lobby",players:Array.from({length:count},(_,i)=>({id:i?"b":"a",online:true})),leaderId:"a"};show("lobby");}};',context);
   return {ui:context.ui,nodes,connections,pasteCode(value){const max=html.match(/id="code"[^>]*maxlength="(\d+)"/);nodes.get('code').value=max?value.slice(0,Number(max[1])):value;}};
 }
 
@@ -43,4 +43,20 @@ test('temporary error stops pending text but retains reconnect action and draft'
 test('lobby exit asks confirmation with another participant and exits directly alone',()=>{
   const f=fixture();f.ui.setLobby(2);f.nodes.get('leave-lobby').onclick();assert.equal(f.nodes.get('exit-dialog').open,true);assert.equal(f.ui.screen,'lobby');
   const alone=fixture();alone.ui.setLobby(1);alone.nodes.get('leave-lobby').onclick();assert.equal(alone.nodes.get('exit-dialog').open,false);assert.equal(alone.ui.screen,'menu');
+});
+
+function playing(){return {phase:'playing',matchId:'test',roundId:'round',round:1,players:[{id:'a',name:'Ana',online:true,count:3},{id:'b',name:'Beto',online:true,count:3}],leaderId:'a',turnId:'a',hand:[{id:'r1',color:'red',value:'1'}],playableIds:['r1'],top:{id:'r2',color:'red',value:'2'},deckCount:10,color:'red',direction:1,pending:0,drawn:null,unoId:null,rematchVotes:[],history:[],message:''};}
+
+test('Uno connection and pause take priority over turn hints and disable actions',()=>{
+ const f=fixture(),view=playing();f.ui.setGame(view,{online:false});assert.match(f.nodes.get('turn').textContent,/Reconectando/);assert.match(f.nodes.get('hand-hint').textContent,/Reconectando/);assert.equal(f.nodes.get('draw').disabled,true);assert.equal(f.nodes.get('pass').disabled,true);assert.equal(f.nodes.get('catch').disabled,true);
+ view.players[1].online=false;view.unoId='a';view.players[0].count=1;f.ui.setGame(view);assert.match(f.nodes.get('turn').textContent,/Partida pausada/);assert.doesNotMatch(f.nodes.get('hand-hint').textContent,/Sua vez/);assert.equal(f.nodes.get('uno').disabled,true);
+});
+
+test('Uno explains actionable cards, pending purchases and the drawn-card restriction',()=>{
+ const f=fixture(),view=playing();f.ui.setGame(view);assert.equal(f.nodes.get('turn').textContent,'Sua vez');assert.match(f.nodes.get('hand-hint').textContent,/destacada/);assert.equal(f.nodes.get('draw').disabled,false);
+ f.ui.setGame(view,{choice:'r1'});assert.match(f.nodes.get('hand-hint').textContent,/Toque de novo/);
+ view.pending=4;view.playableIds=[];f.ui.setGame(view);assert.match(f.nodes.get('hand-hint').textContent,/Compre as 4/);
+ view.pending=0;view.playableIds=['r1'];view.drawn='r1';f.ui.setGame(view);assert.match(f.nodes.get('hand-hint').textContent,/Jogue-a ou passe/);assert.equal(f.nodes.get('draw').disabled,true);assert.equal(f.nodes.get('pass').disabled,false);
+ view.turnId='b';view.drawn=null;f.ui.setGame(view);assert.match(f.nodes.get('turn').textContent,/Vez de Beto/);assert.equal(f.nodes.get('draw').disabled,true);
+ view.phase='finished';view.message='Ana venceu!';view.winnerId='a';f.ui.setGame(view);assert.doesNotMatch(f.nodes.get('turn').textContent,/Sua vez/);
 });

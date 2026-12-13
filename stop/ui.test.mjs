@@ -59,6 +59,14 @@ test('STOP waits 30 seconds and fields freeze at the absolute deadline',()=>{
   const input=f.nodes.get('answer-cat0');input.value='late';input.fire('input');assert.equal(input.value,'');
 });
 
+test('STOP explains disconnection while private answers remain editable and deadline wins',()=>{
+ const f=fixture();f.tick(31000);f.ui.seed(f.view,false);f.ui.reconcileOwn();f.ui.renderFields();f.ui.updateClock();
+ assert.equal(f.nodes.get('stop').disabled,true);assert.match(f.nodes.get('stop-hint').textContent,/Reconectando/);
+ assert.equal(f.nodes.get('answer-cat0').disabled,false,'offline drafts are intentionally editable');
+ f.ui.seed(f.view,true);f.ui.updateClock();assert.equal(f.nodes.get('stop').disabled,false);
+ f.tick(120000);f.ui.seed(f.view,false);f.ui.updateClock();assert.match(f.nodes.get('stop-hint').textContent,/Tempo encerrado/);
+});
+
 test('hidden/pagehide deduplicate offline, notify return, and review never adds penalties',()=>{
   const f=fixture();f.ui.seed(f.view,false);f.ui.reconcileOwn();f.ui.recordOuting();f.ui.recordOuting();assert.equal(f.ui.audits.length,1);
   f.ui.returned();assert.match(f.nodes.get('penalty-status').textContent,/−2 pontos por saída aguardando confirmação/);assert.equal(f.nodes.get('penalty-status').hidden,false);assert.equal(f.nodes.get('notice').textContent,'','departure status does not reuse the connection notice');

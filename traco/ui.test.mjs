@@ -18,12 +18,33 @@ function fixture(){
  const context={connectionStatusText,document,createLobbyPlayerColors,lobbyParticipantSummary,playerPresenceLabel:p=>p.online?'Conectado':'Ausente',connectTrace(options){callbacks=options;return {close(){}};},readTraceSession(){return null},clearTraceSession(){},crypto,window:{devicePixelRatio:1},location:{hash:'',pathname:'/traco/',origin:'http://localhost',search:''},history:{replaceState(){}},localStorage:{getItem(){return ''},setItem(){}},navigator:{},addEventListener(){},setInterval(){},Date:class extends Date{static now(){return clock;}},matchMedia:()=>({matches:false})};
  const source=fs.readFileSync(new URL('./ui.mjs',import.meta.url),'utf8').replace(/^import .*;\r?\n/gm,'');
  const sandbox={...context,sent,previews};
- vm.runInNewContext(source+`\nglobalThis.ui={openRoom,set(view,self='a'){model=view;identity={id:self};connected=true;code='traco-abc1234';room={send:packet=>{if(packet.type!=='guess'||!sent.some(previous=>JSON.stringify(previous)===JSON.stringify(packet)))sent.push(packet);return true},previewDrawing:frame=>{previews.push(frame);return true}};serverOffset=0;reconcileDrawing();render();},add(stroke){pending.push({stroke,sent:false});},flush,flushPreview,receiveDrawing,reconcileDrawing,renderChoices,get drawingAllowed(){return canDraw();},get pending(){return pending;},get remote(){return [...remoteDrawing.values()];},get view(){return model;},disconnect(){connected=false;clearLiveDrawing();renderChoices();},connect(){connected=true;renderChoices();}};`,sandbox);
+ vm.runInNewContext(source+`\nglobalThis.ui={openRoom,set(view,self='a'){model=view;identity={id:self};connected=true;code='traco-abc1234';room={send:packet=>{if(packet.type!=='guess'||!sent.some(previous=>JSON.stringify(previous)===JSON.stringify(packet)))sent.push(packet);return true},previewDrawing:frame=>{previews.push(frame);return true}};serverOffset=0;reconcileDrawing();render();},add(stroke){pending.push({stroke,sent:false});},flush,flushPreview,receiveDrawing,reconcileDrawing,renderChoices,paintClock,get drawingAllowed(){return canDraw();},get pending(){return pending;},get remote(){return [...remoteDrawing.values()];},get view(){return model;},disconnect(){connected=false;clearLiveDrawing();renderChoices();},connect(){connected=true;renderChoices();}};`,sandbox);
  return {ui:sandbox.ui,context:sandbox,nodes,sent,previews,get callbacks(){return callbacks;},setTime(value){clock=value;}};
 }
 
 function game(){const g=createTrace({leader:{id:'a',name:'Ana'},now:10000,random:()=>0});g.dispatch('b',{type:'join',name:'Beto'},10000);g.dispatch('c',{type:'join',name:'Caio'},10000);g.dispatch('a',{type:'start'},10000);return g;}
 function choose(g){const view=g.view('a',10000);g.dispatch('a',{type:'choose',index:0,matchId:view.matchId,roundId:view.roundId},10000);return g.view('a',10000);}
+
+test('turn and guess feedback explain choosing, connection loss and elapsed drawing time',()=>{
+ const f=fixture(),g=game();f.ui.openRoom('Beto');f.ui.set(g.view('b',10000),'b');
+ assert.match(f.nodes.get('guess-hint').textContent,/Aguarde.*palavra/);assert.equal(f.nodes.get('guess-button').disabled,true);
+ choose(g);f.ui.set(g.view('a',10000));assert.match(f.nodes.get('turn-title').textContent,/Sua vez/);
+ f.callbacks.onConnection(false);assert.match(f.nodes.get('turn-title').textContent,/Reconectando/);
+ f.callbacks.onConnection(true);assert.match(f.nodes.get('turn-title').textContent,/Sua vez/);
+ const view=g.view('b',10000);f.ui.set(view,'b');f.setTime(view.deadline+1);f.ui.set(view,'b');
+ assert.match(f.nodes.get('guess-hint').textContent,/Tempo encerrado/);assert.equal(f.nodes.get('guess-button').disabled,true);
+ assert(f.nodes.get('colors').children.every(button=>button.disabled));
+ f.ui.set({...view,phase:'result'},'b');assert.doesNotMatch(f.nodes.get('guess-hint').textContent,/Quanto antes|Sua vez/);
+ f.callbacks.onConnection(false);assert.equal(f.nodes.get('next').disabled,true);assert.match(f.nodes.get('next-hint').textContent,/Reconectando/);
+});
+
+test('choosing expires before the next snapshot and no longer invites a disabled choice',()=>{
+ const f=fixture(),g=game(),view=g.view('a',10000);f.ui.set(view);
+ assert.equal(f.nodes.get('choices').children[0].disabled,false);
+ f.setTime(view.deadline+1);f.ui.paintClock();
+ assert(f.nodes.get('choices').children.every(button=>button.disabled));
+ assert.equal(f.nodes.get('turn-title').textContent,'Tempo encerrado');assert.match(f.nodes.get('guess-hint').textContent,/Aguardando a palavra/);
+});
 test('lobby presence updates preserve an open exit confirmation',()=>{
  const f=fixture(),g=createTrace({leader:{id:'a',name:'Ana'},now:10000});
  g.dispatch('b',{type:'join',name:'Beto'},10000);f.ui.set(g.view('a',10000));
