@@ -34,7 +34,11 @@
           options.dispose?.(previous,entry.route);
           // Forward never resurrects a discarded match or a closed waiting room.
           let target=entry.route;
-          if(/(?:game|place)$/.test(target.id)||target.waiting)target={id:options.fallback||options.menu,url:location.pathname+location.search};
+          if(/(?:game|place)$/.test(target.id)||target.waiting){
+            target={id:options.fallback||options.menu,url:location.pathname+location.search};
+            // O fallback não pode herdar o convite da entrada descartada.
+            history.replaceState(history.state,'',target.url);
+          }
           options.restore(target);
           trail[index]=snapshot()||target;stamp(trail[index],true);
         }finally{queueMicrotask(()=>{applying=false;});}

@@ -38,11 +38,11 @@
 }
 .prisma-settings-details>summary {
   display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:64px;padding:12px 14px;box-sizing:border-box;cursor:pointer;color:var(--fg);
-  border:1px solid color-mix(in srgb,var(--p1) 55%,var(--line));border-radius:12px;background:color-mix(in srgb,var(--p1) 8%,var(--bg));list-style:none;font-size:.95rem;font-weight:650;
+  border:1px solid var(--line);border-radius:12px;background:var(--bg);list-style:none;font-size:.95rem;font-weight:650;
 }
 .prisma-settings-details>summary::-webkit-details-marker{display:none}
-.prisma-settings-details>summary:hover{border-color:var(--p1)}
-.prisma-settings-details>summary:focus-visible{outline:2px solid var(--p1);outline-offset:3px}
+.prisma-settings-details>summary:hover{border-color:var(--muted)}
+.prisma-settings-details>summary:focus-visible{outline:2px solid var(--fg);outline-offset:3px;border-radius:12px}
 .prisma-settings-label{min-width:0}
 .prisma-settings-label small{display:block;margin-top:3px;font-size:.875rem;line-height:1.4;font-weight:400;color:var(--muted)}
 .prisma-settings-chevron{width:20px;height:20px;flex:none;color:var(--fg)}

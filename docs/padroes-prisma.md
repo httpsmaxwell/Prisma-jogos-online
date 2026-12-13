@@ -37,6 +37,13 @@ Stop oferece apenas Online; Forca oferece Online, Solo e 2 jogadores. O catálog
 
 Auditoria por jogo e comparação antes/depois em [auditoria das telas antes da partida](auditoria-pre-partida.md).
 
+## Navegação e escolhas
+
+- Voltar preserva campos existentes. Avançar para uma partida descartada deve usar configuração com URL limpa, sem regravar convite antigo. Não ressuscitar partidas por histórico.
+- Preferências guardam somente configuração pública. Restaurar apenas na entrada inicial sem convite e com menu visível; gravar somente quando o controle de configuração está visível e não há hash de sala. Não regravar preferências a partir de atualizações de sala ativa.
+- Personalizar partida usa painel com fundo/borda neutros e seta. Tutorial é uma ação de ajuda discreta, sem preenchimento ou borda colorida, com foco visível e alvo44px. São controles visualmente distintos.
+- Relatório antes/depois em [navegação, escolhas e controles neutros](auditoria-navegacao-controles-neutros.md).
+
 ## Botões e formulários
 
 - Seleções de configuração usam estado acessível sincronizado com a seleção real, além de borda/contorno. Campos inválidos são destacados após a validação e a indicação é removida quando corrigidos, somente na pré-partida.
