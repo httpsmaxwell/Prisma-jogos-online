@@ -11,14 +11,16 @@ function createRoom() {
   return factory.create({ leader: { id: players[0], name: 'Ana' }, now });
 }
 
-function start(room, id = players[0]) {
-  return room.dispatch(id, { type: 'start', revision: room.view(id, now).revision }, now);
+function start(room, id = players[0], mode) {
+  return room.dispatch(id, { type: 'start', mode, revision: room.view(id, now).revision }, now);
 }
 
-function createMatch() {
+function createMatch(mode, playerCount = 2) {
   const room = createRoom();
-  assert.ok(room.dispatch(players[1], { type: 'join', name: 'Bia' }, now).ok);
-  assert.ok(start(room).ok);
+  for (const id of players.slice(1, playerCount)) {
+    assert.ok(room.dispatch(id, { type: 'join', name: id }, now).ok);
+  }
+  assert.ok(start(room, players[0], mode).ok);
   return room;
 }
 
@@ -30,6 +32,11 @@ function play(room, id, card, overrides = {}) {
 function allCards(room) {
   return room.view(players[0], now).players.flatMap(({ id }) =>
     room.view(id, now).hand.map(card => ({ id, card })));
+}
+
+function nextRound(room, id = players[0], overrides = {}) {
+  const { revision, round } = room.view(id, now);
+  return room.dispatch(id, { type: 'next', revision, round, ...overrides }, now);
 }
 
 for (const playerCount of [2, 3, 4]) test(`${playerCount} pessoas jogam seis rodadas alternadas com mãos privadas e aceitam revanche`, () => {
@@ -160,4 +167,119 @@ test('saída antes do início libera vaga e saída definitiva encerra uma partid
   }
   const remainingCard = room.view(replacement, now).hand[0];
   assert.equal(play(room, replacement, remainingCard).ok, false);
+});
+
+for (const playerCount of [2, 3, 4]) {
+  test(`Desafio com ${playerCount} pessoas resolve as duas pilhas de forma independente`, () => {
+    const match = createMatch('duel', playerCount);
+    for (let round = 1; round <= 6; round++) {
+      const view = match.view(players[0], now);
+      assert.equal(view.mode, 'duel');
+      assert.deepEqual(view.piles, { asc: null, desc: null });
+      const cards = allCards(match);
+      const odd = cards.filter(({ card }) => card % 2 === 1).sort((a, b) => a.card - b.card);
+      const even = cards.filter(({ card }) => card % 2 === 0).sort((a, b) => b.card - a.card);
+      assert.ok(odd.length > 0 && even.length > 0);
+
+      for (const { id, card } of [...even, ...odd]) {
+        assert.ok(play(match, id, card).ok);
+        const played = match.view(id, now);
+        assert.equal(played.lastPlay.correct, true);
+        assert.equal(played.mistakes, 0);
+        if (played.round === round) {
+          assert.equal(played.piles[card % 2 === 0 ? 'desc' : 'asc'].card, card);
+          if (card % 2 === 1) assert.equal(played.piles.desc.card, even.at(-1).card);
+        }
+      }
+    }
+    assert.equal(match.view(players[1], now).outcome, 'win');
+  });
+
+  test(`Às cegas com ${playerCount} pessoas preserva o segredo até revelar a rodada`, () => {
+    const participants = players.slice(0, playerCount);
+    let match = createMatch('blind', playerCount);
+    for (let round = 1; round <= 6; round++) {
+      const cards = allCards(match).sort((a, b) => round % 2 === 1 ? a.card - b.card : b.card - a.card);
+      assert.equal(nextRound(match).ok, false);
+      for (const [index, { id, card }] of cards.entries()) {
+        assert.ok(play(match, id, card).ok);
+        match = factory.restore(match.checkpoint());
+        const review = index === cards.length - 1;
+        for (const participant of participants) {
+          const view = match.view(participant, now);
+          assert.equal(view.mode, 'blind');
+          assert.equal(view.round, round);
+          assert.equal(view.blindCount, index + 1);
+          assert.equal(view.lastPlay, null);
+          assert.equal(Object.hasOwn(view, 'blindPlays'), false);
+          assert.deepEqual(view.cardCounts, participants.map(id => review ? 0 : id === participant ? view.hand.length : null));
+          assert.equal(view.review, review);
+          assert.equal(view.revealCorrect, review ? true : null);
+          assert.deepEqual(view.reveal, review ? cards.map(entry => entry.card) : []);
+        }
+      }
+      assert.equal(nextRound(match, players[1]).ok, false);
+      assert.equal(nextRound(match, players[0], { round: round - 1 }).ok, false);
+      if (round < 6) assert.ok(nextRound(match).ok);
+    }
+    const end = match.view(players[0], now);
+    assert.equal(end.outcome, 'win');
+    assert.equal(end.mistakes, 0);
+    assert.equal(nextRound(match).ok, false);
+    for (const id of participants) {
+      assert.ok(match.dispatch(id, {
+        type: 'message', message: { type: 'prisma-rematch-ready', round: end.matchId },
+      }, now).ok);
+    }
+    assert.ok(match.dispatch(players[0], { type: 'rematch', revision: end.revision }, now).ok);
+    const replay = match.view(players[0], now);
+    assert.equal(replay.mode, 'blind');
+    assert.equal(replay.round, 1);
+    assert.equal(replay.review, false);
+    assert.equal(replay.blindCount, 0);
+  });
+}
+
+test('Às cegas desconta um erro por revelação e encerra no terceiro', () => {
+  const match = createMatch('blind');
+  for (let round = 1; round <= 3; round++) {
+    const cards = allCards(match).sort((a, b) => round % 2 === 1 ? b.card - a.card : a.card - b.card);
+    for (const [index, { id, card }] of cards.entries()) {
+      assert.ok(play(match, id, card).ok);
+      if (index < cards.length - 1) assert.equal(match.view(id, now).mistakes, round - 1);
+    }
+    const view = match.view(players[0], now);
+    assert.equal(view.revealCorrect, false);
+    assert.equal(view.mistakes, round);
+    assert.equal(view.outcome, round === 3 ? 'loss' : null);
+    if (round < 3) assert.ok(nextRound(match).ok);
+  }
+});
+
+test('Às cegas retoma sem vazar a pilha e preserva o segredo após abandono', () => {
+  const match = createMatch('blind');
+  const first = allCards(match)[0];
+  assert.ok(play(match, first.id, first.card).ok);
+  assert.ok(match.dispatch(players[1], { type: 'presence', online: false }, now).ok);
+  const second = allCards(match)[0];
+  assert.equal(play(match, second.id, second.card).ok, false);
+  assert.ok(match.dispatch(players[1], { type: 'join' }, now).ok);
+  assert.ok(play(match, second.id, second.card).ok);
+  assert.ok(match.dispatch(players[1], { type: 'leave' }, now).ok);
+  const view = match.view(players[0], now);
+  assert.equal(view.outcome, 'abandoned');
+  assert.equal(view.blindCount, 2);
+  assert.equal(view.revealCorrect, null);
+  assert.deepEqual(view.reveal, []);
+});
+
+test('um modo inválido não inicia a partida e a ausência de modo inicia o Rápido', () => {
+  const room = createRoom();
+  assert.ok(room.dispatch(players[1], { type: 'join' }, now).ok);
+  assert.equal(start(room, players[0], 'invalid').ok, false);
+  assert.equal(room.view(players[0], now).phase, 'lobby');
+  assert.ok(start(room).ok);
+  const saved = room.checkpoint();
+  delete saved.data.mode;
+  assert.equal(factory.restore(saved).view(players[0], now).mode, 'quick');
 });

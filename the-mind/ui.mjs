@@ -6,6 +6,11 @@ const prefix = 'mind';
 const screens = ['menu', 'setup', 'join', 'lobby', 'game'];
 const get = id => document.getElementById(id);
 const applyLobbyColor = createLobbyPlayerColors();
+const modeHints = {
+  quick: 'Uma pilha. A ordem muda a cada rodada.',
+  duel: 'Duas pilhas. Ímpares em ordem crescente e pares em ordem decrescente.',
+  blind: 'Uma pilha de cartas viradas, reveladas no fim da rodada.',
+};
 
 function element(tag, contents = '', className = '') {
   const node = document.createElement(tag);
@@ -81,6 +86,9 @@ function renderLobby() {
   const leader = Boolean(identity && view?.leaderId === identity.id);
   const enough = players.length >= 2;
   const everyoneOnline = players.every(player => player.online);
+  get('mode-settings').hidden = !leader;
+  get('mode').disabled = !ready || Boolean(pending);
+  text('mode-hint', modeHints[get('mode').value]);
   get('start').hidden = Boolean(view) && !leader;
   get('start').disabled = !ready || !leader || !enough || !everyoneOnline || Boolean(pending);
   text('start-hint', !ready ? ''
@@ -105,6 +113,7 @@ function closeSession({leave = false} = {}) {
   shownResult = null;
   rosterKey = '';
   handsKey = '';
+  get('mode').value = 'quick';
   for (const id of ['exit-dialog', 'result-dialog']) {
     if (get(id).open) get(id).close();
   }
@@ -131,10 +140,11 @@ function command(type, data = {}) {
   render();
 }
 
-function renderHand(cards, disabled) {
+function renderHand(cards, disabled, mode) {
   const hand = get('hand');
   const previous = Array.from(hand.children);
-  if (previous.length !== cards.length || previous.some((button, i) => Number(button.value) !== cards[i])) {
+  if (hand.dataset.mode !== mode || previous.length !== cards.length || previous.some((button, i) => Number(button.value) !== cards[i])) {
+    hand.dataset.mode = mode;
     const focused = document.activeElement;
     const oldIndex = previous.indexOf(focused);
     const buttons = cards.map(card => {
@@ -144,7 +154,10 @@ function renderHand(cards, disabled) {
       button.dataset.rank = String(card);
       button.className = 'mind-card';
       button.textContent = String(card);
-      button.setAttribute('aria-label', 'Jogar carta ' + card);
+      const pile = card % 2 ? 'crescente' : 'decrescente';
+      if (mode === 'duel') button.dataset.arrow = card % 2 ? '↑' : '↓';
+      else delete button.dataset.arrow;
+      button.setAttribute('aria-label', 'Jogar carta ' + card + (mode === 'duel' ? ' na pilha ' + pile : ''));
       button.setAttribute('aria-describedby', 'actions-status');
       button.disabled = disabled;
       return button;
@@ -167,13 +180,65 @@ function renderPartners(players) {
     const row = element('li');
     const stack = element('div', '', 'card-backs');
     stack.setAttribute('aria-hidden', 'true');
-    stack.append(...Array.from({length: count}, () => element('span', '◆', 'card-back')));
+    stack.append(...Array.from({length: count ?? 0}, () => element('span', '◆', 'card-back')));
     const status = player.left ? 'Saiu da partida' : !player.online ? 'Reconectando…'
-      : count === 1 ? '1 carta' : count + ' cartas';
+      : count === null ? 'Mão oculta' : count === 1 ? '1 carta' : count + ' cartas';
     row.append(element('strong', player.name), stack, element('small', status));
-    if (!player.online && !player.left) row.setAttribute('aria-label', player.name + ', ' + count + ' cartas, reconectando');
+    if (count !== null && !player.online && !player.left) row.setAttribute('aria-label', player.name + ', ' + count + ' cartas, reconectando');
     return row;
   }));
+}
+
+function renderRank(id, play) {
+  const card = get(id);
+  text(id, play ? String(play.card) : '—');
+  if (play) card.dataset.rank = String(play.card);
+  else delete card.dataset.rank;
+}
+
+function renderReveal(id, cards) {
+  const list = get(id);
+  list.hidden = cards.length === 0;
+  const key = cards.join(',');
+  if (list.dataset.cards === key) return;
+  list.dataset.cards = key;
+  list.replaceChildren(...cards.map(rank => {
+    const card = element('li', String(rank), 'mind-card');
+    card.dataset.rank = String(rank);
+    return card;
+  }));
+}
+
+function revealedCards(mode) {
+  return mode === 'blind' && view.review && view.outcome !== 'abandoned' ? view.reveal || [] : [];
+}
+
+function renderTable(mode, direction) {
+  get('single-pile').hidden = mode !== 'quick';
+  get('dual-piles').hidden = mode !== 'duel';
+  get('blind-pile').hidden = mode !== 'blind';
+  text('direction', mode === 'duel' ? 'Duas pilhas' : direction);
+
+  const cards = revealedCards(mode);
+  renderReveal('reveal-cards', cards);
+  if (mode === 'blind') {
+    const count = view.blindCount || 0;
+    get('blind-back').hidden = Boolean(cards.length);
+    text('blind-count', cards.length ? 'Cartas reveladas' : count === 1 ? '1 carta virada' : count + ' cartas viradas');
+    text('move-status', !cards.length ? '' : view.revealCorrect ? 'A equipe acertou a ordem.' : 'A ordem estava incorreta. A equipe somou um erro.');
+    return;
+  }
+
+  const last = view.lastPlay;
+  if (mode === 'duel') {
+    renderRank('pile-asc', view.piles?.asc);
+    renderRank('pile-desc', view.piles?.desc);
+  } else {
+    text('last-card-label', last && last.round !== view.round ? 'Última carta da rodada anterior' : 'Última carta');
+    renderRank('last-card', last);
+  }
+  const player = last?.seat === view.seat ? 'Você' : view.players[last?.seat]?.name || 'Seu colega';
+  text('move-status', last ? player + ' jogou ' + last.card + (last.correct ? ' na ordem.' : ' fora da ordem.') : '');
 }
 
 function renderResult() {
@@ -194,6 +259,9 @@ function renderResult() {
     ? 'A equipe completou as seis rodadas.'
     : left ? 'A partida terminou após a saída de um jogador.'
     : 'A equipe atingiu o limite de erros na rodada ' + view.round + '.');
+  const cards = revealedCards(view.mode);
+  get('result-reveal-summary').hidden = !cards.length;
+  renderReveal('result-reveal', cards);
   text('rematch-status', status);
   text('rematch', confirmed ? 'Começar revanche' : 'Jogar novamente');
   get('rematch').disabled = unavailable || Boolean(pending) || (accepted && !confirmed);
@@ -212,26 +280,30 @@ function render() {
   const paused = Boolean(table?.pause?.active || view.pause?.active);
   const partnerAway = view.players.some(player => !player.online || player.left);
   const finished = Boolean(view.outcome);
+  const mode = view.mode || 'quick';
+  const review = mode === 'blind' && Boolean(view.review);
+  const leader = view.leaderId === identity.id;
   const unavailable = !connected || paused || partnerAway || finished || Boolean(pending);
   const direction = view.direction === 'desc' ? 'Decrescente' : 'Crescente';
-  const last = view.lastPlay;
   text('round-number', 'Rodada ' + view.round + ' de ' + view.totalRounds);
-  text('direction', direction);
   text('errors', 'Erros ' + view.mistakes + ' de ' + view.maxMistakes);
-  const players = view.players.map((player, seat) => ({player, count: view.cardCounts?.[seat] ?? view.partnerCount ?? 0}));
+  const players = view.players.map((player, seat) => ({
+    player,
+    count: mode === 'blind' && !review ? null : view.cardCounts?.[seat] ?? view.partnerCount ?? 0,
+  }));
   renderPartners(players.filter(({player}) => player.id !== identity.id));
-  text('last-card-label', last && last.round !== view.round ? 'Última carta da rodada anterior' : 'Última carta');
-  text('last-card', last ? String(last.card) : '—');
-  if (last) get('last-card').dataset.rank = String(last.card);
-  else delete get('last-card').dataset.rank;
-  const player = last?.seat === view.seat ? 'Você' : view.players[last?.seat]?.name || 'Seu colega';
-  text('move-status', last ? player + ' jogou ' + last.card + (last.correct ? ' na ordem.' : ' fora da ordem.') : '');
-  renderHand(view.hand || [], unavailable);
+  renderTable(mode, direction);
+  get('round-next').hidden = !review || !leader || finished;
+  get('round-next').disabled = unavailable;
+  renderHand(view.hand || [], unavailable || review, mode);
   text('actions-status', finished ? 'Partida encerrada.'
     : !connected ? 'Reconectando… Sua sala continua salva.'
     : paused || partnerAway ? 'Aguarde a equipe se reconectar.'
+    : pending?.type === 'next' ? 'Preparando a próxima rodada…'
     : pending ? 'Enviando a jogada…'
+    : review ? leader ? 'Confira a sequência antes de avançar.' : 'Aguarde o líder avançar.'
     : (view.hand || []).length === 0 ? 'Sua mão está vazia. Aguarde o restante da equipe.'
+    : mode === 'duel' ? 'Jogue a menor ímpar ou a maior par da equipe.'
     : view.direction === 'desc' ? 'Jogue quando achar que tem a maior carta da equipe.' : 'Jogue quando achar que tem a menor carta da equipe.');
   get('show-result').hidden = !finished;
   if (finished) renderResult();
@@ -278,6 +350,7 @@ function openTable(options) {
       if (pending?.type === 'start' && value.phase !== 'lobby') pending = null;
       if (pending?.type === 'message' && value.ready?.includes(identity?.id)) pending = null;
       if (pending?.type === 'play' && (value.outcome || value.round !== pending.round || !value.hand?.includes(pending.card))) pending = null;
+      if (pending?.type === 'next' && (value.outcome || !value.review || value.round !== pending.round)) pending = null;
       if (pending?.matchId && value.matchId !== pending.matchId) pending = null;
       view = value;
       render();
@@ -370,7 +443,9 @@ get('retry').onclick = () => {
   else if (attempt) openTable(attempt);
 };
 
-get('start').onclick = () => { if (!get('start').disabled) command('start'); };
+get('mode').onchange = () => text('mode-hint', modeHints[get('mode').value]);
+get('start').onclick = () => { if (!get('start').disabled) command('start', {mode: get('mode').value}); };
+get('round-next').onclick = () => { if (!get('round-next').disabled) command('next', {round: view.round}); };
 get('hand').onclick = event => {
   const card = event.target.closest('button');
   if (card && !card.disabled) command('play', {card: Number(card.value), round: view.round});

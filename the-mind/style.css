@@ -12,9 +12,16 @@ main.playing { max-width: 38rem }
 .round-band { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .6rem }
 .round-band { border-block: 1px solid var(--line); padding-block: .75rem }
 .round-band p, .play-area p { margin: 0 }
-.round-band p, #last-card-label { color: var(--muted); font-size: .875rem }
+.round-band p, .mind-pile p { color: var(--muted); font-size: .875rem }
 .play-area { display: grid; justify-items: center; align-content: center; gap: .35rem; min-height: 8.75rem; border-radius: 1rem; background: var(--bg); border: 1px solid var(--line); padding: .75rem; text-align: center }
-#last-card { width: 4.5rem; font-size: 1.75rem }
+.mind-pile { display: grid; justify-items: center; gap: .35rem; min-width: 0 }
+.mind-pile strong { color: var(--fg) }
+.mind-card--table { width: 4.5rem; font-size: 1.75rem }
+#dual-piles { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .75rem; width: min(18rem, 100%) }
+#blind-pile { width: 100% }
+#mode-settings { margin-block: .75rem }
+#mode-hint { margin: .45rem 0 0; text-align: start }
+#round-next { margin-top: .35rem }
 .partner-hands { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); gap: .6rem; list-style: none; margin: 0; padding: 0 }
 .partner-hands li { min-width: 0; display: grid; grid-template-rows: auto 1fr auto; align-items: end; gap: .35rem; background: var(--bg); border: 1px solid var(--line); border-radius: .65rem; padding: .6rem; text-align: center }
 .partner-hands strong { overflow-wrap: anywhere; font-size: .875rem }
@@ -29,6 +36,10 @@ main.playing { max-width: 38rem }
 .mind-card[data-rank]::before, .mind-card[data-rank]::after { content: attr(data-rank); position: absolute; font-size: .55em }
 .mind-card[data-rank]::before { inset: .3rem auto auto .3rem }
 .mind-card[data-rank]::after { inset: auto .3rem .3rem auto; transform: rotate(180deg) }
+.mind-card[data-arrow]::before { content: attr(data-rank) " " attr(data-arrow) }
+#blind-back { margin: 0; border-color: #e1d7bc; background: #273f5a; color: #f6ecd3; font-size: 1.125rem }
+.mind-reveal { display: flex; justify-content: center; flex-wrap: wrap; gap: .35rem; list-style: none; margin: .35rem 0; padding: 0 }
+.mind-reveal .mind-card { width: 2.75rem; font-size: .95rem }
 #hand .mind-card:enabled:hover { background: #fff8e7; color: #293e60; border-color: #426da5 }
 #hand .mind-card:disabled { opacity: .65 }
 #actions-status { min-height: 1.4em; margin: 0; color: var(--muted); font-size: .875rem }

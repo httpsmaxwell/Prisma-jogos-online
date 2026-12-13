@@ -66,6 +66,15 @@
     <p class="prisma-invite-feedback" role="status"></p>
     <p id="roster-title" class="prisma-lobby-heading" aria-live="polite">Quem já chegou</p>
     <ul id="roster" class="prisma-lobby-roster"></ul>
+    <div id="mode-settings" hidden>
+      <label class="fld" for="mode">Modo de jogo</label>
+      <select id="mode" aria-describedby="mode-hint">
+        <option value="quick">Rápido</option>
+        <option value="duel">Desafio</option>
+        <option value="blind">Às cegas</option>
+      </select>
+      <p id="mode-hint" class="hint"></p>
+    </div>
     <button id="start" class="full" type="button" disabled>Iniciar partida</button>
     <p id="start-hint" class="hint" role="status"></p>
   </section>
@@ -82,9 +91,27 @@
     </div>
     <ul id="partner-hands" class="partner-hands" aria-label="Mãos dos outros jogadores"></ul>
     <section class="play-area" aria-label="Mesa">
-      <p id="last-card-label">Última carta</p>
-      <output class="mind-card mind-card--table" id="last-card" aria-labelledby="last-card-label">—</output>
+      <div id="single-pile" class="mind-pile">
+        <p id="last-card-label">Última carta</p>
+        <span class="mind-card mind-card--table" id="last-card" aria-labelledby="last-card-label">—</span>
+      </div>
+      <div id="dual-piles" hidden>
+        <div class="mind-pile">
+          <p id="pile-asc-label"><strong>Crescente ↑</strong><br>Ímpares</p>
+          <span class="mind-card mind-card--table" id="pile-asc" aria-labelledby="pile-asc-label">—</span>
+        </div>
+        <div class="mind-pile">
+          <p id="pile-desc-label"><strong>Decrescente ↓</strong><br>Pares</p>
+          <span class="mind-card mind-card--table" id="pile-desc" aria-labelledby="pile-desc-label">—</span>
+        </div>
+      </div>
+      <div id="blind-pile" class="mind-pile" hidden>
+        <div id="blind-back" class="mind-card mind-card--table card-back" aria-hidden="true">◆</div>
+        <p id="blind-count" role="status"></p>
+        <ol id="reveal-cards" class="mind-reveal" aria-label="Cartas na ordem em que foram jogadas" hidden></ol>
+      </div>
       <p id="move-status" role="status"></p>
+      <button id="round-next" class="full" type="button" hidden>Próxima rodada</button>
     </section>
     <section class="hand-area" aria-labelledby="hand-title">
       <h2 id="hand-title">Sua mão</h2>
@@ -102,8 +129,10 @@
   <h2 id="help-title">Como jogar</h2>
   <ol>
     <li>Joguem sem revelar suas cartas ou combinar a ordem. Qualquer pessoa pode baixar uma carta a qualquer momento.</li>
-    <li>Nas rodadas crescentes, baixem a menor carta da equipe. Nas decrescentes, baixem a maior.</li>
-    <li>Uma carta fora da ordem sai da mão e conta como um erro da equipe.</li>
+    <li><strong>Rápido.</strong> Na ordem crescente, baixem a menor carta da equipe. Na decrescente, baixem a maior.</li>
+    <li><strong>Desafio.</strong> As cartas ímpares vão para a pilha crescente e as pares para a decrescente. Cada pilha tem sua própria ordem.</li>
+    <li><strong>Às cegas.</strong> As cartas ficam viradas. Quando todas forem baixadas, a equipe vê a sequência e confere a ordem.</li>
+    <li>No Rápido e no Desafio, cada carta fora da ordem conta como um erro. No Às cegas, a rodada fora da ordem conta como um erro.</li>
     <li>Completem as seis rodadas juntos. O terceiro erro encerra a partida.</li>
   </ol>
   <div class="prisma-dialog-actions"><button id="close-help" type="button">Entendi</button></div>
@@ -119,6 +148,10 @@
 <dialog id="result-dialog" class="prisma-dialog" aria-labelledby="result-title">
   <h2 id="result-title"></h2>
   <p id="result-text"></p>
+  <div id="result-reveal-summary" hidden>
+    <p id="result-reveal-title">Cartas da última rodada, na ordem em que foram jogadas</p>
+    <ol id="result-reveal" class="mind-reveal" aria-labelledby="result-reveal-title"></ol>
+  </div>
   <div class="prisma-dialog-actions">
     <button id="rematch" class="full" type="button">Jogar novamente</button>
     <p id="rematch-status" class="hint" role="status"></p>

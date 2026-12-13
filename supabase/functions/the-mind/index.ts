@@ -308,7 +308,11 @@ var MAX_MISTAKES = 3;
 var NUMBER_LIMIT = 72;
 var MIN_PLAYERS = 2;
 var MAX_PLAYERS = 4;
-function deal(round, playerCount) {
+var MODES = ["quick", "duel", "blind"];
+var directionFor = (round) => round % 2 === 0 ? "desc" : "asc";
+var pileFor = (card) => card % 2 === 0 ? "desc" : "asc";
+var emptyPiles = () => ({ asc: null, desc: null });
+function deal(round, playerCount, mode) {
   const count = 2 + Math.floor((round - 1) / 2);
   const deck = Array.from({ length: NUMBER_LIMIT }, (_, index) => index + 1);
   const cards = new Uint32Array(count * playerCount);
@@ -317,24 +321,52 @@ function deal(round, playerCount) {
     const next = index + Math.floor(random / 2 ** 32 * (deck.length - index));
     [deck[index], deck[next]] = [deck[next], deck[index]];
   }
+  if (mode === "duel" && deck.slice(0, cards.length).every((card) => pileFor(card) === pileFor(deck[0]))) {
+    const last = cards.length - 1;
+    const opposite = deck.findIndex((card) => pileFor(card) !== pileFor(deck[0]));
+    [deck[last], deck[opposite]] = [deck[opposite], deck[last]];
+  }
   return Array.from({ length: playerCount }, (_, seat) => deck.slice(seat * count, (seat + 1) * count).sort((a, b) => a - b));
 }
-function startMindMatch(state) {
+function startMindMatch(state, mode) {
   state.phase = "game";
   state.data = {
     matchId: crypto.randomUUID(),
     round: 1,
-    hands: deal(1, state.players.length),
+    mode,
+    hands: deal(1, state.players.length, mode),
     mistakes: 0,
     outcome: null,
-    lastPlay: null
+    lastPlay: null,
+    ...mode === "duel" ? { piles: emptyPiles() } : {},
+    ...mode === "blind" ? { blindPlays: [], revealCorrect: null } : {}
   };
+}
+function advanceRound(state) {
+  const data = state.data;
+  data.round++;
+  data.hands = deal(data.round, state.players.length, data.mode);
+  if (data.mode === "duel") data.piles = emptyPiles();
+  if (data.mode === "blind") {
+    data.blindPlays = [];
+    data.revealCorrect = null;
+  }
+}
+function playBlind(data, hand, index) {
+  const [card] = hand.splice(index, 1);
+  data.blindPlays.push(card);
+  if (data.hands.some((cards) => cards.length > 0)) return;
+  const ascending = directionFor(data.round) === "asc";
+  data.revealCorrect = data.blindPlays.every((value, position, played) => position === 0 || (ascending ? played[position - 1] < value : played[position - 1] > value));
+  if (!data.revealCorrect) data.mistakes++;
+  if (data.mistakes === MAX_MISTAKES) data.outcome = "loss";
+  else if (data.round === TOTAL_ROUNDS) data.outcome = "win";
 }
 var mindAdapter = {
   game: "the-mind",
   prefix: "mind",
   maxPlayers: MAX_PLAYERS,
-  fields: { start: [], play: ["card"], rematch: [] },
+  fields: { start: ["mode"], play: ["card"], next: [], rematch: [] },
   create: () => ({
     matchId: null,
     round: 0,
@@ -350,6 +382,7 @@ var mindAdapter = {
   },
   command(state, seat, command) {
     const data = state.data;
+    const mode = data.mode ?? "quick";
     if (command.type === "start") {
       if (state.phase !== "lobby") throw new Error("A partida já começou.");
       if (state.players[seat].id !== state.leaderId)
@@ -359,28 +392,45 @@ var mindAdapter = {
         throw new Error("Reúna de 2 a 4 pessoas para começar.");
       if (players.some((player) => !player.online))
         throw new Error("Aguarde todos se conectarem para começar.");
+      const selectedMode = command.mode ?? "quick";
+      if (!MODES.includes(selectedMode)) throw new Error("Escolha um modo de jogo válido.");
       state.players = players;
-      startMindMatch(state);
+      startMindMatch(state, selectedMode);
       return;
     }
     if (command.type === "rematch") {
-      startMindMatch(state);
+      startMindMatch(state, mode);
       return;
     }
-    if (command.type !== "play" || state.phase !== "game" || data.outcome)
+    if (!["play", "next"].includes(command.type) || state.phase !== "game" || data.outcome)
       throw new Error("Esta partida não aceita jogadas agora.");
     if (state.players.some((player) => !player.online || player.left))
       throw new Error("Aguarde a volta do grupo para jogar.");
     if (command.round !== data.round)
       throw new Error("A rodada mudou. Aguarde a atualização da partida.");
+    if (command.type === "next") {
+      if (mode !== "blind" || data.revealCorrect === null)
+        throw new Error("Aguarde a revelação das cartas.");
+      if (state.players[seat].id !== state.leaderId)
+        throw new Error("Somente o líder pode avançar a rodada.");
+      advanceRound(state);
+      return;
+    }
     const hand = data.hands[seat];
     const index = hand.indexOf(command.card);
     if (index < 0) throw new Error("Esta carta não está na sua mão.");
-    const remaining = data.hands.flat();
-    const expected = data.round % 2 === 1 ? Math.min(...remaining) : Math.max(...remaining);
+    if (mode === "blind") {
+      playBlind(data, hand, index);
+      return;
+    }
+    let remaining = data.hands.flat();
+    const direction = mode === "duel" ? pileFor(command.card) : directionFor(data.round);
+    if (mode === "duel") remaining = remaining.filter((card) => pileFor(card) === direction);
+    const expected = direction === "asc" ? Math.min(...remaining) : Math.max(...remaining);
     const correct = command.card === expected;
     hand.splice(index, 1);
     data.lastPlay = { card: command.card, seat, correct, round: data.round };
+    if (mode === "duel") data.piles[direction] = data.lastPlay;
     if (!correct) data.mistakes++;
     if (data.mistakes === MAX_MISTAKES) {
       data.outcome = "loss";
@@ -388,8 +438,7 @@ var mindAdapter = {
       if (data.round === TOTAL_ROUNDS) {
         data.outcome = "win";
       } else {
-        data.round++;
-        data.hands = deal(data.round, state.players.length);
+        advanceRound(state);
       }
     }
   },
@@ -397,18 +446,27 @@ var mindAdapter = {
   round: (state) => state.data.matchId,
   view({ data, players }, seat) {
     const cardCounts = players.map((_, index) => data.hands[index]?.length ?? 0);
+    const mode = data.mode ?? "quick";
+    const revealCorrect = mode === "blind" ? data.revealCorrect : null;
+    const review = revealCorrect !== null;
     return {
       matchId: data.matchId,
       round: data.round,
       totalRounds: TOTAL_ROUNDS,
-      direction: data.round % 2 === 0 ? "desc" : "asc",
+      mode,
+      direction: directionFor(data.round),
       hand: [...data.hands[seat] || []],
-      cardCounts,
+      cardCounts: mode === "blind" && !review ? cardCounts.map((count, index) => index === seat ? count : null) : cardCounts,
       partnerCount: cardCounts.reduce((total, count) => total + count, 0) - cardCounts[seat],
       mistakes: data.mistakes,
       maxMistakes: MAX_MISTAKES,
       outcome: data.outcome,
-      lastPlay: data.lastPlay ? { ...data.lastPlay } : null
+      lastPlay: data.lastPlay ? { ...data.lastPlay } : null,
+      piles: data.piles ? structuredClone(data.piles) : emptyPiles(),
+      blindCount: data.blindPlays?.length ?? 0,
+      review,
+      reveal: review ? [...data.blindPlays] : [],
+      revealCorrect
     };
   }
 };

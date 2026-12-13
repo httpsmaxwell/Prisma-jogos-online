@@ -22,8 +22,9 @@ function fixture(){
       const allowed=bindings.get(body.p_code);
       // Simula os dois guards privados antes de qualquer gravação da transação.
       if(allowed&&(body.p_state.players.some(p=>!allowed.includes(p.id))||body.p_views.some(p=>!allowed.includes(p.user_id))))return json({message:'Você não participa desta partida da turma.'},403);
-      const current=rows.get(body.p_code);if(current?.version!==body.p_expected){roomConflicts++;return json('conflict');}
-      const version=current.version+1;rows.set(body.p_code,{...current,version,state:clone(body.p_state),last_seen:clone(body.p_seen)});
+      const current=rows.get(body.p_code);if((current?.version??-1)!==body.p_expected){roomConflicts++;return json('conflict');}
+      const version=(current?.version??0)+1;
+      rows.set(body.p_code,{code:body.p_code,game:body.p_game,expires_at:new Date(time+90000).toISOString(),...current,version,state:clone(body.p_state),last_seen:clone(body.p_seen)});
       for(const v of body.p_views)views.set(body.p_code+':'+v.user_id,{version,view:clone(v.view)});return json('applied');
     }
     if(url.pathname==='/rest/v1/rpc/prisma_commit_party'){
@@ -167,3 +168,93 @@ test('The Mind reúne quatro pessoas pelo convite da Turma, distribui mãos priv
   assert.equal(next.status,200);
   assert.equal(next.body.view.code,code);
 });
+
+for(const size of [2,3,4])for(const mode of ['duel','blind'])for(const throughParty of [false,true]){
+  test(`The Mind ${mode}, ${size} participantes, ${throughParty?'Turma':'convite direto'}`,async()=>{
+    const f=fixture();
+    const users=ids.slice(0,size);
+    let child='mind-abc1234';
+    const call=async(actor,action,command)=>{
+      const request=new Request('https://local/functions/v1/the-mind',{
+        method:'POST',
+        headers:{Authorization:'Bearer '+actor},
+        body:JSON.stringify({action,code:child,command,requestId:crypto.randomUUID()}),
+      });
+      const response=await handleMindRequest(request,{
+        url:'https://mock.local',serviceKey:'sb_secret_test',fetch:f.fetcher,now:()=>1000,
+      });
+      return {status:response.status,body:await response.json()};
+    };
+    if(throughParty){
+      await ready(f);
+      for(const id of users.slice(2))assert.equal((await f.call(id,'join')).status,200);
+      const opened=await f.call(users[0],'command',{type:'launch',game:'the-mind'});
+      assert.equal(opened.status,200);
+      child=opened.body.view.current.code;
+    }else{
+      assert.equal((await call(users[0],'create')).status,200);
+      for(const user of users.slice(1))assert.equal((await call(user,'join')).status,200);
+    }
+    const view=id=>f.views.get(child+':'+id).view;
+    const command=(id,type,extra={})=>call(id,'command',{type,round:view(id).round,revision:view(id).revision,...extra});
+    assert.equal((await command(users[1],'start',{mode})).status,409);
+    assert.equal((await command(users[0],'start',{mode})).status,200);
+    for(const user of users){
+      assert.equal(view(user).mode,mode);
+      assert.deepEqual(view(user).cardCounts,users.map(id=>mode==='blind'&&id!==user?null:2));
+      assert(!Object.hasOwn(view(user),'hands'));
+    }
+    for(let round=1;round<=6;round++){
+      const cards=users.flatMap(id=>view(id).hand.map(card=>({id,card})));
+      assert.equal(new Set(cards.map(item=>item.card)).size,cards.length);
+      let order;
+      if(mode==='blind')order=cards.sort((a,b)=>round%2?a.card-b.card:b.card-a.card);
+      else{
+        const odd=cards.filter(item=>item.card%2).sort((a,b)=>a.card-b.card);
+        const even=cards.filter(item=>!(item.card%2)).sort((a,b)=>b.card-a.card);
+        assert(odd.length&&even.length);
+        order=[];
+        while(odd.length||even.length){
+          if(odd.length)order.push(odd.shift());
+          if(even.length)order.push(even.shift());
+        }
+      }
+      for(let i=0;i<order.length;i++){
+        const {id,card}=order[i];
+        const moved=await command(id,'play',{card});
+        assert.equal(moved.status,200,JSON.stringify(moved.body));
+        for(const user of users){
+          const state=view(user);
+          assert(!Object.hasOwn(state,'hands'));
+          if(mode==='blind'&&i<order.length-1){
+            assert.equal(state.lastPlay,null);
+            assert.deepEqual(state.reveal,[]);
+            assert.equal(state.blindCount,i+1);
+          }
+        }
+        if(round===1&&i===0){
+          const resumed=await call(users.at(-1),'join');
+          assert.equal(resumed.status,200);
+          assert.equal(resumed.body.view.matchId,view(users[0]).matchId);
+        }
+      }
+      if(mode==='blind'){
+        for(const user of users)assert.deepEqual(view(user).reveal,order.map(item=>item.card));
+        if(round<6){
+          assert.equal(view(users[0]).review,true);
+          assert.equal((await command(users[1],'next')).status,409);
+          assert.equal((await command(users[0],'next')).status,200);
+        }
+      }
+    }
+    for(const user of users){
+      assert.equal(view(user).outcome,'win');assert.equal(view(user).mistakes,0);
+    }
+    if(throughParty){
+      assert.equal((await f.call(users[0],'command',{type:'return'})).status,200);
+      const next=await f.call(users[0],'command',{type:'launch',game:'uno'});
+      assert.equal(next.status,200);assert.equal(next.body.view.code,code);
+      assert.deepEqual(next.body.view.current.participants,users);
+    }
+  });
+}
