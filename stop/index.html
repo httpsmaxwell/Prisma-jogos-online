@@ -66,7 +66,7 @@
     <div class="nav-row"><button class="ghost" id="setup-back" type="button">← Voltar</button></div>
     <h1 class="setup-title" id="setup-title">Partida online</h1>
     <form id="create-form" autocomplete="off">
-      <div id="setup-name-fields"><label class="fld" for="player-name">Seu nome</label><input id="player-name" maxlength="20" autocomplete="nickname" placeholder="Como quer ser chamado(a)?" required></div>
+      <div id="setup-name-fields"><label class="fld" for="player-name">Seu nome</label><input id="player-name" maxlength="20" autocomplete="nickname" placeholder="Como quer ser chamado(a)?" required type="text" enterkeyhint="done" inputmode="text" autocorrect="off" spellcheck="false"></div>
       <details class="prisma-settings-details"><summary><span class="prisma-settings-label">Personalizar partida<small>Categorias, rodadas e tempo</small></span><svg class="prisma-settings-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
       <fieldset id="settings-fields">
         <legend>Configuração da partida</legend>
@@ -86,8 +86,8 @@
     <h1 class="setup-title">Entrar na sala</h1>
     <p id="join-badge" class="prisma-invite-code hide"></p>
     <form id="join-form" autocomplete="off">
-      <div id="code-field"><label class="fld" for="join-code">Código da sala</label><input id="join-code" maxlength="12" placeholder="Ex.: stop-abc1234" autocomplete="off" autocapitalize="none" spellcheck="false" required></div>
-      <label class="fld" for="join-name">Seu nome</label><input id="join-name" maxlength="20" autocomplete="nickname" placeholder="Como quer ser chamado(a)?" required>
+      <div id="code-field"><label class="fld" for="join-code">Código da sala</label><input id="join-code" maxlength="12" placeholder="Ex.: stop-abc1234" autocomplete="off" autocapitalize="none" spellcheck="false" required type="text" inputmode="text" autocorrect="off" enterkeyhint="next"></div>
+      <label class="fld" for="join-name">Seu nome</label><input id="join-name" maxlength="20" autocomplete="nickname" placeholder="Como quer ser chamado(a)?" required type="text" enterkeyhint="done" inputmode="text" autocorrect="off" spellcheck="false">
       <button class="full" type="submit" id="join-button">Entrar na sala</button>
     </form>
   </section>

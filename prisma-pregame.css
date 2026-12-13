@@ -298,3 +298,13 @@ main > section:not(.prisma-pregame){animation:none}
 .prisma-feedback-status.prisma-feedback-error:not(.prisma-room-status){padding:10px 12px;border:1px solid var(--p2);border-radius:12px;background:var(--card);color:var(--fg)}
 .prisma-feedback-status.prisma-room-status.prisma-feedback-error{border-color:var(--p2)}
 .prisma-feedback-status:empty:not(.prisma-room-status){display:none}
+
+/* Estados dos controles: seleção não depende só da cor; erros surgem após validação. */
+.prisma-pregame :is(.seg,.seg-lvl,.difficulty,.seg2) button{color:var(--fg);background:var(--bg);white-space:normal;overflow-wrap:anywhere;touch-action:manipulation}
+.prisma-pregame :is(.seg,.seg-lvl,.difficulty,.seg2) button.active{border-color:var(--p1);box-shadow:inset 0 0 0 1px var(--p1);background:color-mix(in srgb,var(--p1) 8%,var(--bg));color:var(--fg);font-weight:700}
+.prisma-pregame button:disabled{cursor:not-allowed;box-shadow:none}
+.prisma-pregame button:not(:disabled):active{filter:brightness(.96)}
+.prisma-pregame :is(input,select,textarea):focus{border-color:var(--p1)}
+.prisma-pregame :is(input,select,textarea)[aria-invalid=true]{border-color:var(--p2);outline-color:var(--p2)}
+.prisma-pregame :is(input,select,textarea):disabled{opacity:.56;cursor:not-allowed}
+@media(max-width:380px){.prisma-pregame .seg2{grid-template-columns:minmax(0,1fr)}}

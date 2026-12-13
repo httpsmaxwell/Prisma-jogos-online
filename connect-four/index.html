@@ -188,11 +188,11 @@ canvas#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-in
   <div id="names-grid" class="r2">
     <div>
       <label class="fld" for="n1"><span class="dot-tag" style="background:var(--p1)"></span><span id="n1-label">Seu nome</span></label>
-      <input id="n1" autocomplete="nickname" placeholder="Como quer ser chamado(a)?" maxlength="14">
+      <input id="n1" autocomplete="nickname" placeholder="Como quer ser chamado(a)?" maxlength="14" inputmode="text" autocorrect="off" spellcheck="false" enterkeyhint="done">
     </div>
     <div id="n2-wrap" class="hide">
       <label class="fld" for="n2"><span class="dot-tag" style="background:var(--p2)"></span>Jogador 2</label>
-      <input id="n2" autocomplete="nickname" placeholder="Nome do jogador 2" maxlength="14">
+      <input id="n2" autocomplete="nickname" placeholder="Nome do jogador 2" maxlength="14" inputmode="text" autocorrect="off" spellcheck="false" enterkeyhint="done">
     </div>
   </div>
   <div id="lvl-wrap" class="hide">
@@ -242,10 +242,10 @@ canvas#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-in
   <div class="prisma-invite-code hide" id="invite-badge"></div>
   <div id="invite-code-wrap">
     <label class="fld" for="invite-code">Código da sala</label>
-    <input id="invite-code" placeholder="connect-xxxxxxx" maxlength="24" autocomplete="off" autocapitalize="none" spellcheck="false">
+    <input id="invite-code" placeholder="connect-xxxxxxx" maxlength="24" autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="text" autocorrect="off" enterkeyhint="next">
   </div>
   <label class="fld" for="invite-name">Seu nome</label>
-  <input id="invite-name" autocomplete="nickname" placeholder="Como quer ser chamado(a)?" maxlength="14">
+  <input id="invite-name" autocomplete="nickname" placeholder="Como quer ser chamado(a)?" maxlength="14" inputmode="text" autocorrect="off" spellcheck="false" enterkeyhint="go">
   <button id="join-btn" class="full" type="button">Entrar na sala</button>
   <div class="st" id="invite-status" role="status" aria-live="polite"></div>
 </section>
@@ -1173,6 +1173,7 @@ $('share-wa').onclick = () => {
 
 $('open-join').onclick = () => openInvite('');
 $('join-btn').onclick = joinRoom;
+$('invite-code').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('invite-name').focus(); } });
 $('invite-name').addEventListener('keydown', e => { if (e.key === 'Enter') joinRoom(); });
 $('cancel-invite').onclick = leaveToHome;
 $('cancel-lobby').onclick = leaveToHome;

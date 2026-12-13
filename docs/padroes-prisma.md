@@ -34,6 +34,12 @@ Stop oferece apenas Online; Forca oferece Online, Solo e 2 jogadores. O catálog
 
 Auditoria por jogo e comparação antes/depois em [auditoria das telas antes da partida](auditoria-pre-partida.md).
 
+## Botões e formulários
+
+- Seleções de configuração usam estado acessível sincronizado com a seleção real, além de borda/contorno. Campos inválidos são destacados após a validação e a indicação é removida quando corrigidos, somente na pré-partida.
+- Código de sala não usa correção automática ou capitalização. Nomes usam autocomplete nickname, teclado de texto e não sofrem correção automática. Preservar limites e obrigatoriedade do jogo. Botões sem envio usam type=button; dicas de teclado correspondem ao comportamento existente.
+- Relatório em [botões e formulários no celular](auditoria-botoes-formularios.md).
+
 ## Telas recorrentes
 
 - Resultados, confirmações e QR usam o contrato de prisma-dialogs.css/js: largura até460px, borda/fundo dos temas, ações com alvo44px e foco visível. Privacidade opaca e bloqueio de Escape da pausa não fazem parte desse contrato.

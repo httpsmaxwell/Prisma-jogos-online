@@ -81,8 +81,8 @@
     <p id="offline-help" class="hint">Sua mão contra a do dealer.</p>
     <form id="offline-form">
       <div class="r2 players-setup">
-        <div><label class="fld" for="first-name"><span class="dot-tag p1" aria-hidden="true"></span><span id="first-label">Seu nome</span></label><input id="first-name" maxlength="14" autocomplete="nickname" placeholder="Como quer ser chamado(a)?"></div>
-        <div id="second-player" hidden><label class="fld" for="second-name"><span class="dot-tag p2" aria-hidden="true"></span>Jogador 2</label><input id="second-name" maxlength="14" placeholder="Nome do jogador 2" autocomplete="nickname"></div>
+        <div><label class="fld" for="first-name"><span class="dot-tag p1" aria-hidden="true"></span><span id="first-label">Seu nome</span></label><input id="first-name" maxlength="14" autocomplete="nickname" placeholder="Como quer ser chamado(a)?" inputmode="text" autocorrect="off" spellcheck="false" enterkeyhint="done"></div>
+        <div id="second-player" hidden><label class="fld" for="second-name"><span class="dot-tag p2" aria-hidden="true"></span>Jogador 2</label><input id="second-name" maxlength="14" placeholder="Nome do jogador 2" autocomplete="nickname" inputmode="text" autocorrect="off" spellcheck="false" enterkeyhint="done"></div>
       </div>
       <button class="full" type="submit">Jogar</button>
     </form>
@@ -97,10 +97,10 @@
       <p id="join-badge" class="prisma-invite-code" hidden></p>
       <div id="code-field">
         <label class="fld" for="join-code">Código da sala</label>
-        <input id="join-code" maxlength="17" placeholder="blackjack-xxxxxxx" autocomplete="off" autocapitalize="none" spellcheck="false">
+        <input id="join-code" maxlength="17" placeholder="blackjack-xxxxxxx" autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="text" autocorrect="off">
       </div>
       <label class="fld" for="player-name">Seu nome</label>
-      <input id="player-name" maxlength="14" autocomplete="nickname" placeholder="Como quer ser chamado(a)?">
+      <input id="player-name" maxlength="14" autocomplete="nickname" placeholder="Como quer ser chamado(a)?" inputmode="text" autocorrect="off" spellcheck="false" enterkeyhint="go">
       <button class="full" type="submit" id="room-action">Entrar na sala</button>
     </form>
     <div id="waiting-room" class="prisma-step" hidden>

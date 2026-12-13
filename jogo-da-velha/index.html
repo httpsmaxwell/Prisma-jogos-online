@@ -80,10 +80,10 @@
     <h1 id="setup-title" class="setup-title">Contra o computador</h1>
     <form id="setup-form">
       <label class="fld" for="first-name">Seu nome</label>
-      <input id="first-name" maxlength="20" placeholder="Como quer ser chamado(a)?" autocomplete="nickname">
+      <input id="first-name" maxlength="20" placeholder="Como quer ser chamado(a)?" autocomplete="nickname" inputmode="text" autocorrect="off" spellcheck="false" enterkeyhint="done">
       <div id="second-player" hidden>
         <label class="fld" for="second-name">Jogador 2</label>
-        <input id="second-name" autocomplete="nickname" maxlength="20" placeholder="Nome do jogador 2">
+        <input id="second-name" autocomplete="nickname" maxlength="20" placeholder="Nome do jogador 2" inputmode="text" autocorrect="off" spellcheck="false" enterkeyhint="done">
       </div>
       <fieldset id="difficulty-field"><legend>Dificuldade</legend>
         <div class="difficulty">
@@ -112,10 +112,10 @@
     <form id="online-form" class="prisma-step">
       <div id="code-field">
         <label class="fld" for="join-code">Código da sala</label>
-        <input id="join-code" maxlength="13" placeholder="velha-xxxxxxx" autocomplete="off" autocapitalize="none" spellcheck="false">
+        <input id="join-code" maxlength="13" placeholder="velha-xxxxxxx" autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="text" autocorrect="off">
       </div>
       <label class="fld" for="player-name">Seu nome</label>
-      <input id="player-name" maxlength="20" autocomplete="nickname" placeholder="Como quer ser chamado(a)?">
+      <input id="player-name" maxlength="20" autocomplete="nickname" placeholder="Como quer ser chamado(a)?" inputmode="text" autocorrect="off" spellcheck="false" enterkeyhint="go">
       <fieldset id="host-symbol"><legend>Seu símbolo</legend>
         <div class="symbol-options">
           <label><input type="radio" name="host-symbol" value="X" checked> X</label>

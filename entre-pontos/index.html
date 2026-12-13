@@ -230,11 +230,11 @@ html{overflow-x:clip}
   <div id="names-grid">
     <div>
       <label class="fld" for="n1" id="n1-label"><span class="dot-tag" style="background:var(--p1)"></span>Seu nome</label>
-      <input id="n1" autocomplete="nickname" placeholder="Como quer ser chamado(a)?" maxlength="14">
+      <input id="n1" autocomplete="nickname" placeholder="Como quer ser chamado(a)?" maxlength="14" inputmode="text" autocorrect="off" spellcheck="false" enterkeyhint="done">
     </div>
     <div id="n2-wrap" class="hide">
       <label class="fld" for="n2"><span class="dot-tag" style="background:var(--p2)"></span>Jogador 2</label>
-      <input id="n2" autocomplete="nickname" placeholder="Nome do jogador 2" maxlength="14">
+      <input id="n2" autocomplete="nickname" placeholder="Nome do jogador 2" maxlength="14" inputmode="text" autocorrect="off" spellcheck="false" enterkeyhint="done">
     </div>
   </div>
 
@@ -279,7 +279,7 @@ html{overflow-x:clip}
 
   </details>
 
-  <button id="start-btn" class="full">Criar sala</button>
+  <button id="start-btn" class="full" type="button">Criar sala</button>
   <p class="hint" id="setup-feedback" role="status"></p>
 </section>
 
@@ -315,10 +315,10 @@ html{overflow-x:clip}
 
   <div id="invite-code-wrap" class="hide">
     <label class="fld" for="invite-code">Código da sala</label>
-    <input id="invite-code" placeholder="pontinhos-xxxxxxx" maxlength="24" autocomplete="off" autocapitalize="none" spellcheck="false">
+    <input id="invite-code" placeholder="pontinhos-xxxxxxx" maxlength="24" autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="text" autocorrect="off" enterkeyhint="next">
   </div>
   <label class="fld" for="invite-name">Seu nome</label>
-  <input id="invite-name" autocomplete="nickname" placeholder="Como quer ser chamado(a)?" maxlength="14">
+  <input id="invite-name" autocomplete="nickname" placeholder="Como quer ser chamado(a)?" maxlength="14" inputmode="text" autocorrect="off" spellcheck="false" enterkeyhint="go">
 
   <button id="join-btn" class="full" type="button">Entrar na sala</button>
   <div class="st" id="invite-status" role="status" aria-live="polite"></div>

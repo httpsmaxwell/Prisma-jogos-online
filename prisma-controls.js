@@ -18,12 +18,27 @@
     const sheet = document.createElement('link');sheet.rel='stylesheet';sheet.href=new URL('./prisma-controls.css',script.src).href;document.head.append(sheet);
   }
   const api = window.PrismaControls = {saveSound};
-  function init() {
-    // Um erro de formulário nunca fica escondido em opções recolhidas.
+  function watchFormControls() {
     document.addEventListener('invalid', event => {
-      let panel = event.target.closest?.('details.prisma-settings-details');
+      const field = event.target;
+      if (field.matches?.('input,select,textarea') && field.closest('.prisma-pregame')) field.setAttribute('aria-invalid','true');
+      let panel = field.closest?.('details.prisma-settings-details');
       while (panel) { panel.open = true; panel = panel.parentElement?.closest('details.prisma-settings-details'); }
     }, true);
+    document.addEventListener('input', event => {
+      const field = event.target;
+      if (field.closest?.('.prisma-pregame') && field.getAttribute?.('aria-invalid') === 'true' && field.validity?.valid) field.removeAttribute('aria-invalid');
+    }, true);
+    for (const panel of document.querySelectorAll('.prisma-pregame')) {
+      const choices = panel.querySelectorAll?.('.seg button,.seg-lvl button,.difficulty button,.seg2 button') || [];
+      for (const button of choices) {
+        const sync = () => button.setAttribute('aria-pressed',String(button.classList.contains('active')));
+        sync();new MutationObserver(sync).observe(button,{attributes:true,attributeFilter:['class']});
+      }
+    }
+  }
+  function init() {
+    watchFormControls();
     const source = document.querySelector('#sound,#sound-btn,#snd-btn,button.sound');
     const originals = [...document.querySelectorAll('.theme-toggle,#theme-btn,#theme-top-btn')];
     const destinations = new Set();
