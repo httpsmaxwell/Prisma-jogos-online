@@ -94,6 +94,10 @@
       <p id="round-number"></p>
       <strong id="direction"></strong>
       <p id="errors"></p>
+      <p class="mind-lives" id="life-status" hidden>
+        <span class="mind-life-dots" id="life-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span id="lives" role="status"></span>
+      </p>
     </div>
     <ul id="partner-hands" class="partner-hands" aria-label="Mãos dos outros jogadores"></ul>
     <section class="play-area" aria-label="Mesa">
@@ -119,8 +123,18 @@
       <p id="move-status" role="status"></p>
       <button id="round-next" class="full" type="button" hidden>Próxima rodada</button>
     </section>
+    <div class="mind-assist" id="assist-panel" hidden>
+      <div>
+        <strong>Ajuda da equipe</strong>
+        <p id="assist-status" role="status"></p>
+      </div>
+      <button class="sec" id="assist" type="button" aria-describedby="assist-status">Solicitar ajuda</button>
+    </div>
     <section class="hand-area" aria-labelledby="hand-title">
-      <h2 id="hand-title">Sua mão</h2>
+      <div class="mind-hand-heading">
+        <h2 id="hand-title">Sua mão</h2>
+        <p id="hand-count" aria-hidden="true"></p>
+      </div>
       <div id="hand"></div>
       <p id="actions-status"></p>
     </section>
@@ -135,7 +149,9 @@
   <h2 id="help-title">Como jogar</h2>
   <ol>
     <li>Joguem sem revelar suas cartas ou combinar a ordem. Qualquer pessoa pode baixar uma carta a qualquer momento.</li>
-    <li><strong>Clássico e Difícil.</strong> Baixem sempre a menor carta da equipe. No Difícil, um erro encerra a partida.</li>
+    <li><strong>Clássico.</strong> Baixem sempre a menor carta da equipe. Cada erro custa uma vida do grupo.</li>
+    <li><strong>Ajuda da equipe.</strong> No Clássico, todos precisam aprovar para retirar a menor carta que ainda está nas mãos sem perder vida. A ajuda vale uma vez por partida.</li>
+    <li><strong>Difícil.</strong> Joguem em ordem crescente. Um erro encerra a partida.</li>
     <li><strong>Rápido.</strong> Na ordem crescente, baixem a menor carta da equipe. Na decrescente, baixem a maior.</li>
     <li><strong>Desafio.</strong> As cartas ímpares vão para a pilha crescente e as pares para a decrescente. Cada pilha tem sua própria ordem.</li>
     <li><strong>Às cegas.</strong> As cartas ficam viradas. Quando todas forem baixadas, a equipe vê a sequência e confere a ordem.</li>

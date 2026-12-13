@@ -258,3 +258,82 @@ for(const size of [2,3,4])for(const mode of ['duel','blind'])for(const throughPa
     }
   });
 }
+
+for(const size of [2,3,4])for(const throughParty of [false,true]){
+  test(`The Mind ajuda e vidas, ${size} participantes, ${throughParty?'Turma':'convite direto'}`,async()=>{
+    const f=fixture();
+    const mode='classic';
+    const users=ids.slice(0,size);
+    let child='mind-abc1234';
+    const call=async(actor,action,command)=>{
+      const request=new Request('https://local/functions/v1/the-mind',{
+        method:'POST',
+        headers:{Authorization:'Bearer '+actor},
+        body:JSON.stringify({action,code:child,command,requestId:crypto.randomUUID()}),
+      });
+      const response=await handleMindRequest(request,{
+        url:'https://mock.local',serviceKey:'sb_secret_test',fetch:f.fetcher,now:()=>1000,
+      });
+      return {status:response.status,body:await response.json()};
+    };
+    if(throughParty){
+      await ready(f);
+      for(const id of users.slice(2))assert.equal((await f.call(id,'join')).status,200);
+      const opened=await f.call(users[0],'command',{type:'launch',game:'the-mind'});
+      assert.equal(opened.status,200);
+      child=opened.body.view.current.code;
+    }else{
+      assert.equal((await call(users[0],'create')).status,200);
+      for(const user of users.slice(1))assert.equal((await call(user,'join')).status,200);
+    }
+    const view=id=>f.views.get(child+':'+id).view;
+    const command=(id,type,extra={})=>call(id,'command',{type,round:view(id).round,revision:view(id).revision,...extra});
+    assert.equal((await command(users[1],'start',{mode})).status,409);
+    assert.equal((await command(users[0],'start',{mode})).status,200);
+    for(const user of users){
+      assert.equal(view(user).mode,mode);
+      assert.deepEqual(view(user).cardCounts,users.map(id=>mode==='blind'&&id!==user?null:2));
+      assert(!Object.hasOwn(view(user),'hands'));
+    }
+
+
+    const original=users.flatMap(id=>view(id).hand.map(card=>({id,card}))).sort((a,b)=>a.card-b.card);
+    const firstRevision=view(users[0]).revision;
+    const matchId=view(users[0]).matchId;
+    assert.equal((await command(users[0],'assist',{matchId:'old-match'})).status,409);
+    assert.equal((await command(users[0],'assist',{matchId})).status,200);
+    assert.equal((await command(users[0],'assist',{matchId})).status,409);
+    const resumed=await call(users[0],'join');
+    assert.deepEqual(resumed.body.view.assist.votes,[users[0]]);
+    assert.deepEqual(resumed.body.view.assist.discarded,[]);
+    for(const [index,id] of users.slice(1).entries()){
+      assert.equal((await command(id,'assist',{matchId,revision:firstRevision})).status,200);
+      if(index+2<size)assert.deepEqual(view(id).assist.discarded,[]);
+    }
+    const [lowest,...remaining]=original;
+    for(const id of users){
+      assert.deepEqual(view(id).assist.discarded,[lowest.card]);
+      assert.deepEqual(view(id).hand,remaining.filter(item=>item.id===id).map(item=>item.card));
+      assert.equal(view(id).lives,3);
+    }
+    assert.equal((await command(users[0],'assist',{matchId})).status,409);
+    const wrong=remaining.pop();
+    assert.equal((await command(wrong.id,'play',{card:wrong.card})).status,200);
+    assert.equal(view(users[0]).lives,2);
+    for(const move of remaining)assert.equal((await command(move.id,'play',{card:move.card})).status,200);
+    assert.equal(view(users[0]).round,2);
+    assert.deepEqual(view(users[0]).assist.discarded,[lowest.card]);
+    for(const expected of [1,0]){
+      const wrong=users.flatMap(id=>view(id).hand.map(card=>({id,card}))).sort((a,b)=>b.card-a.card)[0];
+      assert.equal((await command(wrong.id,'play',{card:wrong.card})).status,200);
+      assert.equal(view(users[0]).lives,expected);
+    }
+    assert.equal(view(users[0]).outcome,'loss');
+    if(throughParty){
+      const returned=await f.call(users[0],'command',{type:'return'});
+      assert.equal(returned.status,200);
+      assert.equal(returned.body.view.code,code);
+      assert.equal(returned.body.view.players.length,size);
+    }
+  });
+}

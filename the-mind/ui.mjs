@@ -7,7 +7,7 @@ const screens = ['menu', 'setup', 'join', 'lobby', 'game'];
 const get = id => document.getElementById(id);
 const applyLobbyColor = createLobbyPlayerColors();
 const modeHints = {
-  classic: 'Uma pilha em ordem crescente. A equipe pode cometer até dois erros.',
+  classic: 'Uma pilha em ordem crescente, três vidas e uma ajuda da equipe.',
   hard: 'Uma pilha em ordem crescente. O primeiro erro encerra a partida.',
   quick: 'Uma pilha. A ordem muda a cada rodada.',
   duel: 'Duas pilhas. Ímpares em ordem crescente e pares em ordem decrescente.',
@@ -32,6 +32,7 @@ let generation = 0;
 let shownResult = null;
 let rosterKey = '';
 let handsKey = '';
+let dealKey = '';
 
 function show(next) {
   if (screen === next) return;
@@ -116,6 +117,7 @@ function closeSession({leave = false} = {}) {
   shownResult = null;
   rosterKey = '';
   handsKey = '';
+  dealKey = '';
   get('mode').value = 'classic';
   get('mode-settings').open = false;
   for (const id of ['exit-dialog', 'result-dialog']) {
@@ -144,15 +146,17 @@ function command(type, data = {}) {
   render();
 }
 
-function renderHand(cards, disabled, mode) {
+function renderHand(cards, disabled, mode, newDeal) {
   const hand = get('hand');
   const previous = Array.from(hand.children);
-  if (hand.dataset.mode !== mode || previous.length !== cards.length || previous.some((button, i) => Number(button.value) !== cards[i])) {
+  text('hand-count', cards.length === 1 ? '1 carta' : cards.length + ' cartas');
+  if (newDeal || hand.dataset.mode !== mode || previous.length !== cards.length || previous.some((button, i) => Number(button.value) !== cards[i])) {
     hand.dataset.mode = mode;
     const focused = document.activeElement;
     const oldIndex = previous.indexOf(focused);
     const buttons = cards.map(card => {
-      const button = previous.find(item => Number(item.value) === card) || document.createElement('button');
+      const reused = !newDeal && previous.find(item => Number(item.value) === card);
+      const button = reused || document.createElement('button');
       button.type = 'button';
       button.value = String(card);
       button.dataset.rank = String(card);
@@ -167,6 +171,12 @@ function renderHand(cards, disabled, mode) {
       return button;
     });
     hand.replaceChildren(...buttons);
+    if (newDeal && matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+      buttons.forEach((button, index) => {
+        button.animate([{transform: 'translateY(-7px) scale(.95)'}, {transform: 'none'}],
+          {duration: 185, delay: index * 32, easing: 'ease-out', fill: 'backwards'});
+      });
+    }
     if (oldIndex >= 0) {
       const next = buttons.includes(focused) ? focused : buttons[Math.min(oldIndex, buttons.length - 1)];
       next?.focus({preventScroll: true});
@@ -195,9 +205,20 @@ function renderPartners(players) {
 
 function renderRank(id, play) {
   const card = get(id);
-  text(id, play ? String(play.card) : '—');
-  if (play) card.dataset.rank = String(play.card);
-  else delete card.dataset.rank;
+  const next = play ? String(play.card) : '';
+  if ((card.dataset.rank || '') === next) return;
+  text(id, next || '—');
+  delete card.dataset.land;
+  if (play) {
+    card.dataset.rank = next;
+    card.dataset.land = play.correct ? 'correct' : 'error';
+    if (matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+      card.animate([{transform: 'translateY(-4px) scale(.96)'}, {transform: 'none'}],
+        {duration: 170, easing: 'ease-out'});
+    }
+  } else {
+    delete card.dataset.rank;
+  }
 }
 
 function renderReveal(id, cards) {
@@ -242,7 +263,33 @@ function renderTable(mode, direction) {
     renderRank('last-card', last);
   }
   const player = last?.seat === view.seat ? 'Você' : view.players[last?.seat]?.name || 'Seu colega';
-  text('move-status', last ? player + ' jogou ' + last.card + (last.correct ? ' na ordem.' : ' fora da ordem.') : '');
+  text('move-status', last ? player + ' jogou ' + last.card + (last.correct ? ' na ordem.'
+    : Number.isInteger(view.lives) ? ' fora da ordem. A equipe perdeu uma vida.' : ' fora da ordem.') : '');
+}
+
+function renderResources(unavailable) {
+  const lives = Number.isInteger(view.lives) ? view.lives : null;
+  get('life-status').hidden = lives === null;
+  get('errors').hidden = lives !== null;
+  if (lives === null) text('errors', 'Erros ' + view.mistakes + ' de ' + view.maxMistakes);
+  else {
+    text('lives', 'Vidas ' + lives + ' de ' + view.maxMistakes);
+    for (const [index, dot] of Array.from(get('life-dots').children).entries()) {
+      dot.dataset.filled = String(index < lives);
+    }
+  }
+
+  const assist = view.assist;
+  get('assist-panel').hidden = !assist;
+  if (!assist) return;
+  const votes = assist.votes.length;
+  const approved = assist.votes.includes(identity.id);
+  const button = get('assist');
+  const discarded = assist.discarded.at(-1);
+  text('assist', assist.used ? 'Ajuda usada' : approved ? 'Você aprovou' : votes ? 'Aprovar ajuda' : 'Solicitar ajuda');
+  button.disabled = unavailable || !assist.available || approved;
+  text('assist-status', assist.used ? (discarded == null ? 'Ajuda usada.' : 'Ajuda usada. Carta ' + discarded + ' retirada.')
+    : votes ? votes + ' de ' + view.players.length + ' aprovaram.' : 'Todos aprovam para retirar a menor carta.');
 }
 
 function renderResult() {
@@ -262,6 +309,7 @@ function renderResult() {
   text('result-text', view.outcome === 'win'
     ? 'A equipe completou as seis rodadas.'
     : left ? 'A partida terminou após a saída de um jogador.'
+    : view.lives === 0 ? 'A equipe ficou sem vidas na rodada ' + view.round + '.'
     : 'A equipe atingiu o limite de erros na rodada ' + view.round + '.');
   const cards = revealedCards(view.mode);
   get('result-reveal-summary').hidden = !cards.length;
@@ -290,7 +338,7 @@ function render() {
   const unavailable = !connected || paused || partnerAway || finished || Boolean(pending);
   const direction = view.direction === 'desc' ? 'Decrescente' : 'Crescente';
   text('round-number', 'Rodada ' + view.round + ' de ' + view.totalRounds);
-  text('errors', 'Erros ' + view.mistakes + ' de ' + view.maxMistakes);
+  renderResources(unavailable);
   const players = view.players.map((player, seat) => ({
     player,
     count: mode === 'blind' && !review ? null : view.cardCounts?.[seat] ?? view.partnerCount ?? 0,
@@ -299,11 +347,14 @@ function render() {
   renderTable(mode, direction);
   get('round-next').hidden = !review || !leader || finished;
   get('round-next').disabled = unavailable;
-  renderHand(view.hand || [], unavailable || review, mode);
+  const nextDeal = view.matchId + ':' + view.round;
+  renderHand(view.hand || [], unavailable || review, mode, dealKey !== nextDeal);
+  dealKey = nextDeal;
   text('actions-status', finished ? 'Partida encerrada.'
     : !connected ? 'Reconectando… Sua sala continua salva.'
     : paused || partnerAway ? 'Aguarde a equipe se reconectar.'
     : pending?.type === 'next' ? 'Preparando a próxima rodada…'
+    : pending?.type === 'assist' ? 'Enviando sua aprovação…'
     : pending ? 'Enviando a jogada…'
     : review ? leader ? 'Confira a sequência antes de avançar.' : 'Aguarde o líder avançar.'
     : (view.hand || []).length === 0 ? 'Sua mão está vazia. Aguarde o restante da equipe.'
@@ -356,6 +407,7 @@ function openTable(options) {
       if (pending?.type === 'message' && value.ready?.includes(identity?.id)) pending = null;
       if (pending?.type === 'play' && (value.outcome || value.round !== pending.round || !value.hand?.includes(pending.card))) pending = null;
       if (pending?.type === 'next' && (value.outcome || !value.review || value.round !== pending.round)) pending = null;
+      if (pending?.type === 'assist' && (value.outcome || value.round !== pending.round || value.assist?.used || value.assist?.votes.includes(identity?.id))) pending = null;
       if (pending?.matchId && value.matchId !== pending.matchId) pending = null;
       view = value;
       render();
@@ -454,6 +506,9 @@ get('setup-mode').onchange = showSetupHint;
 showSetupHint();
 get('mode').onchange = () => text('mode-hint', modeHints[get('mode').value]);
 get('start').onclick = () => { if (!get('start').disabled) command('start', {mode: get('mode').value}); };
+get('assist').onclick = () => {
+  if (!get('assist').disabled) command('assist', {round: view.round, matchId: view.matchId});
+};
 get('round-next').onclick = () => { if (!get('round-next').disabled) command('next', {round: view.round}); };
 get('hand').onclick = event => {
   const card = event.target.closest('button');

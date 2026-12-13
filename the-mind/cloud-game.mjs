@@ -40,6 +40,7 @@ function startMindMatch(state, mode) {
     mistakes: 0,
     outcome: null,
     lastPlay: null,
+    ...(mode === 'classic' ? { assist: {votes: [], used: false, discarded: []} } : {}),
     ...(mode === 'duel' ? { piles: emptyPiles() } : {}),
     ...(mode === 'blind' ? { blindPlays: [], revealCorrect: null } : {}),
   };
@@ -48,6 +49,7 @@ function startMindMatch(state, mode) {
 function advanceRound(state) {
   const data = state.data;
   data.round++;
+  if (data.assist && !data.assist.used) data.assist.votes = [];
   data.hands = deal(data.round, state.players.length, data.mode);
   if (data.mode === 'duel') data.piles = emptyPiles();
   if (data.mode === 'blind') {
@@ -69,12 +71,42 @@ function playBlind(data, hand, index) {
   else if (data.round === TOTAL_ROUNDS) data.outcome = 'win';
 }
 
+function completeRound(state) {
+  if (state.data.hands.some(hand => hand.length > 0)) return;
+  if (state.data.round === TOTAL_ROUNDS) state.data.outcome = 'win';
+  else advanceRound(state);
+}
+
+function approveAssist(state, seat, matchId) {
+  const {data, players} = state;
+  const assist = data.assist;
+  if (matchId !== data.matchId || !assist || assist.used)
+    throw new Error('A ajuda em grupo está indisponível.');
+  const id = players[seat].id;
+  if (assist.votes.includes(id)) throw new Error('Seu voto já foi confirmado.');
+  assist.votes.push(id);
+  if (assist.votes.length !== players.length) return;
+
+  const lowest = Math.min(...data.hands.flat());
+  const hand = data.hands.find(cards => cards[0] === lowest);
+  hand.shift();
+  assist.discarded = [lowest];
+  assist.used = true;
+  completeRound(state);
+}
+
 export const mindAdapter = {
   game: 'the-mind',
   prefix: 'mind',
   maxPlayers: MAX_PLAYERS,
   capacity: state => state.data.settings?.capacity ?? MAX_PLAYERS,
-  fields: { start: ['mode'], play: ['card'], next: [], rematch: [] },
+  fields: { start: ['mode'], play: ['card'], next: [], assist: ['matchId'], rematch: [] },
+  acceptPreviousRevision(state, seat, command) {
+    // Votes commute and reveal no private information before everyone approves.
+    return command.type === 'assist' && Number.isInteger(command.revision)
+      && command.revision >= 0 && command.revision < state.revision
+      && command.matchId === state.data.matchId && command.round === state.data.round;
+  },
   create: config => ({
     settings: {
       mode: MODES.includes(config?.mode) ? config.mode : 'classic',
@@ -113,12 +145,17 @@ export const mindAdapter = {
       startMindMatch(state, mode);
       return;
     }
-    if (!['play', 'next'].includes(command.type) || state.phase !== 'game' || data.outcome)
+    if (!['play', 'next', 'assist'].includes(command.type) || state.phase !== 'game' || data.outcome)
       throw new Error('Esta partida não aceita jogadas agora.');
     if (state.players.some(player => !player.online || player.left))
       throw new Error('Aguarde a volta do grupo para jogar.');
     if (command.round !== data.round)
       throw new Error('A rodada mudou. Aguarde a atualização da partida.');
+
+    if (command.type === 'assist') {
+      approveAssist(state, seat, command.matchId);
+      return;
+    }
 
     if (command.type === 'next') {
       if (mode !== 'blind' || data.revealCorrect === null)
@@ -148,15 +185,8 @@ export const mindAdapter = {
     if (mode === 'duel') data.piles[direction] = data.lastPlay;
     if (!correct) data.mistakes++;
 
-    if (data.mistakes >= errorLimit(mode)) {
-      data.outcome = 'loss';
-    } else if (data.hands.every(cards => cards.length === 0)) {
-      if (data.round === TOTAL_ROUNDS) {
-        data.outcome = 'win';
-      } else {
-        advanceRound(state);
-      }
-    }
+    if (data.mistakes >= errorLimit(mode)) data.outcome = 'loss';
+    else completeRound(state);
   },
   over: state => ['win', 'loss'].includes(state.data.outcome),
   round: state => state.data.matchId,
@@ -179,6 +209,13 @@ export const mindAdapter = {
       partnerCount: cardCounts.reduce((total, count) => total + count, 0) - cardCounts[seat],
       mistakes: data.mistakes,
       maxMistakes: errorLimit(mode),
+      lives: mode === 'classic' ? Math.max(0, MAX_MISTAKES - data.mistakes) : null,
+      assist: data.assist ? {
+        available: !data.assist.used && !data.outcome,
+        votes: [...data.assist.votes],
+        used: data.assist.used,
+        discarded: [...data.assist.discarded],
+      } : null,
       outcome: data.outcome,
       lastPlay: data.lastPlay ? { ...data.lastPlay } : null,
       piles: data.piles ? structuredClone(data.piles) : emptyPiles(),
