@@ -4,6 +4,8 @@
 <link rel='manifest' href='/prisma.webmanifest'>
 <meta charset="utf-8">
   <script src="../prisma-controls.js"></script>
+<script src="../prisma-dialogs.js"></script>
+<script src="../prisma-copy.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" id="meta-theme" content="#faf8f3">
 <title>Connect Four · Prisma</title>
@@ -881,7 +883,7 @@ function connectPersistent(guest,restoring=null){
         $('lobby-status').textContent='Conexão indisponível';
         $('lobby-status').dataset.state='error';
         const retry=document.createElement('button');
-        retry.type='button';retry.className='sec';retry.textContent='Reconectar';
+        retry.type='button';retry.className='sec';retry.textContent='Tentar reconectar';
         retry.onclick=()=>{retry.disabled=true;conn?.resume();};
         $('lobby-feedback').replaceChildren(message, ' ', retry);
       }
@@ -1140,6 +1142,7 @@ $('start-btn').onclick = () => {
 /* ---------- Telas online ---------- */
 const link = () => location.origin + location.pathname + '#' + roomCode;
 async function copyInviteText(text, label) {
+  if(window.PrismaCopy)return window.PrismaCopy(text,{success:label});
   try {
     await navigator.clipboard.writeText(text);
     $('lobby-feedback').textContent=label;

@@ -1,7 +1,9 @@
 <!doctype html>
 <html lang="pt-BR"><head>
 <meta charset="utf-8">
-  <script src="../prisma-controls.js"></script><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#faf8f3" id="meta-theme">
+  <script src="../prisma-controls.js"></script>
+<script src="../prisma-dialogs.js"></script>
+<script src="../prisma-copy.js"></script><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#faf8f3" id="meta-theme">
 <title>Forca · Prisma</title>
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Prisma">
@@ -44,7 +46,7 @@
 <details class="scores"><summary>Placar da partida</summary><ul id="score-list" class="roster"></ul></details></section>
 <p id="connection-status" class="connection-status" role="status"></p><p id="notice" class="notice hide" role="status"></p><button class="sec full hide" id="retry" type="button">Tentar reconectar</button><footer>Developed by Max</footer>
 </main>
-<dialog id="result-dialog" aria-labelledby="result-title"><h2 id="result-title">Resultado</h2><p id="result-word" class="result-word"></p><p id="result-description" class="muted"></p><ol id="ranking" class="ranking"></ol><button class="full" id="next" type="button">Próxima palavra</button><p id="next-hint" class="hint"></p><div class="stack"><button id="see-word" class="sec" type="button">Ver palavra</button><button class="sec leave" type="button">Sair da partida</button></div></dialog><button class="sec hide result-reopen" id="reopen-result" type="button">Ver resultado</button>
-<dialog id="exit-dialog"><h2>Sair da partida?</h2><p id="exit-description">Esta partida será encerrada.</p><div class="stack"><button id="confirm-exit" type="button">Sair</button><button id="cancel-exit" class="sec" type="button">Continuar jogando</button></div></dialog>
+<dialog id="result-dialog" class="prisma-dialog" aria-labelledby="result-title"><h2 id="result-title">Resultado</h2><p id="result-word" class="result-word"></p><p id="result-description" class="muted"></p><ol id="ranking" class="ranking"></ol><div class="prisma-dialog-actions"><button class="full" id="next" type="button">Próxima palavra</button><p id="next-hint" class="hint"></p><button id="see-word" class="sec" type="button">Ver palavra</button><button class="sec leave" type="button">Sair da partida</button></div></dialog><button class="sec hide result-reopen prisma-result-reopen" id="reopen-result" type="button">Ver resultado</button>
+<dialog id="exit-dialog" class="prisma-dialog" aria-labelledby="exit-title"><h2 id="exit-title">Sair da partida?</h2><p id="exit-description">Esta partida será encerrada.</p><div class="prisma-dialog-actions"><button id="cancel-exit" class="full" type="button">Continuar jogando</button><button id="confirm-exit" class="sec full" type="button">Sair da partida</button></div></dialog>
 <script src="../prisma-tutorial.js" defer></script><script src="../prisma-qr.js" defer></script>
 </body></html>

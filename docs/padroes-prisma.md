@@ -34,6 +34,13 @@ Stop oferece apenas Online; Forca oferece Online, Solo e 2 jogadores. O catálog
 
 Auditoria por jogo e comparação antes/depois em [auditoria das telas antes da partida](auditoria-pre-partida.md).
 
+## Telas recorrentes
+
+- Resultados, confirmações e QR usam o contrato de prisma-dialogs.css/js: largura até460px, borda/fundo dos temas, ações com alvo44px e foco visível. Privacidade opaca e bloqueio de Escape da pausa não fazem parte desse contrato.
+- Confirmar saída prioriza Continuar jogando; ação secundária Sair da partida. Consequências específicas da Turma continuam explícitas. Resultado mantém informação antes das ações; não substituir próxima rodada por revanche.
+- PrismaCopy centraliza confirmação acessível e alternativa selecionável quando a cópia automática falha, mantendo rótulos dos botões. QR continua na implementação existente.
+- Comparação por jogo em [auditoria das telas recorrentes](auditoria-telas-recorrentes.md).
+
 ## Controles e acessibilidade
 
 - Carregar `prisma-controls.js` de forma síncrona no cabeçalho, antes dos motores: migra a preferência de áudio do jogo para `prisma_sound` e mantém compatibilidade com suas chaves anteriores. Tema continua em `prisma_theme`. Ambos sincronizam entre telas, abas e retorno do histórico.

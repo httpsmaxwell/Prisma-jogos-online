@@ -34,11 +34,11 @@
     panel=document.createElement('dialog');panel.className='pm-dialog';panel.setAttribute('aria-labelledby','pm-result-title');
     title=document.createElement('h2');title.id='pm-result-title';
     notice=document.createElement('p');notice.className='pm-notice';notice.setAttribute('role','status');
-    const back=document.createElement('button');back.type='button';back.className='ghost pm-board';back.textContent='Ver tabuleiro';back.onclick=()=>panel.close();
+    const back=document.createElement('button');back.type='button';back.className='ghost pm-board';back.textContent='Ver partida';back.onclick=()=>panel.close();
     exitOnly=document.createElement('button');exitOnly.type='button';exitOnly.className='sec';exitOnly.textContent='Sair da partida';exitOnly.hidden=true;exitOnly.onclick=()=>{const target=endNode?.querySelector('.back-menu,#menu-btn,#back-home-btn')||document.querySelector('#exit-game,#exit-btn');panel.close();if(target){target.dataset.confirm='1';target.click();}};
     panel.append(title,notice,exitOnly,back);document.body.append(panel);
-    reopen=document.createElement('button');reopen.type='button';reopen.className='ghost pm-reopen';reopen.textContent='Resultado e revanche';reopen.hidden=true;reopen.onclick=()=>{reopen.hidden=true;panel.showModal();};
-    panel.addEventListener('close',()=>{reopen.hidden=!(current&&(current.over||current.lost)&&active(current));});
+    reopen=document.createElement('button');reopen.type='button';reopen.className='ghost pm-reopen';reopen.textContent='Ver resultado';reopen.hidden=true;reopen.onclick=()=>{reopen.hidden=true;panel.showModal();};
+    panel.addEventListener('close',()=>{reopen.hidden=!(current&&(current.over||current.lost)&&active(current));if(!reopen.hidden)reopen.focus();});
   }
   function active(config){const node=document.getElementById(config.message);return node&&!node.closest('.hide,[hidden]');}
   window.PrismaMatch={
@@ -58,7 +58,7 @@
       const transientLoss = config.lost && !config.over && window.PrismaParty?.persistent && window.PrismaParty.presenceState !== 'left';
       if(!config.over&&(!config.lost||transientLoss))reopen.hidden=true;
       const end=document.getElementById(config.end);
-      if(end&&end!==endNode){endNode=end;const exit=end.querySelector('.back-menu,#menu-btn,#back-home-btn');if(exit)exit.textContent='Sair da partida';panel.insertBefore(end,notice);}
+      if(end&&end!==endNode){endNode=end;const exit=end.querySelector('.back-menu,#menu-btn,#back-home-btn');if(exit)exit.textContent='Sair da partida';panel.insertBefore(end,exitOnly);}
       exitOnly.hidden=!(config.lost&&!config.over);
       window.PrismaParty?.update(config,panel);
       if(config.over&&!ended){elapsed=Math.max(0,clock()-started);ended=true;}
@@ -83,12 +83,12 @@
     if(isExit||exit.closest('.end'))cancelEnding();
     if(isExit&&current&&!current.over&&!current.lost&&active(current)){
       event.preventDefault();event.stopImmediatePropagation();
-      const confirm=document.createElement('dialog');confirm.className='pm-dialog';
-      const heading=document.createElement('h2');heading.textContent='Sair da partida?';
-      const explanation=document.createElement('p');explanation.textContent=current.online?'A partida será encerrada para todos os jogadores.':'Esta partida será encerrada.';
-      const stay=document.createElement('button');stay.type='button';stay.className='sec';stay.textContent='Continuar jogando';stay.onclick=()=>confirm.close();
-      const leave=document.createElement('button');leave.type='button';leave.textContent='Sair da partida';leave.onclick=()=>{confirm.close();allowingExit=true;exit.dataset.confirm='1';try{exit.click();}finally{allowingExit=false;}};
-      confirm.append(heading,explanation,stay,leave);confirm.addEventListener('close',()=>confirm.remove(),{once:true});document.body.append(confirm);confirm.showModal();
+      const confirm=document.createElement('dialog');confirm.className='pm-dialog';confirm.setAttribute('aria-labelledby','pm-exit-title');confirm.setAttribute('aria-describedby','pm-exit-description');
+      const heading=document.createElement('h2');heading.id='pm-exit-title';heading.textContent='Sair da partida?';
+      const explanation=document.createElement('p');explanation.id='pm-exit-description';explanation.textContent=current.online?'A partida será encerrada para todos os jogadores.':'Esta partida será encerrada.';
+      const stay=document.createElement('button');stay.type='button';stay.className='full';stay.textContent='Continuar jogando';stay.onclick=()=>confirm.close();
+      const leave=document.createElement('button');leave.type='button';leave.className='sec full';leave.textContent='Sair da partida';leave.onclick=()=>{confirm.close();allowingExit=true;exit.dataset.confirm='1';try{exit.click();}finally{allowingExit=false;}};
+      confirm.append(heading,explanation,stay,leave);confirm.addEventListener('close',()=>{confirm.remove();if(exit.isConnected)exit.focus();},{once:true});document.body.append(confirm);confirm.showModal();stay.focus();
     }else if(panel?.open&&(exit.closest('.end')||isExit)&&!replay){setTimeout(()=>{if(panel.open)panel.close();},0);}
   },true);
 })();

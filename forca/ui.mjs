@@ -169,6 +169,7 @@ function closeSession(leave=true){
 }
 function exit(){closeSession();show('menu');}
 async function copy(value, success='Link copiado!'){
+  if(window.PrismaCopy)return window.PrismaCopy(value,{success});
   try{
     await navigator.clipboard.writeText(value);
     $('invite-feedback').textContent=success;

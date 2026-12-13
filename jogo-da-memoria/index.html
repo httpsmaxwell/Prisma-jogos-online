@@ -4,6 +4,8 @@
 <link rel='manifest' href='/prisma.webmanifest'>
 <meta charset="utf-8">
   <script src="../prisma-controls.js"></script>
+<script src="../prisma-dialogs.js"></script>
+<script src="../prisma-copy.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" id="meta-theme" content="#faf8f3">
 <title>Jogo da Memória · Prisma</title>
@@ -1014,6 +1016,7 @@ $('start-btn').onclick = () => {
 const link = () => location.origin + location.pathname + '#' + roomCode;
 async function copyCode() {
   if (!roomCode || $('copy-room').disabled) return;
+  if(window.PrismaCopy)return window.PrismaCopy(roomCode,{success:'Código copiado!'});
   try {
     await navigator.clipboard.writeText(roomCode);
     $('room-label').textContent = 'Copiado!';
@@ -1022,6 +1025,7 @@ async function copyCode() {
 }
 $('copy-room').onclick = copyCode;
 async function copyInviteLink(url = link()) {
+  if(window.PrismaCopy)return window.PrismaCopy(url);
   try {
     await navigator.clipboard.writeText(url);
     $('copy-link').textContent = 'Link copiado!';

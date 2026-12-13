@@ -608,12 +608,12 @@ function connectPersistent(host,saved=null) {
       status(message);$('join-button').disabled=$('create').disabled=false;
       if(mode==='online'&&!$('game').classList.contains('hide')) {
         if(!connected.connected) {lost=true;render();}
-        const retry=document.createElement('button');retry.type='button';retry.className='sec';retry.textContent='Reconectar';retry.onclick=()=>connected.resume();
+        const retry=document.createElement('button');retry.type='button';retry.className='sec';retry.textContent='Tentar reconectar';retry.onclick=()=>connected.resume();
         $('message').replaceChildren(message,' ',retry);
       } else if (host && !connected.connected && !$('invite').classList.contains('hide')) {
         setInviteActions(false,'Conexão indisponível','error');
         const retry=document.createElement('button');
-        retry.type='button';retry.className='sec';retry.textContent='Reconectar';
+        retry.type='button';retry.className='sec';retry.textContent='Tentar reconectar';
         retry.onclick=()=>{retry.disabled=true;setInviteActions(false,'Reconectando…');connected.resume();};
         $('lobby-status-join').append(' ',retry);
       }
@@ -634,6 +634,7 @@ function connectPersistent(host,saved=null) {
 
 const validRoom = value => new RegExp('^'+family+'-[a-z0-9]{7}$').test(value);
 async function copy(text, confirmation) {
+  if(window.PrismaCopy)return window.PrismaCopy(text,{success:confirmation});
   try {
     if (!navigator.clipboard?.writeText) throw new Error('Clipboard indisponível');
     await navigator.clipboard.writeText(text);

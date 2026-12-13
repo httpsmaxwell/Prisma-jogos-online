@@ -116,6 +116,7 @@ $('online-menu').onclick=()=>{mode='online';$('computer-options').classList.add(
 $('enter').onclick=()=>{const value=$('code').value.trim().toLowerCase();if(!/^uno-[a-z0-9]{7}$/.test(value)){notice('Use uno- seguido de 7 letras ou números (11 caracteres no total).',true);return;}openRoom(name('guest-name'),value,readUnoSession(value));};$('start').onclick=()=>send('start');$('draw').onclick=$('draw-pile').onclick=()=>{selected=null;send('draw');};$('pass').onclick=()=>send('pass');$('uno').onclick=()=>{if(!model||!identity)return;const {own,myTurn}=context();if(own?.count===1)send('uno');else if(own?.count===2&&myTurn){unoArmed=!unoArmed;render();}};$('catch').onclick=()=>send('catch');
 $('rematch').onclick=()=>{send('rematch');if(mode==='computer'&&engine){for(const p of model.players.filter(p=>p.id!==identity.id))engine.dispatch(p.id,{type:'rematch'});updateLocal();}};$('show-result').onclick=()=>{if(!$('result-dialog').open)$('result-dialog').showModal();};for(const id of ['leave-lobby','leave-game','leave-result'])$(id).onclick=()=>{if(model?.phase==='playing'||(mode==='online'&&model?.phase==='lobby'&&model.players.filter(player=>!player.left).length>1)){if(!$('exit-dialog').open)$('exit-dialog').showModal();return;}leave();};$('exit-confirm').onclick=()=>leave();$('exit-cancel').onclick=()=>$('exit-dialog').close();
 async function copy(value, success='Link copiado!'){
+  if(window.PrismaCopy)return window.PrismaCopy(value,{success});
   try{
     await navigator.clipboard.writeText(value);
     $('invite-feedback').textContent=success;

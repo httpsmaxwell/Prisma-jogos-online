@@ -360,7 +360,7 @@ function connectPersistent(restore=null){
       else if (!guest && !connection?.connected && !$('waiting-room').hidden) {
         setInviteActions(false,'Conexão indisponível','error');
         const retry=document.createElement('button');
-        retry.type='button';retry.className='sec';retry.textContent='Reconectar';
+        retry.type='button';retry.className='sec';retry.textContent='Tentar reconectar';
         retry.onclick=()=>{retry.disabled=true;setInviteActions(false,'Reconectando…');connection?.resume();};
         $('lobby-status-join').append(' ',retry);
       }
@@ -390,6 +390,7 @@ function receivePosition(message) {
 }
 
 async function copy(text, confirmation) {
+  if(window.PrismaCopy)return window.PrismaCopy(text,{success:confirmation});
   try { await navigator.clipboard.writeText(text); status(confirmation); }
   catch {
     const input = $('copy-fallback');

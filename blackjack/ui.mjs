@@ -530,6 +530,7 @@ function validSnapshot(snapshot) {
 }
 
 async function copy(text, label, done, original) {
+  if(window.PrismaCopy)return window.PrismaCopy(text,{success:done});
   try {
     await navigator.clipboard.writeText(text);
     label.textContent = done;

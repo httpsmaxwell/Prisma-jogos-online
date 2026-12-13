@@ -3,6 +3,8 @@
 <head>
   <meta charset="utf-8">
   <script src="../prisma-controls.js"></script>
+<script src="../prisma-dialogs.js"></script>
+<script src="../prisma-copy.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" id="meta-theme" content="#faf8f3">
   <title>Stop · Prisma</title>
@@ -126,9 +128,9 @@
   <button id="retry" class="sec full hide" type="button">Tentar reconectar</button>
   <footer>Developed by Max</footer>
 </main>
-<dialog id="result-dialog" aria-labelledby="result-title"><h2 id="result-title">Ranking final</h2><p id="winner" class="sub"></p><ol id="final-ranking" class="ranking"></ol><button id="rematch" type="button" class="full">Jogar novamente</button><p id="rematch-hint" class="hint"></p><div class="stack"><button id="see-results" class="sec" type="button">Ver respostas</button><button class="sec leave-room" type="button">Menu inicial</button><a href="../index.html" class="back">Escolher outro jogo</a></div></dialog>
-<button type="button" id="reopen-result" class="sec result-reopen hide">Ver ranking final</button>
-<dialog id="exit-dialog" aria-labelledby="exit-title"><h2 id="exit-title">Sair da sala?</h2><p>Você deixará esta partida. Se for o líder, outra pessoa assumirá a sala.</p><div class="stack"><button id="confirm-exit" type="button">Sair para o menu</button><button id="cancel-exit" class="sec" type="button">Continuar jogando</button></div></dialog>
+<dialog id="result-dialog" class="prisma-dialog" aria-labelledby="result-title"><h2 id="result-title">Ranking final</h2><p id="winner" class="sub"></p><ol id="final-ranking" class="ranking"></ol><div class="prisma-dialog-actions"><button id="rematch" type="button" class="full">Jogar novamente</button><p id="rematch-hint" class="hint"></p><button id="see-results" class="sec" type="button">Ver respostas</button><button class="sec leave-room" type="button">Sair da partida</button><a href="../index.html" class="back">Escolher outro jogo</a></div></dialog>
+<button type="button" id="reopen-result" class="sec result-reopen prisma-result-reopen hide">Ver ranking final</button>
+<dialog id="exit-dialog" class="prisma-dialog" aria-labelledby="exit-title"><h2 id="exit-title">Sair da partida?</h2><p>Você deixará esta partida. Se for o líder, outra pessoa assumirá a sala.</p><div class="prisma-dialog-actions"><button id="cancel-exit" class="full" type="button">Continuar jogando</button><button id="confirm-exit" class="sec full" type="button">Sair da partida</button></div></dialog>
 <script src="../prisma-tutorial.js" defer></script>
 <script src="../prisma-qr.js" defer></script>
 </body>

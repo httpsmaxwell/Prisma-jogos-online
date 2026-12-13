@@ -1,0 +1,20 @@
+/* Contrato visual das telas recorrentes. A passagem privada do aparelho permanece opaca. */
+html body dialog:is(.prisma-dialog,.pm-dialog,.pq-dialog,.pt-dialog){box-sizing:border-box;margin:auto;width:calc(100% - 32px);max-width:460px;max-height:90dvh;overflow:auto;padding:24px 20px;border:1px solid var(--line);border-radius:20px;background:var(--card);color:var(--fg);font:inherit;box-shadow:none}
+html body dialog:is(.prisma-dialog,.pm-dialog,.pq-dialog,.pt-dialog)::backdrop{background:#000a}
+html body dialog:is(.prisma-dialog,.pm-dialog)>h2{font-size:1.5rem;line-height:1.3;font-weight:700;letter-spacing:-.02em;text-align:center;margin:0 0 16px;overflow-wrap:anywhere}
+html body dialog:is(.prisma-dialog,.pm-dialog,.pq-dialog,.pt-dialog) :is(.hint,.muted,.pm-notice,.pq-link){font-size:.875rem;line-height:1.5}
+html body dialog:is(.prisma-dialog,.pm-dialog,.pq-dialog,.pt-dialog) :is(button,a.back){min-height:44px;border-radius:12px;font-family:inherit;font-size:.9rem;line-height:1.4}
+html body dialog:is(.prisma-dialog,.pm-dialog,.pq-dialog,.pt-dialog) :focus-visible{outline:2px solid var(--p1);outline-offset:3px}
+html body .prisma-dialog-actions{display:grid;gap:10px;margin-top:16px}
+html body .prisma-dialog-actions>:is(button,a){width:100%;margin:0;box-sizing:border-box;text-align:center}
+html body .prisma-dialog-actions>a.back{display:flex;align-items:center;justify-content:center}
+html body .prisma-result-reopen{display:block;position:static;transform:none;margin:14px auto;min-height:44px;font-size:.9rem}
+html body .prisma-result-reopen.hide,html body .prisma-result-reopen[hidden],body:has(#result-dialog[open]) .prisma-result-reopen{display:none!important}
+html body .pq-dialog .pq-code{box-sizing:border-box;width:304px;max-width:100%;min-height:0;aspect-ratio:1;margin:18px auto;padding:24px;background:#fff}
+html body .pq-code :is(img,canvas){width:100%!important;max-width:100%;height:auto!important;aspect-ratio:1;object-fit:contain}
+html body .prisma-copy-dialog input{box-sizing:border-box;width:100%;min-height:44px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--fg);font:inherit;font-size:16px;user-select:text}
+html body .prisma-copy-dialog label{display:block;margin:16px 0 6px;font-size:.875rem;color:var(--muted)}
+@media(max-width:360px){html body dialog:is(.prisma-dialog,.pm-dialog,.pq-dialog,.pt-dialog){padding:20px 16px}}
+
+html body .prisma-dialog button.full:not(.sec),html body .prisma-dialog-actions>button:not(.sec){background:var(--fg);color:var(--bg);border:1px solid var(--fg);font-weight:650}
+html body .prisma-dialog-actions>button.sec{background:var(--bg);color:var(--fg);border:1px solid var(--line)}

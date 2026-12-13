@@ -688,6 +688,7 @@ function openJoin(invite=''){
   text('join-badge','Convite: '+invite);$('join-badge').classList.toggle('hide',!invite);show('join');
 }
 async function copy(value, success='Link copiado!'){
+  if(window.PrismaCopy)return window.PrismaCopy(value,{success});
   try{
     await navigator.clipboard.writeText(value);
     $('invite-feedback').textContent=success;
