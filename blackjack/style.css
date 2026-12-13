@@ -33,7 +33,7 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(-
 .meta{flex:1;text-align:center;color:var(--muted);font-size:.82rem;font-weight:600}
 .score{grid-template-columns:1fr 1fr;gap:10px;margin:0 0 10px}
 .pl{min-width:0;padding:10px 12px;border:2px solid var(--line);border-radius:12px;background:var(--card);text-align:center;transition:.15s}
-.score .pl span{display:block;text-align:center;font-size:.88rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.score .pl span{display:block;text-align:center;font-size:.88rem;line-height:1.4;white-space:normal;overflow-wrap:anywhere}
 .score .pl b{display:block;color:inherit;font-size:1.65rem;line-height:1.15;margin-top:2px}
 .pl.p1{color:var(--p1)}.pl.p2{color:var(--p2)}
 .pl.on{border-color:currentColor;transform:translateY(-1px)}

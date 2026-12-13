@@ -50,6 +50,7 @@ Auditoria por jogo e comparação antes/depois em [auditoria das telas antes da 
 - Seleções de configuração usam estado acessível sincronizado com a seleção real, além de borda/contorno. Campos inválidos são destacados após a validação e a indicação é removida quando corrigidos, somente na pré-partida.
 - Código de sala não usa correção automática ou capitalização. Nomes usam autocomplete nickname, teclado de texto e não sofrem correção automática. Preservar limites e obrigatoriedade do jogo. Botões sem envio usam type=button; dicas de teclado correspondem ao comportamento existente.
 - Relatório em [botões e formulários no celular](auditoria-botoes-formularios.md).
+- Campos antes da partida e de cópia usam `max(1rem,16px)`, acompanhando a preferência de fonte sem reduzir abaixo de16px. Não fixar altura das respostas de texto; manter mínimo de toque e permitir crescimento. Viewports dos12jogos/Turma solicitam `interactive-widget=resizes-content` sem bloquear zoom. Tratar como solicitação ao navegador, não garantia de teclado real; não simular aprovação visual por testes de código. Achados e limites em [celular, teclado e texto ampliado](auditoria-mobile-teclado-texto.md).
 
 ## Telas recorrentes
 

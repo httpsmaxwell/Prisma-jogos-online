@@ -6,7 +6,7 @@
   <script src="../prisma-controls.js"></script>
 <script src="../prisma-dialogs.js"></script>
 <script src="../prisma-copy.js"></script>
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" id="meta-theme" content="#faf8f3">
 <title>Batalha Naval</title>
 <meta property="og:type" content="website">
@@ -160,12 +160,12 @@ button.lk:hover{color:var(--fg);text-decoration:underline}
 
 .fleet-bar{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
 .fbox{padding:10px 12px;border-radius:12px;background:var(--card);border:2px solid var(--line);text-align:center;transition:border-color .15s}
-.fbox span{display:block;font-size:.82rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fbox span{display:block;font-size:.82rem;line-height:1.4;color:var(--muted);white-space:normal;overflow-wrap:anywhere}
 .fbox b{display:block;font-size:1.35rem;line-height:1.2;margin-top:2px}
 .fbox.on{border-color:currentColor}
 .fbox.p1{color:var(--p1)}.fbox.p2{color:var(--p2)}
 
-#msg{text-align:center;height:1.5em;line-height:1.5em;margin:6px 0 8px;font-weight:700;font-size:1rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#msg{text-align:center;min-height:1.5em;line-height:1.5;margin:6px 0 8px;font-weight:700;font-size:1rem;white-space:normal;overflow-wrap:anywhere}
 
 .stage-card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px}
 .stage-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;font-size:.84rem;min-height:24px}

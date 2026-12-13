@@ -2,3 +2,7 @@ main{max-width:460px}main.playing{max-width:1080px;margin:12px 0 auto}.hide,[hid
 
 /* Nomes longos continuam legíveis no resultado em telas estreitas. */
 dialog h2{overflow-wrap:anywhere}
+
+/* O título pode quebrar sem empurrar o relógio para fora da tela. */
+.turn-banner>div{min-width:0;overflow-wrap:anywhere}
+.turn-banner>#clock{flex:none}

@@ -12,7 +12,7 @@ html body .prisma-result-reopen{display:block;position:static;transform:none;mar
 html body .prisma-result-reopen.hide,html body .prisma-result-reopen[hidden],body:has(#result-dialog[open]) .prisma-result-reopen{display:none!important}
 html body .pq-dialog .pq-code{box-sizing:border-box;width:304px;max-width:100%;min-height:0;aspect-ratio:1;margin:18px auto;padding:24px;background:#fff}
 html body .pq-code :is(img,canvas){width:100%!important;max-width:100%;height:auto!important;aspect-ratio:1;object-fit:contain}
-html body .prisma-copy-dialog input{box-sizing:border-box;width:100%;min-height:44px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--fg);font:inherit;font-size:16px;user-select:text}
+html body .prisma-copy-dialog input{box-sizing:border-box;width:100%;min-height:44px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--fg);font:inherit;font-size:max(1rem,16px);user-select:text}
 html body .prisma-copy-dialog label{display:block;margin:16px 0 6px;font-size:.875rem;color:var(--muted)}
 @media(max-width:360px){html body dialog:is(.prisma-dialog,.pm-dialog,.pq-dialog,.pt-dialog){padding:20px 16px}}
 
