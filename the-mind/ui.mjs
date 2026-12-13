@@ -1,9 +1,18 @@
 import {clearCloudSession, connectCloudTable, readCloudSession} from '../blackjack/cloud-client.mjs';
-import {connectionStatusText} from '../prisma-connection.mjs';
+import {connectionStatusText, playerPresenceLabel} from '../prisma-connection.mjs';
+import {createLobbyPlayerColors, lobbyParticipantSummary} from '../prisma-lobby-players.mjs';
 
 const prefix = 'mind';
 const screens = ['menu', 'setup', 'join', 'lobby', 'game'];
 const get = id => document.getElementById(id);
+const applyLobbyColor = createLobbyPlayerColors();
+
+function element(tag, contents = '', className = '') {
+  const node = document.createElement(tag);
+  node.textContent = contents;
+  node.className = className;
+  return node;
+}
 const validCode = code => /^mind-[a-z0-9]{7}$/.test(code);
 const inviteUrl = code => location.origin + location.pathname + '#' + code;
 
@@ -14,6 +23,8 @@ let code = '';
 let pending = null;
 let generation = 0;
 let shownResult = null;
+let rosterKey = '';
+let handsKey = '';
 
 function show(next) {
   if (screen === next) return;
@@ -48,7 +59,34 @@ function renderLobby() {
   text('room-status', ready ? 'Sala pronta' : view ? 'Conexão interrompida' : 'Conectando à sala…');
   get('room-status').dataset.state = ready ? 'ready' : view ? 'error' : 'pending';
   text('room-code', code || '—');
-  text('lobby-info', ready ? 'Envie o convite para começar quando seu amigo entrar.' : '');
+  const players = (view?.players || []).filter(player => !player.left);
+  const key = JSON.stringify([code, identity?.id, view?.leaderId, players]);
+  if (key !== rosterKey) {
+    rosterKey = key;
+    text('roster-title', players.length ? lobbyParticipantSummary(players) : 'Quem já chegou');
+    get('roster').replaceChildren(...players.map((player, index) => {
+      const row = element('li', '', 'lobby-player');
+      applyLobbyColor(row, player.id, code);
+      const avatar = element('span', String(index + 1), 'player-avatar');
+      avatar.setAttribute('aria-hidden', 'true');
+      const info = element('span', '', 'player-info');
+      info.append(
+        element('strong', player.name + (player.id === identity?.id ? ' (você)' : ''), 'player-name'),
+        element('small', player.id === view.leaderId ? 'Líder · ' + playerPresenceLabel(player) : playerPresenceLabel(player), 'player-presence'),
+      );
+      row.append(avatar, info);
+      return row;
+    }));
+  }
+  const leader = Boolean(identity && view?.leaderId === identity.id);
+  const enough = players.length >= 2;
+  const everyoneOnline = players.every(player => player.online);
+  get('start').hidden = Boolean(view) && !leader;
+  get('start').disabled = !ready || !leader || !enough || !everyoneOnline || Boolean(pending);
+  text('start-hint', !ready ? ''
+    : !enough ? 'Convide pelo menos mais uma pessoa.'
+    : !everyoneOnline ? 'Aguardando todos se conectarem.'
+    : leader ? '' : 'Aguarde o líder iniciar.');
   for (const id of ['copy-code', 'copy-link', 'share-link']) get(id).disabled = !ready;
 }
 
@@ -65,6 +103,8 @@ function closeSession({leave = false} = {}) {
   connected = false;
   code = '';
   shownResult = null;
+  rosterKey = '';
+  handsKey = '';
   for (const id of ['exit-dialog', 'result-dialog']) {
     if (get(id).open) get(id).close();
   }
@@ -101,6 +141,8 @@ function renderHand(cards, disabled) {
       const button = previous.find(item => Number(item.value) === card) || document.createElement('button');
       button.type = 'button';
       button.value = String(card);
+      button.dataset.rank = String(card);
+      button.className = 'mind-card';
       button.textContent = String(card);
       button.setAttribute('aria-label', 'Jogar carta ' + card);
       button.setAttribute('aria-describedby', 'actions-status');
@@ -117,26 +159,44 @@ function renderHand(cards, disabled) {
   }
 }
 
-function renderResult(partner) {
+function renderPartners(players) {
+  const key = JSON.stringify(players.map(({player, count}) => [player.id, player.name, player.online, player.left, count]));
+  if (key === handsKey) return;
+  handsKey = key;
+  get('partner-hands').replaceChildren(...players.map(({player, count}) => {
+    const row = element('li');
+    const stack = element('div', '', 'card-backs');
+    stack.setAttribute('aria-hidden', 'true');
+    stack.append(...Array.from({length: count}, () => element('span', '◆', 'card-back')));
+    const status = player.left ? 'Saiu da partida' : !player.online ? 'Reconectando…'
+      : count === 1 ? '1 carta' : count + ' cartas';
+    row.append(element('strong', player.name), stack, element('small', status));
+    if (!player.online && !player.left) row.setAttribute('aria-label', player.name + ', ' + count + ' cartas, reconectando');
+    return row;
+  }));
+}
+
+function renderResult() {
   const match = view.matchId;
   const accepts = view.ready || [];
   const accepted = accepts.includes(identity.id);
-  const partnerAccepted = accepts.includes(partner?.id);
-  const unavailable = !connected || Boolean(table?.pause?.active) || !partner?.online || partner.left;
-  const confirmed = accepted && partnerAccepted;
-  const status = unavailable
-    ? partner?.left ? 'Seu amigo saiu da partida.' : 'Aguarde os dois jogadores reconectarem.'
+  const confirmed = view.players.every(player => accepts.includes(player.id));
+  const left = view.outcome === 'abandoned' || view.players.some(player => player.left);
+  const unavailable = left || !connected || Boolean(table?.pause?.active) || view.players.some(player => !player.online);
+  const missing = view.players.filter(player => !accepts.includes(player.id)).length;
+  const status = left ? 'Um jogador saiu da partida.'
+    : unavailable ? 'Aguarde todos se reconectarem.'
     : pending ? 'Enviando…'
-    : accepted && !partnerAccepted ? 'Aguardando seu amigo aceitar.'
-    : partnerAccepted && !accepted ? 'Seu amigo aceitou jogar novamente.'
+    : accepted && !confirmed ? missing === 1 ? 'Falta 1 aceite.' : 'Faltam ' + missing + ' aceites.'
     : '';
   text('result-title', view.outcome === 'win' ? 'Vocês venceram!' : 'Fim da partida');
   text('result-text', view.outcome === 'win'
-    ? 'A dupla completou as seis rodadas.'
-    : 'A dupla atingiu o limite de erros na rodada ' + view.round + '.');
+    ? 'A equipe completou as seis rodadas.'
+    : left ? 'A partida terminou após a saída de um jogador.'
+    : 'A equipe atingiu o limite de erros na rodada ' + view.round + '.');
   text('rematch-status', status);
   text('rematch', confirmed ? 'Começar revanche' : 'Jogar novamente');
-  get('rematch').disabled = unavailable || Boolean(pending) || (accepted && !partnerAccepted);
+  get('rematch').disabled = unavailable || Boolean(pending) || (accepted && !confirmed);
   if (shownResult !== match && !get('exit-dialog').open && !get('help-dialog').open) {
     shownResult = match;
     if (!get('result-dialog').open) get('result-dialog').showModal();
@@ -149,9 +209,8 @@ function render() {
     return;
   }
   show('game');
-  const partner = view.players.find(player => player.id !== identity?.id);
   const paused = Boolean(table?.pause?.active || view.pause?.active);
-  const partnerAway = !partner || !partner.online || partner.left;
+  const partnerAway = view.players.some(player => !player.online || player.left);
   const finished = Boolean(view.outcome);
   const unavailable = !connected || paused || partnerAway || finished || Boolean(pending);
   const direction = view.direction === 'desc' ? 'Decrescente' : 'Crescente';
@@ -159,21 +218,23 @@ function render() {
   text('round-number', 'Rodada ' + view.round + ' de ' + view.totalRounds);
   text('direction', direction);
   text('errors', 'Erros ' + view.mistakes + ' de ' + view.maxMistakes);
-  text('partner-count', partner?.left ? 'Seu amigo saiu' : 'Cartas do seu amigo: ' + view.partnerCount);
+  const players = view.players.map((player, seat) => ({player, count: view.cardCounts?.[seat] ?? view.partnerCount ?? 0}));
+  renderPartners(players.filter(({player}) => player.id !== identity.id));
   text('last-card-label', last && last.round !== view.round ? 'Última carta da rodada anterior' : 'Última carta');
   text('last-card', last ? String(last.card) : '—');
-  const player = last?.seat === view.seat ? 'Você' : partner?.name || 'Seu amigo';
+  if (last) get('last-card').dataset.rank = String(last.card);
+  else delete get('last-card').dataset.rank;
+  const player = last?.seat === view.seat ? 'Você' : view.players[last?.seat]?.name || 'Seu colega';
   text('move-status', last ? player + ' jogou ' + last.card + (last.correct ? ' na ordem.' : ' fora da ordem.') : '');
   renderHand(view.hand || [], unavailable);
   text('actions-status', finished ? 'Partida encerrada.'
     : !connected ? 'Reconectando… Sua sala continua salva.'
-    : partner?.left ? 'Seu amigo saiu da partida.'
-    : paused || partnerAway ? 'Aguarde seu amigo voltar.'
+    : paused || partnerAway ? 'Aguarde a equipe se reconectar.'
     : pending ? 'Enviando a jogada…'
-    : (view.hand || []).length === 0 ? 'Sua mão está vazia. Aguarde seu amigo.'
-    : view.direction === 'desc' ? 'Jogue quando achar que tem a maior carta da dupla.' : 'Jogue quando achar que tem a menor carta da dupla.');
+    : (view.hand || []).length === 0 ? 'Sua mão está vazia. Aguarde o restante da equipe.'
+    : view.direction === 'desc' ? 'Jogue quando achar que tem a maior carta da equipe.' : 'Jogue quando achar que tem a menor carta da equipe.');
   get('show-result').hidden = !finished;
-  if (finished) renderResult(partner);
+  if (finished) renderResult();
   else {
     shownResult = null;
     if (get('result-dialog').open) get('result-dialog').close();
@@ -214,6 +275,7 @@ function openTable(options) {
         notice('A sala foi encerrada.');
         return;
       }
+      if (pending?.type === 'start' && value.phase !== 'lobby') pending = null;
       if (pending?.type === 'message' && value.ready?.includes(identity?.id)) pending = null;
       if (pending?.type === 'play' && (value.outcome || value.round !== pending.round || !value.hand?.includes(pending.card))) pending = null;
       if (pending?.matchId && value.matchId !== pending.matchId) pending = null;
@@ -299,7 +361,7 @@ get('exit-dialog').addEventListener('close', () => { if (view?.outcome) render()
 get('share-link').onclick = () => {
   if (!code) return;
   const url = inviteUrl(code);
-  void window.PrismaInvite.share({url, title: 'The Mind · Prisma', text: 'Vamos jogar em dupla?', copy: () => window.PrismaCopy(url)});
+  void window.PrismaInvite.share({url, title: 'The Mind · Prisma', text: 'Vamos jogar em equipe?', copy: () => window.PrismaCopy(url)});
 };
 get('copy-link').onclick = () => { if (code) void window.PrismaCopy(inviteUrl(code)); };
 get('copy-code').onclick = () => { if (code) void window.PrismaCopy(code, {success: 'Código copiado!'}); };
@@ -308,12 +370,14 @@ get('retry').onclick = () => {
   else if (attempt) openTable(attempt);
 };
 
+get('start').onclick = () => { if (!get('start').disabled) command('start'); };
 get('hand').onclick = event => {
   const card = event.target.closest('button');
   if (card && !card.disabled) command('play', {card: Number(card.value), round: view.round});
 };
 get('show-result').onclick = () => get('result-dialog').showModal();
 get('rematch').onclick = () => {
+  if (get('rematch').disabled) return;
   const ready = view.ready || [];
   if (view.players.every(player => ready.includes(player.id))) command('rematch');
   else command('message', {message: {type: 'prisma-rematch-ready', round: view.matchId}});

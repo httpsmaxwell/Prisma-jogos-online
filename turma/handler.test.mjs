@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {handlePartyRequest} from '../supabase/functions/turma/handler.mjs';
+import {handleMindRequest} from '../supabase/functions/the-mind/handler.mjs';
 import {handleNavalRequest} from '../supabase/functions/batalha-naval/handler.mjs';
 import {handleUnoRequest} from '../supabase/functions/uno/handler.mjs';
 import {createUno,restoreUno} from '../uno/game.mjs';
@@ -121,5 +122,48 @@ test('a Turma aceita as duas confirmações Naval na mesma revisão e conserva o
   assert.equal((await f.call(ids[0],'command',{type:'return'})).status,200);
   const next=await f.call(ids[0],'command',{type:'launch',game:'connect-four'});
   assert.equal(next.body.view.current.game,'connect-four');
+  assert.equal(next.body.view.code,code);
+});
+
+test('The Mind reúne quatro pessoas pelo convite da Turma, distribui mãos privadas e mantém o convite na troca',async()=>{
+  const f=fixture();
+  await ready(f);
+  for(const id of ids.slice(2))assert.equal((await f.call(id,'join')).status,200);
+  const launch=await f.call(ids[0],'command',{type:'launch',game:'the-mind'});
+  assert.equal(launch.status,200);
+  const child=launch.body.view.current.code;
+  assert.deepEqual(launch.body.view.current.participants,ids);
+  const play=async (actor,action,command=null)=>{
+    const request=new Request('https://local/functions/v1/the-mind',{
+      method:'POST',
+      headers:{Authorization:'Bearer '+actor},
+      body:JSON.stringify({action,code:child,command,requestId:crypto.randomUUID()}),
+    });
+    const response=await handleMindRequest(request,{
+      url:'https://mock.local',serviceKey:'sb_secret_test',fetch:f.fetcher,now:()=>1000,
+    });
+    return {status:response.status,body:await response.json()};
+  };
+  const initial=f.views.get(child+':'+ids[0]).view;
+  assert.equal(initial.phase,'lobby');
+  assert.equal((await play(ids[1],'command',{type:'start',revision:initial.revision})).status,409);
+  const started=await play(ids[0],'command',{type:'start',revision:initial.revision});
+  assert.equal(started.status,200);
+  const views=await Promise.all(ids.map(id=>play(id,'sync')));
+  const hands=views.map(({body})=>body.view.hand);
+  assert.equal(new Set(hands.flat()).size,8);
+  for(const {status,body:{view}} of views){
+    assert.equal(status,200);assert.deepEqual(view.cardCounts,[2,2,2,2]);
+    assert(!Object.hasOwn(view,'hands'));
+  }
+  const card=Math.min(...hands.flat());
+  const owner=hands.findIndex(hand=>hand.includes(card));
+  const moved=await play(ids[owner],'command',{type:'play',card,round:1,revision:started.body.view.revision});
+  assert.equal(moved.status,200);
+  const resumed=await play(ids[3],'join');
+  assert.equal(resumed.body.view.lastPlay.card,card);
+  assert.equal((await f.call(ids[0],'command',{type:'return'})).status,200);
+  const next=await f.call(ids[0],'command',{type:'launch',game:'uno'});
+  assert.equal(next.status,200);
   assert.equal(next.body.view.code,code);
 });

@@ -14,7 +14,7 @@ var PARTY_GAMES = Object.freeze([
   ["connect-four", "Connect Four", "connect-four", "connect", 2, "prisma_connect-four_cloud_"],
   ["xadrez", "Xadrez", "xadrez", "xadrez", 2, "prisma_xadrez_cloud_"],
   ["entre-pontos", "Entre Pontos", "entre-pontos", "pontinhos", 2, "prisma_entre-pontos_cloud_"],
-  ["the-mind", "The Mind", "the-mind", "mind", 2, "prisma_cloud_mind_"],
+  ["the-mind", "The Mind", "the-mind", "mind", 4, "prisma_cloud_mind_"],
   ["blackjack", "Blackjack (21)", "blackjack", "blackjack", 2, "prisma_cloud_blackjack_"]
 ].map(([id2, name, path, prefix, max, storageKeyPrefix]) => Object.freeze({ id: id2, name, path: path + "/index.html", prefix, min: 2, max, storageKeyPrefix })));
 var getPartyGame = (id2) => PARTY_GAMES.find((game) => game.id === id2) || null;
@@ -5422,7 +5422,10 @@ function persistentEngine(adapter) {
               p.name = String(command.name || p.name).slice(0, 20);
               return { ok: true };
             }
-            if (state.players.length >= 2 || state.phase !== "lobby") throw Error("Esta sala já tem dois jogadores.");
+            const maxPlayers = adapter.maxPlayers ?? 2;
+            const seated = adapter.maxPlayers ? state.players.filter((player) => !player.left) : state.players;
+            if (seated.length >= maxPlayers || state.phase !== "lobby") throw Error(adapter.maxPlayers ? "A sala está cheia ou a partida já começou." : "Esta sala já tem dois jogadores.");
+            state.players = seated;
             state.players.push({ id: actor, name: String(command.name || "Jogador").slice(0, 20), online: true, left: false });
             adapter.join(state, time);
             state.revision++;
@@ -5436,7 +5439,8 @@ function persistentEngine(adapter) {
           if (command.type === "leave") {
             p.left = true;
             p.online = false;
-            if (state.phase === "lobby" || state.players.every((x) => x.left)) state.phase = "closed";
+            if (!adapter.maxPlayers && state.phase === "lobby" || state.players.every((player) => player.left)) state.phase = "closed";
+            adapter.onLeave?.(state, index2);
             return { ok: true };
           }
           if (command.type === "message") {
@@ -5894,26 +5898,25 @@ var memoryAdapter = {
 var TOTAL_ROUNDS = 6;
 var MAX_MISTAKES = 3;
 var NUMBER_LIMIT = 72;
-function deal2(round) {
+var MIN_PLAYERS2 = 2;
+var MAX_PLAYERS2 = 4;
+function deal2(round, playerCount) {
   const count = 2 + Math.floor((round - 1) / 2);
   const deck2 = Array.from({ length: NUMBER_LIMIT }, (_, index2) => index2 + 1);
-  const cards = new Uint32Array(count * 2);
+  const cards = new Uint32Array(count * playerCount);
   crypto.getRandomValues(cards);
   for (const [index2, random] of cards.entries()) {
     const next = index2 + Math.floor(random / 2 ** 32 * (deck2.length - index2));
     [deck2[index2], deck2[next]] = [deck2[next], deck2[index2]];
   }
-  return [
-    deck2.slice(0, count).sort((a, b) => a - b),
-    deck2.slice(count, count * 2).sort((a, b) => a - b)
-  ];
+  return Array.from({ length: playerCount }, (_, seat) => deck2.slice(seat * count, (seat + 1) * count).sort((a, b) => a - b));
 }
 function startMindMatch(state) {
   state.phase = "game";
   state.data = {
     matchId: crypto.randomUUID(),
     round: 1,
-    hands: deal2(1),
+    hands: deal2(1, state.players.length),
     mistakes: 0,
     outcome: null,
     lastPlay: null
@@ -5922,18 +5925,36 @@ function startMindMatch(state) {
 var mindAdapter = {
   game: "the-mind",
   prefix: "mind",
-  fields: { play: ["card"], rematch: [] },
+  maxPlayers: MAX_PLAYERS2,
+  fields: { start: [], play: ["card"], rematch: [] },
   create: () => ({
     matchId: null,
     round: 0,
-    hands: [[], []],
+    hands: [],
     mistakes: 0,
     outcome: null,
     lastPlay: null
   }),
-  join: startMindMatch,
+  join() {
+  },
+  onLeave(state) {
+    if (state.phase === "game" && !state.data.outcome) state.data.outcome = "abandoned";
+  },
   command(state, seat, command) {
     const data = state.data;
+    if (command.type === "start") {
+      if (state.phase !== "lobby") throw new Error("A partida já começou.");
+      if (state.players[seat].id !== state.leaderId)
+        throw new Error("Somente o líder pode começar a partida.");
+      const players = state.players.filter((player) => !player.left);
+      if (players.length < MIN_PLAYERS2 || players.length > MAX_PLAYERS2)
+        throw new Error("Reúna de 2 a 4 pessoas para começar.");
+      if (players.some((player) => !player.online))
+        throw new Error("Aguarde todos se conectarem para começar.");
+      state.players = players;
+      startMindMatch(state);
+      return;
+    }
     if (command.type === "rematch") {
       startMindMatch(state);
       return;
@@ -5941,7 +5962,7 @@ var mindAdapter = {
     if (command.type !== "play" || state.phase !== "game" || data.outcome)
       throw new Error("Esta partida não aceita jogadas agora.");
     if (state.players.some((player) => !player.online || player.left))
-      throw new Error("Aguarde a volta da dupla para jogar.");
+      throw new Error("Aguarde a volta do grupo para jogar.");
     if (command.round !== data.round)
       throw new Error("A rodada mudou. Aguarde a atualização da partida.");
     const hand = data.hands[seat];
@@ -5960,20 +5981,22 @@ var mindAdapter = {
         data.outcome = "win";
       } else {
         data.round++;
-        data.hands = deal2(data.round);
+        data.hands = deal2(data.round, state.players.length);
       }
     }
   },
-  over: (state) => state.data.outcome !== null,
+  over: (state) => ["win", "loss"].includes(state.data.outcome),
   round: (state) => state.data.matchId,
-  view({ data }, seat) {
+  view({ data, players }, seat) {
+    const cardCounts = players.map((_, index2) => data.hands[index2]?.length ?? 0);
     return {
       matchId: data.matchId,
       round: data.round,
       totalRounds: TOTAL_ROUNDS,
       direction: data.round % 2 === 0 ? "desc" : "asc",
-      hand: [...data.hands[seat]],
-      partnerCount: data.hands[1 - seat].length,
+      hand: [...data.hands[seat] || []],
+      cardCounts,
+      partnerCount: cardCounts.reduce((total, count) => total + count, 0) - cardCounts[seat],
       mistakes: data.mistakes,
       maxMistakes: MAX_MISTAKES,
       outcome: data.outcome,

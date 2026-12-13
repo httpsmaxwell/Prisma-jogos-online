@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
   <meta name="theme-color" content="#faf8f3">
-  <meta name="description" content="Joguem em dupla e encontrem o momento certo para baixar cada carta.">
+  <meta name="description" content="Joguem em equipe e encontrem o momento certo para baixar cada carta.">
   <title>The Mind · Prisma</title>
   <link rel="icon" type="image/png" sizes="32x32" href="../img/favicon-32.png?v=4">
   <link rel="stylesheet" href="../tabuleiro/prisma.css">
@@ -24,9 +24,9 @@
   <section id="menu" class="card prisma-pregame prisma-menu">
     <div class="nav-row"><a class="back" href="../index.html">← Página inicial</a></div>
     <h1>The Mind</h1>
-    <p class="sub">Joguem em dupla e descubram quando baixar cada carta.</p>
+    <p class="sub">Joguem em equipe e descubram quando baixar cada carta.</p>
     <div class="prisma-mode-menu">
-      <button id="create-menu" class="mc" type="button"><span class="mc-txt"><strong>Online</strong><span class="d">Com um amigo por link ou código</span></span><span class="chev" aria-hidden="true">›</span></button>
+      <button id="create-menu" class="mc" type="button"><span class="mc-txt"><strong>Online</strong><span class="d">De 2 a 4 pessoas por link ou código</span></span><span class="chev" aria-hidden="true">›</span></button>
     </div>
     <button id="join-menu" class="lk" type="button">Entrar com código</button>
     <button class="pt-trigger how-to" type="button">ⓘ Tutorial · Como jogar</button>
@@ -57,14 +57,17 @@
       <button id="leave-lobby" class="ghost" type="button">← Sair da sala</button>
       <span id="room-status" class="prisma-room-status" role="status"></span>
     </div>
-    <h1>Aguardando amigo</h1>
-    <p id="lobby-info" class="sub"></p>
+    <h1>Aguardando a turma</h1>
     <div class="prisma-invite-actions">
       <button id="share-link" class="wa" type="button" disabled>Compartilhar convite</button>
       <button id="copy-link" class="sec" type="button" disabled>Copiar link</button>
     </div>
     <button id="copy-code" class="room" type="button" disabled><strong id="room-code">—</strong><small>Copiar código da sala</small></button>
     <p class="prisma-invite-feedback" role="status"></p>
+    <p id="roster-title" class="prisma-lobby-heading" aria-live="polite">Quem já chegou</p>
+    <ul id="roster" class="prisma-lobby-roster"></ul>
+    <button id="start" class="full" type="button" disabled>Iniciar partida</button>
+    <p id="start-hint" class="hint" role="status"></p>
   </section>
   <section id="game" class="card mind-table" hidden>
     <div class="game-top">
@@ -77,13 +80,14 @@
       <strong id="direction"></strong>
       <p id="errors"></p>
     </div>
+    <ul id="partner-hands" class="partner-hands" aria-label="Mãos dos outros jogadores"></ul>
     <section class="play-area" aria-label="Mesa">
       <p id="last-card-label">Última carta</p>
-      <output id="last-card" aria-labelledby="last-card-label">—</output>
+      <output class="mind-card mind-card--table" id="last-card" aria-labelledby="last-card-label">—</output>
       <p id="move-status" role="status"></p>
     </section>
     <section class="hand-area" aria-labelledby="hand-title">
-      <div class="hand-header"><h2 id="hand-title">Sua mão</h2><p id="partner-count"></p></div>
+      <h2 id="hand-title">Sua mão</h2>
       <div id="hand"></div>
       <p id="actions-status"></p>
     </section>
@@ -98,15 +102,15 @@
   <h2 id="help-title">Como jogar</h2>
   <ol>
     <li>Joguem sem revelar suas cartas ou combinar a ordem. Qualquer pessoa pode baixar uma carta a qualquer momento.</li>
-    <li>Nas rodadas crescentes, baixem a menor carta da dupla. Nas decrescentes, baixem a maior.</li>
-    <li>Uma carta fora da ordem sai da mão e conta como um erro da dupla.</li>
+    <li>Nas rodadas crescentes, baixem a menor carta da equipe. Nas decrescentes, baixem a maior.</li>
+    <li>Uma carta fora da ordem sai da mão e conta como um erro da equipe.</li>
     <li>Completem as seis rodadas juntos. O terceiro erro encerra a partida.</li>
   </ol>
   <div class="prisma-dialog-actions"><button id="close-help" type="button">Entendi</button></div>
 </dialog>
 <dialog id="exit-dialog" class="prisma-dialog" aria-labelledby="exit-title">
   <h2 id="exit-title">Sair da partida?</h2>
-  <p>Ao sair, a dupla não poderá continuar esta partida.</p>
+  <p>Ao sair, você encerra esta partida para a equipe.</p>
   <div class="prisma-dialog-actions">
     <button id="exit-cancel" class="full" type="button">Continuar jogando</button>
     <button id="exit-confirm" class="sec full" type="button">Sair da partida</button>

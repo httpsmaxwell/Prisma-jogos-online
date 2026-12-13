@@ -16,7 +16,7 @@ async function handleRoomHeartbeat({ action, code, actor, game, api, reply, resp
 // supabase/functions/_shared/duel-pause.mjs
 var DUEL_SILENCE_MS = 3e4;
 var DUEL_WAIT_MS = 6e4;
-function withDuelPause(original, { restore, saved, seen = {}, actor, action, now }) {
+function withDuelPause(original, { restore, saved, seen = {}, actor, action, now, maxParticipants = 2 }) {
   let engine = original;
   const metadata = structuredClone(saved || {});
   metadata.away = Array.isArray(metadata.away) ? metadata.away : [];
@@ -27,7 +27,7 @@ function withDuelPause(original, { restore, saved, seen = {}, actor, action, now
   if (action !== "leave" && action !== "away") contact[actor] = now;
   let state = engine.checkpoint();
   const participants = state.players.filter((player) => !player.left);
-  const active = participants.length === 2 && !["lobby", "result", "finished", "closed"].includes(state.phase) && !state.data?.over && !state.data?.g?.over && !state.data?.match?.round?.done;
+  const active = participants.length >= 2 && participants.length <= maxParticipants && !["lobby", "result", "finished", "closed"].includes(state.phase) && !state.data?.over && !(maxParticipants > 2 && state.data?.outcome) && !state.data?.g?.over && !state.data?.match?.round?.done;
   const missing = active ? participants.filter((player) => metadata.away.includes(player.id) || Number.isFinite(contact[player.id]) && now - contact[player.id] >= DUEL_SILENCE_MS) : [];
   const clockKeys = ["deadline", "unlockAt"];
   const clockDeadline = (value) => value.clock && Number.isFinite(value.clock.startedAt) ? value.clock.startedAt + value.clock.remaining[value.clock.turn] : value.data?.deadline;
@@ -162,7 +162,7 @@ async function handlePersistentRequest(request, env2, adapter) {
       }
       if (row && row.game !== adapter.game) return reply({ error: "Este convite pertence a outro jogo." }, 400);
       let engine = input.action === "create" ? createEngine({ leader: { id: actor, name }, now: time, config: input.config }) : restoreEngine(row.state);
-      engine = withDuelPause(engine, { restore: restoreEngine, saved: row?.state?.duelPause, seen: row?.last_seen, actor, action: input.action, now: time });
+      engine = withDuelPause(engine, { restore: restoreEngine, saved: row?.state?.duelPause, seen: row?.last_seen, actor, action: input.action, now: time, ...adapter.maxPlayers ? { maxParticipants: adapter.maxPlayers } : {} });
       let state = engine.checkpoint(), self = state.players.find((p) => p.id === actor), seen = { ...row?.last_seen || {} };
       if (!["create", "join"].includes(input.action) && (!self || self.left)) return reply({ error: "Você não participa desta partida. Entre pelo convite novamente." }, 403);
       if (input.action === "join") {
@@ -203,7 +203,8 @@ async function handlePersistentRequest(request, env2, adapter) {
       }
       engine.tick(time);
       state = engine.checkpoint();
-      const views = state.players.map((p) => ({ user_id: p.id, view: p.left ? { removed: true, players: [], phase: state.phase, version: state.version, now: time, pause: engine.view(p.id, time)?.pause } : engine.view(p.id, time) }));
+      const viewPlayers = adapter.maxPlayers ? [...state.players, ...(row?.state?.players || []).filter((old) => !state.players.some((player) => player.id === old.id)).map((old) => ({ ...old, left: true }))] : state.players;
+      const views = viewPlayers.map((p) => ({ user_id: p.id, view: p.left ? { removed: true, players: [], phase: state.phase, version: state.version, now: time, pause: engine.view(p.id, time)?.pause } : engine.view(p.id, time) }));
       const outcome = await api("/rest/v1/rpc/prisma_commit_room", { method: "POST", body: { p_code: code, p_expected: row?.version ?? -1, p_game: adapter.game, p_actor: actor, p_state: state, p_seen: seen, p_views: views, p_request: input.action === "sync" ? null : input.requestId } });
       if (outcome === "conflict") continue;
       if (outcome === "missing") return reply({ error: "A sala expirou ou foi encerrada." }, 410);
@@ -241,7 +242,10 @@ function persistentEngine(adapter) {
               p.name = String(command.name || p.name).slice(0, 20);
               return { ok: true };
             }
-            if (state.players.length >= 2 || state.phase !== "lobby") throw Error("Esta sala já tem dois jogadores.");
+            const maxPlayers = adapter.maxPlayers ?? 2;
+            const seated = adapter.maxPlayers ? state.players.filter((player) => !player.left) : state.players;
+            if (seated.length >= maxPlayers || state.phase !== "lobby") throw Error(adapter.maxPlayers ? "A sala está cheia ou a partida já começou." : "Esta sala já tem dois jogadores.");
+            state.players = seated;
             state.players.push({ id: actor, name: String(command.name || "Jogador").slice(0, 20), online: true, left: false });
             adapter.join(state, time);
             state.revision++;
@@ -255,7 +259,8 @@ function persistentEngine(adapter) {
           if (command.type === "leave") {
             p.left = true;
             p.online = false;
-            if (state.phase === "lobby" || state.players.every((x) => x.left)) state.phase = "closed";
+            if (!adapter.maxPlayers && state.phase === "lobby" || state.players.every((player) => player.left)) state.phase = "closed";
+            adapter.onLeave?.(state, index);
             return { ok: true };
           }
           if (command.type === "message") {
@@ -301,26 +306,25 @@ function persistentEngine(adapter) {
 var TOTAL_ROUNDS = 6;
 var MAX_MISTAKES = 3;
 var NUMBER_LIMIT = 72;
-function deal(round) {
+var MIN_PLAYERS = 2;
+var MAX_PLAYERS = 4;
+function deal(round, playerCount) {
   const count = 2 + Math.floor((round - 1) / 2);
   const deck = Array.from({ length: NUMBER_LIMIT }, (_, index) => index + 1);
-  const cards = new Uint32Array(count * 2);
+  const cards = new Uint32Array(count * playerCount);
   crypto.getRandomValues(cards);
   for (const [index, random] of cards.entries()) {
     const next = index + Math.floor(random / 2 ** 32 * (deck.length - index));
     [deck[index], deck[next]] = [deck[next], deck[index]];
   }
-  return [
-    deck.slice(0, count).sort((a, b) => a - b),
-    deck.slice(count, count * 2).sort((a, b) => a - b)
-  ];
+  return Array.from({ length: playerCount }, (_, seat) => deck.slice(seat * count, (seat + 1) * count).sort((a, b) => a - b));
 }
 function startMindMatch(state) {
   state.phase = "game";
   state.data = {
     matchId: crypto.randomUUID(),
     round: 1,
-    hands: deal(1),
+    hands: deal(1, state.players.length),
     mistakes: 0,
     outcome: null,
     lastPlay: null
@@ -329,18 +333,36 @@ function startMindMatch(state) {
 var mindAdapter = {
   game: "the-mind",
   prefix: "mind",
-  fields: { play: ["card"], rematch: [] },
+  maxPlayers: MAX_PLAYERS,
+  fields: { start: [], play: ["card"], rematch: [] },
   create: () => ({
     matchId: null,
     round: 0,
-    hands: [[], []],
+    hands: [],
     mistakes: 0,
     outcome: null,
     lastPlay: null
   }),
-  join: startMindMatch,
+  join() {
+  },
+  onLeave(state) {
+    if (state.phase === "game" && !state.data.outcome) state.data.outcome = "abandoned";
+  },
   command(state, seat, command) {
     const data = state.data;
+    if (command.type === "start") {
+      if (state.phase !== "lobby") throw new Error("A partida já começou.");
+      if (state.players[seat].id !== state.leaderId)
+        throw new Error("Somente o líder pode começar a partida.");
+      const players = state.players.filter((player) => !player.left);
+      if (players.length < MIN_PLAYERS || players.length > MAX_PLAYERS)
+        throw new Error("Reúna de 2 a 4 pessoas para começar.");
+      if (players.some((player) => !player.online))
+        throw new Error("Aguarde todos se conectarem para começar.");
+      state.players = players;
+      startMindMatch(state);
+      return;
+    }
     if (command.type === "rematch") {
       startMindMatch(state);
       return;
@@ -348,7 +370,7 @@ var mindAdapter = {
     if (command.type !== "play" || state.phase !== "game" || data.outcome)
       throw new Error("Esta partida não aceita jogadas agora.");
     if (state.players.some((player) => !player.online || player.left))
-      throw new Error("Aguarde a volta da dupla para jogar.");
+      throw new Error("Aguarde a volta do grupo para jogar.");
     if (command.round !== data.round)
       throw new Error("A rodada mudou. Aguarde a atualização da partida.");
     const hand = data.hands[seat];
@@ -367,20 +389,22 @@ var mindAdapter = {
         data.outcome = "win";
       } else {
         data.round++;
-        data.hands = deal(data.round);
+        data.hands = deal(data.round, state.players.length);
       }
     }
   },
-  over: (state) => state.data.outcome !== null,
+  over: (state) => ["win", "loss"].includes(state.data.outcome),
   round: (state) => state.data.matchId,
-  view({ data }, seat) {
+  view({ data, players }, seat) {
+    const cardCounts = players.map((_, index) => data.hands[index]?.length ?? 0);
     return {
       matchId: data.matchId,
       round: data.round,
       totalRounds: TOTAL_ROUNDS,
       direction: data.round % 2 === 0 ? "desc" : "asc",
-      hand: [...data.hands[seat]],
-      partnerCount: data.hands[1 - seat].length,
+      hand: [...data.hands[seat] || []],
+      cardCounts,
+      partnerCount: cardCounts.reduce((total, count) => total + count, 0) - cardCounts[seat],
       mistakes: data.mistakes,
       maxMistakes: MAX_MISTAKES,
       outcome: data.outcome,

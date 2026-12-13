@@ -27,7 +27,7 @@ test('all thirteen child factories preserve real identities, player-specific vie
     const party=group(2);assert(launch(party,game.id).ok);const state=party.checkpoint(),child=createPartyChild({current:state.current,players:state.players,now:1000});
     assert.equal(child.game,game.id);assert.deepEqual(child.state.players.map(p=>p.id),ids.slice(0,2));assert.equal(child.state.leaderId,ids[0]);assert.equal(child.views.length,2);assert(child.views.every(v=>v.view));
     assert.equal(child.code.split('-').at(-1).length,7);assert.equal(game.path,game.id+'/index.html');assert(getPartyGame(game.id));
-    assert.equal(['uno','stop','forca','traco'].includes(game.id),child.state.phase==='lobby');
+    assert.equal(['uno','stop','forca','traco','the-mind'].includes(game.id),child.state.phase==='lobby');
     const coordinator=JSON.stringify(party.view(ids[0]));for(const forbidden of ['"hands"','"deck"','"word"','"drafts"','"data"'])assert(!coordinator.includes(forbidden));
   }
 });

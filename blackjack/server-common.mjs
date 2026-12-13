@@ -47,7 +47,7 @@ export async function handlePersistentRequest(request, env, adapter) {
       if(row&&input.action!=='sync'&&input.action!=='create'){const receipts=await api('/rest/v1/prisma_room_requests?room_code=eq.'+code+'&request_id=eq.'+input.requestId+'&user_id=eq.'+actor+'&select=request_id');if(receipts?.length)return responseView();}
       if(row&&row.game!==adapter.game)return reply({error:'Este convite pertence a outro jogo.'},400);
       let engine=input.action==='create'?createEngine({leader:{id:actor,name},now:time,config:input.config}):restoreEngine(row.state);
-      engine=withDuelPause(engine,{restore:restoreEngine,saved:row?.state?.duelPause,seen:row?.last_seen,actor,action:input.action,now:time});
+      engine=withDuelPause(engine,{restore:restoreEngine,saved:row?.state?.duelPause,seen:row?.last_seen,actor,action:input.action,now:time,...(adapter.maxPlayers?{maxParticipants:adapter.maxPlayers}: {})});
       let state=engine.checkpoint(),self=state.players.find(p=>p.id===actor),seen={...(row?.last_seen||{})};
       if(!['create','join'].includes(input.action)&&(!self||self.left))return reply({error:'Você não participa desta partida. Entre pelo convite novamente.'},403);
       if(input.action==='join'){
@@ -83,7 +83,8 @@ export async function handlePersistentRequest(request, env, adapter) {
       }
       engine.tick(time);
       state=engine.checkpoint();
-      const views=state.players.map(p=>({user_id:p.id,view:p.left?{removed:true,players:[],phase:state.phase,version:state.version,now:time,pause:engine.view(p.id,time)?.pause}:engine.view(p.id,time)}));
+      const viewPlayers=adapter.maxPlayers?[...state.players,...(row?.state?.players||[]).filter(old=>!state.players.some(player=>player.id===old.id)).map(old=>({...old,left:true}))]:state.players;
+      const views=viewPlayers.map(p=>({user_id:p.id,view:p.left?{removed:true,players:[],phase:state.phase,version:state.version,now:time,pause:engine.view(p.id,time)?.pause}:engine.view(p.id,time)}));
       const outcome=await api('/rest/v1/rpc/prisma_commit_room',{method:'POST',body:{p_code:code,p_expected:row?.version??-1,p_game:adapter.game,p_actor:actor,p_state:state,p_seen:seen,p_views:views,p_request:input.action==='sync'?null:input.requestId}});
       if(outcome==='conflict')continue;
       if(outcome==='missing')return reply({error:'A sala expirou ou foi encerrada.'},410);
@@ -108,13 +109,21 @@ export function persistentEngine(adapter){
           const p=self(actor),index=seat(actor);tick(time);
           if(command.type==='join'){
             if(p){if(p.left)throw Error('Sua participação foi encerrada. Peça uma nova sala.');p.online=true;p.name=String(command.name||p.name).slice(0,20);return {ok:true};}
-            if(state.players.length>=2||state.phase!=='lobby')throw Error('Esta sala já tem dois jogadores.');
+            const maxPlayers=adapter.maxPlayers??2;
+            const seated=adapter.maxPlayers?state.players.filter(player=>!player.left):state.players;
+            if(seated.length>=maxPlayers||state.phase!=='lobby')throw Error(adapter.maxPlayers?'A sala está cheia ou a partida já começou.':'Esta sala já tem dois jogadores.');
+            state.players=seated;
             state.players.push({id:actor,name:String(command.name||'Jogador').slice(0,20),online:true,left:false});
             adapter.join(state,time);state.revision++;return {ok:true};
           }
           if(!p||p.left)throw Error('Você não participa desta partida.');
           if(command.type==='presence'){p.online=Boolean(command.online);return {ok:true};}
-          if(command.type==='leave'){p.left=true;p.online=false;if(state.phase==='lobby'||state.players.every(x=>x.left))state.phase='closed';return {ok:true};}
+          if(command.type==='leave'){
+            p.left=true;p.online=false;
+            if((!adapter.maxPlayers&&state.phase==='lobby')||state.players.every(player=>player.left))state.phase='closed';
+            adapter.onLeave?.(state,index);
+            return {ok:true};
+          }
           if(command.type==='message'){
             const source=command.message;
             if(!source||typeof source!=='object')throw Error('Mensagem inválida.');

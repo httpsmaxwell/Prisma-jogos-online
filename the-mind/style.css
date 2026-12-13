@@ -9,16 +9,28 @@ main.playing { max-width: 38rem }
 .how-to { min-height: 44px; background: none; color: var(--muted); font-size: .875rem; font-weight: 600; justify-self: center }
 .how-to:hover { color: var(--fg) }
 .mind-table :is(button,a):focus-visible, #help-dialog button:focus-visible { outline: 2px solid var(--p1); outline-offset: 2px }
-.round-band, .hand-header { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .6rem }
+.round-band { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .6rem }
 .round-band { border-block: 1px solid var(--line); padding-block: .75rem }
-.round-band p, .hand-header p, .play-area p { margin: 0 }
-.round-band p, .hand-header p, #last-card-label { color: var(--muted); font-size: .875rem }
+.round-band p, .play-area p { margin: 0 }
+.round-band p, #last-card-label { color: var(--muted); font-size: .875rem }
 .play-area { display: grid; justify-items: center; align-content: center; gap: .35rem; min-height: 8.75rem; border-radius: 1rem; background: var(--bg); border: 1px solid var(--line); padding: .75rem; text-align: center }
-#last-card { font-size: clamp(2.125rem, 12vw, 3.125rem); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1 }
+#last-card { width: 4.5rem; font-size: 1.75rem }
+.partner-hands { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); gap: .6rem; list-style: none; margin: 0; padding: 0 }
+.partner-hands li { min-width: 0; display: grid; grid-template-rows: auto 1fr auto; align-items: end; gap: .35rem; background: var(--bg); border: 1px solid var(--line); border-radius: .65rem; padding: .6rem; text-align: center }
+.partner-hands strong { overflow-wrap: anywhere; font-size: .875rem }
+.partner-hands small { color: var(--muted) }
+.card-backs { display: flex; align-items: center; justify-content: center; padding-inline-end: .3rem }
+.card-back { display: grid; place-items: center; width: 1.25rem; aspect-ratio: 5 / 7; margin-inline-end: -.3rem; border: 2px solid #e1d7bc; border-radius: .25rem; background: #273f5a; color: #f6ecd3; font-size: .55rem }
 #move-status { min-height: 1.4em; font-size: .875rem; overflow-wrap: anywhere }
-.hand-header h2 { font-size: 1rem }
+.hand-area h2 { font-size: 1rem }
 #hand { display: flex; flex-wrap: wrap; gap: .55rem; padding-block: .65rem }
-#hand button { flex: 1 0 3rem; max-width: 7rem; min-height: 3.35rem; padding: .45rem; font-size: 1.2rem; font-variant-numeric: tabular-nums }
+#hand button { flex: 1 0 3rem; max-width: 5.75rem; min-height: 44px }
+.mind-card { position: relative; display: grid; place-items: center; aspect-ratio: 5 / 7; padding: .5rem; border: 2px solid #786c54; border-radius: .65rem; background: #f6edda; color: #2e3746; font-size: clamp(1.125rem, 5vw, 1.75rem); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums }
+.mind-card[data-rank]::before, .mind-card[data-rank]::after { content: attr(data-rank); position: absolute; font-size: .55em }
+.mind-card[data-rank]::before { inset: .3rem auto auto .3rem }
+.mind-card[data-rank]::after { inset: auto .3rem .3rem auto; transform: rotate(180deg) }
+#hand .mind-card:enabled:hover { background: #fff8e7; color: #293e60; border-color: #426da5 }
+#hand .mind-card:disabled { opacity: .65 }
 #actions-status { min-height: 1.4em; margin: 0; color: var(--muted); font-size: .875rem }
 #help-dialog ol { padding-inline-start: 1.4rem; display: grid; gap: .6rem }
 @media (max-width: 26rem) { .mind-table { padding: .8rem; gap: .85rem } }

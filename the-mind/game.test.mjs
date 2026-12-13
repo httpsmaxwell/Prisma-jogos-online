@@ -4,16 +4,21 @@ import { persistentEngine } from '../blackjack/server-common.mjs';
 import { mindAdapter } from './cloud-game.mjs';
 
 const factory = persistentEngine(mindAdapter);
-const players = ['dupla-a', 'dupla-b'];
+const players = ['ana', 'bia', 'caio', 'dani'];
 const now = 1000;
 
 function createRoom() {
   return factory.create({ leader: { id: players[0], name: 'Ana' }, now });
 }
 
+function start(room, id = players[0]) {
+  return room.dispatch(id, { type: 'start', revision: room.view(id, now).revision }, now);
+}
+
 function createMatch() {
   const room = createRoom();
   assert.ok(room.dispatch(players[1], { type: 'join', name: 'Bia' }, now).ok);
+  assert.ok(start(room).ok);
   return room;
 }
 
@@ -23,30 +28,44 @@ function play(room, id, card, overrides = {}) {
 }
 
 function allCards(room) {
-  return players.flatMap(id => room.view(id, now).hand.map(card => ({ id, card })));
+  return room.view(players[0], now).players.flatMap(({ id }) =>
+    room.view(id, now).hand.map(card => ({ id, card })));
 }
 
-test('uma dupla joga seis rodadas alternadas com mãos privadas e aceita uma revanche', () => {
+for (const playerCount of [2, 3, 4]) test(`${playerCount} pessoas jogam seis rodadas alternadas com mãos privadas e aceitam revanche`, () => {
   const lobby = createRoom();
   assert.equal(lobby.view(players[0], now).phase, 'lobby');
   assert.deepEqual(lobby.view(players[0], now).hand, []);
   assert.equal(play(lobby, players[0], 1).ok, false);
-  assert.ok(lobby.dispatch(players[1], { type: 'join', name: 'Bia' }, now).ok);
-  assert.equal(lobby.dispatch('terceiro', { type: 'join' }, now).ok, false);
+  const participants = players.slice(0, playerCount);
+  assert.equal(start(lobby).ok, false);
+  for (const id of participants.slice(1)) {
+    assert.ok(lobby.dispatch(id, { type: 'join', name: id }, now).ok);
+    assert.equal(lobby.view(id, now).phase, 'lobby');
+    assert.deepEqual(lobby.view(id, now).cardCounts, lobby.view(id, now).players.map(() => 0));
+  }
+  if (playerCount === 4) assert.equal(lobby.dispatch('quinto', { type: 'join' }, now).ok, false);
+  assert.equal(start(lobby, participants[1]).ok, false);
+  assert.ok(lobby.dispatch(participants[1], { type: 'presence', online: false }, now).ok);
+  assert.equal(start(lobby).ok, false);
+  assert.ok(lobby.dispatch(participants[1], { type: 'join' }, now).ok);
+  assert.ok(start(lobby).ok);
+  assert.equal(lobby.dispatch('atrasado', { type: 'join' }, now).ok, false);
 
   let match = lobby;
   const originalMatchId = match.view(players[0], now).matchId;
   for (let round = 1; round <= 6; round++) {
     const cards = allCards(match);
     const count = 2 + Math.floor((round - 1) / 2);
-    assert.equal(cards.length, count * 2);
+    assert.equal(cards.length, count * playerCount);
     assert.equal(new Set(cards.map(({ card }) => card)).size, cards.length);
     assert.ok(cards.every(({ card }) => Number.isInteger(card) && card >= 1 && card <= 72));
 
-    for (const id of players) {
+    for (const id of participants) {
       const view = match.view(id, now);
       assert.equal(view.round, round);
-      assert.equal(view.partnerCount, count);
+      assert.deepEqual(view.cardCounts, Array(playerCount).fill(count));
+      assert.equal(view.partnerCount, count * (playerCount - 1));
       assert.equal(view.hand.length, count);
       assert.equal(view.direction, round % 2 === 1 ? 'asc' : 'desc');
       assert.equal(Object.hasOwn(view, 'hands'), false);
@@ -63,12 +82,12 @@ test('uma dupla joga seis rodadas alternadas com mãos privadas e aceita uma rev
     }
   }
 
-  for (const id of players) {
+  for (const id of participants) {
     const view = match.view(id, now);
     assert.equal(view.outcome, 'win');
     assert.equal(view.round, view.totalRounds);
     assert.equal(view.hand.length, 0);
-    assert.equal(view.partnerCount, 0);
+    assert.deepEqual(view.cardCounts, Array(playerCount).fill(0));
   }
 
   const rematch = id => match.dispatch(id, { type: 'rematch', revision: match.view(id, now).revision }, now);
@@ -77,7 +96,7 @@ test('uma dupla joga seis rodadas alternadas com mãos privadas e aceita uma rev
   }, now);
   assert.ok(accept(players[0]).ok);
   assert.equal(rematch(players[0]).ok, false);
-  assert.ok(accept(players[1]).ok);
+  for (const id of participants.slice(1)) assert.ok(accept(id).ok);
   assert.ok(rematch(players[1]).ok);
   const replay = match.view(players[0], now);
   assert.notEqual(replay.matchId, originalMatchId);
@@ -91,7 +110,7 @@ test('jogadas incorretas removem apenas a carta jogada e três erros encerram a 
   const match = createMatch();
   const wrong = allCards(match).sort((a, b) => b.card - a.card).slice(0, 3);
   for (const [{ id, card }, index] of wrong.map((entry, index) => [entry, index])) {
-    const partner = players.find(other => other !== id);
+    const partner = players.slice(0, 2).find(other => other !== id);
     const partnerHand = match.view(partner, now).hand;
     assert.ok(play(match, id, card).ok);
     const view = match.view(id, now);
@@ -108,7 +127,7 @@ test('jogadas incorretas removem apenas a carta jogada e três erros encerram a 
 test('o motor bloqueia carta alheia, comandos obsoletos e jogadas durante ausência', () => {
   const match = createMatch();
   const [{ id, card }, second] = allCards(match).sort((a, b) => a.card - b.card);
-  const partner = players.find(other => other !== id);
+  const partner = players.slice(0, 2).find(other => other !== id);
   assert.equal(play(match, partner, card).ok, false);
   assert.equal(play(match, id, card, { round: 0 }).ok, false);
   assert.ok(match.dispatch(partner, { type: 'presence', online: false }, now).ok);
@@ -121,4 +140,24 @@ test('o motor bloqueia carta alheia, comandos obsoletos e jogadas durante ausên
   assert.equal(play(match, second.id, second.card, { revision }).ok, false);
   assert.deepEqual(match.checkpoint(), saved);
   assert.ok(play(match, second.id, second.card).ok);
+});
+
+
+test('saída antes do início libera vaga e saída definitiva encerra uma partida ativa', () => {
+  const room = createRoom();
+  for (const id of players.slice(1)) assert.ok(room.dispatch(id, { type: 'join', name: id }, now).ok);
+  assert.ok(room.dispatch(players[1], { type: 'leave' }, now).ok);
+  assert.equal(room.view(players[0], now).phase, 'lobby');
+  const replacement = 'eli';
+  assert.ok(room.dispatch(replacement, { type: 'join', name: replacement }, now).ok);
+  assert.ok(start(room).ok);
+  assert.deepEqual(room.view(players[0], now).cardCounts, [2, 2, 2, 2]);
+
+  assert.ok(room.dispatch(players[0], { type: 'leave' }, now).ok);
+  for (const id of [players[2], players[3], replacement]) {
+    assert.equal(room.view(id, now).phase, 'game');
+    assert.equal(room.view(id, now).outcome, 'abandoned');
+  }
+  const remainingCard = room.view(replacement, now).hand[0];
+  assert.equal(play(room, replacement, remainingCard).ok, false);
 });

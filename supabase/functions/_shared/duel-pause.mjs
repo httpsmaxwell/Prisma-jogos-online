@@ -2,7 +2,7 @@ export const DUEL_SILENCE_MS = 30000;
 export const DUEL_WAIT_MS = 60000;
 
 // Metadados opcionais no mesmo checkpoint: funciona também em salas já abertas.
-export function withDuelPause(original, {restore, saved, seen = {}, actor, action, now}) {
+export function withDuelPause(original, {restore, saved, seen = {}, actor, action, now, maxParticipants = 2}) {
   let engine = original;
   const metadata = structuredClone(saved || {});
   metadata.away = Array.isArray(metadata.away) ? metadata.away : [];
@@ -12,8 +12,8 @@ export function withDuelPause(original, {restore, saved, seen = {}, actor, actio
   if (action !== 'leave' && action !== 'away') contact[actor] = now;
   let state = engine.checkpoint();
   const participants = state.players.filter(player => !player.left);
-  const active = participants.length === 2 && !['lobby','result','finished','closed'].includes(state.phase) &&
-    !state.data?.over && !state.data?.g?.over && !state.data?.match?.round?.done;
+  const active = participants.length >= 2 && participants.length <= maxParticipants && !['lobby','result','finished','closed'].includes(state.phase) &&
+    !state.data?.over && !(maxParticipants > 2 && state.data?.outcome) && !state.data?.g?.over && !state.data?.match?.round?.done;
   const missing = active ? participants.filter(player => metadata.away.includes(player.id) ||
     (Number.isFinite(contact[player.id]) && now - contact[player.id] >= DUEL_SILENCE_MS)) : [];
   const clockKeys = ['deadline','unlockAt'];
