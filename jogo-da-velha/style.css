@@ -27,3 +27,6 @@ fieldset input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: po
 #game .nav-row button { min-height: 44px; }
 #copy-fallback { user-select: all; }
 #fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 9; }
+
+/* O resultado fica no modal, sem repetir a faixa atrás dele. */
+body:has(.pm-dialog[open]) #message.result{visibility:hidden}

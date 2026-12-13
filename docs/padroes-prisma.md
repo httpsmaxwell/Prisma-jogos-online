@@ -24,12 +24,12 @@ Stop oferece apenas Online; Forca oferece Online, Solo e 2 jogadores. O catálog
 ## Da home até a partida
 
 - Na home, manter o catálogo compacto, Aleatório centralizado e Retomar sala visível quando há participação ativa confirmada. Ao voltar do jogo, mostrar novamente a grade se a página voltar do cache do navegador.
-- A abertura da home reutiliza a órbita dos convites enquanto prepara as capas visíveis, com liberação independente após no máximo 2 s. Cabeçalho e cards entram suavemente; movimento reduzido libera sem espera visual, interação cancela efeitos e retorno pelo cache não repete a abertura. Não depender do Supabase para liberar a página.
+- A abertura da home reutiliza a órbita dos convites enquanto prepara as capas visíveis, com liberação independente após no máximo 2 s. Cabeçalho e cards entram por deslocamento de180ms, sem reduzir a opacidade do texto; movimento reduzido libera sem espera visual e interação cancela efeitos. Retorno por histórico/cache ou link interno de jogo não repete a abertura; acesso direto, link externo e recarga mantêm a abertura. Não depender do Supabase para liberar a página.
 - Usar `prisma-pregame.css` nos menus, formulários e lobbies, carregado depois das folhas específicas do jogo. Aplicar `prisma-lobby` no cartão raiz da sala; manter componentes e estilos compartilhados fora de sobrescritas locais. Aplicar `prisma-step` quando configuração e lobby alternam painéis dentro da mesma tela. A entrada dura 180 ms, acompanha movimento reduzido e não reinicia quando a lista de participantes é atualizada.
 - Em lobby, colocar a saída e o estado da conexão no topo, depois o título e o código copiável. Usar Aguardando amigo nos duelos e Aguardando a turma nos grupos. Dar prioridade a Compartilhar convite, seguido de Copiar link e Mostrar QR Code lado a lado. Disponibilizar as ações após confirmar a sala.
 - `prisma-invite.js` cuida da abertura pelo hash válido e do compartilhamento nativo. O carregamento usa órbitas suaves com pontos coloridos e indicador nas mensagens assíncronas, estáticos com movimento reduzido. Se compartilhar estiver indisponível ou falhar, usar a ação de copiar link do jogo. Cancelar a folha de compartilhamento devolve o usuário ao lobby.
 - Nos jogos em grupo, a lista de participantes com números, cores estáveis e contagem vem depois do convite. Os duelos iniciam quando ambos entram, conforme o fluxo do jogo.
-- Na pré-partida, manter as telas principais minimalistas e usar no máximo uma orientação curta e útil por etapa. Explicações e exemplos ficam nos tutoriais, que seguem acessíveis em configuração/entrada; exercícios deixam claro que não alteram a partida. Ajustes opcionais podem ficar recolhidos sem apagar escolhas nem mudar padrões.
+- Na pré-partida, manter as telas principais minimalistas e usar no máximo uma orientação curta e útil por etapa. Explicações e exemplos ficam nos tutoriais, que seguem acessíveis após as opções de configuração/entrada, sem anteceder o título; exercícios deixam claro que não alteram a partida. Ajustes opcionais podem ficar recolhidos sem apagar escolhas nem mudar padrões.
 - Textos auxiliares e descrições de opções usam pelo menos 14 px nas telas pré-partida. Preservar contraste dos temas e alvos de toque com pelo menos 44 px.
 
 ## Controles e acessibilidade
@@ -81,6 +81,8 @@ Os transportes PeerJS anteriores permanecem no código como alternativa pelas fl
 - Voltar no mesmo perfil retoma quando os dois estiverem presentes. Pausa e prazo de espera também sobrevivem ao fechamento/recarga e à troca de líder. API valida o prazo, inclusive para clientes modificados.
 
 ## Apresentação e efeitos
+
+- Diálogos usam backdrop #000a pela folha compartilhada prisma-qr.css; a tela de privacidade permanece opaca. Evitar ações/faixas de resultado duplicadas atrás do diálogo e manter Escape/retorno de foco. No Blackjack, cartas desktop usam56px e mantêm quebra de linha; mobile preserva40px.
 
 - `prisma-pregame.css` limita a padronização a menus, formulários e convites.
 - `prisma-feedback.js` define `lastMoveMs: 1400` e `celebrationMs: 2000`. A última jogada permanece visível, depois vem a celebração e então o popup de resultado/revanche.

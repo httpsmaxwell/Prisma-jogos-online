@@ -8,15 +8,17 @@ import {createLobbyPlayerColors,lobbyParticipantSummary} from '../prisma-lobby-p
 function fixture(){
  let clock=0,id=0;const timers=new Map(),nodes=new Map();
  class Node{
-  constructor(){this.style={setProperty(){}};this.classes=new Set();this.dataset={};this.children=[];this.value='';this.textContent='';this.disabled=false;this.open=false;this.attrs={};this.classList={toggle:(key,on)=>{on??=!this.classes.has(key);on?this.classes.add(key):this.classes.delete(key);},add:key=>this.classes.add(key),remove:key=>this.classes.delete(key),contains:key=>this.classes.has(key)};}
-  append(...children){this.children.push(...children);}replaceChildren(...children){this.children=[...children];}setAttribute(key,value){this.attrs[key]=value;}close(){this.open=false;}showModal(){this.open=true;}remove(){}get text(){return this.textContent+this.children.map(c=>c.text).join('');}
+  constructor(){this.style={setProperty(){}};this.classes=new Set();this.dataset={};this.children=[];this.value='';this.textContent='';this.disabled=false;this.open=false;this.attrs={};this.listeners=new Map();this.focused=false;this.classList={toggle:(key,on)=>{on??=!this.classes.has(key);on?this.classes.add(key):this.classes.delete(key);},add:key=>this.classes.add(key),remove:key=>this.classes.delete(key),contains:key=>this.classes.has(key)};}
+  append(...children){this.children.push(...children);}replaceChildren(...children){this.children=[...children];}setAttribute(key,value){this.attrs[key]=value;}addEventListener(name,fn){this.listeners.set(name,fn);}focus(){this.focused=true;}close(){this.open=false;this.listeners.get('close')?.();}showModal(){this.open=true;}remove(){}get text(){return this.textContent+this.children.map(c=>c.text).join('');}
  }
  for(const [,key]of fs.readFileSync(new URL('./index.html',import.meta.url),'utf8').matchAll(/id="([^"]+)"/g))nodes.set(key,new Node());
  const main=new Node(),body=new Node(),document={hidden:false,body,getElementById:key=>nodes.get(key),createElement:()=>new Node(),querySelector:()=>main,querySelectorAll:()=>[]};
  const keys=new Map('ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map(letter=>[letter,new Node()]));
  const ctx={createHangman,playerPresenceLabel,createLobbyPlayerColors,lobbyParticipantSummary,requiresPeer:false,document,keys,window:{Peer:class{}},crypto,location:{origin:'http://localhost',pathname:'/forca/',search:''},history:{},setTimeout:(fn,ms)=>{const key=++id;timers.set(key,{fn,at:clock+ms});return key;},clearTimeout:key=>timers.delete(key)};
- const source=fs.readFileSync(new URL('./ui.mjs',import.meta.url),'utf8').replace(/^import .*;\r?\n/gm,'').split('const keys=new Map();')[0];
- vm.runInNewContext(source+`\nglobalThis.ui={openJoin,enableNavigation(){navReady=true;},startLocal,send,submitWord,openRoom,render,renderButtons,ready(){unlocked=model.roundId+':'+model.phase+':'+identity.id;render();},get view(){return model;},get checkpoint(){return engine?.checkpoint();}}`,ctx);
+ const allSource=fs.readFileSync(new URL('./ui.mjs',import.meta.url),'utf8');
+ const resultEvents=allSource.slice(allSource.indexOf("$('see-word').onclick="),allSource.indexOf("document.querySelectorAll('.leave')"));
+ const source=allSource.replace(/^import .*;\r?\n/gm,'').split('const keys=new Map();')[0];
+ vm.runInNewContext(source+resultEvents+`\nglobalThis.ui={openJoin,enableNavigation(){navReady=true;},startLocal,send,submitWord,openRoom,render,renderButtons,ready(){unlocked=model.roundId+':'+model.phase+':'+identity.id;render();},get view(){return model;},get checkpoint(){return engine?.checkpoint();}}`,ctx);
  function tick(ms){clock+=ms;for(;;){const next=[...timers].find(([,t])=>t.at<=clock);if(!next)break;timers.delete(next[0]);next[1].fn();}}
  return {ui:ctx.ui,nodes,keys,body,ctx,tick};
 }
@@ -82,3 +84,11 @@ test('solo respects the selected starting difficulty and keeps it out of local c
  const f=fixture();f.ui.startLocal('Ana','',3,'hard');assert.equal(f.ui.view.config.difficulty,'hard');assert.equal(f.ui.view.soloDifficulty,20);assert.match(f.nodes.get('round-meta').textContent,/Desafio 20/);
  f.ui.startLocal('Ana','Beto',3,'hard');assert.equal(f.ui.view.config.mode,'local');assert.equal(f.ui.view.config.difficulty,undefined);
 });
+
+ test('resultado não duplica a ação flutuante; fechar permite reabrir sem repetir o popup',()=>{
+ const f=fixture();f.ui.startLocal('Ana','Beto',1);f.ui.ready();f.ui.send('set-word',{word:'GATO',category:'Animal'});f.ui.ready();for(const letter of 'GATO')f.ui.send('guess',{letter});
+ const dialog=f.nodes.get('result-dialog'),reopen=f.nodes.get('reopen-result');
+ assert(dialog.open);assert(reopen.classes.has('hide'),'reabrir deve ficar oculto atrás do modal');
+ dialog.close();assert.equal(reopen.classes.has('hide'),false);assert.equal(reopen.focused,true,'fechar por Escape ou botão devolve foco à ação disponível');f.ui.render();assert.equal(dialog.open,false);
+ reopen.onclick();assert.equal(dialog.open,true);assert.equal(reopen.classes.has('hide'),true);f.nodes.get('see-word').onclick();assert.equal(dialog.open,false);assert.equal(reopen.classes.has('hide'),false);
+ });

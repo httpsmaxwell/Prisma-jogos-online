@@ -22,6 +22,14 @@
     root.removeAttribute('data-home-loading');
     return true;
   };
+  // Somente visitas novas mostram a abertura; retorno interno já tem o hub pronto.
+  const navigation = performance.getEntriesByType?.('navigation')[0]?.type;
+  let internalReturn = false;
+  try {
+    const from = new URL(document.referrer);
+    internalReturn = navigation === 'navigate' && from.origin === location.origin && from.pathname !== location.pathname && !['/','/index.html'].includes(from.pathname);
+  } catch {}
+  if (navigation === 'back_forward' || internalReturn) { opening.finish(); return; }
   root.setAttribute('data-home-loading', '');
   opening.timeout = setTimeout(opening.finish, 2000);
   addEventListener('pageshow', event => { if (event.persisted) opening.finish(); });

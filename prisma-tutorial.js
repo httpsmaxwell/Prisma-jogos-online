@@ -82,9 +82,8 @@
     trigger.className = 'pt-trigger';
     trigger.dataset.tutorial = game;
     trigger.textContent = 'ⓘ Tutorial · Como jogar';
-    const nav = screen.querySelector('.nav-row');
-    if (nav) nav.insertAdjacentElement('afterend', trigger);
-    else screen.insertAdjacentElement('afterbegin', trigger);
+    // Ajuda permanece disponível depois das opções, sem anteceder o título.
+    screen.append(trigger);
     triggers.push(trigger);
   }
   const [name, steps] = content[game];

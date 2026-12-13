@@ -16,11 +16,11 @@
     let cardIndex = 0;
     for (const element of elements) {
       const isCard = element.classList.contains('game');
-      const delay = isCard ? 100 + Math.min(cardIndex++, 6) * 40 : 0;
+      const delay = isCard ? Math.min(cardIndex++, 5) * 20 : 0;
       animations.push(element.animate([
-        { opacity: .7, transform: `translateY(${isCard ? 14 : 6}px)` },
-        { opacity: 1, transform: 'translateY(0)' }
-      ], { duration: isCard ? 380 : 180, delay, fill: 'backwards', easing: 'cubic-bezier(.22,1,.36,1)' }));
+        { transform: `translateY(${isCard ? 14 : 6}px)` },
+        { transform: 'translateY(0)' }
+      ], { duration: 180, delay, fill: 'backwards', easing: 'cubic-bezier(.22,1,.36,1)' }));
     }
   }
 

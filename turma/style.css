@@ -2,6 +2,7 @@
 main{max-width:460px;min-width:0}
 .hint,.connection-status,.notice,.table-hint{font-size:.875rem;line-height:1.5;color:var(--muted)}
 .hint{text-align:center;margin-top:12px}
+#join-menu{margin-top:10px;min-height:46px}
 .help-link{width:100%;margin-top:16px;min-height:46px}
 .connection-status{text-align:center;margin-top:14px}
 .connection-status:empty{display:none}

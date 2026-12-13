@@ -7,7 +7,7 @@ const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
 const bootstrap = html.match(/<script>([\s\S]*?)<\/script>/)[1];
 const script = readFileSync(new URL('./prisma-home-opening.js', import.meta.url), 'utf8');
 
-function page({ reduced = false, images = [] } = {}) {
+function page({ reduced = false, images = [], navType = "navigate", referrer = "" } = {}) {
   const attrs = new Set();
   const timers = new Map();
   const events = new Map();
@@ -15,17 +15,18 @@ function page({ reduced = false, images = [] } = {}) {
   const animated = [];
   let id = 0;
   const root = { dataset: {}, setAttribute: name => attrs.add(name), removeAttribute: name => attrs.delete(name) };
-  const card = { classList: { contains: () => true }, animate: (_frames, options) => {
-    const animation = { options, cancelled: false, cancel() { this.cancelled = true; } };
+  const card = { classList: { contains: () => true }, animate: (frames, options) => {
+    const animation = { frames, options, cancelled: false, cancel() { this.cancelled = true; } };
     animated.push(animation);
     return animation;
   } };
   const context = vm.createContext({
-    document: { documentElement: root, hidden: false,
+    document: { documentElement: root, hidden: false, referrer,
       querySelectorAll: selector => selector.includes('img') ? images : [card],
       addEventListener: (name, callback) => interactions.set(name, callback) },
     localStorage: { getItem: () => 'dark' },
-    performance: { now: () => 0 }, innerHeight: 800,
+    performance: { now: () => 0, getEntriesByType: () => [{type:navType}] },
+    location: {href:"https://prisma.test/index.html",origin:"https://prisma.test",pathname:"/index.html"},URL, innerHeight: 800,
     matchMedia: () => ({ matches: reduced, addEventListener() {} }),
     Element: { prototype: { animate() {} } },
     addEventListener: (name, callback) => events.set(name, [...(events.get(name) || []), callback]),
@@ -86,4 +87,19 @@ test('restaurar pelo cache não repete abertura nem deixa efeitos pendentes', as
   assert.equal(p.animated.length, 1);
   assert.equal(p.animated[0].cancelled, true);
   assert.equal(p.timers.size, 0);
+});
+
+test('volta interna e histórico liberam a home sem repetir splash nem entrada', () => {
+  for(const options of [{referrer:'https://prisma.test/forca/index.html'},{navType:'back_forward'}]){
+    const p=page(options);p.start();assert.equal(p.attrs.size,0);assert.equal(p.animated.length,0);assert.equal(p.timers.size,0);
+  }
+});
+test('link externo, acesso direto e recarga preservam abertura inicial', () => {
+  for(const options of [{},{referrer:'https://outro.test/'},{navType:'reload',referrer:'https://prisma.test/forca/index.html'}]){
+    const p=page(options);assert.equal(p.attrs.has('data-home-loading'),true);
+  }
+});
+test('entrada mantém opacidade e termina em até 180ms por elemento', async () => {
+  const p=page();p.start();await new Promise(setImmediate);p.tick(450);
+  assert.ok(p.animated.length);for(const animation of p.animated){assert.ok(animation.options.duration<=180);assert.ok(animation.frames.every(frame=>frame.opacity===undefined||frame.opacity===1));}
 });

@@ -140,6 +140,14 @@ function renderButtons(){
   $('next').disabled=!connected||(room?!leader():false);
 }
 function cancelEnding(reset=false){clearTimeout(endingTimer);clearTimeout(popupTimer);endingTimer=popupTimer=null;celebration?.remove();celebration=null;if(reset){endingKey='';resultReady=false;}}
+function syncResultAction(){
+  const available=resultReady&&model&&['result','finished'].includes(model.phase);
+  $('reopen-result').classList.toggle('hide',!available||$('result-dialog').open);
+  return available;
+}
+function openResult(){
+  $('result-dialog').showModal();syncResultAction();
+}
 function renderEnding(){
   const finished=model.phase==='finished',key=model.matchId+':'+model.roundId+':'+model.phase;
   text('result-title',finished?'Ranking final':model.outcome==='won'?'Palavra descoberta!':'Fim das tentativas');text('result-word',model.word||'');
@@ -147,12 +155,12 @@ function renderEnding(){
   const ranking=model.ranking||[...model.players].sort((a,b)=>b.score-a.score).map((p,i)=>({...p,rank:i+1}));
   $('ranking').replaceChildren(...ranking.map((player,index)=>{const row=el('li','');row.append(el('span','rank',(player.rank||index+1)+'º'),el('span','rank-name',player.name),el('strong','',(player.score||0)+' pts'));return row;}));
   text('next',finished?'Jogar novamente':'Próxima palavra');text('next-hint',room&&!leader()?'Aguardando o líder continuar.':finished?'Comece outra partida.':mode==='solo'?(model.outcome==='won'?'Acertou! A próxima palavra terá um desafio maior.':'Continue no mesmo nível de desafio.'):'Quem escolhe a palavra muda na próxima rodada.');
-  $('reopen-result').classList.toggle('hide',!resultReady);
+  syncResultAction();
   if(endingKey===key)return;
   cancelEnding();endingKey=key;resultReady=false;
   resultReady=true;
-  $('reopen-result').classList.remove('hide');
-  if(!document.hidden&&!$('result-dialog').open&&!$('exit-dialog').open)$('result-dialog').showModal();
+  syncResultAction();
+  if(!document.hidden&&!$('result-dialog').open&&!$('exit-dialog').open)openResult();
 }
 function closeSession(leave=true){
   ++sessionGeneration;cancelEnding(true);unlocked='';
@@ -202,7 +210,8 @@ $('share-link').onclick=async()=>{
   else await copy(invitation.url);
 };
 $('retry').onclick=()=>{if(room)room.reconnect();else if(lastAttempt)openRoom(lastAttempt.name,lastAttempt.code,lastAttempt.saved,lastAttempt.config);};
-$('see-word').onclick=()=>$('result-dialog').close();$('reopen-result').onclick=()=>{if(model&&['result','finished'].includes(model.phase))$('result-dialog').showModal();};
+$('see-word').onclick=()=>$('result-dialog').close();$('reopen-result').onclick=()=>{if(model&&['result','finished'].includes(model.phase))openResult();};
+$('result-dialog').addEventListener('close',()=>{if(syncResultAction())$('reopen-result').focus();});
 document.querySelectorAll('.leave').forEach(button=>button.onclick=()=>{if(model&&(!['lobby','finished'].includes(model.phase)||(mode==='online'&&model.phase==='lobby'&&model.players.filter(player=>!player.left).length>1))){text('exit-description',mode==='online'?'Você deixará esta sala. Os outros jogadores podem continuar juntos.':'Esta partida será encerrada.');$('exit-dialog').showModal();}else exit();});$('confirm-exit').onclick=exit;$('cancel-exit').onclick=()=>$('exit-dialog').close();
 document.querySelectorAll('.back-menu').forEach(button=>button.onclick=()=>{if(navReady&&navIndex>0)history.back();else show('menu');});
 function theme(){const dark=(document.documentElement.dataset.theme||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'))==='dark';$('meta-theme').content=dark?'#181817':'#faf8f3';}

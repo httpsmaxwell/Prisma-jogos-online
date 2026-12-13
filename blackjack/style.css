@@ -41,8 +41,8 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(-
 .end{display:grid;grid-template-columns:1fr 1fr;margin-top:12px}
 .end button{min-width:0}
 .end:has(#again[hidden]){grid-template-columns:1fr}
-main>section:not(.hide){animation:in .28s ease}
-@keyframes in{from{opacity:0;transform:translateY(6px)}}
+main>section:not(.hide){animation:in .18s ease}
+@keyframes in{from{transform:translateY(3px)}}
 .playing-card.deal{animation:deal .36s cubic-bezier(.2,.8,.3,1.15) both}
 @keyframes deal{from{opacity:0;transform:translate(130px,-90px) rotate(24deg) scale(1.15)}}
 .playing-card.flip{animation:flip .42s ease both}
@@ -62,3 +62,10 @@ main>section:not(.hide){animation:in .28s ease}
 #banner.win{color:var(--ok)}#banner.loss{color:var(--p2)}
 @keyframes pop{0%{opacity:0;transform:translate(-50%,-50%) scale(.5)}18%{opacity:1;transform:translate(-50%,-50%) scale(1.12)}28%,80%{opacity:1;transform:translate(-50%,-50%) scale(1)}100%{opacity:0;transform:translate(-50%,-70%) scale(.96)}}
 #fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:9}
+
+/* Cartas legíveis no computador; o painel continua quebrando linhas normalmente. */
+@media(min-width:768px){
+  .playing-card{width:3.5rem;font-size:1.125rem;border-radius:8px;flex-shrink:0}
+  .playing-card .suit{font-size:1.4rem}
+  .playing-cards{gap:.55rem}
+}
