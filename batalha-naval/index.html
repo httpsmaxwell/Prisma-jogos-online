@@ -323,7 +323,7 @@ canvas#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-in
       </div>
       <div id="n2-wrap" class="hide">
         <label class="fld" for="n2"><span class="dot-tag" style="background:var(--p2)"></span>Jogador 2</label>
-        <input id="n2" placeholder="Nome do jogador 2" maxlength="14">
+        <input id="n2" placeholder="Nome do jogador 2" maxlength="14" autocomplete="nickname">
       </div>
     </div>
 
@@ -337,6 +337,8 @@ canvas#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-in
       </div>
     </div>
 
+    <details class="prisma-settings-details">
+      <summary><span class="prisma-settings-label">Personalizar partida<small>Tempo por jogada</small></span><svg class="prisma-settings-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
     <label class="chk" for="turn-timer-chk">
       <span>⏱ Limite de 30s por jogada</span>
       <input type="checkbox" id="turn-timer-chk" aria-describedby="turn-timer-help">
@@ -344,6 +346,7 @@ canvas#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-in
     </label>
 
     <p class="hint" id="turn-timer-help">Ao acabar o tempo, o jogo faz um tiro aleatório.</p>
+    </details>
     <button id="start-btn" class="full" type="button">Criar sala</button>
   </section>
 

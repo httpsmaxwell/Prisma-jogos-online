@@ -48,8 +48,8 @@ try{if(/^xadrez-[a-z0-9]{7}$/.test(location.hash.slice(1).toLowerCase()))documen
 <link rel="stylesheet" href="../prisma-party.css">
 <script src="../prisma-party.js"></script>
 <script src="../prisma-navigation.js"></script>
-<link rel="stylesheet" href="../prisma-pregame.css">
 <link rel="stylesheet" href="./chess-options.css">
+<link rel="stylesheet" href="../prisma-pregame.css">
 <script src="../prisma-feedback.js"></script>
 <script src="../prisma-invite.js" data-room-prefix="xadrez"></script>
 </head>
@@ -85,8 +85,8 @@ try{if(/^xadrez-[a-z0-9]{7}$/.test(location.hash.slice(1).toLowerCase()))documen
     <div class="chess-time-control">
       <label class="fld" for="local-clock-minutes">Tempo por pessoa</label>
       <select id="local-clock-minutes"><option value="0">Sem relógio</option><option value="5">5 minutos</option><option value="10">10 minutos</option><option value="15">15 minutos</option></select>
-      <details class="chess-clock-options">
-        <summary>Mais opções</summary>
+      <details class="chess-clock-options prisma-settings-details">
+        <summary><span class="prisma-settings-label">Personalizar partida<small>Acréscimo de tempo por lance</small></span><svg class="prisma-settings-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
         <label class="fld" for="local-clock-increment">Acréscimo por lance</label>
         <select id="local-clock-increment" aria-describedby="local-clock-help"><option value="0">Sem acréscimo</option><option value="2">2 segundos</option><option value="5">5 segundos</option><option value="10">10 segundos</option></select>
         <p id="local-clock-help">Segundos acrescentados após cada lance.</p>
@@ -106,8 +106,8 @@ try{if(/^xadrez-[a-z0-9]{7}$/.test(location.hash.slice(1).toLowerCase()))documen
       <div class="chess-time-control">
         <label class="fld" for="online-clock-minutes">Tempo por pessoa</label>
         <select id="online-clock-minutes"><option value="0">Sem relógio</option><option value="5">5 minutos</option><option value="10">10 minutos</option><option value="15">15 minutos</option></select>
-        <details class="chess-clock-options">
-          <summary>Mais opções</summary>
+        <details class="chess-clock-options prisma-settings-details">
+          <summary><span class="prisma-settings-label">Personalizar partida<small>Acréscimo de tempo por lance</small></span><svg class="prisma-settings-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
           <label class="fld" for="online-clock-increment">Acréscimo por lance</label>
           <select id="online-clock-increment" aria-describedby="online-clock-help"><option value="0">Sem acréscimo</option><option value="2">2 segundos</option><option value="5">5 segundos</option><option value="10">10 segundos</option></select>
           <p id="online-clock-help">Segundos acrescentados após cada lance.</p>

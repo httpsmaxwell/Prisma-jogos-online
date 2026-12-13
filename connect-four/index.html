@@ -201,11 +201,12 @@ canvas#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-in
       <button type="button" class="lvl" data-lvl="hard">Difícil</button>
     </div>
   </div>
-  <div id="challenge-wrap" class="challenge-choice hide">
+  <details id="challenge-wrap" class="challenge-choice prisma-settings-details hide">
+    <summary><span class="prisma-settings-label">Personalizar partida<small>Partida normal ou desafio</small></span><svg class="prisma-settings-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
     <label for="challenge-select">Tipo de partida</label>
     <select id="challenge-select" aria-describedby="challenge-description"><option value="normal">Partida normal</option><option value="comeback">Desafio: vire o jogo</option></select>
     <p id="challenge-description">Partida normal: comece com o tabuleiro vazio e conecte quatro peças.</p>
-  </div>
+  </details>
   <button id="start-btn" class="full" type="button">Jogar</button>
   <p class="hint" id="setup-feedback" role="status"></p>
 </section>

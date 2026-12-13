@@ -46,7 +46,7 @@ function fixture({path='/entre-pontos/index.html',saved={},audio=true,systemDark
   const start=()=>{installEngine();documentEvents.get('DOMContentLoaded')();};
   const controls=kind=>navs.flatMap(nav=>nav.children.filter(child=>child.classList.contains('prisma-display-controls')).flatMap(group=>group.children.filter(child=>child.classList.contains(`prisma-${kind}-control`))));
   const dispatch=(name,event={})=>events.get(name)?.(event);
-  return {storage,context,source,nativeTheme,root,meta,head,navs,controls,start,flush,dispatch,media,get enabled(){return enabled;},get clicks(){return clicks;}};
+  return {invalid:event=>documentEvents.get("invalid")?.(event),storage,context,source,nativeTheme,root,meta,head,navs,controls,start,flush,dispatch,media,get enabled(){return enabled;},get clicks(){return clicks;}};
 }
 
 test('preferência canônica semeia todos os motores antes da inicialização',()=>{
@@ -138,4 +138,10 @@ test('sem tema explícito acompanha o sistema e observa alterações feitas pelo
   app.root.dataset.theme='light';app.flush(app.root);
   for(const button of app.controls('theme'))assert.equal(button.dataset.dark,'false');
   assert.equal(app.meta.content,'#faf8f3');
+});
+
+test('campo inválido expõe personalização recolhida antes do foco nativo',()=>{
+  const app=fixture();app.start();const outer={open:false,parentElement:null};const inner={open:false,parentElement:{closest:()=>outer}};
+  app.invalid({target:{closest:()=>inner}});assert.equal(inner.open,true);assert.equal(outer.open,true);
+  assert.doesNotThrow(()=>app.invalid({target:{closest:()=>null}}));
 });

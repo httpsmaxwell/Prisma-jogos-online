@@ -714,7 +714,7 @@ $('create-menu').onclick=()=>openSetup();$('join-menu').onclick=()=>openJoin();
 document.querySelectorAll('.back-menu').forEach(button=>button.onclick=()=>{if(navReady && navIndex>0)history.back();else show('menu');notice('');});
 $('create-form').onsubmit=event=>{
   event.preventDefault();const config=readConfig();
-  if(config.categoryMode==='custom' && config.categoryIds.length!==ROUND_CATEGORY_COUNT){updateCategoryPicker('Escolha exatamente 8 categorias para continuar.');const reduced=typeof matchMedia==='function' && matchMedia('(prefers-reduced-motion: reduce)').matches;$('category-picker').scrollIntoView({behavior:reduced?'auto':'smooth',block:'center'});return;}
+  if(config.categoryMode==='custom' && config.categoryIds.length!==ROUND_CATEGORY_COUNT){const options=$('category-picker').closest('details.prisma-settings-details');if(options)options.open=true;updateCategoryPicker('Escolha exatamente 8 categorias para continuar.');const reduced=typeof matchMedia==='function' && matchMedia('(prefers-reduced-motion: reduce)').matches;$('category-picker').scrollIntoView({behavior:reduced?'auto':'smooth',block:'center'});return;}
   updateCategoryPicker();
   if(config.stopLockMs>=config.roundMs){notice('O STOP precisa ser liberado antes do fim da rodada.',true);return;}
   if(editingSettings){saveConfiguration(config);return;}

@@ -64,7 +64,8 @@
     <div class="nav-row"><button class="ghost" id="setup-back" type="button">← Voltar</button></div>
     <h1 class="setup-title" id="setup-title">Partida online</h1>
     <form id="create-form" autocomplete="off">
-      <div id="setup-name-fields"><label class="fld" for="player-name">Seu nome</label><input id="player-name" maxlength="20" autocomplete="nickname" placeholder="Ex.: Max" required></div>
+      <div id="setup-name-fields"><label class="fld" for="player-name">Seu nome</label><input id="player-name" maxlength="20" autocomplete="nickname" placeholder="Como quer ser chamado(a)?" required></div>
+      <details class="prisma-settings-details"><summary><span class="prisma-settings-label">Personalizar partida<small>Categorias, rodadas e tempo</small></span><svg class="prisma-settings-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
       <fieldset id="settings-fields">
         <legend>Configuração da partida</legend>
         <div class="r2"><div><label class="fld" for="rounds">Rodadas</label><input id="rounds" type="number" inputmode="numeric" min="1" max="26" value="3" required></div><div><label class="fld" for="round-seconds">Tempo da rodada (s)</label><input id="round-seconds" type="number" inputmode="numeric" min="30" max="600" value="120" required></div></div>
@@ -72,6 +73,7 @@
         <fieldset class="category-settings"><legend>Categorias da partida</legend><p class="hint align-left">Escolha como a turma vai jogar. No modo aleatório, as categorias mudam a cada rodada.</p><div class="category-modes" role="radiogroup" aria-label="Modo de escolha das categorias"><label><input type="radio" name="category-mode" value="random" checked><span>Aleatórias</span></label><label><input type="radio" name="category-mode" value="custom"><span>Escolher 8</span></label></div><div id="category-picker" hidden><p id="category-count" class="category-count" role="status">0 de 8 selecionadas</p><p class="hint align-left">As categorias escolhidas pelo líder serão usadas em todas as rodadas.</p><div id="category-groups" class="category-groups"></div></div><p id="category-error" class="category-error" role="alert" hidden></p></fieldset>
         <p class="hint align-left">A revisão é sem tempo. O líder encerra quando a turma terminar de avaliar.</p>
       </fieldset>
+      </details>
       <p class="hint align-left" id="setup-help">Convide pelo menos uma pessoa. Você decide quando iniciar a partida.</p>
       <div class="fair-play"><p>Cada saída da tela durante a rodada: −2 pontos.</p></div>
       <button class="full" type="submit" id="create-button">Criar sala</button>
@@ -83,7 +85,7 @@
     <p id="join-badge" class="prisma-invite-code hide"></p>
     <form id="join-form" autocomplete="off">
       <div id="code-field"><label class="fld" for="join-code">Código da sala</label><input id="join-code" maxlength="12" placeholder="Ex.: stop-abc1234" autocomplete="off" autocapitalize="none" spellcheck="false" required></div>
-      <label class="fld" for="join-name">Seu nome</label><input id="join-name" maxlength="20" autocomplete="nickname" placeholder="Ex.: Max" required>
+      <label class="fld" for="join-name">Seu nome</label><input id="join-name" maxlength="20" autocomplete="nickname" placeholder="Como quer ser chamado(a)?" required>
       <button class="full" type="submit" id="join-button">Entrar na sala</button>
     </form>
   </section>

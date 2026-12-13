@@ -29,8 +29,10 @@ Stop oferece apenas Online; Forca oferece Online, Solo e 2 jogadores. O catálog
 - Em lobby, colocar a saída e o estado da conexão no topo, depois o título e o código copiável. Usar Aguardando amigo nos duelos e Aguardando a turma nos grupos. Dar prioridade a Compartilhar convite, seguido de Copiar link e Mostrar QR Code lado a lado. Disponibilizar as ações após confirmar a sala.
 - `prisma-invite.js` cuida da abertura pelo hash válido e do compartilhamento nativo. O carregamento usa órbitas suaves com pontos coloridos e indicador nas mensagens assíncronas, estáticos com movimento reduzido. Se compartilhar estiver indisponível ou falhar, usar a ação de copiar link do jogo. Cancelar a folha de compartilhamento devolve o usuário ao lobby.
 - Nos jogos em grupo, a lista de participantes com números, cores estáveis e contagem vem depois do convite. Os duelos iniciam quando ambos entram, conforme o fluxo do jogo.
-- Na pré-partida, manter as telas principais minimalistas e usar no máximo uma orientação curta e útil por etapa. Explicações e exemplos ficam nos tutoriais, que seguem acessíveis após as opções de configuração/entrada, sem anteceder o título; exercícios deixam claro que não alteram a partida. Ajustes opcionais podem ficar recolhidos sem apagar escolhas nem mudar padrões.
+- Na pré-partida, manter as telas principais minimalistas e usar no máximo uma orientação curta e útil por etapa. Explicações e exemplos ficam nos tutoriais, que seguem acessíveis após as opções de configuração/entrada, sem anteceder o título; exercícios deixam claro que não alteram a partida. Ajustes opcionais usam details.prisma-settings-details com o mesmo botão Personalizar partida, descrição curta específica e seta. Nome e dificuldade essencial permanecem visíveis; jogos sem extras não recebem painel vazio. Não apagar escolhas nem mudar padrões. Erros de configuração devem abrir o painel correspondente.
 - Textos auxiliares e descrições de opções usam pelo menos 14 px nas telas pré-partida. Preservar contraste dos temas e alvos de toque com pelo menos 44 px.
+
+Auditoria por jogo e comparação antes/depois em [auditoria das telas antes da partida](auditoria-pre-partida.md).
 
 ## Controles e acessibilidade
 

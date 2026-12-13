@@ -71,7 +71,7 @@ try{if(/^damas-[a-z0-9]{7}$/.test(location.hash.slice(1).toLowerCase()))document
   <section id="setup" class="hide card prisma-pregame">
     <div class="nav-row"><button class="ghost back-menu">← Voltar</button></div><h1 id="setup-heading" class="setup-title">Contra o computador</h1>
     <div class="r2"><div><label class="fld" for="local-name">Seu nome</label><input id="local-name" autocomplete="nickname" maxlength="14" placeholder="Como quer ser chamado(a)?"></div><div id="second-player" class="hide"><label class="fld" for="second-name">Jogador 2</label><input id="second-name" autocomplete="nickname" maxlength="14" placeholder="Nome do jogador 2"></div></div>
-    <div id="difficulty-setup"><label class="fld">Dificuldade</label><div class="difficulty"><button data-level="easy">Fácil</button><button data-level="mid">Médio</button><button data-level="hard">Difícil</button></div></div>
+    <div id="difficulty-setup"><label class="fld">Dificuldade</label><div class="difficulty" role="group" aria-label="Dificuldade do computador"><button data-level="easy">Fácil</button><button data-level="mid">Médio</button><button data-level="hard">Difícil</button></div></div>
     <button id="start-ai" class="full">Jogar</button>
   </section>
   <section id="lobby" class="hide card prisma-pregame prisma-lobby">

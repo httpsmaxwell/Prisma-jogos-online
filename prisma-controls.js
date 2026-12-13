@@ -19,6 +19,11 @@
   }
   const api = window.PrismaControls = {saveSound};
   function init() {
+    // Um erro de formulário nunca fica escondido em opções recolhidas.
+    document.addEventListener('invalid', event => {
+      let panel = event.target.closest?.('details.prisma-settings-details');
+      while (panel) { panel.open = true; panel = panel.parentElement?.closest('details.prisma-settings-details'); }
+    }, true);
     const source = document.querySelector('#sound,#sound-btn,#snd-btn,button.sound');
     const originals = [...document.querySelectorAll('.theme-toggle,#theme-btn,#theme-top-btn')];
     const destinations = new Set();
