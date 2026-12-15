@@ -5,7 +5,7 @@ export function wireBattleControls({form, fire, angle, power, moveLeft, moveRigh
   let pointerPlay = false;
   const updatePower = value => {
     power.value = value;
-    refresh();
+    refresh(value);
   };
 
   function chargedPower(now) {
@@ -19,7 +19,7 @@ export function wireBattleControls({form, fire, angle, power, moveLeft, moveRigh
       return;
     }
     const val = chargedPower(now);
-    updatePower(val);
+    if (val !== Number(power.value)) updatePower(val);
     if (val === Number(power.max)) release(charge.source, now);
     else charge.frame = requestAnimationFrame(tick);
   }

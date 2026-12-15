@@ -3,7 +3,7 @@ import {connectionStatusText, playerPresenceLabel} from '../prisma-connection.mj
 import {KITS, POWERS, WEAPONS, MAPS, WIDTH, HEIGHT, aim, chooseComputerShot, fire, shotFeedback, moveLimit, newArena} from './game.mjs';
 import {drawCharacter, loadCharacters} from './characters.mjs';
 import {wireBattleControls} from './controls.mjs';
-import {drawLandscape, drawFighterBadge, loadLandscape} from './scene.mjs';
+import {landscapeFrame, drawFighterBadge, loadLandscape} from './scene.mjs';
 import {arenaScale, arenaViewport} from './camera.mjs';
 import {impactDuration, impactFrame, drawImpact, drawDamage} from './impact.mjs';
 import {drawProjectile, flightDuration, loadWeaponArt, weaponArtUrl, weaponProfile} from './arsenal.mjs';
@@ -155,10 +155,14 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
     canvas.width = width;
     canvas.height = height;
   }
-  ctx.setTransform(width / WIDTH, 0, 0, height / HEIGHT, 0, 0);
-  ctx.fillStyle = '#263a30';
-  ctx.fillRect(0, 0, WIDTH, HEIGHT);
   const view = visibleArena(box);
+  const theme = document.documentElement.dataset.theme;
+  const dark = theme === 'dark' || !theme && matchMedia('(prefers-color-scheme: dark)').matches;
+  const landscape = landscapeFrame({width, height, terrain: arena.terrain, map: arena.map,
+    wind: arena.wind, view, scale: arenaScale, dark});
+  ctx.resetTransform();
+  ctx.drawImage(landscape, 0, 0);
+  ctx.setTransform(width / WIDTH, 0, 0, height / HEIGHT, 0, 0);
   ctx.scale(arenaScale, arenaScale);
   ctx.translate(-view.x, -view.y);
   // Keep the sprites and badges proportional when the landscape stage is unusually wide.
@@ -167,13 +171,6 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   const spriteY = characterScale * HEIGHT / box.height;
   const unitX = WIDTH / (box.width * arenaScale);
   const unitY = HEIGHT / (box.height * arenaScale);
-  ctx.save();
-  if (document.documentElement.dataset.theme === 'dark' ||
-    !document.documentElement.dataset.theme && matchMedia('(prefers-color-scheme: dark)').matches) {
-    ctx.filter = 'brightness(.78) saturate(.8)';
-  }
-  drawLandscape(ctx, arena.terrain, arena.map, arena.wind, view.y);
-  ctx.restore();
   if (arena.chest) {
     const {x: cx, y: cy, label} = arena.chest;
     ctx.save();
@@ -474,6 +471,11 @@ function paintAim(arena) {
   drawArena(arena, null, guide, previous?.landing ?? previous?.impact);
 }
 
+function showPower(power) {
+  text('power-value', power + '%');
+  $('shot-form').style.setProperty('--power-fill', power + '%');
+}
+
 function showAim(redraw = true) {
   const arena = practice || local?.arena || state?.arena;
   if (!arena) return;
@@ -486,8 +488,7 @@ function showAim(redraw = true) {
     : adjBox.checked ? 'Ajuste a força na barra' : 'Segure e solte para disparar');
   text('angle-value', options.angle + '°');
   $('angle-needle').style.transform = 'rotate(' + -options.angle + 'deg)';
-  text('power-value', options.power + '%');
-  $('shot-form').style.setProperty('--power-fill', options.power + '%');
+  showPower(options.power);
   const displacement = enabled ? aim(arena, options).x - fighter.x : 0;
   text('move-value', displacement ? (displacement < 0 ? '← ' : '→ ') + Math.abs(displacement) : '0');
   for (const [id, direction] of [['move-left', -1], ['move-right', 1]]) {
@@ -809,7 +810,11 @@ const cancelCharge = wireBattleControls({
   canPlay: () => activeScreen === 'game' && !$('shot-form').inert && !$('fire').disabled && $('fire').getClientRects().length > 0 &&
     !$('exit-dialog').open && !$('result-dialog').open && !$('help-dialog').open,
   isAdjustable: () => Boolean($('adjustable-power')?.checked),
-  refresh: () => showAim()
+  refresh: power => {
+    showPower(power);
+    const arena = practice || local?.arena || state?.arena;
+    if (arena?.practiceAssist && !flight) paintAim(arena);
+  }
 });
 const adjBox = $('adjustable-power');
 function syncPowerMode() {

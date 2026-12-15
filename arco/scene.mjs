@@ -179,6 +179,29 @@ function drawSkyIslands(ctx, terrain, theme) {
 }
 
 const backdrops = new Map();
+let landscapeCache;
+
+export function landscapeFrame({width, height, terrain, map, wind, view, scale, dark}) {
+  const flagWind = map === 'conves' ? wind : 0;
+  const key = [width, height, terrain, map, flagWind, view.x, view.y, scale, dark, backdrops.get(map)];
+  if (landscapeCache?.key.every((value, i) => value === key[i])) return landscapeCache.canvas;
+
+  const canvas = landscapeCache?.canvas || document.createElement('canvas');
+  if (canvas.width !== width) canvas.width = width;
+  if (canvas.height !== height) canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  ctx.resetTransform();
+  ctx.fillStyle = '#263a30';
+  ctx.fillRect(0, 0, width, height);
+  ctx.setTransform(width / WIDTH * scale, 0, 0, height / HEIGHT * scale,
+    -view.x * width / WIDTH * scale, -view.y * height / HEIGHT * scale);
+  ctx.save();
+  if (dark) ctx.filter = 'brightness(.78) saturate(.8)';
+  drawLandscape(ctx, terrain, map, flagWind, view.y);
+  ctx.restore();
+  landscapeCache = {key, canvas};
+  return canvas;
+}
 
 export function loadLandscape(onReady) {
   for (const map of Object.keys(MAP_THEMES)) {
