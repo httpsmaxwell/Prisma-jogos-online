@@ -82,7 +82,15 @@ export function wireBattleControls({form, fire, angle, power, moveLeft, moveRigh
   fire.addEventListener('click', event => {
     if (!isAdjustable() && event.detail > 0) event.preventDefault();
   });
-  fire.addEventListener('contextmenu', event => { if (charge) event.preventDefault(); });
+  const arena = form.closest('.arena-table');
+  const touchOnly = matchMedia('(hover: none) and (pointer: coarse)');
+  arena.addEventListener('contextmenu', event => {
+    const control = event.target.closest('button, .arena-slot, #arena');
+    if (control && (event.pointerType === 'touch' || event.sourceCapabilities?.firesTouchEvents ||
+      !event.pointerType && touchOnly.matches || control === fire && charge)) {
+      event.preventDefault();
+    }
+  });
   document.addEventListener('pointerdown', () => { pointerPlay = true; });
   document.addEventListener('keydown', event => {
     // Return to native control activation when the player navigates with Tab.
