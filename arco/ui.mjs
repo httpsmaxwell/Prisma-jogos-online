@@ -236,7 +236,8 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
     return {active, x, y, hp: impact?.fighters[i].hp ?? fighter.hp};
   });
   if (impact) drawImpact(ctx, {point: arena.last.impact, elapsed: impact.elapsed, unitX, unitY,
-    profile: impact.profile, special: arena.last.special, damage: arena.last.damage, ground: groundColor(arena.map)});
+    profile: impact.profile, special: arena.last.special, damage: arena.last.damage,
+    ground: groundColor(arena.map), compact: touchScreen.matches || box.height < 460});
   const [left, right] = positions;
   const labelsClose = Math.abs(left.x - right.x) < 150 * spriteX && Math.abs(left.y - right.y) < 30 * spriteY;
   arena.fighters.forEach((fighter, i) => {

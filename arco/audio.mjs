@@ -11,6 +11,29 @@ const impactTextures = {
   kite: [1460, .07], bell: [2500, .04],
 };
 
+const distinctImpacts = {
+  block: {
+    tones: [
+      ['triangle', 195, 112, 0, .105, .46, .006],
+      ['triangle', 680, 380, .008, .041, .2, .003],
+    ],
+    texture: ['lowpass', 1050, .075, .16],
+  },
+  cup: {
+    tones: [
+      ['sine', 180, 350, 0, .095, .3, .013],
+      ['triangle', 620, 220, .1, .092, .4, .004],
+    ],
+    texture: ['bandpass', 980, .038, .12, .097],
+  },
+  bell: {
+    tones: [
+      ['sine', 790, 778, 0, .31, .48, .005],
+      ['sine', 1585, 1560, .082, .205, .34, .004],
+    ],
+  },
+};
+
 export function wireArcoAudio(button) {
   const active = new Set();
   let context;
@@ -47,14 +70,14 @@ export function wireArcoAudio(button) {
   document.addEventListener('keydown', unlock);
   document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); });
   paint();
-  function voice(wave, start, end, now, duration, peak) {
+  function voice(wave, start, end, now, duration, peak, attack = .012) {
     const tone = context.createOscillator();
     const gain = context.createGain();
     tone.type = wave;
     tone.frequency.setValueAtTime(start, now);
     tone.frequency.exponentialRampToValueAtTime(end, now + duration);
     gain.gain.setValueAtTime(.0001, now);
-    gain.gain.exponentialRampToValueAtTime(peak, now + .012);
+    gain.gain.exponentialRampToValueAtTime(peak, now + attack);
     gain.gain.exponentialRampToValueAtTime(.0001, now + duration);
     tone.connect(gain);
     gain.connect(context.destination);
@@ -63,8 +86,7 @@ export function wireArcoAudio(button) {
     tone.start(now);
     tone.stop(now + duration);
   }
-  function texture(shape, time, peak) {
-    const [frequency, duration] = impactTextures[shape];
+  function texture(type, frequency, duration, time, peak) {
     if (!noise) {
       noise = context.createBuffer(1, Math.ceil(context.sampleRate * .2), context.sampleRate);
       const samples = noise.getChannelData(0);
@@ -74,7 +96,7 @@ export function wireArcoAudio(button) {
     const filter = context.createBiquadFilter();
     const gain = context.createGain();
     source.buffer = noise;
-    filter.type = 'lowpass';
+    filter.type = type;
     filter.frequency.value = frequency;
     gain.gain.setValueAtTime(peak, time);
     gain.gain.exponentialRampToValueAtTime(.0001, time + duration);
@@ -101,11 +123,25 @@ export function wireArcoAudio(button) {
       if (effect) voice('sine', ...effect.notes, now, .2, peak * .65);
       return;
     }
-    const [accentStart, accentEnd, delay] = soundAccents[profile.shape];
-    voice(profile.wave, impact ? profile.pitch : profile.pitch * 1.35,
-      impact ? profile.end : profile.pitch * .67, now, impact ? profile.length : .12, peak * .6);
-    voice('sine', profile.pitch * accentStart, profile.pitch * accentEnd, now + delay, .105, peak * .22);
-    if (impact) texture(profile.shape, now, peak * .16);
+    const signature = impact ? distinctImpacts[profile.shape] : null;
+    if (signature) {
+      for (const [wave, start, end, delay, duration, level, attack] of signature.tones) {
+        voice(wave, start, end, now + delay, duration, peak * level, attack);
+      }
+      if (signature.texture) {
+        const [type, frequency, duration, level, delay = 0] = signature.texture;
+        texture(type, frequency, duration, now + delay, peak * level);
+      }
+    } else {
+      const [accentStart, accentEnd, delay] = soundAccents[profile.shape];
+      voice(profile.wave, impact ? profile.pitch : profile.pitch * 1.35,
+        impact ? profile.end : profile.pitch * .67, now, impact ? profile.length : .12, peak * .6);
+      voice('sine', profile.pitch * accentStart, profile.pitch * accentEnd, now + delay, .105, peak * .22);
+      if (impact) {
+        const [frequency, duration] = impactTextures[profile.shape];
+        texture('lowpass', frequency, duration, now, peak * .16);
+      }
+    }
     if (effect) voice('triangle', ...effect.notes, now + .025, .21, peak * .18);
   };
 }
