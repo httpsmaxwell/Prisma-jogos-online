@@ -54,5 +54,21 @@ test('audio facade defaults to audible effects and quiet music and persists sepa
   button.onclick();
   assert.equal(store.get('prisma_sound'), '1');
   assert.equal(button.attributes['aria-pressed'], 'true');
+
+  const audioMethods = ['startCharge', 'updateCharge', 'stopCharge', 'playImpulse', 'playShoot'];
+  const originalAudioMethods = Object.fromEntries(audioMethods.map(method => [method, play.engine[method]]));
+  play.engine.startCharge = () => { throw new Error('AudioContext indisponível no aparelho'); };
+  play.engine.updateCharge = () => { throw new Error('AudioParam indisponível'); };
+  play.engine.stopCharge = () => { throw new Error('não foi possível parar o som'); };
+  assert.doesNotThrow(() => play.chargeStart({x: 0.5}));
+  assert.doesNotThrow(() => play.chargeProgress(35));
+  assert.doesNotThrow(() => play.chargeEnd());
+
+  let launched = 0;
+  play.engine.playImpulse = () => { throw new Error('efeito indisponível'); };
+  play.engine.playShoot = () => { launched++; };
+  assert.doesNotThrow(() => play('tijolo', 'launch', 'salto', null, {position: {x: 0.5}}));
+  assert.equal(launched, 1, 'a falha do som do poder não deve impedir nem o som do disparo');
+  Object.assign(play.engine, originalAudioMethods);
   play.engine.dispose();
 });

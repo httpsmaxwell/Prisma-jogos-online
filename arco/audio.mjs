@@ -1,6 +1,9 @@
 import {AudioEngine} from './AudioEngine.js';
 
 const clampPercent = value => Math.max(0, Math.min(100, Number(value) || 0));
+const safely = callback => {
+  try { return callback(); } catch { return undefined; }
+};
 
 function preference(key, fallback) {
   try {
@@ -25,6 +28,7 @@ export function wireArcoAudio(button, options = {}) {
     effectsVolume: preference('prisma_arco_effects_volume', 75) / 100,
     musicVolume: preference('prisma_arco_music_volume', 20) / 100,
   });
+  const callEngine = (method, ...args) => safely(() => engine[method](...args));
 
   const paintButton = () => {
     if (!button) return;
@@ -41,14 +45,14 @@ export function wireArcoAudio(button, options = {}) {
       const value = clampPercent(input.value);
       if (output) output.value = `${value}%`;
       try { localStorage.setItem(saved, String(value)); } catch {}
-      if (input === effectsInput) engine.setEffectsVolume(value);
-      else engine.setMusicVolume(value);
+      if (input === effectsInput) callEngine('setEffectsVolume', value);
+      else callEngine('setMusicVolume', value);
     });
   };
   setInput(effectsInput, effectsOutput, 'prisma_arco_effects_volume', 75);
   setInput(musicInput, musicOutput, 'prisma_arco_music_volume', 20);
 
-  const unlock = () => { if (enabled) void engine.init(); };
+  const unlock = () => { if (enabled) safely(() => engine.init()); };
   document.addEventListener('pointerdown', unlock, {capture: true, passive: true});
   document.addEventListener('keydown', unlock, {capture: true});
   document.addEventListener('visibilitychange', () => {
@@ -60,7 +64,7 @@ export function wireArcoAudio(button, options = {}) {
   if (button) button.onclick = () => {
     enabled = !enabled;
     try { localStorage.setItem('prisma_sound', enabled ? '1' : '0'); } catch {}
-    engine.setEnabled(enabled);
+    callEngine('setEnabled', enabled);
     paintButton();
   };
   paintButton();
@@ -70,56 +74,56 @@ export function wireArcoAudio(button, options = {}) {
     if (!control || control.disabled || control === button ||
       control.id === 'fire' || control.id === 'move-left' || control.id === 'move-right' ||
       control.id === 'angle-down' || control.id === 'angle-up') return;
-    engine.playUIClick();
+    callEngine('playUIClick');
   });
 
   const play = (weapon, phase, special, surface = null, detail = {}) => {
     if (phase === 'tick') return play.playAngleTick(special, detail.position);
-    if (phase === 'ambience') return engine.playAmbience(surface);
+    if (phase === 'ambience') return callEngine('playAmbience', surface);
     if (phase === 'launch') {
-      if (special === 'salto') engine.playImpulse(detail.position);
-      else if (special && !['pow', 'reparo'].includes(special)) engine.playBuff(0, detail.position);
-      return engine.playShoot(weapon, special === 'pow', detail.position);
+      if (special === 'salto') callEngine('playImpulse', detail.position);
+      else if (special && !['pow', 'reparo'].includes(special)) callEngine('playBuff', 0, detail.position);
+      return callEngine('playShoot', weapon, special === 'pow', detail.position);
     }
-    if (phase === 'impact') return engine.playExplosion(detail.radius ?? 35, weapon, detail.position);
-    if (phase === 'recovery' && detail.nearMiss) return engine.playNearMiss(detail.position);
+    if (phase === 'impact') return callEngine('playExplosion', detail.radius ?? 35, weapon, detail.position);
+    if (phase === 'recovery' && detail.nearMiss) return callEngine('playNearMiss', detail.position);
   };
 
-  play.playAngleTick = (angle = 45, position) => engine.playAngleTick(angle, position);
-  play.chargeStart = position => engine.startCharge(position);
-  play.chargeProgress = value => engine.updateCharge(value);
-  play.chargeEnd = () => engine.stopCharge();
-  play.flightStart = (weapon = 'tijolo', _special, position) => engine.startProjectileWind(weapon, position);
-  play.flightProgress = (speed, height, position) => engine.updateProjectileWind(speed, height, position);
-  play.flightStop = immediate => engine.stopProjectileWind(Boolean(immediate));
+  play.playAngleTick = (angle = 45, position) => callEngine('playAngleTick', angle, position);
+  play.chargeStart = position => callEngine('startCharge', position);
+  play.chargeProgress = value => callEngine('updateCharge', value);
+  play.chargeEnd = () => callEngine('stopCharge');
+  play.flightStart = (weapon = 'tijolo', _special, position) => callEngine('startProjectileWind', weapon, position);
+  play.flightProgress = (speed, height, position) => callEngine('updateProjectileWind', speed, height, position);
+  play.flightStop = immediate => callEngine('stopProjectileWind', Boolean(immediate));
   play.landing = ({weapon, special, position, damagePosition, fallPosition, healPosition,
     radius, damage = 0, absorbedDamage = 0, surface, nearMiss = false, craterFall = false,
     healed = 0, chest = false, chestPosition} = {}) => {
-    if (surface) engine.playSurfaceImpact(surface, position);
-    if (radius > 0) engine.playExplosion(radius, weapon, position);
-    if (damage > 0 || absorbedDamage > 0) engine.playHitDamage(damage + absorbedDamage, damagePosition || position);
-    else if (nearMiss) engine.playNearMiss(position);
-    if (craterFall) engine.playCraterFall(fallPosition || position);
-    if (healed > 0 || special === 'reparo' || weapon === 'kitmedico' && damage > 0) engine.playRepair(healPosition || position);
-    if (chest) engine.playChest(chestPosition || position);
+    if (surface) callEngine('playSurfaceImpact', surface, position);
+    if (radius > 0) callEngine('playExplosion', radius, weapon, position);
+    if (damage > 0 || absorbedDamage > 0) callEngine('playHitDamage', damage + absorbedDamage, damagePosition || position);
+    else if (nearMiss) callEngine('playNearMiss', position);
+    if (craterFall) callEngine('playCraterFall', fallPosition || position);
+    if (healed > 0 || special === 'reparo' || weapon === 'kitmedico' && damage > 0) callEngine('playRepair', healPosition || position);
+    if (chest) callEngine('playChest', chestPosition || position);
   };
   play.event = (name, detail = {}) => {
     switch (name) {
-      case 'pow-ready': engine.playPowReady(detail.position); break;
+      case 'pow-ready': callEngine('playPowReady', detail.position); break;
       case 'pow-fired': break; // The POW layer is part of playShoot().
-      case 'turn-start': engine.playTurnAlert(detail.position); break;
-      case 'game-over': engine.playGameOver(detail.position); break;
-      case 'victory': engine.playVictory(detail.position); break;
-      case 'defeat': engine.playDefeat(detail.position); break;
-      case 'movement': engine.playMovement(detail.position); break;
-      case 'ui-click': engine.playUIClick(detail.position); break;
+      case 'turn-start': callEngine('playTurnAlert', detail.position); break;
+      case 'game-over': callEngine('playGameOver', detail.position); break;
+      case 'victory': callEngine('playVictory', detail.position); break;
+      case 'defeat': callEngine('playDefeat', detail.position); break;
+      case 'movement': callEngine('playMovement', detail.position); break;
+      case 'ui-click': callEngine('playUIClick', detail.position); break;
     }
   };
   play.setBattleActive = active => {
-    engine.setBattleActive(active);
-    if (!active) engine.stopAll();
+    callEngine('setBattleActive', active);
+    if (!active) callEngine('stopAll');
   };
-  play.stopAll = () => engine.stopAll();
+  play.stopAll = () => callEngine('stopAll');
   play.engine = engine;
   return play;
 }
