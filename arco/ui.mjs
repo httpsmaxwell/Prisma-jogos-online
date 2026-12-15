@@ -809,7 +809,7 @@ function renderGame(arena, previous) {
     aimFrame = null;
     previewCanvas.hidden = true;
     cancelAnimationFrame(flight);
-    const profile = weaponProfile(weaponId);
+    const profile = weaponProfile(arena.last?.special === 'saltoVento' ? 'cometa' : weaponId);
     const start = performance.now();
     let lastFrame = 0, slowFrames = 0, compact = false;
     const seat = arena.last.seat;

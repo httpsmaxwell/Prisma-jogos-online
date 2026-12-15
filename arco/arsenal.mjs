@@ -237,7 +237,7 @@ export function drawProjectile(ctx, profile, point, tail, unitX, unitY, special,
   }
   const sprite = projectileArt.get(profile.id);
   if (sprite) {
-    const size = special === 'pow' ? 36 : 30;
+    const size = special === 'pow' ? 48 : 42;
     if (profile.id === 'tijolo') ctx.rotate((elapsed || 0) * .008);
     ctx.drawImage(sprite, -size / 2, -size / 2, size, size);
     ctx.restore();
