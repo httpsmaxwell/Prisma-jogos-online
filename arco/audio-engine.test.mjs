@@ -113,6 +113,9 @@ test('procedural audio separates effects, music and ambience and cleans continuo
   engine.playPower('casca');
   engine.playPower('salto');
   engine.playPowShot('trovao');
+  engine.playThunderPowWindup({x: .2});
+  engine.playThunderPowLaunch({x: .2});
+  engine.playThunderPowImpact({x: .8});
   engine.playVoice('nevoa', 'heavy');
   const selectedBeforePreview = {battleActive: engine.battleActive, menuActive: engine.menuActive, battleMap: engine.battleMap};
   engine.previewTheme('dunas', 1200);
@@ -157,6 +160,9 @@ test('muted audio does not construct or resume an AudioContext', () => {
   const engine = new AudioEngine({enabled: false});
   engine.playShoot('tijolo');
   engine.playAngleTick();
+  engine.playThunderPowWindup();
+  engine.playThunderPowLaunch();
+  engine.playThunderPowImpact();
   engine.setBattleActive(true, 'dunas');
   engine.setEffectsVolume(25);
   engine.setMusicVolume(25);

@@ -1,3 +1,5 @@
+import {drawThunderPowProjectile, drawThunderPowWake, isThunderPow} from './thunder-pow.mjs';
+
 const profiles = {
   tijolo: {id: 'tijolo', shape: 'block', color: '#c96245', light: '#ffda9c', pitch: 185, wave: 'triangle'},
   cesto: {id: 'cesto', shape: 'fruit', color: '#d85969', light: '#ffedb0', pitch: 580, wave: 'sine'},
@@ -186,6 +188,10 @@ function drawTrailBody(ctx, path, start, end, point, unitX, unitY, profile, comp
 export function drawShotWake(ctx, profile, path, index, point, unitX, unitY, special, {compact = false} = {}) {
   const end = Math.floor(index);
   const powered = special === 'pow';
+  if (isThunderPow(profile.id, special)) {
+    drawThunderPowWake(ctx, path, end, point, unitX, unitY, compact);
+    return;
+  }
   if (profile.shape === 'bolt') {
     drawBoltWake(ctx, profile, path, end, point, unitX, unitY, special, compact);
     return;
@@ -307,6 +313,10 @@ export function drawMuzzle(ctx, {origin, direction, angle, elapsed, profile, spe
 }
 
 export function drawProjectile(ctx, profile, point, tail, unitX, unitY, special, elapsed, {compact = false} = {}) {
+  if (isThunderPow(profile.id, special)) {
+    drawThunderPowProjectile(ctx, point, tail, unitX, unitY, compact);
+    return;
+  }
   const [x, y] = point;
   const [tx, ty] = tail;
   ctx.save();

@@ -66,10 +66,15 @@ export function wireArcoAudio(button, options = {}) {
   document.addEventListener('pointerdown', unlock, {capture: true, passive: true});
   document.addEventListener('keydown', unlock, {capture: true});
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) engine.stopAll();
-    else unlock();
+    if (document.hidden) {
+      clearPreviews();
+      engine.stopAll();
+    } else unlock();
   });
-  window.addEventListener('pagehide', () => engine.stopAll());
+  window.addEventListener('pagehide', () => {
+    clearPreviews();
+    engine.stopAll();
+  });
 
   if (button) button.onclick = () => {
     enabled = !enabled;
@@ -116,7 +121,19 @@ export function wireArcoAudio(button, options = {}) {
       case 'powers': ['brisa', 'duna', 'casca', 'salto', 'lumo', 'nevoa', 'saltoVento', 'triplo', 'leque', 'tiroForte']
         .forEach((power, index) => later(() => callEngine('playPower', power, {x: .5}), index * 320)); break;
       case 'voice': ['brisa', 'duna', 'casca', 'salto', 'lumo', 'nevoa'].forEach((character, index) => later(() => callEngine('playVoice', character, 'hit', {x: .5}), index * 380)); break;
-      case 'pow': callEngine('playPowReady', {x: .5}); later(() => callEngine('playPowShot', 'arcoiris', {x: .5}), 450); break;
+      case 'pow': {
+        const position = {x: .5};
+        callEngine('playThunderPowWindup', position);
+        later(() => {
+          callEngine('playThunderPowLaunch', position);
+          callEngine('startProjectileWind', 'trovao', position);
+        }, 310);
+        later(() => {
+          callEngine('stopProjectileWind');
+          callEngine('playThunderPowImpact', position);
+        }, 890);
+        break;
+      }
       case 'impact': callEngine('playSurfaceImpact', 'sand', {x: .5}); callEngine('playExplosion', 75, 'trovao', {x: .5}); break;
       case 'chest': callEngine('playChest', {x: .5}); break;
       case 'result': callEngine('playVictory', {x: .5}); later(() => callEngine('playDefeat', {x: .5}), 850); break;
@@ -127,6 +144,10 @@ export function wireArcoAudio(button, options = {}) {
     if (phase === 'tick') return play.playAngleTick(special, detail.position);
     if (phase === 'ambience') return callEngine('playAmbience', surface);
     if (phase === 'launch') {
+      if (weapon === 'trovao' && special === 'pow') {
+        if (!document.hidden) return callEngine('playThunderPowLaunch', detail.position);
+        return;
+      }
       if (special === 'duplo') callEngine('playDoubleShot', detail.position);
       else if (special === 'pow') callEngine('playPowShot', weapon, detail.position);
       else if (special && special !== 'reparo') callEngine('playPower', special, detail.position);
@@ -143,11 +164,15 @@ export function wireArcoAudio(button, options = {}) {
   play.flightStart = (weapon = 'tijolo', _special, position) => callEngine('startProjectileWind', weapon, position);
   play.flightProgress = (speed, height, position) => callEngine('updateProjectileWind', speed, height, position);
   play.flightStop = immediate => callEngine('stopProjectileWind', Boolean(immediate));
-  play.landing = ({weapon, special, position, damagePosition, fallPosition, healPosition,
+  play.landing = ({weapon, special, impact, position, damagePosition, fallPosition, healPosition,
     radius, damage = 0, absorbedDamage = 0, surface, nearMiss = false, craterFall = false,
     healed = 0, chest = false, chestPosition} = {}) => {
     if (surface) callEngine('playSurfaceImpact', surface, position);
-    if (radius > 0) callEngine('playExplosion', radius, weapon, position);
+    if (weapon === 'trovao' && special === 'pow') {
+      if (!document.hidden && (impact || radius > 0 || damage > 0 || absorbedDamage > 0)) {
+        callEngine('playThunderPowImpact', position);
+      }
+    } else if (radius > 0) callEngine('playExplosion', radius, weapon, position);
     if (damage > 0 || absorbedDamage > 0) callEngine('playHitDamage', damage + absorbedDamage, damagePosition || position);
     else if (nearMiss) callEngine('playNearMiss', position);
     if (craterFall) callEngine('playCraterFall', fallPosition || position);
@@ -157,7 +182,10 @@ export function wireArcoAudio(button, options = {}) {
   play.event = (name, detail = {}) => {
     switch (name) {
       case 'pow-ready': callEngine('playPowReady', detail.position); break;
-      case 'pow-fired': break; // The POW layer is part of playShoot().
+      case 'thunder-pow-windup':
+        if (!document.hidden) callEngine('playThunderPowWindup', detail.position);
+        break;
+      case 'pow-fired': break; // The launch handler plays the POW layer.
       case 'turn-start': callEngine('playTurnAlert', detail.position); break;
       case 'game-over': callEngine('playGameOver', detail.position); break;
       case 'victory': callEngine('playVictory', detail.position); callEngine('playVoice', detail.character, 'victory', detail.position); break;

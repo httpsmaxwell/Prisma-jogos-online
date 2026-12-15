@@ -642,6 +642,35 @@ export class AudioEngine {
     this._fmBell({frequency: 392, duration: .62, peak: .016, ratio: 3.7, index: 2.5, delay: .04, position});
   }
 
+  playThunderPowWindup(position) {
+    this._noise({kind: 'white', filter: 'bandpass', frequency: 530, endFrequency: 3200, duration: .28,
+      peak: .012, position, attack: .085, decay: .045, sustain: .75, release: .035, q: 1.6});
+    this._tone({frequency: 128, endFrequency: 337, duration: .28, peak: .016, position,
+      attack: .07, decay: .08, sustain: .65, release: .035});
+  }
+
+  playThunderPowLaunch(position) {
+    if (!this.enabled || this.effectsVolume <= 0) return;
+    this._duckMusic(.045, .9);
+    this._noise({kind: 'white', filter: 'highpass', frequency: 3550, endFrequency: 1040, duration: .13,
+      peak: .037, position, attack: .002, decay: .02, sustain: .17, release: .04, q: 1.2});
+    this._fmBell({frequency: 245, duration: .24, peak: .018, ratio: 4.4, index: 2.7, position});
+    this._tone({frequency: 145, endFrequency: 62, duration: .25, peak: .024, position, delay: .012,
+      attack: .002, decay: .035, sustain: .27, release: .08});
+  }
+
+  playThunderPowImpact(position) {
+    if (!this.enabled || this.effectsVolume <= 0) return;
+    this._duckMusic(.048, .85);
+    this._noise({kind: 'white', filter: 'bandpass', frequency: 2650, endFrequency: 590, duration: .19,
+      peak: .036, position, attack: .001, decay: .027, sustain: .22, release: .055, q: 1.25});
+    this._noise({kind: 'brown', frequency: 720, endFrequency: 85, duration: .42,
+      peak: .035, delay: .013, position, attack: .005, decay: .082, sustain: .19, release: .145});
+    this._tone({frequency: 79, endFrequency: 32, duration: .36, peak: .028, position,
+      attack: .004, decay: .09, sustain: .29, release: .09});
+    this._fmBell({frequency: 570, duration: .15, peak: .009, ratio: 5.8, index: 1.7, delay: .11, position});
+  }
+
   updateProjectileWind(speed = 0, height = 0, position) {
     const handle = this.projectileHandle;
     if (!handle || handle.record.stopped) return;

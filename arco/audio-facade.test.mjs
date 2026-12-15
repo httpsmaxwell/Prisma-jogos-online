@@ -81,6 +81,30 @@ test('audio facade defaults to audible effects and quiet music and persists sepa
   assert.doesNotThrow(() => play('tijolo', 'launch', 'salto', null, {position: {x: 0.5}}));
   assert.equal(launched, 1, 'a falha do som do poder não deve impedir nem o som do disparo');
   Object.assign(play.engine, originalAudioMethods);
+
+  const phases = [];
+  for (const method of ['playThunderPowWindup', 'playThunderPowLaunch', 'playThunderPowImpact',
+    'playPowShot', 'playShoot', 'playExplosion']) {
+    t.mock.method(play.engine, method, (...args) => phases.push([method, ...args]));
+  }
+  const source = {x: .25};
+  const impact = {x: .75};
+  play.event('thunder-pow-windup', {position: source});
+  play('trovao', 'launch', 'pow', null, {position: source});
+  play.landing({weapon: 'trovao', special: 'pow', position: impact});
+  play.landing({weapon: 'trovao', special: 'pow', impact: true, position: impact});
+  play('arcoiris', 'launch', 'pow', null, {position: source});
+  play.landing({weapon: 'trovao', position: impact, radius: 45});
+  assert.deepEqual(phases, [
+    ['playThunderPowWindup', source], ['playThunderPowLaunch', source], ['playThunderPowImpact', impact],
+    ['playPowShot', 'arcoiris', source], ['playShoot', 'arcoiris', true, source],
+    ['playExplosion', 45, 'trovao', impact],
+  ]);
+  globalThis.document.hidden = true;
+  play.event('thunder-pow-windup', {position: source});
+  play('trovao', 'launch', 'pow', null, {position: source});
+  play.landing({weapon: 'trovao', special: 'pow', impact: true, position: impact});
+  assert.equal(phases.length, 6, 'a sequência do POW não toca com a aba oculta');
   play.engine.dispose();
 });
 
