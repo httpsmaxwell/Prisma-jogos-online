@@ -260,18 +260,46 @@ export function fire(arena, shot, nextWind = wind()) {
   const actor = next.fighters[arena.turn], rival = next.fighters[1 - arena.turn];
   actor.stats ??= {shots: 0, hits: 0, damageDealt: 0};
   rival.stats ??= {shots: 0, hits: 0, damageDealt: 0};
-  actor.stats.shots = (actor.stats.shots || 0) + 1;
   actor.turns = (actor.turns || 0) + 1;
   if (item) (actor.items ??= {})[item] = true;
   if (item === 'reparo') actor.hp = Math.min(100, actor.hp + 15);
   if (pow) actor.pow = 0;
-  const {x, points, impact, wind: effectiveWind} = aim(arena, shot);
-  actor.x = x;
+  const trajectory = aim(arena, shot);
   if (skill) {
     actor.used = true;
     if (powerOf(actor) === 'casca') actor.shield = 15;
   }
 
+  const first = applyProjectile(next, shot, trajectory);
+  if (item === 'duplo') {
+    // Store only the changed ground columns for replay between the two impacts.
+    first.after = {
+      fighters: next.fighters.map(({x, hp, pow, shield}) => ({x, hp, pow, shield})),
+      terrainPatch: next.terrain.flatMap((height, index) => height === arena.terrain[index] ? [] : [[index, height]]),
+      chest: next.chest ?? null,
+    };
+    // The first crater may change both the launch height and the next collision.
+    const second = applyProjectile(next, shot, aim(next, {...shot, move: 0}));
+    const damage = first.damage + second.damage;
+    const summary = {...second, damage, feedback: damage > 0 ? 'damage' : second.feedback};
+    if (first.absorbedDamage !== undefined || second.absorbedDamage !== undefined) {
+      summary.absorbedDamage = (first.absorbedDamage ?? 0) + (second.absorbedDamage ?? 0);
+    }
+    next.last = {...summary, projectiles: [first, second]};
+    next.lastBySeat = {...(arena.lastBySeat ?? {}), [arena.turn]: summary};
+  } else {
+    next.last = first;
+    next.lastBySeat = {...(arena.lastBySeat ?? {}), [arena.turn]: first};
+  }
+  return finishTurn(next, nextWind);
+}
+
+function applyProjectile(next, shot, {x, points, impact, wind: effectiveWind}) {
+  const {angle, power, skill, item = null, pow = false} = shot;
+  const actor = next.fighters[next.turn], rival = next.fighters[1 - next.turn];
+  const terrain = next.terrain;
+  actor.x = x;
+  actor.stats.shots = (actor.stats.shots || 0) + 1;
   let damage = 0;
   let absorbedDamage = 0;
   const hadShield = rival.shield > 0;
@@ -281,15 +309,15 @@ export function fire(arena, shot, nextWind = wind()) {
     const pulse = skill && powerOf(actor) === 'lumo';
     const damageScale = weapon.damageScale
       * (actor.kit === 'duna' ? 0.92 : 1)
-      * (item === 'duplo' ? 1.2 : 1)
+      * (item === 'duplo' ? .65 : 1)
       * (pow ? 1.5 : 1)
       * (pulse ? .78 : 1);
     const craterScale = weapon.craterScale
       * (actor.kit === 'brisa' || actor.kit === 'salto' ? 0.9 : actor.kit === 'duna' ? 1.1 : 1)
       * (pow ? 1.2 : 1);
-    const distance = Math.hypot(ix - rival.x, iy - groundAt(arena.terrain, rival.x) + 12);
+    const distance = Math.hypot(ix - rival.x, iy - groundAt(terrain, rival.x) + 12);
     const cap = Math.round((skill && powerOf(actor) === 'duna' ? 24 : 37) * damageScale);
-    const damageRadius = (arena.practiceAssist && arena.turn === 0 ? 96 : 60)
+    const damageRadius = (next.practiceAssist && next.turn === 0 ? 96 : 60)
       * (weapon.splashScale ?? 1) * (pulse ? 1.28 : 1);
     let rawDamage = Math.max(0, Math.round(cap * (1 - distance / damageRadius)));
     if (skill && powerOf(actor) === 'duna' && rawDamage > 0) rawDamage += 5;
@@ -297,8 +325,8 @@ export function fire(arena, shot, nextWind = wind()) {
       absorbedDamage = Math.min(rival.shield, Math.round(rawDamage * 0.5));
       rawDamage -= absorbedDamage;
     }
-    damage = rawDamage;
     const previousHp = rival.hp;
+    damage = item === 'duplo' ? Math.min(previousHp, rawDamage) : rawDamage;
     rival.hp = Math.max(0, rival.hp - damage);
     if (damage + absorbedDamage > 0) actor.stats.hits = (actor.stats.hits || 0) + 1;
     actor.stats.damageDealt = (actor.stats.damageDealt || 0) + previousHp - rival.hp;
@@ -311,36 +339,34 @@ export function fire(arena, shot, nextWind = wind()) {
       actor.heals = (actor.heals || 0) + 1;
     }
     const radius = Math.round((skill && powerOf(actor) === 'duna' ? 55 : 28) * craterScale);
-    const craterBase = Math.max(iy, groundAt(arena.terrain, ix));
-    next.terrain = next.terrain.map((height, i) => {
-      if (arena.map === 'ponte' && height >= bridgeBottom(i)) return height;
+    const craterBase = Math.max(iy, groundAt(terrain, ix));
+    next.terrain = terrain.map((height, i) => {
+      if (next.map === 'ponte' && height >= bridgeBottom(i)) return height;
       const offset = Math.abs(i * 4 - ix);
       if (offset >= radius) return height;
       const carved = Math.min(HEIGHT - 20, craterBase + Math.round((radius - offset) * .55));
-      return Math.max(height, arena.map === 'ponte' ? Math.min(carved, bridgeBottom(i)) : carved);
+      return Math.max(height, next.map === 'ponte' ? Math.min(carved, bridgeBottom(i)) : carved);
     });
   }
-  if (arena.chest) {
-    const hitChest = points.some(([px, py]) => Math.hypot(px - arena.chest.x, py - arena.chest.y) < 22);
+  if (next.chest) {
+    const hitChest = points.some(([px, py]) => Math.hypot(px - next.chest.x, py - next.chest.y) < 22);
     if (hitChest) {
-      if (arena.chest.reward === 'hp') actor.hp = Math.min(100, actor.hp + 10);
-      else if (arena.chest.reward === 'pow') actor.pow = Math.min(60, (actor.pow || 0) + 30);
-      else if (arena.chest.reward === 'kit' && actor.items) actor.items.reparo = false;
+      if (next.chest.reward === 'hp') actor.hp = Math.min(100, actor.hp + 10);
+      else if (next.chest.reward === 'pow') actor.pow = Math.min(60, (actor.pow || 0) + 30);
+      else if (next.chest.reward === 'kit' && actor.items) actor.items.reparo = false;
       next.chest = null;
     }
   }
   rival.shield = 0;
   const [endX, endY] = impact ?? points.at(-1);
-  const pastTarget = (endX - rival.x) * (arena.turn ? -1 : 1);
+  const pastTarget = (endX - rival.x) * (next.turn ? -1 : 1);
   const feedback = damage > 0 ? 'damage' : pastTarget < -26 ? 'short' : pastTarget > 26 ? 'long' : impact ? 'terrain' : 'miss';
   const landing = [clamp(endX, 0, WIDTH), clamp(endY, 0, HEIGHT)];
   const outSide = !impact ? (endX <= 0 ? 'left' : endX >= WIDTH ? 'right' : null) : null;
-  next.last = {points, impact, damage, seat: arena.turn, angle, power, wind: effectiveWind,
-    turnWind: arena.wind, feedback, landing, outSide,
+  return {points, impact, damage, seat: next.turn, angle, power, wind: effectiveWind,
+    turnWind: next.wind, feedback, landing, outSide,
     special: skill ? powerOf(actor) : pow ? 'pow' : item,
     ...(hadShield ? {absorbedDamage} : {})};
-  next.lastBySeat = {...(arena.lastBySeat ?? {}), [arena.turn]: next.last};
-  return finishTurn(next, nextWind);
 }
 
 export function passTurn(arena, reason = 'pass', nextWind = wind()) {

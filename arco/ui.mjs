@@ -468,6 +468,11 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
     ctx.translate(Math.sin(impact.elapsed / 12) * shake, Math.cos(impact.elapsed / 14) * shake * .45);
   }
   ctx.drawImage(landscape, 0, 0, WIDTH, HEIGHT);
+  const lowerEdge = view.y + HEIGHT / arenaScale;
+  if (lowerEdge > HEIGHT) {
+    ctx.drawImage(landscape, 0, landscape.height - 1, landscape.width, 1,
+      0, HEIGHT, WIDTH, lowerEdge - HEIGHT + 1);
+  }
   // A camada de ambiente acompanha o mapa por CSS, sem recalcular as partículas.
   if (air.scale !== scaleX || air.x !== view.x || air.y !== view.y) {
     airCanvas.style.transform = `scale(${scaleX},${arenaScale}) translate(${-view.x / WIDTH * 100}%,${-view.y / HEIGHT * 100}%)`;
@@ -695,7 +700,7 @@ function renderGame(arena, previous) {
   if (duploEl) {
     duploEl.disabled = !canFire || turns < 3 || Boolean(own.items?.duplo);
     if (duploEl.disabled) duploEl.checked = false;
-    text('item-duplo-note', own.items?.duplo ? 'usado' : 'turno 3');
+    text('item-duplo-note', own.items?.duplo ? 'Já usado.' : 'A partir do turno 3. Dois tiros em sequência, com dano menor por impacto.');
   }
   if (reparoEl) {
     reparoEl.disabled = !canFire || turns < 5 || Boolean(own.items?.reparo);
@@ -758,17 +763,36 @@ function renderGame(arena, previous) {
     previewCanvas.hidden = true;
     cancelAnimationFrame(flight);
     const profile = weaponProfile(weaponId);
-    let launchPlayed = false, impactPlayed = false;
-    const path = arena.last.points, start = performance.now();
+    const start = performance.now();
     let lastFrame = 0, slowFrames = 0, compact = false;
     const seat = arena.last.seat;
     const toX = arena.fighters[seat].x;
     const fromX = seat === visibleAim?.seat ? visibleAim.x : previous.fighters[seat].x;
     const moveDuration = fromX === toX ? 0 : 145;
-    const travel = flightDuration(path);
-    const healed = Math.max(0, arena.fighters[seat].hp - previous.fighters[seat].hp);
-    const showImpact = Boolean(arena.last.impact || healed || shieldBlocked);
-    const duration = travel + (showImpact ? Math.max(impactDuration, practice ? 0 : 1050) : 0);
+    const shots = arena.last.projectiles || [arena.last];
+    let snapshot = previous;
+    const clips = shots.map((shot, index) => {
+      const final = index === shots.length - 1;
+      const before = snapshot;
+      let after = arena;
+      if (!final) {
+        const terrain = before.terrain.slice();
+        for (const [column, height] of shot.after.terrainPatch) terrain[column] = height;
+        after = {...before, terrain, chest: shot.after.chest,
+          fighters: before.fighters.map((fighter, i) => ({...fighter, ...shot.after.fighters[i]}))};
+      }
+      const landed = {...after, last: shot};
+      const healed = Math.max(0, landed.fighters[seat].hp - before.fighters[seat].hp);
+      const blocked = shots.length === 1 ? shieldBlocked : shot.absorbedDamage > 0;
+      const travel = flightDuration(shot.points) * (shots.length > 1 ? .5 : 1);
+      const hasImpact = Boolean(shot.impact || healed || blocked);
+      const finalImpact = shots.length > 1 || practice ? impactDuration : 1050;
+      const linger = final ? (hasImpact ? finalImpact : 0) : hasImpact ? 385 : 160;
+      snapshot = landed;
+      return {before, landed, shot, healed, blocked, travel, duration: travel + linger,
+        hit: shots.length === 1 ? hit : terrainHit(before, landed), launchPlayed: false, impactPlayed: false, final};
+    });
+    let clipIndex = 0, clipOffset = 0;
     const animate = now => {
       // Simplify the rest of this shot after sustained frame delays.
       if (!compact) {
@@ -780,7 +804,8 @@ function renderGame(arena, previous) {
         }
         lastFrame = now;
       }
-      const elapsed = Math.max(0, now - start) - moveDuration;
+      if (reduced.matches) clipIndex = clips.length - 1;
+      const elapsed = Math.max(0, now - start) - moveDuration - clipOffset;
       if (elapsed < 0) {
         const muzzleX = Math.round(fromX + (toX - fromX) * (1 + elapsed / moveDuration));
         drawArena(previous, {muzzleX, stride: 1 + elapsed / moveDuration, angle: arena.last.angle, elapsed, special: arena.last.special,
@@ -788,33 +813,33 @@ function renderGame(arena, previous) {
         flight = requestAnimationFrame(animate);
         return;
       }
-      if (!launchPlayed) {
-        launchPlayed = true;
-        playWeaponSound(weaponId, 'launch', arena.last.special, null,
+      const clip = clips[clipIndex];
+      const {shot, before, landed, travel, duration, healed, hit} = clip;
+      const path = shot.points;
+      if (!clip.launchPlayed) {
+        clip.launchPlayed = true;
+        playWeaponSound(weaponId, 'launch', clipIndex ? null : shot.special, null,
           {position: audioPosition(seat, arena)});
-        playWeaponSound.flightStart(weaponId, arena.last.special, audioPosition(seat, arena));
+        playWeaponSound.flightStart(weaponId, shot.special, audioPosition(seat, arena));
       }
-      if (!impactPlayed && elapsed >= travel) {
-        impactPlayed = true;
+      if (!clip.impactPlayed && (elapsed >= travel || reduced.matches)) {
+        clip.impactPlayed = true;
         playWeaponSound.flightStop();
-        airborneArena = null;
-        drawMiniMap($('mini-map'), arena);
-        if (hit && !reduced.matches && !performanceCompact) paintAir(airCtx, arena, air, touchScreen.matches);
-        showShotReadout(arena, aimSeat, shieldSpent);
-        showPow(arena.fighters[aimSeat].pow || 0);
-        syncPowReadiness(arena, match, seat);
-        soundShotLanding(arena, previous, weaponId, hit, shieldBlocked, healed);
-      }
-      if (reduced.matches && !impactPlayed) {
-        impactPlayed = true;
-        playWeaponSound.flightStop(true);
-        drawMiniMap($('mini-map'), arena);
-        showShotReadout(arena, seat, shieldSpent);
-        showPow(arena.fighters[seat].pow || 0);
-        syncPowReadiness(arena, match, seat);
-        soundShotLanding(arena, previous, weaponId, hit, shieldBlocked, healed);
+        airborneArena = clip.final ? null : landed;
+        drawMiniMap($('mini-map'), landed);
+        if (hit && !reduced.matches && !performanceCompact) paintAir(airCtx, landed, air, touchScreen.matches);
+        showShotReadout(clip.final ? arena : landed, aimSeat, clip.final && shieldSpent);
+        showPow(landed.fighters[aimSeat].pow || 0);
+        syncPowReadiness(landed, match, seat);
+        soundShotLanding(landed, before, weaponId, hit, clip.blocked, healed);
       }
       if (elapsed >= duration || reduced.matches) {
+        if (!clip.final && !reduced.matches) {
+          clipIndex++;
+          clipOffset += elapsed;
+          flight = requestAnimationFrame(animate);
+          return;
+        }
         playWeaponSound.flightStop();
         airborneArena = null;
         flight = 0;
@@ -824,8 +849,8 @@ function renderGame(arena, previous) {
       }
       if (elapsed >= travel) {
         const impactElapsed = elapsed - travel;
-        drawArena(arena, null, null, null, {...impactFrame(arena, previous, impactElapsed),
-          elapsed: impactElapsed, profile, healed, compact, hit, shieldSpent: shieldBlocked});
+        drawArena(landed, null, null, null, {...impactFrame(landed, before, impactElapsed),
+          elapsed: impactElapsed, profile, healed, compact, hit, shieldSpent: clip.blocked});
       } else {
         const index = elapsed / travel * (path.length - 1);
         const point = path[Math.floor(index)];
@@ -833,8 +858,8 @@ function renderGame(arena, previous) {
         const dot = point.map((coordinate, i) => coordinate + (next[i] - coordinate) * (index % 1));
         playWeaponSound.flightProgress(Math.hypot(next[0] - point[0], next[1] - point[1]),
           1 - dot[1] / HEIGHT, {x: dot[0] / WIDTH});
-        drawArena(previous, {point: dot, tail: path[Math.max(0, Math.floor(index) - 1)],
-          profile, path, index, special: arena.last.special, muzzleX: toX, angle: arena.last.angle, elapsed, compact});
+        drawArena(before, {point: dot, tail: path[Math.max(0, Math.floor(index) - 1)],
+          profile, path, index, special: shot.special, muzzleX: toX, angle: shot.angle, elapsed, compact});
       }
       flight = requestAnimationFrame(animate);
     };

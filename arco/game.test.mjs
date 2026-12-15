@@ -6,6 +6,49 @@ import {withDuelPause} from '../supabase/functions/_shared/duel-pause.mjs';
 
 const shot = {angle: 45, power: 78, move: 0, skill: false};
 
+test('o Tiro Duplo recalcula o segundo impacto após a primeira cratera e só passa a vez uma vez', () => {
+  const arena = newArena(['brisa', 'duna'], 0, 0);
+  arena.terrain.fill(330);
+  arena.fighters[0].turns = 2;
+  const next = fire(arena, {angle: 35, power: 65, move: 6, skill: false, item: 'duplo'}, 0);
+  const [first, second] = next.last.projectiles;
+  assert.ok(first.impact);
+  assert.ok(second.impact);
+  assert.notDeepEqual(first.impact, second.impact);
+  assert.ok(first.after.terrainPatch.length > 0);
+  assert.equal(first.after.fighters[0].x, 96);
+  assert.equal(second.points[0][0], 96);
+  assert.equal(next.fighters[0].stats.shots, 2);
+  assert.equal(next.fighters[0].turns, 3);
+  assert.equal(next.fighters[0].items.duplo, true);
+  assert.equal(next.fighters[1].hp, 100 - first.damage - second.damage);
+  assert.equal(next.last.damage, first.damage + second.damage);
+  assert.equal(next.shot, 1);
+  assert.equal(next.turn, 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(next)).last.projectiles, next.last.projectiles);
+});
+
+test('os dois impactos do Tiro Duplo chegam aos jogadores e sobrevivem à retomada da sala', () => {
+  const factory = persistentEngine(arcoAdapter);
+  let room = factory.create({leader: {id: 'a', name: 'Ana'}, now: 0});
+  const send = (id, type, fields = {}) => room.dispatch(id, {type, revision: room.view(id).revision, ...fields}, 0);
+  assert.equal(room.dispatch('b', {type: 'join', name: 'Bia'}, 0).ok, true);
+  assert.equal(send('b', 'kit', {kit: 'duna'}).ok, true);
+  assert.equal(send('a', 'start').ok, true);
+  const checkpoint = room.checkpoint();
+  const duel = checkpoint.data.arena;
+  duel.fighters[duel.turn].turns = 2;
+  room = factory.restore(checkpoint);
+  const current = room.view('a');
+  const shooter = current.arena.turn ? 'b' : 'a';
+  assert.equal(send(shooter, 'fire', {...shot, item: 'duplo', round: current.matchId}).ok, true);
+  const fromServer = room.view('a').arena.last.projectiles;
+  assert.equal(fromServer.length, 2);
+  assert.deepEqual(room.view('b').arena.last.projectiles, fromServer);
+  const restored = factory.restore(JSON.parse(JSON.stringify(room.checkpoint())));
+  assert.deepEqual(restored.view('a').arena.last.projectiles, fromServer);
+});
+
 test('vento desloca mais o arco alto e a barra de força conserva o ângulo', () => {
   const arena = newArena(['brisa', 'duna'], 0, 0);
   arena.terrain.fill(330);
