@@ -31,6 +31,9 @@ let fullscreenUnavailable = false, fullscreenPending = false, fullscreenSession 
 let viewportOffset = {x: 0, y: 0}, mapDrag;
 let aimFrame;
 let airborneArena, ambientFrame;
+const actorLayers = Array.from(document.querySelectorAll('.fighter-layer'), node => ({
+  node, pen: node.getContext('2d'), step: null,
+}));
 let shieldFeedbackShot = '';
 let turnKey = '', turnReady = false, localUnlockAt = 0, turnTimer, turnBannerTimer;
 let serverTimeOffset = 0, lastClockSync = '';
@@ -94,6 +97,7 @@ function updateTurnClock(arena, match, animating) {
   const key = match + ':' + arena.shot;
   if (key !== turnKey) {
     turnKey = key;
+    for (const layer of actorLayers) layer.step = null;
     activeCharge = null;
     turnReady = false;
     clearTimeout(turnBannerTimer);
@@ -322,6 +326,45 @@ function playerName(seat) {
   return practice ? (seat ? 'Alvo' : 'Você') : local ? local.names[seat] : state.players[seat].name;
 }
 
+// Durante a mira, cada gesto atualiza só a pequena camada do personagem.
+function placeActor(layer, x, y, size, ratio) {
+  const {node, pen} = layer;
+  const span = 96;
+  const side = Math.round(span * size);
+  const pixels = Math.round(side * ratio);
+  if (node.width !== pixels || node.height !== pixels) {
+    node.width = node.height = pixels;
+    node.style.width = node.style.height = side + 'px';
+    pen.imageSmoothingQuality = 'medium';
+    pen.setTransform(pixels / span, 0, 0, pixels / span, 0, 0);
+  }
+  layer.x = x;
+  layer.y = y;
+  layer.size = size;
+  node.style.transform = 'translate(' + Math.round(x - side / 2) + 'px,' + Math.round(y - 78 * side / span) + 'px)';
+  node.hidden = false;
+}
+
+function paintActor(layer, now) {
+  const {pen, fighter, options, step} = layer;
+  let stride = null, dx = 0, dy = 0;
+  if (step) {
+    const t = (now - step.start) / 205;
+    if (t >= 1 || reduced.matches || mapDrag) layer.step = null;
+    else {
+      stride = t;
+      dx = step.dx * (1 - t) ** 2;
+      dy = step.dy * (1 - t) ** 2;
+    }
+  }
+  const charge = options.active && $('shot-form').hasAttribute('data-charging') ? Number($('power').value) / 100 : 0;
+  pen.clearRect(0, 0, 96, 96);
+  pen.save();
+  pen.translate(48 + dx, 78 + dy);
+  drawCharacter(pen, fighter, 0, {...options, now, stride, charge, direction: step?.direction});
+  pen.restore();
+}
+
 function drawArena(arena, projectile = null, guide = null, ghost = null, impact = null) {
   const box = canvas.getBoundingClientRect();
   if (!box.width || !box.height) return;
@@ -402,6 +445,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
     ctx.stroke();
     ctx.restore();
   }
+  const separate = !projectile && !impact && arena.outcome === null;
   const positions = arena.fighters.map((fighter, i) => {
     const active = i === arena.turn && arena.outcome === null;
     const x = active ? projectile?.muzzleX ?? guide?.x ?? fighter.x : fighter.x;
@@ -415,17 +459,29 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   const labelsClose = Math.abs(left.x - right.x) < 150 * spriteX && Math.abs(left.y - right.y) < 30 * spriteY;
   arena.fighters.forEach((fighter, i) => {
     const {active, x, y} = positions[i];
-    ctx.save();
-    ctx.transform(spriteX, 0, 0, spriteY, x * (1 - spriteX), y * (1 - spriteY));
-    const hit = impact && i !== arena.last.seat && arena.last.damage > 0;
-    const result = typeof arena.outcome === 'number' && (!impact || impact.elapsed > 400) ? (arena.outcome === i ? 1 : -1) : 0;
-    drawCharacter(ctx, {...fighter, x}, y, {seat: i, angle: active ? (projectile?.angle ?? Number($('angle').value)) : 45, active,
-      now: reduced.matches ? 0 : performance.now(),
-      recoil: active && projectile?.elapsed >= 0 ? Math.max(0, 1 - projectile.elapsed / 175) : 0,
-      reaction: hit ? Math.max(0, 1 - impact.elapsed / 250) : 0,
-      dizzy: hit && arena.last.damage >= 20 && impact.elapsed < 550,
-      result});
-    ctx.restore();
+    const layer = actorLayers[i];
+    const angle = active ? (projectile?.angle ?? Number($('angle').value)) : 45;
+    const options = {seat: i, angle, active, reduced: reduced.matches, dust: groundColor(arena.map)};
+    if (separate) {
+      placeActor(layer, (x - view.x) / unitX, (y - view.y) / unitY,
+        characterScale * arenaScale, Math.max(1.5, pixelRatio));
+      layer.fighter = {...fighter, x: 0};
+      layer.options = options;
+      paintActor(layer, performance.now());
+    } else {
+      layer.node.hidden = true;
+      layer.step = null;
+      ctx.save();
+      ctx.transform(spriteX, 0, 0, spriteY, x * (1 - spriteX), y * (1 - spriteY));
+      const hit = impact && i !== arena.last.seat && arena.last.damage > 0;
+      const result = typeof arena.outcome === 'number' && (!impact || impact.elapsed > 400) ? (arena.outcome === i ? 1 : -1) : 0;
+      drawCharacter(ctx, {...fighter, x}, y, {...options, now: performance.now(),
+        stride: active ? projectile?.stride : null, direction: projectile?.direction,
+        recoil: active && projectile?.elapsed >= 0 ? Math.max(0, 1 - projectile.elapsed / 175) : 0,
+        reaction: hit ? Math.max(0, 1 - impact.elapsed / 310) * Math.min(1, .4 + arena.last.damage / 32) : 0,
+        dizzy: hit && arena.last.damage >= 20 && impact.elapsed < 550, result});
+      ctx.restore();
+    }
     if (fighter.shield > 0 || (active && projectile?.special === 'casca' && projectile.elapsed >= 0)) {
       drawFighterPower(ctx, {...powerView, special: 'casca', x, y,
         bodyHeight: (fighter.kit === 'casca' ? 46 : 57) * characterScale * arenaScale});
@@ -446,7 +502,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
     ctx.save();
     ctx.transform(spriteX, 0, 0, spriteY, x * (1 - spriteX), y * (1 - spriteY));
     const bounds = [view.x + 6 * unitX, view.x + (box.width - 6) * unitX].map(edge => x + (edge - x) / spriteX);
-    drawFighterBadge(ctx, {x, y: y - lift, name, life: hp, active, seat: i, bounds});
+    drawFighterBadge(ctx, {x, y: y - lift - 5 * spriteY, name, life: hp, active, seat: i, bounds});
     ctx.restore();
   });
   if (projectile) {
@@ -478,7 +534,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
     const readoutBottom = canvas.parentElement.querySelector('.arena-readout').getBoundingClientRect().bottom;
     const safeTop = view.y + (readoutBottom - box.top + 25) * unitY;
     const x = Math.max(view.x + 22 * unitX, Math.min(view.x + (box.width - 22) * unitX, victim.x));
-    const badgeTop = victim.y - (76 + lift) * spriteY;
+    const badgeTop = victim.y - 81 * spriteY - lift;
     const aboveBadge = badgeTop - 14 * unitY;
     if (aboveBadge >= safeTop) {
       drawDamage(ctx, {x, y: aboveBadge, amount: arena.last.damage, elapsed: impact.elapsed, unitX, unitY});
@@ -584,6 +640,7 @@ function renderGame(arena, previous) {
     playWeaponSound(weaponId, arena.last.impact ? 'impact' : 'launch', shieldBlocked ? 'casca' : arena.last.special);
   }
   if (animateShot) {
+    clearTimeout(ambientFrame);
     const visibleAim = aimFrame;
     aimFrame = null;
     previewCanvas.hidden = true;
@@ -610,7 +667,7 @@ function renderGame(arena, previous) {
       const elapsed = Math.max(0, now - start) - moveDuration;
       if (elapsed < 0) {
         const muzzleX = Math.round(fromX + (toX - fromX) * (1 + elapsed / moveDuration));
-        drawArena(previous, {muzzleX, angle: arena.last.angle, elapsed, special: arena.last.special,
+        drawArena(previous, {muzzleX, stride: 1 + elapsed / moveDuration, angle: arena.last.angle, elapsed, special: arena.last.special,
           direction: Math.sign(toX - fromX)});
         flight = requestAnimationFrame(animate);
         return;
@@ -684,14 +741,40 @@ function showShotReadout(arena, seat, shieldSpent = false) {
 
 function scheduleAmbient() {
   clearTimeout(ambientFrame);
-  if (reduced.matches || activeScreen !== 'game') return;
+  if (reduced.matches || activeScreen !== 'game' || flight || document.hidden ||
+      (practice || local?.arena || state?.arena)?.outcome !== null) return;
+  const stepping = actorLayers.some(layer => layer.step);
   ambientFrame = setTimeout(() => {
-    const arena = practice || local?.arena || state?.arena;
-    if (arena && !document.hidden && !flight && !mapDrag && !$('shot-form').hasAttribute('data-charging')) {
-      paintAim(arena);
+    if (!mapDrag && !flight && !document.hidden && !$('shot-form').hasAttribute('data-charging') &&
+        !$('exit-dialog').open && !$('help-dialog').open) {
+      const now = performance.now();
+      for (const layer of actorLayers) {
+        if (layer.node.hidden || !layer.options) continue;
+        paintActor(layer, now);
+      }
     }
     scheduleAmbient();
-  }, 100);
+  }, stepping ? 38 : 100);
+}
+
+document.addEventListener('visibilitychange', scheduleAmbient);
+reduced.addEventListener('change', () => {
+  if (activeScreen === 'game' && !flight) render();
+});
+
+function drawResultPoses(arena, now = 240) {
+  const node = $('result-poses');
+  node.hidden = typeof arena.outcome !== 'number';
+  if (node.hidden) return;
+  const pen = node.getContext('2d');
+  pen.clearRect(0, 0, node.width, node.height);
+  pen.save();
+  pen.scale(2, 2);
+  arena.fighters.forEach((fighter, i) => {
+    drawCharacter(pen, {...fighter, x: i ? 114 : 46}, 69, {seat: i, now,
+      result: i === arena.outcome ? 1 : -1, reduced: reduced.matches, showWeapon: false});
+  });
+  pen.restore();
 }
 
 function renderResult(arena, seat) {
@@ -699,6 +782,19 @@ function renderResult(arena, seat) {
   if (arena.outcome === null) {
     if (dialog.open) dialog.close();
     return;
+  }
+  if (!dialog.open) {
+    drawResultPoses(arena);
+    if (!reduced.matches && typeof arena.outcome === 'number') {
+      const start = performance.now();
+      const cheer = () => {
+        if (!dialog.open || reduced.matches || document.hidden) return;
+        const elapsed = performance.now() - start;
+        drawResultPoses(arena, elapsed);
+        if (elapsed < 1450) ambientFrame = setTimeout(cheer, 80);
+      };
+      ambientFrame = setTimeout(cheer, 80);
+    }
   }
   const names = local?.names || state.players.map(player => player.name);
   text('result-score', arena.fighters.map((fighter, i) => names[i] + ' ' + fighter.hp).join(' × '));
@@ -1163,8 +1259,19 @@ $('power').oninput = () => {
   rememberedAim[aimSeat] = {angle: options.angle, power: options.power};
   refreshPowerPreview(options.power);
 };
-$('move-left').onclick = () => { movement -= 6; showAim(); };
-$('move-right').onclick = () => { movement += 6; showAim(); };
+function stepBy(delta) {
+  const layer = actorLayers[aimSeat];
+  const {x, y} = layer;
+  movement += delta;
+  showAim();
+  if (reduced.matches || !Number.isFinite(x) || x === layer.x || layer.node.hidden) return;
+  layer.step = {start: performance.now(), direction: Math.sign(delta),
+    dx: (x - layer.x) / layer.size, dy: Math.max(-9, Math.min(9, (y - layer.y) / layer.size))};
+  paintActor(layer, layer.step.start);
+  scheduleAmbient();
+}
+$('move-left').onclick = () => stepBy(-6);
+$('move-right').onclick = () => stepBy(6);
 const cancelCharge = wireBattleControls({
   form: $('shot-form'), fire: $('fire'), angle: $('angle'), power: $('power'), powerFill: $('power-fill'),
   moveLeft: $('move-left'), moveRight: $('move-right'), angleDown: $('angle-down'), angleUp: $('angle-up'),
@@ -1179,6 +1286,8 @@ function refreshPowerPreview(power) {
   showPower(power);
   const arena = practice || local?.arena || state?.arena;
   if (flight) return;
+  const layer = actorLayers[aimSeat];
+  if (layer?.options && !layer.node.hidden && !mapDrag && !reduced.matches) paintActor(layer, performance.now());
   const points = aimFrame && hasShotPreview(arena)
     ? aim(arena, {...shotOptions(), power: Math.max(10, power)}).points : null;
   paintShotPreview(points);

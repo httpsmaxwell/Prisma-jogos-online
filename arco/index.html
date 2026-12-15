@@ -95,6 +95,8 @@
       <div class="arena-visually-hidden" aria-hidden="true"><p id="left-fighter"></p><p id="right-fighter"></p></div>
       <canvas id="arena" width="640" height="360" role="img" aria-label="Terreno da arena"></canvas>
       <div class="arena-air" aria-hidden="true"></div>
+      <canvas class="fighter-layer" aria-hidden="true" hidden></canvas>
+      <canvas class="fighter-layer" aria-hidden="true" hidden></canvas>
       <canvas id="shot-preview" aria-hidden="true" hidden></canvas>
       <div class="arena-readout">
         <div class="arena-actor">
@@ -210,6 +212,7 @@
   <div class="prisma-dialog-actions"><button id="exit-cancel" class="full" type="button">Continuar jogando</button><button id="exit-confirm" class="sec full" type="button">Sair da partida</button></div>
 </dialog>
 <dialog id="result-dialog" class="prisma-dialog" aria-labelledby="result-title">
+  <canvas id="result-poses" width="320" height="144" aria-hidden="true" hidden></canvas>
   <h2 id="result-title"></h2><p id="result-score"></p><p id="result-hint" class="hint" role="status"></p>
   <div class="prisma-dialog-actions"><button id="rematch" class="full" type="button">Jogar novamente</button><button id="result-back" class="sec full" type="button">Voltar ao menu</button></div>
 </dialog>

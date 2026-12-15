@@ -107,6 +107,23 @@ main.playing {
 @media (prefers-reduced-motion: reduce) {
   .arena-air { animation: none }
 }
+.fighter-layer {
+  position: absolute;
+  inset: 0 auto auto 0;
+  pointer-events: none;
+}
+#result-poses {
+  display: block;
+  height: clamp(46px, 18dvh, 88px);
+  width: auto;
+  margin: 0 auto .35rem;
+}
+#result-score, #result-hint { text-align: center; overflow-wrap: anywhere }
+@media (max-height: 380px) {
+  #result-dialog { padding-block: 10px 14px }
+  #result-dialog h2 { margin-bottom: 6px }
+  #result-dialog .prisma-dialog-actions { margin-top: 10px }
+}
 #shot-preview {
   position: absolute;
   inset: 0;

@@ -1,3 +1,4 @@
+import {characterPose} from './motion.mjs';
 import {drawEquippedWeapon} from './arsenal.mjs';
 
 const ink = '#243343';
@@ -83,54 +84,149 @@ const artists = {
   },
 };
 
-export function drawCharacter(ctx, fighter, y, {seat = 0, angle = 45, active = false,
-  now = 0, recoil = 0, reaction = 0, dizzy = false, result = 0, showWeapon = true} = {}) {
+// Uma coluna por personagem, quatro linhas de poses com os pés na base da célula.
+const kits = ['brisa', 'duna', 'casca', 'salto', 'lumo', 'nevoa'];
+const portraits = new Map();
+let sheet;
+const details = {
+  brisa: {color: '#5af6e3', eye: [97, 41, '#f2a772'], scarf: .29},
+  duna: {color: '#ffb953', eye: [102, 41, '#ee9c63'], scarf: .16},
+  casca: {color: '#a5ef77', eye: [132, 15, '#c5d85a']},
+  salto: {color: '#ff9861', eye: [106, 65, '#ef8347']},
+  lumo: {color: '#ffcf55', eye: [95, 55, '#f8b43a'], scarf: .16},
+  nevoa: {color: '#d1adff', eye: [86, 45, '#f3a263'], scarf: .13},
+};
+
+function drawIdle(ctx, image, kit, pose, height) {
+  const w = image.naturalWidth, h = image.naturalHeight;
+  const {eye, scarf} = details[kit];
+  ctx.save();
+  ctx.scale(height / h, height / h);
+  ctx.translate(-w * .55, -h);
+  // A ponta do tecido ou das orelhas oscila em torno da costura.
+  const split = scarf ? Math.round(w * scarf) : 0;
+  const ears = kit === 'salto' ? 34 : 0;
+  if (split || ears) {
+    // Fixe a borda do recorte para que o tecido e as orelhas nunca se soltem.
+    const drift = pose.accent * (ears ? .16 : .1);
+    ctx.save();
+    if (ears) ctx.transform(1, 0, drift, 1, -ears * drift, 0);
+    else ctx.transform(1, drift, 0, 1, 0, -split * drift);
+    ctx.drawImage(image, 0, 0, split || w, ears || h, 0, 0, split || w, ears || h);
+    ctx.restore();
+  }
+  ctx.drawImage(image, split, ears, w - split, h - ears, split, ears, w - split, h - ears);
+  const [x, y, tint] = eye;
+  if (pose.blink && kit !== 'lumo') {
+    const size = kit === 'casca' ? 10 : 6;
+    ctx.fillStyle = tint;
+    ctx.beginPath();
+    ctx.arc(x, y, size, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.moveTo(x - size, y);
+    ctx.quadraticCurveTo(x, y + size * .7, x + size, y);
+    ctx.stroke();
+  }
+  if (kit === 'lumo') {
+    ctx.fillStyle = '#fff8ad';
+    ctx.beginPath();
+    ctx.arc(x, y, pose.blink ? 1 : 5 + pose.accent * 4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawPose(ctx, fighter, pose, row) {
+  const kit = fighter.kit;
+  const height = kit === 'casca' ? 46 : 57;
+  if (sheet && row >= 0) {
+    const tile = sheet.naturalWidth / kits.length;
+    const size = row === 3 ? 45 : row === 2 ? 54 : row === 1 ? height * .93 : height;
+    ctx.drawImage(sheet, kits.indexOf(kit) * tile, row * tile, tile, tile,
+      -size * (row < 2 ? .57 : .5), 1 - size, size, size);
+  } else if (portraits.has(kit)) {
+    drawIdle(ctx, portraits.get(kit), kit, pose, height);
+  } else (artists[kit] ?? artists.brisa)(ctx);
+}
+
+function drawCharge(ctx, charge, now, color) {
+  ctx.save();
+  ctx.lineWidth = 1.6;
+  ctx.strokeStyle = color;
+  ctx.fillStyle = cream;
+  ctx.globalAlpha = .45 + charge * .55;
+  for (let i = 0; i < 3; i++) {
+    const phase = (now / 600 + i / 3) % 1;
+    const x = -22 - Math.sin(phase * Math.PI) * 8 + i * 4;
+    const y = -4 - phase * (16 + charge * 18);
+    ctx.beginPath();
+    ctx.arc(x, y, 1 + charge * 1.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+export function drawCharacter(ctx, fighter, y, options = {}) {
+  const {seat = 0, angle = 45, active, now = 0, stride, direction, charge = 0,
+    recoil = 0, reaction = 0, dizzy, result = 0, showWeapon = true, reduced} = options;
+  const pose = characterPose(fighter.kit, fighter.weapon, options);
+  const walking = !reduced && stride > 0 && stride < 1;
+  const row = result > 0 ? 2 : result < 0 ? 3 : walking ? 0 :
+    charge > .08 || recoil > .2 || reaction > .45 ? 1 : -1;
   ctx.save();
   ctx.translate(fighter.x, y);
   ctx.lineWidth = 1.5;
   ctx.lineJoin = 'round';
   ctx.strokeStyle = ink;
-
-  if (active) {
-    const top = fighter.kit === 'salto' ? -50 : -43;
-    shape(ctx, cream, [[-4,top],[4,top],[0,top + 5]]);
+  if (walking) {
+    ctx.fillStyle = options.dust;
+    ctx.globalAlpha = 1 - stride;
+    for (let n = 0; n < 3; n++) {
+      ctx.beginPath();
+      ctx.arc(-direction * (8 + stride * 6 + n * 4), -2 - stride * (n + 1) * 4, 3 - n * .6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
   }
   ctx.scale(seat ? -1 : 1, 1);
-  const breath = now ? Math.sin(now / 380 + seat) * .018 : 0;
-  const bounce = now && result > 0 ? Math.abs(Math.sin(now / 150)) * 5 : 0;
-  ctx.translate(-recoil * 4, -bounce);
-  ctx.rotate(reaction * -.18 + (result < 0 ? -.22 : 0));
-  ctx.scale(1 + recoil * .06, 1 + breath - reaction * .12 - (result < 0 ? .12 : 0));
-  const portrait = portraits.get(fighter.kit);
-  if (portrait) {
-    const height = fighter.kit === 'casca' ? 46 : 57;
-    const width = height * portrait.naturalWidth / portrait.naturalHeight;
-    ctx.drawImage(portrait, -width * .55, -height, width, height);
-  } else (artists[fighter.kit] ?? artists.brisa)(ctx);
+  ctx.translate(-pose.kick, -pose.lift);
+  ctx.save();
+  ctx.rotate(pose.lean);
+  ctx.scale(1 + pose.squash * .35, 1 - pose.squash);
+  drawPose(ctx, fighter, pose, row);
+  if (charge && !reduced) drawCharge(ctx, charge, now, details[fighter.kit].color);
+  ctx.restore();
 
-  const equipped = showWeapon && drawEquippedWeapon(ctx, fighter.weapon, active ? angle + recoil * 9 : 12);
-  if (active && !equipped) {
-    // A semente luminosa mostra para onde o personagem está mirando.
-    const radians = angle * Math.PI / 180;
-    oval(ctx, 11 + Math.cos(radians) * 8, -15 - Math.sin(radians) * 8, 3.5, 3.5, '#f4c56b');
+  // O corpo acompanha a mira, mas o ângulo absoluto continua sendo o da guia.
+  if (showWeapon && !result) {
+    const equipped = drawEquippedWeapon(ctx, fighter.weapon, active ? angle + recoil * 9 : 12);
+    if (active && !equipped) {
+      const radians = angle * Math.PI / 180;
+      oval(ctx, 11 + Math.cos(radians) * 8, -15 - Math.sin(radians) * 8, 3.5, 3.5, '#f4c56b');
+    }
   }
-  if (dizzy || result < 0) {
+  if (dizzy && !result) {
     ctx.strokeStyle = '#fff1ae';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     for (let i = 0; i < 20; i++) {
       const t = i * .56, r = i * .28;
-      const sx = 7 + Math.cos(t) * r, sy = -33 + Math.sin(t) * r;
-      if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+      ctx.lineTo(7 + Math.cos(t) * r, -33 + Math.sin(t) * r);
     }
     ctx.stroke();
   }
   ctx.restore();
 }
-const portraits = new Map();
 
 export function loadCharacters(onReady) {
-  for (const kit of ['brisa', 'duna', 'casca', 'salto', 'lumo', 'nevoa']) {
+  const atlas = new Image();
+  atlas.onload = () => { sheet = atlas; onReady(); };
+  atlas.src = new URL('./art/poses.webp', import.meta.url);
+  for (const kit of kits) {
     const image = new Image();
     image.onload = () => { portraits.set(kit, image); onReady(); };
     image.src = new URL('./art/' + kit + '.png', import.meta.url);
