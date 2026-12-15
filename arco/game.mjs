@@ -269,6 +269,14 @@ export const SHOT_MODIFIERS = [
 ];
 
 const damageBonus = item => SHOT_MODIFIERS.find(entry => entry.id === item)?.bonus || 0;
+export const SUPPORT_ITEMS = [
+  {id: 'reparo', name: 'Reparo +15', detail: 'Recupera até 15 de vida. A partir do turno 5.'},
+  {id: 'saltoVento', name: 'Salto de Vento', detail: 'Reposiciona sem causar dano.'},
+  ...SHOT_MODIFIERS,
+];
+export const DEFAULT_SUPPORT_ITEMS = ['duplo', 'reparo', 'saltoVento'];
+const validSupportItems = items => Array.isArray(items) && items.length === 3 && new Set(items).size === 3
+  && items.every(id => SUPPORT_ITEMS.some(item => item.id === id));
 export function modifierUsed(fighter, modifier) {
   return Boolean(fighter.items?.[modifier.id] || modifier.bonus &&
     SHOT_MODIFIERS.some(entry => entry.bonus && fighter.items?.[entry.id]));
@@ -285,7 +293,8 @@ export function fire(arena, shot, nextWind = wind()) {
   if ((skill ? 1 : 0) + (item ? 1 : 0) + (pow ? 1 : 0) > 1) throw Error('Apenas um especial por turno.');
   const modifier = SHOT_MODIFIERS.find(entry => entry.id === item);
   const minItemTurn = modifier?.turn ?? (item === 'reparo' ? 5 : item === 'saltoVento' ? 1 : Infinity);
-  if (item !== null && ((modifier ? modifierUsed(shooter, modifier) : shooter.items?.[item])
+  if (item !== null && (shooter.supportItems && !shooter.supportItems.includes(item) ||
+    (modifier ? modifierUsed(shooter, modifier) : shooter.items?.[item])
     || (shooter.turns || 0) + 1 < minItemTurn)) throw Error('Este item ainda não está disponível.');
   if (pow && (shooter.pow || 0) < 60) throw Error('POW ainda não está pronto.');
 
@@ -616,7 +625,7 @@ export const arcoAdapter = {
   prefix: 'arco',
   maxPlayers: 2,
   fields: {
-    kit: ['kit', 'power', 'weapon'], start: [], charge: ['chargeId'], cancelCharge: ['chargeId'],
+    kit: ['kit', 'power', 'weapon', 'supportItems', 'confirmed'], start: [], charge: ['chargeId'], cancelCharge: ['chargeId'],
     fire: ['angle', 'power', 'move', 'skill', 'item', 'pow', 'chargeId'], pass: [], rematch: [],
   },
   acceptPreviousRevision(state, seat, command) {
@@ -632,13 +641,18 @@ export const arcoAdapter = {
     const weapon = Object.hasOwn(WEAPONS, config?.weapon) ? config.weapon : 'tijolo';
     const rule = ['demolicao', 'ventoForte', 'delay'].includes(config?.rule) ? config.rule : 'padrao';
     return {kits: [kit, null], powers: [validPower(config?.power) ? config.power : kit, null],
-      weapons: [weapon, 'tijolo'], map, rule, arena: null, matchId: null};
+      weapons: [weapon, 'tijolo'], map, rule, arena: null, matchId: null,
+      ...(config?.loadout === true ? {loadout: true, supportItems: [null, null], loadoutReady: [false, false]} : {})};
   },
   join(state) {
     state.data.powers ??= [...state.data.kits];
     state.data.kits[1] = null;
     state.data.powers[1] = null;
     if (state.data.weapons) state.data.weapons[1] = 'tijolo';
+    if (state.data.loadout) {
+      state.data.supportItems[1] = null;
+      state.data.loadoutReady[1] = false;
+    }
   },
   onLeave(state, seat) {
     if (state.phase === 'lobby') {
@@ -648,6 +662,10 @@ export const arcoAdapter = {
         state.data.kits[1] = null;
         if (state.data.powers) state.data.powers[1] = null;
         if (state.data.weapons) state.data.weapons[1] = 'tijolo';
+        if (state.data.loadout) {
+          state.data.supportItems[1] = null;
+          state.data.loadoutReady[1] = false;
+        }
       }
     } else if (state.data.arena && state.data.arena.outcome === null) {
       state.data.arena.outcome = 'abandoned';
@@ -668,12 +686,18 @@ export const arcoAdapter = {
       const power = command.power ?? command.kit;
       if (!validKit(command.kit) || !validPower(power)) throw Error('Escolha um personagem e um poder disponíveis.');
       if (command.weapon != null && !Object.hasOwn(WEAPONS, command.weapon)) throw Error('Escolha uma arma disponível.');
+      if (data.loadout && (typeof command.confirmed !== 'boolean' || !validSupportItems(command.supportItems)))
+        throw Error('Escolha três itens diferentes e confirme sua combinação.');
       data.powers ??= [...data.kits];
       data.kits[seat] = command.kit;
       data.powers[seat] = power;
       if (command.weapon != null) {
         data.weapons ??= ['tijolo', 'tijolo'];
         data.weapons[seat] = command.weapon;
+      }
+      if (data.loadout) {
+        data.supportItems[seat] = [...command.supportItems];
+        data.loadoutReady[seat] = command.confirmed;
       }
       return;
     }
@@ -682,8 +706,11 @@ export const arcoAdapter = {
         throw Error('Somente o líder pode iniciar no lobby.');
       if (players.length !== 2 || players.some(p => !p.online || p.left) || !data.kits.every(validKit))
         throw Error('Aguarde os dois jogadores escolherem um personagem.');
+      if (data.loadout && (!data.loadoutReady.every(Boolean) || !data.supportItems.every(validSupportItems)))
+        throw Error('Aguarde os dois jogadores confirmarem suas escolhas.');
       const first = command.type === 'rematch' ? 1 - data.first : crypto.getRandomValues(new Uint8Array(1))[0] % 2;
       data.arena = newArena(data.kits, first, undefined, data.powers, data.map, data.weapons, data.rule ?? 'padrao');
+      if (data.loadout) data.arena.fighters.forEach((fighter, i) => { fighter.supportItems = [...data.supportItems[i]]; });
       data.first = data.arena.turn;
       data.matchId = crypto.randomUUID();
       startTurnClock(data, time);

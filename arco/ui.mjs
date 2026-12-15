@@ -1,7 +1,8 @@
 import {connectCloudTable, clearCloudSession, readCloudSession} from '../blackjack/cloud-client.mjs';
 import {connectionStatusText, playerPresenceLabel} from '../prisma-connection.mjs';
 import {KITS, POWERS, WEAPONS, WEAPON_POW, MAPS, WIDTH, HEIGHT, aim, chooseComputerShot, fire, shotFeedback, moveLimit, newArena,
-  passTurn, turnDuration, turnPresentation, chargeWindow, SHOT_MODIFIERS, modifierUsed} from './game.mjs';
+  passTurn, turnDuration, turnPresentation, chargeWindow, SHOT_MODIFIERS, modifierUsed,
+  SUPPORT_ITEMS, DEFAULT_SUPPORT_ITEMS} from './game.mjs';
 import {drawCharacter, loadCharacters} from './characters.mjs';
 import {wireBattleControls} from './controls.mjs';
 import {landscapeFrame, drawFighterBadge, groundColor, loadLandscape, previewMap, drawShadow, drawMiniMap} from './scene.mjs';
@@ -33,6 +34,7 @@ const rememberedAim = [null, null];
 const previousShots = [null, null];
 let movement = 0, aimSeat = null, aimMatch = null;
 let table, state, identity, code, attempt, pending, practice, connected, generation = 0;
+let lobbyDraft = null;
 let local, cpuTimer;
 let activeScreen = 'menu', flight = 0, lastShot = '', resultId = '', mapBannerTimer;
 let performanceCompact = false, performanceMatch = '';
@@ -374,7 +376,8 @@ function renderLobby() {
     const kit = KITS[state.kits[seat]];
     const power = POWERS[state.powers?.[seat] || state.kits[seat]];
     const weapon = WEAPONS[state.weapons?.[seat] || 'tijolo'];
-    detail.textContent = [playerPresenceLabel(player), kit?.name || 'Escolhendo personagem', power?.name,
+    detail.textContent = [playerPresenceLabel(player), state.loadout
+      ? state.loadoutReady[seat] ? 'Pronto' : 'Escolhendo' : null, kit?.name, power?.name,
       kit && weapon?.name].filter(Boolean).join(' · ');
     row.style.setProperty('--player-color', i ? '#dc7883' : '#648ae3');
     info.append(name, detail);
@@ -384,17 +387,37 @@ function renderLobby() {
   $('roster').replaceChildren(...rows);
   const lead = state?.leaderId === identity?.id;
   $('start').hidden = !lead;
+  const hasLoadout = Boolean(state?.loadout);
+  const confirmed = hasLoadout && state.loadoutReady[state.seat];
+  const kit = state?.kits[state.seat] || (hasLoadout ? 'brisa' : '');
+  const saved = {kit, power: state?.powers?.[state.seat] || kit,
+    weapon: state?.weapons?.[state.seat] || 'tijolo',
+    supportItems: state?.supportItems?.[state.seat] || DEFAULT_SUPPORT_ITEMS};
+  const choices = hasLoadout && !confirmed ? (lobbyDraft ??= {...saved, supportItems: [...saved.supportItems]}) : saved;
   $('start').disabled = !ready || Boolean(pending) || players.length !== 2
-    || players.some(p => !p.online) || !state?.kits.every(Boolean);
-  $('lobby-kit').value = state?.kits[state.seat] || '';
-  $('lobby-kit').disabled = !ready || Boolean(pending);
-  $('lobby-power').value = state?.powers?.[state.seat] || state?.kits[state.seat] || '';
-  $('lobby-power').disabled = $('lobby-kit').disabled || !$('lobby-kit').value;
-  $('lobby-weapon').value = state?.weapons?.[state.seat] || 'tijolo';
+    || players.some(p => !p.online) || !state?.kits.every(Boolean) || hasLoadout && !state.loadoutReady.every(Boolean);
+  $('lobby-kit').value = choices.kit;
+  $('lobby-power').value = choices.power;
+  $('lobby-weapon').value = choices.weapon;
+  $('lobby-loadout').disabled = !ready || Boolean(pending) || confirmed;
+  $('lobby-kit').disabled = $('lobby-loadout').disabled;
+  $('lobby-power').disabled = $('lobby-kit').disabled || !choices.kit;
   $('lobby-weapon').disabled = $('lobby-power').disabled;
+  $('lobby-support').hidden = !hasLoadout;
+  $('lobby-confirm').hidden = !hasLoadout;
+  $('lobby-confirm').disabled = !ready || Boolean(pending) || !confirmed && choices.supportItems.length !== 3;
+  text('lobby-confirm', confirmed ? 'Editar escolhas' : 'Confirmar escolhas');
+  for (const input of $('lobby-items').querySelectorAll('input')) {
+    input.checked = choices.supportItems.includes(input.value);
+    input.disabled = !input.checked && choices.supportItems.length >= 3;
+  }
+  text('lobby-support-count', choices.supportItems.length + ' de 3');
+  note('lobby-support-summary', hasLoadout ? SUPPORT_ITEMS.filter(item => choices.supportItems.includes(item.id))
+    .map(item => item.name).join(' · ') : '');
   powerDetail('lobby');
   text('start-hint', !ready ? '' : players.length < 2 ? 'Convide um amigo para começar.'
     : players.some(p => !p.online) ? 'Aguarde a reconexão.'
+    : hasLoadout && !state.loadoutReady.every(Boolean) ? 'Os dois jogadores precisam confirmar suas escolhas.'
     : !state.kits.every(Boolean) ? 'Escolham um personagem.' : lead ? '' : 'Aguarde o líder iniciar.');
 }
 
@@ -784,21 +807,24 @@ function renderGame(arena, previous) {
   const reparoEl = $('item-reparo'), saltoVentoEl = $('item-salto-vento'), powEl = $('use-pow');
   for (const modifier of SHOT_MODIFIERS) {
     const input = modifierControls.get(modifier.id);
+    input.parentElement.hidden = Boolean(own.supportItems && !own.supportItems.includes(modifier.id));
     const used = modifierUsed(own, modifier), locked = !used && turns < modifier.turn;
-    input.disabled = !canFire || used || locked;
+    input.disabled = input.parentElement.hidden || !canFire || used || locked;
     if (input.disabled || aimSeat !== seat || shotKey !== lastShot) input.checked = false;
     setSlotState('modifier-' + modifier.id, {checked: input.checked, used, locked, lockedBadge: 'T' + modifier.turn});
   }
   if (reparoEl) {
+    reparoEl.parentElement.hidden = Boolean(own.supportItems && !own.supportItems.includes('reparo'));
     const used = Boolean(own.items?.reparo), locked = !used && turns < 5;
-    reparoEl.disabled = !canFire || locked || used;
+    reparoEl.disabled = reparoEl.parentElement.hidden || !canFire || locked || used;
     if (reparoEl.disabled) reparoEl.checked = false;
     setSlotState('reparo-slot', {checked: reparoEl.checked, used, locked, lockedBadge: 'T5'});
     text('item-reparo-note', used ? 'Usado.' : 'A partir do turno 5. Recupera 15 de vida ao disparar.');
   }
   if (saltoVentoEl) {
+    saltoVentoEl.parentElement.hidden = Boolean(own.supportItems && !own.supportItems.includes('saltoVento'));
     const used = Boolean(own.items?.saltoVento);
-    saltoVentoEl.disabled = !canFire || used;
+    saltoVentoEl.disabled = saltoVentoEl.parentElement.hidden || !canFire || used;
     if (saltoVentoEl.disabled) saltoVentoEl.checked = false;
     setSlotState('salto-vento-slot', {checked: saltoVentoEl.checked, used, locked: false});
     text('item-salto-vento-note', used ? 'Já usado.' : 'Lança um marcador para se reposicionar sem causar dano.');
@@ -1312,6 +1338,7 @@ function closeSession(leave = false) {
   flight = 0;
   if (leave) table?.leave(); else table?.close();
   table = state = identity = pending = practice = null;
+  lobbyDraft = null;
   attempt = code = null;
   connected = false;
   lastShot = resultId = '';
@@ -1346,7 +1373,9 @@ function openTable(options) {
       const previous = state?.arena;
       if (pending) {
         const confirmedKit = value.kits[value.seat] === pending.kit && value.powers?.[value.seat] === pending.power
-          && (!value.weapons || value.weapons[value.seat] === pending.weapon);
+          && (!value.weapons || value.weapons[value.seat] === pending.weapon)
+          && (!value.loadout || value.loadoutReady[value.seat] === pending.confirmed &&
+            value.supportItems[value.seat]?.join() === pending.supportItems?.join());
         const awaitingRelease = pending.chargeId && value.chargeId === pending.chargeId;
         if (pending.type === 'kit' ? confirmedKit : !awaitingRelease && value.revision !== pending.revision ||
           pending.type === 'message' && value.ready?.includes(identity?.id)) pending = null;
@@ -1356,6 +1385,7 @@ function openTable(options) {
           Number.isFinite(value.pause?.now ?? value.now)) {
         serverTimeOffset = (value.pause?.now ?? value.now) - Date.now();
       }
+      if (value.loadoutReady?.[value.seat]) lobbyDraft = null;
       state = value;
       // A pausa cancela o gesto no aparelho. Libere a reserva ao retomar a mesma vez.
       if (interruptedChargeId && connected && !value.pause?.active) {
@@ -1419,7 +1449,7 @@ function openSetup(create, invite = '') {
     const map = $('setup-map').value || 'colinas';
     const rule = ['demolicao', 'ventoForte', 'delay'].includes($('setup-rule')?.value) ? $('setup-rule').value : 'padrao';
     openTable({create, roomCode, name,
-      config: {kit: $('setup-kit').value, power: $('setup-power').value, weapon: $('setup-weapon').value,
+      config: {loadout: true, kit: $('setup-kit').value, power: $('setup-power').value, weapon: $('setup-weapon').value,
         map: create && map === 'random' ? randomKey(MAPS) : map},
       saved: create ? null : readCloudSession('arco', roomCode)});
     if (!create) enterArenaFullscreen();
@@ -1541,8 +1571,42 @@ $('pass-turn').onclick = () => {
 function updateLobbyChoice() {
   const kit = $('lobby-kit').value;
   if (!kit) return;
-  send('kit', {kit, power: $('lobby-power').value || kit, weapon: $('lobby-weapon').value});
+  const choices = {kit, power: $('lobby-power').value || kit, weapon: $('lobby-weapon').value};
+  if (state?.loadout && lobbyDraft) {
+    Object.assign(lobbyDraft, choices);
+    powerDetail('lobby');
+  } else send('kit', choices);
 }
+
+for (const item of SUPPORT_ITEMS) {
+  const label = document.createElement('label');
+  const input = document.createElement('input');
+  input.type = 'checkbox';
+  input.value = item.id;
+  const caption = document.createElement('span');
+  const name = document.createElement('strong');
+  name.textContent = item.name;
+  const detail = document.createElement('small');
+  detail.textContent = item.detail + (item.turn > 1 ? ' Turno ' + item.turn + '.' : '');
+  caption.append(name, detail);
+  label.append(input, caption);
+  $('lobby-items').append(label);
+  input.onchange = () => {
+    if (!lobbyDraft || pending) return;
+    lobbyDraft.supportItems = Array.from($('lobby-items').querySelectorAll('input:checked'), entry => entry.value);
+    renderLobby();
+  };
+}
+$('lobby-confirm').onclick = () => {
+  if (!state?.loadout || pending || !connected) return;
+  if (state.loadoutReady[state.seat]) {
+    const seat = state.seat;
+    send('kit', {kit: state.kits[seat], power: state.powers[seat], weapon: state.weapons[seat],
+      supportItems: state.supportItems[seat], confirmed: false});
+  } else if (lobbyDraft?.supportItems.length === 3) {
+    send('kit', {...lobbyDraft, confirmed: true});
+  }
+};
 
 $('quick-play').onclick = () => { startConfiguredMatch(true, 'easy'); enterArenaFullscreen(); };
 $('computer-menu').onclick = () => openLocalSetup(true);

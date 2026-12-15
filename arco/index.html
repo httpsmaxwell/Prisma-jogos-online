@@ -136,13 +136,23 @@
     <button id="copy-code" class="room" type="button"><strong id="room-code"></strong><small>Copiar código da sala</small></button>
     <p class="prisma-invite-feedback" role="status"></p>
     <ul id="roster" class="prisma-lobby-roster" aria-label="Participantes"></ul>
+    <fieldset id="lobby-loadout" class="arena-loadout">
+    <legend>Sua combinação</legend>
     <label class="fld" for="lobby-kit">Seu personagem</label>
     <select id="lobby-kit"></select>
-    <label class="fld" for="lobby-power">Seu poder</label>
+    <label class="fld" for="lobby-power">Sua habilidade</label>
     <select id="lobby-power" aria-describedby="lobby-power-detail"></select>
     <p id="lobby-power-detail" class="hint"></p>
     <label class="fld" for="lobby-weapon">Sua arma</label>
     <select id="lobby-weapon"></select>
+    <details id="lobby-support" hidden>
+      <summary>Itens de apoio <span id="lobby-support-count"></span></summary>
+      <p class="hint" id="lobby-support-help">Escolha três itens. Para trocar, desmarque um primeiro.</p>
+      <div id="lobby-items" role="group" aria-labelledby="lobby-support-help"></div>
+    </details>
+    <p class="hint" id="lobby-support-summary" hidden></p>
+    </fieldset>
+    <button id="lobby-confirm" class="full" type="button" hidden>Confirmar escolhas</button>
     <button id="start" class="full" type="button">Iniciar partida</button>
     <p id="start-hint" class="hint" role="status"></p>
   </section>

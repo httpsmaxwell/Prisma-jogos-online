@@ -493,6 +493,45 @@ main.playing {
 
 #room-form .arena-loadout { min-width: 0; margin: .8rem 0; padding: .7rem; border: 1px solid var(--line); border-radius: .75rem }
 .arena-loadout legend { padding-inline: .3rem; font-weight: 700 }
+#lobby-loadout {
+  min-width: 0;
+  margin: .75rem 0;
+  padding: .65rem .8rem .8rem;
+  border: 1px solid var(--line);
+  border-radius: .75rem;
+}
+#lobby-support { margin-top: .7rem }
+#lobby-support > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  padding: .35rem .6rem;
+  border: 1px solid var(--line);
+  border-radius: .55rem;
+  cursor: pointer;
+  font-weight: 650;
+}
+#lobby-support > summary::before { content: '▸'; margin-inline-end: .45rem }
+#lobby-support[open] > summary::before { content: '▾' }
+#lobby-support-count { margin-inline-start: auto; padding-inline-start: .65rem }
+#lobby-support-summary { margin: .45rem 0 0; text-align: start; font-size: .875rem }
+#lobby-items { display: grid; gap: .35rem; margin-top: .5rem }
+#lobby-items label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: .65rem;
+  min-height: 44px;
+  padding: .45rem .6rem;
+  border: 1px solid var(--line);
+  border-radius: .5rem;
+  cursor: pointer;
+}
+#lobby-items label:has(:checked) { border-color: currentColor }
+#lobby-items label:has(:disabled):not(:has(:checked)) { opacity: .65 }
+#lobby-items :is(strong, small) { display: block; overflow-wrap: anywhere }
+#lobby-items small { font-size: .875rem }
 .map-choice { display: grid; grid-template-columns: minmax(0, 1fr) 31%; align-items: center; gap: .55rem }
 .map-choice select { min-width: 0; width: 100% }
 #map-preview { width: 100%; height: auto; border-radius: .55rem; border: 1px solid var(--line) }
