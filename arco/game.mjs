@@ -18,10 +18,51 @@ const validPower = id => Object.hasOwn(POWERS, id);
 const powerOf = fighter => fighter.power ?? fighter.kit;
 export const moveLimit = (power, skill) => skill && power === 'salto' ? 54 : 18;
 
-export function newArena(kits, first = 0, breeze = wind(), powers = kits) {
-  const terrain = Array.from({length: WIDTH / 4 + 1}, (_, i) =>
-    Math.round(280 - 31 * Math.cos((i - 80) * Math.PI / 80) + 10 * Math.sin(i * Math.PI / 40) ** 2));
+export const MAPS = {
+  colinas: {name: 'Colinas da Brisa', detail: 'Duas colinas suaves com vale raso no centro.'},
+  dunas: {name: 'Dunas da Duna', detail: 'Areia ondulada com crista alta no centro.'},
+  ilhas: {name: 'Ilhas do Céu', detail: 'Três ilhas flutuantes sobre as nuvens.'},
+  conves: {name: 'Convés do Salto', detail: 'Convés de madeira com mastro central.'},
+  praia: {name: 'Praia da Casca', detail: 'Areia plana com concha gigante no centro.'},
+  caverna: {name: 'Caverna de Cristal', detail: 'Chão rochoso com cristais brilhantes.'},
+};
+
+function buildTerrain(mapId) {
+  const len = WIDTH / 4 + 1;
+  return Array.from({length: len}, (_, i) => {
+    const x = i * 4;
+    const d = Math.abs(x - 320);
+    if (mapId === 'dunas') {
+      return Math.round(285 - 58 * Math.exp(-(d * d) / 3600) + 12 * Math.sin(i * Math.PI / 22));
+    }
+    if (mapId === 'ilhas') {
+      if (d <= 48) return 215;
+      if (x >= 32 && x <= 168) return 268;
+      if (x >= 472 && x <= 608) return 268;
+      return HEIGHT;
+    }
+    if (mapId === 'conves') {
+      if (d <= 28) return 220;
+      if (x < 24 || x > WIDTH - 24) return 310;
+      return 276;
+    }
+    if (mapId === 'praia') {
+      if (d <= 44) return 230;
+      if (x < 36 || x > WIDTH - 36) return 304;
+      return 282;
+    }
+    if (mapId === 'caverna') {
+      return Math.round(286 - 24 * Math.cos(d * Math.PI / 160) + 8 * Math.sin(i * Math.PI / 14));
+    }
+    return Math.round(280 - 31 * Math.cos((i - 80) * Math.PI / 80) + 10 * Math.sin(i * Math.PI / 40) ** 2);
+  });
+}
+
+export function newArena(kits, first = 0, breeze = wind(), powers = kits, mapId = 'colinas') {
+  const resolvedMap = Object.hasOwn(MAPS, mapId) ? mapId : 'colinas';
+  const terrain = buildTerrain(resolvedMap);
   return {
+    map: resolvedMap,
     terrain, wind: breeze, turn: first, shot: 0, last: null, outcome: null,
     fighters: kits.map((kit, i) => ({
       kit, power: validPower(powers[i]) ? powers[i] : kit,

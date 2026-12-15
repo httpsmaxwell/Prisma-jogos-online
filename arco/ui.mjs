@@ -1,6 +1,6 @@
 import {connectCloudTable, clearCloudSession, readCloudSession} from '../blackjack/cloud-client.mjs';
 import {connectionStatusText, playerPresenceLabel} from '../prisma-connection.mjs';
-import {KITS, POWERS, WIDTH, HEIGHT, aim, chooseComputerShot, fire, shotFeedback, moveLimit, newArena} from './game.mjs';
+import {KITS, POWERS, MAPS, WIDTH, HEIGHT, aim, chooseComputerShot, fire, shotFeedback, moveLimit, newArena} from './game.mjs';
 import {drawCharacter} from './characters.mjs';
 import {wireBattleControls} from './controls.mjs';
 import {drawLandscape, drawFighterBadge} from './scene.mjs';
@@ -129,7 +129,7 @@ function drawArena(arena, dot = null, preview = null, ghost = null) {
   const characterScale = Math.max(box.height / HEIGHT, Math.min(.94, box.height / HEIGHT * 1.65));
   const spriteX = characterScale * WIDTH / box.width;
   const spriteY = characterScale * HEIGHT / box.height;
-  drawLandscape(ctx, arena.terrain);
+  drawLandscape(ctx, arena.terrain, arena.map, arena.wind);
   if (ghost) {
     const [x, y] = ghost;
     ctx.strokeStyle = '#533460';
@@ -497,7 +497,15 @@ function startLocal(replay = false) {
   flight = 0;
   if (replay) local.first = 1 - local.first;
   local.id = crypto.randomUUID();
-  local.arena = newArena(local.kits, local.first, undefined, local.powers);
+  const mapChoice = $('setup-map')?.value;
+  const mapId = mapChoice && mapChoice !== 'random' ? mapChoice : randomKey(MAPS);
+  local.arena = newArena(local.kits, local.first, undefined, local.powers, mapId);
+  const banner = $('map-banner');
+  if (banner) {
+    banner.textContent = MAPS[local.arena.map]?.name || '';
+    banner.hidden = !banner.textContent;
+    setTimeout(() => { banner.hidden = true; }, 2000);
+  }
   render();
   scheduleComputer();
 }
@@ -676,3 +684,10 @@ function initSetupCards(selectId, containerId, items) {
 }
 initSetupCards('setup-kit', 'setup-kit-cards', KITS);
 initSetupCards('setup-power', 'setup-power-cards', POWERS);
+
+for (const [key, item] of Object.entries(MAPS)) {
+  const opt = document.createElement('option');
+  opt.value = key;
+  opt.textContent = item.name;
+  $('setup-map')?.appendChild(opt);
+}

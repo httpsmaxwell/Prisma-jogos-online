@@ -48,6 +48,7 @@
         <label class="fld" for="setup-power">Poder</label><select id="setup-power" aria-describedby="setup-power-detail" hidden></select>
         <div id="setup-power-cards" class="setup-cards" role="group" aria-label="Escolha seu poder"></div>
         <p id="setup-power-detail" class="hint"></p>
+        <label class="fld" for="setup-map">Mapa</label><select id="setup-map"><option value="random">Aleatório</option></select>
       </fieldset>
       <div id="difficulty-wrap" hidden><label class="fld" for="difficulty">Dificuldade</label><select id="difficulty"><option value="easy">Fácil</option><option value="normal">Normal</option></select></div>
       <fieldset id="setup-opponent-wrap" class="arena-loadout" hidden>
@@ -89,6 +90,7 @@
       <div class="arena-visually-hidden" aria-hidden="true"><p id="left-fighter"></p><p id="right-fighter"></p></div>
       <canvas id="arena" width="640" height="360" role="img" aria-label="Terreno da arena"></canvas>
       <div class="arena-readout"><p id="turn" role="status"></p><p id="wind"></p><p id="shot-count" class="arena-shot-count"></p></div>
+      <p id="map-banner" class="arena-map-banner" hidden></p>
     </div>
     <div class="arena-actions">
       <form id="shot-form">
