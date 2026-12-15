@@ -365,7 +365,7 @@ function aim(arena, { angle, power, move = 0, skill = false }) {
       break;
     }
   }
-  return { x, points, impact };
+  return { x, y, points, impact };
 }
 function fire(arena, shot, nextWind = wind()) {
   const { angle, power, move, skill } = shot;
@@ -391,12 +391,18 @@ function fire(arena, shot, nextWind = wind()) {
     const craterBase = Math.max(iy, groundAt(arena.terrain, ix));
     next.terrain = next.terrain.map((height, i) => {
       const offset = Math.abs(i * 4 - ix);
-      return offset < radius ? Math.min(HEIGHT - 20, Math.max(height, craterBase + Math.round((radius - offset) * 0.55))) : height;
+      if (offset >= radius) return height;
+      const carved = Math.min(HEIGHT - 20, craterBase + Math.round((radius - offset) * 0.55));
+      return Math.max(height, carved);
     });
   }
   rival.shield = 0;
   next.shot++;
-  next.last = { points, impact, damage, seat: arena.turn };
+  const [endX, endY] = impact ?? points.at(-1);
+  const pastTarget = (endX - rival.x) * (arena.turn ? -1 : 1);
+  const feedback = damage > 0 ? "damage" : pastTarget < -26 ? "short" : pastTarget > 26 ? "long" : impact ? "terrain" : "miss";
+  const landing = [clamp(endX, 0, WIDTH), clamp(endY, 0, HEIGHT)];
+  next.last = { points, impact, damage, seat: arena.turn, angle, power, feedback, landing };
   if (!rival.hp) next.outcome = arena.turn;
   else if (next.shot >= 30) {
     const difference = next.fighters[0].hp - next.fighters[1].hp;
@@ -435,7 +441,7 @@ var arcoAdapter = {
     const { data, players } = state;
     if (command.type === "kit" && state.phase === "lobby") {
       const power = command.power ?? command.kit;
-      if (!validKit(command.kit) || !validPower(power)) throw Error("Escolha um tanque e um poder disponíveis.");
+      if (!validKit(command.kit) || !validPower(power)) throw Error("Escolha um personagem e um poder disponíveis.");
       data.powers ??= [...data.kits];
       data.kits[seat] = command.kit;
       data.powers[seat] = power;

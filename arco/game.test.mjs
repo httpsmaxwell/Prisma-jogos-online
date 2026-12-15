@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {aim, fire, KITS, POWERS, newArena, arcoAdapter, chooseComputerShot} from './game.mjs';
+import {aim, fire, KITS, POWERS, newArena, arcoAdapter, chooseComputerShot, shotFeedback} from './game.mjs';
 import {persistentEngine} from '../blackjack/server-common.mjs';
 
 const shot = {angle: 45, power: 78, move: 0, skill: false};
@@ -102,7 +102,7 @@ test('a revanche restaura vida, terreno e habilidades e alterna quem começa', (
   assert.deepEqual(fresh.fighters.map(p => [p.hp, p.used]), [[100, false], [100, false]]);
 });
 
-test('cada tanque pode equipar qualquer poder, com a mesma vida e força base', () => {
+test('cada personagem pode equipar qualquer poder, com a mesma vida e força base', () => {
   for (const kit of Object.keys(KITS)) {
     for (const power of Object.keys(POWERS)) {
       const arena = newArena([kit, kit], 0, 4, [power, power]);
@@ -125,4 +125,58 @@ test('o computador usa um disparo permitido pelo mesmo motor', () => {
     assert.equal(next.turn, 0);
     assert.equal(arena.shot, 0);
   }
+});
+
+
+test('as crateras permanecem no checkpoint e nos disparos seguintes dos dois lados', () => {
+  const arena = newArena(['duna', 'brisa'], 0, 0);
+  const fields = findHit(arena);
+  const crater = fire(arena, {...fields, skill: true}, -2);
+  assert.ok(crater.terrain.some((height, i) => height > arena.terrain[i]));
+  const saved = JSON.parse(JSON.stringify(crater));
+  assert.deepEqual(saved.terrain, crater.terrain);
+  const reply = fire(saved, {...shot, angle: 28, power: 60}, 3);
+  const third = fire(reply, {...shot, angle: 40, power: 85}, 0);
+  assert.ok(reply.terrain.every((height, i) => height >= crater.terrain[i]));
+  assert.ok(third.terrain.every((height, i) => height >= reply.terrain[i]));
+
+  const x = crater.last.impact[0];
+  const deepColumn = Math.round((x - 40) / 4);
+  const legacy = structuredClone(arena);
+  legacy.terrain[deepColumn] = 350;
+  const excavated = fire(legacy, {...fields, skill: true}, 0);
+  assert.equal(excavated.terrain[deepColumn], 350);
+});
+
+test('a prévia usa o destino do movimento que o motor aplica', () => {
+  const arena = newArena(['salto', 'brisa'], 0, 0);
+  const fields = {...shot, move: 54, skill: true};
+  const preview = aim(arena, fields);
+  const result = fire(arena, fields, 0);
+  assert.equal(result.fighters[0].x, preview.x);
+  assert.deepEqual(result.last.points[0], [preview.x, preview.y]);
+});
+
+test('disparos curtos ou longos mantêm a referência do último tiro', () => {
+  for (const seat of [0, 1]) {
+    const arena = newArena(['brisa', 'casca'], seat, seat ? -4 : 4);
+    const short = fire(arena, {...shot, angle: 45, power: 10}, 0);
+    const long = fire(arena, {...shot, angle: 45, power: 100}, 0);
+    assert.match(shotFeedback(short), /curto/);
+    assert.match(shotFeedback(long), /passou do alvo/);
+    assert.equal(short.last.angle, 45);
+    assert.equal(short.last.power, 10);
+    assert.ok(long.last.landing.every(value => value >= 0));
+    assert.ok(long.last.landing[0] <= 640);
+  }
+});
+
+test('o Fácil usa variação de mira maior que o Normal', () => {
+  const arena = newArena(['brisa', 'casca'], 1, 0);
+  const perfect = chooseComputerShot(arena, () => 0.5, 'normal');
+  const normal = chooseComputerShot(arena, () => 0, 'normal');
+  const easy = chooseComputerShot(arena, () => 0);
+  const deviation = shot => Math.abs(shot.angle - perfect.angle) + Math.abs(shot.power - perfect.power);
+  assert.ok(deviation(easy) > deviation(normal));
+  assert.doesNotThrow(() => fire(arena, easy, 0));
 });

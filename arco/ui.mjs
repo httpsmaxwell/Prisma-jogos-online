@@ -1,6 +1,7 @@
 import {connectCloudTable, clearCloudSession, readCloudSession} from '../blackjack/cloud-client.mjs';
 import {connectionStatusText, playerPresenceLabel} from '../prisma-connection.mjs';
-import {KITS, POWERS, WIDTH, HEIGHT, chooseComputerShot, fire, moveLimit, newArena} from './game.mjs';
+import {KITS, POWERS, WIDTH, HEIGHT, aim, chooseComputerShot, fire, shotFeedback, moveLimit, newArena} from './game.mjs';
+import {drawCharacter} from './characters.mjs';
 
 const $ = id => document.getElementById(id);
 const text = (id, value) => { if ($(id).textContent !== value) $(id).textContent = value; };
@@ -8,8 +9,11 @@ const canvas = $('arena'), ctx = canvas.getContext('2d');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const validCode = code => /^arco-[a-z0-9]{7}$/.test(code);
 const screens = ['menu', 'setup', 'lobby', 'game'];
-const sliders = ['angle', 'power', 'move'];
-const accents = {brisa: '#648ae3', duna: '#d6a23b', casca: '#5cad87', salto: '#dc7883'};
+const sliders = ['angle', 'power'];
+const defaults = {angle: 45, power: 78};
+const rememberedAim = [null, null];
+const previousShots = [null, null];
+let movement = 0, aimSeat = null, aimMatch = null;
 let table, state, identity, code, attempt, pending, practice, connected, generation = 0;
 let local, cpuTimer;
 let activeScreen = 'menu', flight = 0, lastShot = '', resultId = '';
@@ -43,6 +47,11 @@ for (const id of ['lobby-kit', 'lobby-power']) {
   $(id).options[0].disabled = true;
 }
 $('opponent-kit').value = $('opponent-power').value = 'casca';
+try {
+  const saved = JSON.parse(localStorage.getItem('arco_quick_choice') || '{}');
+  if (Object.hasOwn(KITS, saved.kit)) $('setup-kit').value = saved.kit;
+  if (Object.hasOwn(POWERS, saved.power)) $('setup-power').value = saved.power;
+} catch {}
 
 function powerDetail(scope) {
   text(scope + '-power-detail', POWERS[$(scope + '-power').value]?.detail || '');
@@ -94,10 +103,10 @@ function renderLobby() {
 
 function shotOptions() {
   return {angle: Number($('angle').value), power: Number($('power').value),
-    move: Number($('move').value), skill: $('skill').checked && !$('skill').disabled};
+    move: movement, skill: $('skill').checked && !$('skill').disabled};
 }
 
-function drawArena(arena, dot = null, impact = null) {
+function drawArena(arena, dot = null, impact = null, preview = null, ghost = null) {
   const dark = document.documentElement.dataset.theme === 'dark'
     || !document.documentElement.dataset.theme && matchMedia('(prefers-color-scheme: dark)').matches;
   ctx.fillStyle = dark ? '#1a2331' : '#f7eed9';
@@ -118,46 +127,34 @@ function drawArena(arena, dot = null, impact = null) {
   ctx.lineTo(0, HEIGHT);
   ctx.closePath();
   ctx.fill();
-  arena.fighters.forEach((fighter, i) => {
-    const x = fighter.x, y = arena.terrain[Math.round(x / 4)];
-    const direction = i ? -1 : 1;
-    const color = accents[fighter.kit];
+  ctx.strokeStyle = dark ? '#9cad7e' : '#46583d';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  arena.terrain.forEach((height, i) => i ? ctx.lineTo(i * 4, height) : ctx.moveTo(0, height));
+  ctx.stroke();
+  if (ghost) {
+    const [x, y] = ghost;
+    ctx.strokeStyle = dark ? '#ffdc83' : '#503264';
     ctx.lineWidth = 2;
-    ctx.strokeStyle = '#222c37';
-    ctx.fillStyle = '#293846';
     ctx.beginPath();
-    ctx.roundRect(x - 16, y - 10, 32, 10, 5);
-    ctx.fill();
-    for (const offset of [-10, 0, 10]) {
+    ctx.arc(x, y, 7, 0, Math.PI * 2);
+    ctx.moveTo(x - 10, y); ctx.lineTo(x + 10, y);
+    ctx.moveTo(x, y - 10); ctx.lineTo(x, y + 10);
+    ctx.stroke();
+  }
+  if (preview) {
+    ctx.fillStyle = dark ? '#ffefc2' : '#53366f';
+    for (let i = 3; i < Math.min(20, preview.points.length); i += 3) {
       ctx.beginPath();
-      ctx.arc(x + offset, y - 5, 2, 0, Math.PI * 2);
-      ctx.fillStyle = '#aeb9c0';
+      ctx.arc(...preview.points[i], 2.5, 0, Math.PI * 2);
       ctx.fill();
     }
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    const hull = fighter.kit === 'duna' ? [15, 9, 2] : fighter.kit === 'casca' ? [14, 12, 6]
-      : fighter.kit === 'salto' ? [11, 8, 4] : [13, 10, 3];
-    const [halfWidth, height, radius] = hull;
-    ctx.roundRect(x - halfWidth, y - 8 - height, halfWidth * 2, height, radius);
-    ctx.fill();
-    ctx.stroke();
-    ctx.lineWidth = 5;
-    ctx.beginPath();
-    ctx.moveTo(x, y - 20);
-    ctx.lineTo(x + direction * 17, y - 29);
-    ctx.stroke();
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.roundRect(x - 8, y - 26, 16, 10, 4);
-    ctx.fill();
-    ctx.stroke();
-    if (fighter.shield) {
-      ctx.strokeStyle = '#f3cd6c';
-      ctx.beginPath();
-      ctx.arc(x, y - 12, 23, Math.PI, Math.PI * 2);
-      ctx.stroke();
-    }
+  }
+  arena.fighters.forEach((fighter, i) => {
+    const active = i === arena.turn && arena.outcome === null;
+    const x = active && preview ? preview.x : fighter.x;
+    const y = arena.terrain[Math.round(x / 4)];
+    drawCharacter(ctx, {...fighter, x}, y, {seat: i, angle: active ? Number($('angle').value) : 45, active});
   });
   for (const [point, radius, color] of [[impact, 7, '#fbe095'], [dot, 4, '#fff3cc']]) {
     if (!point) continue;
@@ -195,11 +192,24 @@ function renderGame(arena, previous) {
   $('skill').disabled = !canFire || own.used;
   if (own.used) $('skill').checked = false;
   for (const id of [...sliders, 'fire']) $(id).disabled = !canFire;
-  showAim();
-  text('shot-status', arena.last ? (arena.last.damage ? 'Impacto de ' + arena.last.damage + ' de dano.'
-    : arena.last.impact ? 'Impacto no terreno ou protegido.' : 'O projétil saiu da arena.') : 'Ajuste sua mira e dispare.');
+  const match = practice ? 'practice' : local?.id || state.matchId;
+  if (aimMatch !== match) {
+    previousShots.fill(null);
+    aimMatch = match;
+  }
+  if (arena.last && (arena.last.seat === 0 || arena.last.seat === 1)) previousShots[arena.last.seat] = arena.last;
+  const shotKey = match + ':' + arena.shot;
+  if (aimSeat !== seat || shotKey !== lastShot) {
+    movement = 0;
+    $('skill').checked = false;
+    aimSeat = seat;
+    const aim = rememberedAim[seat] || defaults;
+    $('angle').value = aim.angle;
+    $('power').value = aim.power;
+  }
+  showAim(false);
+  text('shot-status', arena.last ? shotFeedback(arena) : 'Ajuste sua mira e dispare.');
 
-  const shotKey = (practice ? 'practice' : local ? local.id : state.matchId) + ':' + arena.shot;
   if (arena.last && shotKey !== lastShot && !reduced.matches) {
     cancelAnimationFrame(flight);
     const path = arena.last.points, start = performance.now();
@@ -207,14 +217,14 @@ function renderGame(arena, previous) {
       const progress = Math.min(1, (now - start) / 430);
       if (progress >= 1) {
         flight = 0;
-        drawArena(arena, null, arena.last.impact);
+        paintAim(arena);
         return;
       }
       drawArena(previous || arena, path[Math.floor(progress * (path.length - 1))]);
       flight = requestAnimationFrame(animate);
     };
     flight = requestAnimationFrame(animate);
-  } else if (!flight) drawArena(arena, null, arena.last?.impact);
+  } else if (!flight) paintAim(arena);
   lastShot = shotKey;
   if (!practice) renderResult(arena, seat);
 }
@@ -251,17 +261,31 @@ function renderResult(arena, seat) {
   }
 }
 
-function showAim() {
+function paintAim(arena) {
+  const previous = previousShots[aimSeat] || arena.last;
+  const preview = !$('fire').disabled && aimSeat === arena.turn ? aim(arena, shotOptions()) : null;
+  drawArena(arena, null, null, preview, previous?.landing ?? previous?.impact);
+}
+
+function showAim(redraw = true) {
   const arena = practice || local?.arena || state?.arena;
   if (!arena) return;
-  const fighter = arena.fighters[practice ? 0 : local ? (local.computer ? 0 : arena.turn) : state.seat];
+  const fighter = arena.fighters[aimSeat];
+  const enabled = !$('fire').disabled;
   const range = moveLimit(fighter.power || fighter.kit, $('skill').checked && !$('skill').disabled);
-  $('move').min = -range;
-  $('move').max = range;
+  movement = Math.max(-range, Math.min(range, movement));
   const options = shotOptions();
   text('angle-value', options.angle + '°');
   text('power-value', options.power + '%');
-  text('move-value', options.move ? (options.move < 0 ? '← ' : '→ ') + Math.abs(options.move) : '0');
+  const displacement = enabled ? aim(arena, options).x - fighter.x : 0;
+  text('move-value', displacement ? (displacement < 0 ? '← ' : '→ ') + Math.abs(displacement) : '0');
+  for (const [id, direction] of [['move-left', -1], ['move-right', 1]]) {
+    const next = Math.max(-range, Math.min(range, movement + direction * 6));
+    $(id).disabled = !enabled || aim(arena, {...options, move: next}).x - fighter.x === displacement;
+  }
+  const previous = previousShots[aimSeat];
+  note('aim-history', previous?.angle == null ? '' : 'Seu último disparo · ' + previous.angle + '° · ' + previous.power + '%');
+  if (redraw && !flight) paintAim(arena);
 }
 
 function render(previous) {
@@ -288,6 +312,9 @@ function closeSession(leave = false) {
   attempt = code = null;
   connected = false;
   lastShot = resultId = '';
+  aimSeat = aimMatch = null;
+  rememberedAim.fill(null);
+  previousShots.fill(null);
   for (const id of ['result-dialog', 'exit-dialog']) if ($(id).open) $(id).close();
   note('connection-status');
   note('notice');
@@ -349,6 +376,7 @@ function openSetup(create, invite = '') {
   $('name-wrap').hidden = false;
   $('name').required = true;
   $('setup-opponent-wrap').hidden = true;
+  $('difficulty-wrap').hidden = true;
   $('setup-balance').hidden = !create;
   text('setup-kit-title', 'Sua escolha');
   $('code-field').hidden = create || Boolean(invite);
@@ -367,6 +395,7 @@ function openSetup(create, invite = '') {
     const name = $('name').value.trim();
     if (!name) { $('name').focus(); return; }
     try { localStorage.setItem('prisma_player_name', name); } catch {}
+    if (create) saveQuickChoice();
     openTable({create, roomCode, name, config: {kit: $('setup-kit').value, power: $('setup-power').value}, saved: create ? null : readCloudSession('arco', roomCode)});
   };
   show('setup');
@@ -391,24 +420,42 @@ function openLocalSetup(computer) {
   note('notice');
   $('name-wrap').hidden = $('code-field').hidden = true;
   $('name').required = $('join-code').required = false;
-  $('setup-kit-wrap').hidden = $('setup-opponent-wrap').hidden = $('setup-balance').hidden = false;
+  $('setup-kit-wrap').hidden = $('setup-balance').hidden = false;
+  $('setup-opponent-wrap').hidden = computer;
+  $('difficulty-wrap').hidden = !computer;
   text('setup-title', computer ? 'Contra o computador' : '2 jogadores');
   text('setup-kit-title', computer ? 'Sua escolha' : 'Jogador 1');
   text('setup-opponent-title', computer ? 'Computador' : 'Jogador 2');
   text('room-submit', 'Jogar');
   $('room-form').onsubmit = event => {
     event.preventDefault();
-    closeSession();
-    setRoomHash();
-    local = {
-      computer, first: 0,
-      names: computer ? ['Você', 'Computador'] : ['Jogador 1', 'Jogador 2'],
-      kits: [$('setup-kit').value, $('opponent-kit').value],
-      powers: [$('setup-power').value, $('opponent-power').value],
-    };
-    startLocal();
+    startConfiguredMatch(computer, $('difficulty').value);
   };
   show('setup');
+}
+
+function saveQuickChoice() {
+  try {
+    localStorage.setItem('arco_quick_choice', JSON.stringify({kit: $('setup-kit').value, power: $('setup-power').value}));
+  } catch {}
+}
+
+function randomKey(options) {
+  const keys = Object.keys(options);
+  return keys[Math.floor(Math.random() * keys.length)];
+}
+
+function startConfiguredMatch(computer, difficulty) {
+  saveQuickChoice();
+  closeSession();
+  setRoomHash();
+  local = {
+    computer, difficulty, first: 0,
+    names: computer ? ['Você', 'Computador'] : ['Jogador 1', 'Jogador 2'],
+    kits: [$('setup-kit').value, computer ? randomKey(KITS) : $('opponent-kit').value],
+    powers: [$('setup-power').value, computer ? randomKey(POWERS) : $('opponent-power').value],
+  };
+  startLocal();
 }
 
 function startLocal(replay = false) {
@@ -418,16 +465,8 @@ function startLocal(replay = false) {
   if (replay) local.first = 1 - local.first;
   local.id = crypto.randomUUID();
   local.arena = newArena(local.kits, local.first, undefined, local.powers);
-  resetAim();
   render();
   scheduleComputer();
-}
-
-function resetAim() {
-  $('skill').checked = false;
-  $('move').value = 0;
-  $('angle').value = 45;
-  $('power').value = 78;
 }
 
 function scheduleComputer() {
@@ -437,8 +476,7 @@ function scheduleComputer() {
   cpuTimer = setTimeout(() => {
     if (local?.id !== match || $('exit-dialog').open) return;
     const previous = local.arena;
-    local.arena = fire(previous, chooseComputerShot(previous));
-    resetAim();
+    local.arena = fire(previous, chooseComputerShot(previous, Math.random, local.difficulty));
     render(previous);
   }, reduced.matches ? 250 : 950);
 }
@@ -449,6 +487,7 @@ function updateLobbyChoice() {
   send('kit', {kit, power: $('lobby-power').value || kit});
 }
 
+$('quick-play').onclick = () => startConfiguredMatch(true, 'easy');
 $('computer-menu').onclick = () => openLocalSetup(true);
 $('local-menu').onclick = () => openLocalSetup(false);
 $('create-menu').onclick = () => openSetup(true);
@@ -481,7 +520,14 @@ $('retry').onclick = () => { if (state) table?.reconnect(); else if (attempt) op
 for (const button of document.querySelectorAll('.back-menu')) button.onclick = exit;
 for (const button of document.querySelectorAll('.how-to')) button.onclick = () => $('help-dialog').showModal();
 $('close-help').onclick = () => $('help-dialog').close();
-for (const id of [...sliders, 'skill']) $(id).oninput = showAim;
+for (const id of sliders) $(id).oninput = () => {
+  const {angle, power} = shotOptions();
+  rememberedAim[aimSeat] = {angle, power};
+  showAim();
+};
+$('skill').oninput = () => showAim();
+$('move-left').onclick = () => { movement -= 6; showAim(); };
+$('move-right').onclick = () => { movement += 6; showAim(); };
 $('shot-form').onsubmit = event => {
   event.preventDefault();
   if ($('fire').disabled) return;
@@ -489,7 +535,6 @@ $('shot-form').onsubmit = event => {
   if (local) {
     const previous = local.arena;
     local.arena = fire(previous, shot);
-    resetAim();
     render(previous);
     scheduleComputer();
     return;

@@ -23,6 +23,7 @@
     <div class="nav-row"><a class="back" href="../index.html">← Página inicial</a><button class="sec theme-toggle" type="button" aria-label="Alternar tema">◐</button></div>
     <h1>Arco</h1>
     <p class="sub">Duelos de pontaria por turnos.</p>
+    <button id="quick-play" class="full" type="button">Partida rápida · Fácil</button>
     <div class="prisma-mode-menu">
       <button id="create-menu" class="mc" type="button"><span class="mc-txt"><strong>Online</strong><span class="d">Duele com um amigo por convite</span></span><span class="chev" aria-hidden="true">›</span></button>
       <button id="computer-menu" class="mc" type="button"><span class="mc-txt"><strong>Contra o computador</strong><span class="d">Duele no navegador, sem criar sala</span></span><span class="chev" aria-hidden="true">›</span></button>
@@ -46,6 +47,7 @@
         <label class="fld" for="setup-power">Poder</label><select id="setup-power" aria-describedby="setup-power-detail"></select>
         <p id="setup-power-detail" class="hint"></p>
       </fieldset>
+      <div id="difficulty-wrap" hidden><label class="fld" for="difficulty">Dificuldade</label><select id="difficulty"><option value="easy">Fácil</option><option value="normal">Normal</option></select></div>
       <fieldset id="setup-opponent-wrap" class="arena-loadout" hidden>
         <legend id="setup-opponent-title">Jogador 2</legend>
         <label class="fld" for="opponent-kit">Personagem</label><select id="opponent-kit"></select>
@@ -93,8 +95,14 @@
         <input id="angle" type="range" min="8" max="85" value="45">
         <label for="power">Força <output id="power-value" for="power">78%</output></label>
         <input id="power" type="range" min="10" max="100" value="78">
-        <label for="move">Deslocamento <output id="move-value" for="move">0</output></label>
-        <input id="move" type="range" min="-18" max="18" value="0">
+        <div class="arena-movement" aria-label="Deslocamento">
+          <span>Deslocamento <output id="move-value" aria-live="polite">0</output></span>
+          <div>
+            <button id="move-left" class="sec" type="button" aria-label="Mover para a esquerda">←</button>
+            <button id="move-right" class="sec" type="button" aria-label="Mover para a direita">→</button>
+          </div>
+        </div>
+        <p id="aim-history" class="hint" hidden></p>
         <label class="arena-skill"><input id="skill" type="checkbox"><span><strong id="skill-name"></strong><small id="skill-detail"></small></span></label>
         <button id="fire" class="full" type="submit">Disparar</button>
       </form>
@@ -111,7 +119,7 @@
   <h2 id="help-title">Como jogar</h2>
   <ul>
     <li>Ajuste ângulo e força. Quanto maior a força, mais longe o projétil pode chegar. A seta do vento mostra para onde ele desvia.</li>
-    <li>Você pode se mover no seu lado antes de disparar. As crateras mudam o terreno e a altura do próximo disparo.</li>
+    <li>Use as setas para se mover no seu lado. Os pontos mostram o começo da trajetória. A mira é guardada para o seu próximo disparo, e as crateras mudam o terreno.</li>
     <li>Cada pessoa começa com 100 de vida e tem a mesma força de disparo. Qualquer personagem pode equipar qualquer poder, com uma ativação por duelo. Vocês podem repetir personagem e poder.</li>
     <li>Ganha quem zerar a vida rival ou tiver mais vida depois de 30 disparos. Vidas iguais empatam.</li>
   </ul>
