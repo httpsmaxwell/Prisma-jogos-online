@@ -425,8 +425,10 @@ main.playing {
 .arena-slot {
   position: relative;
   display: grid;
-  place-items: center;
-  width: 44px;
+  place-content: center;
+  justify-items: center;
+  min-width: 44px;
+  padding-inline: .25rem;
   height: 44px;
   border-radius: .55rem;
   border: 1px solid var(--arena-line);
@@ -435,6 +437,7 @@ main.playing {
   font-size: .875rem;
   cursor: pointer;
 }
+.arena-slot small { font-size: .68rem; line-height: 1.15 }
 .arena-slot:has(:checked) { color: var(--arena-gold); border-color: var(--arena-gold); background: #343b22e8 }
 .arena-slot:has(:focus-visible) { outline: 2px solid var(--arena-gold); outline-offset: 2px }
 .arena-slot:has(:disabled) { color: var(--arena-muted); background: #162722d9; cursor: default }

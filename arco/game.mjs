@@ -199,7 +199,8 @@ export function fire(arena, shot, nextWind = wind()) {
       * (pow ? 1.2 : 1);
     const distance = Math.hypot(ix - rival.x, iy - groundAt(arena.terrain, rival.x) + 12);
     const cap = Math.round((skill && powerOf(actor) === 'duna' ? 24 : 37) * damageScale);
-    let rawDamage = Math.max(0, Math.round(cap * (1 - distance / 60)));
+    const damageRadius = arena.practiceAssist && arena.turn === 0 ? 96 : 60;
+    let rawDamage = Math.max(0, Math.round(cap * (1 - distance / damageRadius)));
     if (skill && powerOf(actor) === 'duna' && rawDamage > 0) rawDamage += 5;
     if (rival.shield > 0 && rawDamage > 0) {
       const reduced = Math.min(rival.shield, Math.round(rawDamage * 0.5));
@@ -302,8 +303,8 @@ export function chooseComputerShot(arena, random = Math.random, difficulty = 'ea
     }
   }
   const easy = difficulty !== 'normal';
-  const angleError = easy ? 12 : 5;
-  const powerError = easy ? 17 : 7;
+  const angleError = easy ? 20 : 5;
+  const powerError = easy ? 25 : 7;
   const variation = range => Math.floor(random() * (2 * range + 1)) - range;
   return {...choice,
     angle: clamp(choice.angle + variation(angleError), 8, 85),

@@ -495,7 +495,8 @@ function fire(arena, shot, nextWind = wind()) {
     const craterScale = weapon.craterScale * (actor.kit === "brisa" || actor.kit === "salto" ? 0.9 : actor.kit === "duna" ? 1.1 : 1) * (pow ? 1.2 : 1);
     const distance = Math.hypot(ix - rival.x, iy - groundAt(arena.terrain, rival.x) + 12);
     const cap = Math.round((skill && powerOf(actor) === "duna" ? 24 : 37) * damageScale);
-    let rawDamage = Math.max(0, Math.round(cap * (1 - distance / 60)));
+    const damageRadius = arena.practiceAssist && arena.turn === 0 ? 96 : 60;
+    let rawDamage = Math.max(0, Math.round(cap * (1 - distance / damageRadius)));
     if (skill && powerOf(actor) === "duna" && rawDamage > 0) rawDamage += 5;
     if (rival.shield > 0 && rawDamage > 0) {
       const reduced = Math.min(rival.shield, Math.round(rawDamage * 0.5));

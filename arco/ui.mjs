@@ -165,15 +165,31 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   const characterScale = box.height < 520 ? Math.min(.78, box.height / HEIGHT) : box.height / HEIGHT;
   const spriteX = characterScale * WIDTH / box.width;
   const spriteY = characterScale * HEIGHT / box.height;
+  const unitX = WIDTH / (box.width * arenaScale);
+  const unitY = HEIGHT / (box.height * arenaScale);
+  ctx.save();
+  if (document.documentElement.dataset.theme === 'dark' ||
+    !document.documentElement.dataset.theme && matchMedia('(prefers-color-scheme: dark)').matches) {
+    ctx.filter = 'brightness(.78) saturate(.8)';
+  }
   drawLandscape(ctx, arena.terrain, arena.map, arena.wind, view.y);
+  ctx.restore();
   if (arena.chest) {
     const {x: cx, y: cy, label} = arena.chest;
     ctx.save();
     ctx.fillStyle = '#f59e0b';
     ctx.strokeStyle = '#78350f';
     ctx.lineWidth = 2;
-    ctx.fillRect(cx - 14, cy - 11, 28, 22);
-    ctx.strokeRect(cx - 14, cy - 11, 28, 22);
+    ctx.beginPath();
+    ctx.roundRect(cx - 14, cy - 11, 28, 22, [6, 6, 3, 3]);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#ffd97a';
+    ctx.fillRect(cx - 13, cy - 2, 26, 3);
+    ctx.fillRect(cx - 9, cy - 9, 3, 18);
+    ctx.fillRect(cx + 6, cy - 9, 3, 18);
+    ctx.fillStyle = '#78350f';
+    ctx.fillRect(cx - 2, cy - 1, 4, 5);
     ctx.fillStyle = '#17202a';
     ctx.font = 'bold 11px sans-serif';
     ctx.textAlign = 'center';
@@ -191,6 +207,20 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
     ctx.stroke();
   }
   if (guide) {
+    if (guide.points) {
+      ctx.save();
+      ctx.fillStyle = '#fff3cc';
+      ctx.strokeStyle = '#483b50';
+      ctx.lineWidth = 1.5 * unitY;
+      const points = guide.points;
+      for (let i = 5; i < points.length; i += 5) {
+        ctx.beginPath();
+        ctx.ellipse(...points[i], 2 * unitX, 2 * unitY, 0, 0, 2 * Math.PI);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
     const radians = guide.angle * Math.PI / 180;
     const dx = (arena.turn ? -1 : 1) * Math.cos(radians);
     const dy = -Math.sin(radians);
@@ -214,8 +244,6 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
     const y = impact?.fighters[i].y ?? arena.terrain[Math.round(x / 4)];
     return {active, x, y, hp: impact?.fighters[i].hp ?? fighter.hp};
   });
-  const unitX = WIDTH / (box.width * arenaScale);
-  const unitY = HEIGHT / (box.height * arenaScale);
   if (impact) drawImpact(ctx, {point: arena.last.impact, elapsed: impact.elapsed, unitX, unitY, profile: impact.profile});
   const [left, right] = positions;
   const labelsClose = Math.abs(left.x - right.x) < 150 * spriteX && Math.abs(left.y - right.y) < 30 * spriteY;
@@ -232,7 +260,8 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
     const name = KITS[fighter.kit].name + ' · ' + playerName(i);
     ctx.save();
     ctx.transform(spriteX, 0, 0, spriteY, x * (1 - spriteX), y * (1 - spriteY));
-    drawFighterBadge(ctx, {x, y: y - lift, name, life: hp, active, seat: i});
+    const bounds = [view.x + 6 * unitX, view.x + (box.width - 6) * unitX].map(edge => x + (edge - x) / spriteX);
+    drawFighterBadge(ctx, {x, y: y - lift, name, life: hp, active, seat: i, bounds});
     ctx.restore();
   });
   if (projectile) drawProjectile(ctx, projectile.profile, projectile.point, projectile.tail, unitX, unitY);
@@ -276,7 +305,7 @@ function renderGame(arena, previous) {
     const wIcon = WEAPONS[fighter.weapon]?.icon || '🧱';
     text(i ? 'right-fighter' : 'left-fighter', `${wIcon} ${name} · ${KITS[fighter.kit].name} · ${fighter.hp} de vida`);
   });
-  text('turn', arena.outcome !== null ? 'Duelo encerrado' : practice ? 'Treino livre' : local ?
+  text('turn', animating ? 'Disparo em andamento' : arena.outcome !== null ? 'Duelo encerrado' : practice ? 'Treino livre' : local ?
     (local.computer ? arena.turn === 0 ? 'Sua vez' : 'Vez do computador' : 'Vez de ' + local.names[arena.turn]) :
     !connected ? 'Reconectando…' : state.pause?.active || state.players.some(p => !p.online) ?
       'Aguardando reconexão' : arena.turn === seat ? 'Sua vez' : 'Vez de ' + state.players[arena.turn].name);
@@ -314,7 +343,7 @@ function renderGame(arena, previous) {
   if (reparoEl) {
     reparoEl.disabled = !canFire || turns < 5 || Boolean(own.items?.reparo);
     if (reparoEl.disabled) reparoEl.checked = false;
-    text('item-reparo-note', own.items?.reparo ? 'usado' : 'turno 5');
+    text('item-reparo-note', own.items?.reparo ? 'Usado.' : 'A partir do turno 5. Recupera 15 de vida ao disparar.');
   }
   if (powEl) {
     const powVal = own.pow || 0;
@@ -399,6 +428,7 @@ function renderResult(arena, seat) {
     return;
   }
   const names = local?.names || state.players.map(player => player.name);
+  text('result-score', arena.fighters.map((fighter, i) => names[i] + ' ' + fighter.hp).join(' × '));
   if (local) {
     text('result-title', arena.outcome === 'draw' ? 'Empate' : local.computer && arena.outcome === 0 ? 'Você venceu!' : names[arena.outcome] + ' venceu!');
     text('result-hint', '');
@@ -435,10 +465,11 @@ function paintAim(arena) {
   const previous = previousShots[aimSeat];
   const canAim = !$('fire').disabled && aimSeat === arena.turn;
   const options = shotOptions();
-  const position = canAim ? aim(arena, options) : null;
+  const position = canAim ? aim(arena, {...options, power: Math.max(10, options.power)}) : null;
   const guide = position && {
     x: position.x, y: position.y, angle: options.angle,
     length: practice || local?.difficulty === 'easy' ? 100 : 52,
+    points: arena.practiceAssist && ($('shot-form').hasAttribute('data-charging') || adjBox.checked) ? position.points : null,
   };
   drawArena(arena, null, guide, previous?.landing ?? previous?.impact);
 }
@@ -451,6 +482,8 @@ function showAim(redraw = true) {
   const range = moveLimit(fighter.power || fighter.kit, $('skill').checked && !$('skill').disabled, fighter.kit);
   movement = Math.max(-range, Math.min(range, movement));
   const options = shotOptions();
+  text('fire-help', options.item === 'reparo' ? 'Reparo ao disparar'
+    : adjBox.checked ? 'Ajuste a força na barra' : 'Segure e solte para disparar');
   text('angle-value', options.angle + '°');
   $('angle-needle').style.transform = 'rotate(' + -options.angle + 'deg)';
   text('power-value', options.power + '%');
@@ -602,6 +635,8 @@ function resetPractice() {
   flight = 0;
   lastShot = '';
   aimMatch = null;
+  adjBox.checked = false;
+  syncPowerMode();
   practice = newArena([$('practice-kit').value, 'casca'], 0, 2,
     [$('practice-power').value, 'casca'], $('practice-map').value, [$('practice-weapon').value, 'tijolo']);
   $('skill').checked = false;
@@ -655,6 +690,8 @@ function startLocal(replay = false) {
   cancelAnimationFrame(flight);
   clearTimeout(cpuTimer);
   flight = 0;
+  adjBox.checked = false;
+  syncPowerMode();
   if (replay) local.first = 1 - local.first;
   local.id = crypto.randomUUID();
   const mapChoice = $('setup-map')?.value;
@@ -663,6 +700,7 @@ function startLocal(replay = false) {
     local.weapons = [$('setup-weapon').value, local.computer ? randomKey(WEAPONS) : $('opponent-weapon').value];
   }
   local.arena = newArena(local.kits, local.first, undefined, local.powers, local.map, local.weapons);
+  if (local.computer && local.difficulty === 'easy') local.arena.practiceAssist = true;
   render();
   scheduleComputer();
 }

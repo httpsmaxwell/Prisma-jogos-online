@@ -204,6 +204,27 @@ test('o Fácil usa variação de mira maior que o Normal', () => {
   assert.doesNotThrow(() => fire(arena, easy, 0));
 });
 
+test('a assistência do Fácil dá dano em um tiro próximo apenas ao jogador', () => {
+  for (const turn of [0, 1]) {
+    const arena = newArena(['brisa', 'casca'], turn, 0);
+    const nearMiss = Array.from({length: 91}, (_, i) => ({...shot, power: i + 10}))
+      .find(options => {
+        const impact = aim(arena, options).impact;
+        if (!impact) return false;
+        const target = arena.fighters[1 - turn].x;
+        const distance = Math.hypot(impact[0] - target, impact[1] - arena.terrain[Math.round(target / 4)] + 12);
+        return distance > 60 && distance < 90;
+      });
+    assert.ok(nearMiss);
+    const standard = fire(arena, nearMiss, 0);
+    const assisted = fire({...arena, practiceAssist: true}, nearMiss, 0);
+    assert.equal(standard.last.damage, 0);
+    assert.equal(assisted.last.damage > 0, turn === 0);
+    assert.deepEqual(assisted.last.points, standard.last.points);
+    assert.deepEqual(assisted.terrain, standard.terrain);
+  }
+});
+
 test('acertar o baú de reparo devolve o item ao jogador e fecha o baú', () => {
   const arena = newArena(['brisa', 'casca'], 0, 0);
   arena.fighters[0].items.reparo = true;

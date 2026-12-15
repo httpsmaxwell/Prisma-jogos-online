@@ -255,14 +255,15 @@ export function drawLandscape(ctx, terrain, mapId = 'colinas', wind = 0, viewY =
   ctx.restore();
 }
 
-export function drawFighterBadge(ctx, {x, y, name, life, active, seat}) {
+export function drawFighterBadge(ctx, {x, y, name, life, active, seat, bounds = [4, WIDTH - 4]}) {
   ctx.save();
-  ctx.font = '700 13px system-ui, sans-serif';
+  ctx.font = '700 12px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const health = Math.min(100, Math.max(0, life));
-  const width = Math.max(77, Math.min(148, ctx.measureText(name).width + 18));
-  const left = Math.min(WIDTH - width - 4, Math.max(4, x - width / 2));
+  const [minX, maxX] = bounds;
+  const width = Math.min(maxX - minX, Math.max(60, Math.min(112, ctx.measureText(name).width + 14)));
+  const left = Math.min(maxX - width, Math.max(minX, x - width / 2));
   const top = Math.max(4, y - 82);
   ctx.fillStyle = '#25332d';
   ctx.beginPath();
