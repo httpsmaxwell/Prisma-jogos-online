@@ -287,3 +287,27 @@ main.playing { max-width: 74rem }
 .arena-item input:disabled + span, .arena-pow input:disabled + span {
   opacity: 0.55;
 }
+
+.arena-power-ruler {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.7rem;
+  opacity: 0.75;
+  margin-top: 2px;
+}
+.arena-power-mark {
+  background: #dc2626 !important;
+  width: 4px;
+}
+#shot-form:not([data-adjustable]) #power {
+  opacity: 0;
+  pointer-events: none;
+}
+.arena-assist {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.8rem;
+  opacity: 0.85;
+  cursor: pointer;
+}

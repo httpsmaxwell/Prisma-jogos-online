@@ -1,8 +1,9 @@
 const holdDelay = 140;
-const chargeDuration = 1450;
+const chargeDuration = 1600;
 
-export function wireBattleControls({form, fire, angle, power, moveLeft, moveRight, angleDown, angleUp, canPlay, refresh}) {
+export function wireBattleControls({form, fire, angle, power, moveLeft, moveRight, angleDown, angleUp, canPlay, isAdjustable, refresh}) {
   let charge = null;
+  const idleLabel = () => isAdjustable?.() ? 'Disparar' : 'Segure para carregar · solte para disparar';
   const updatePower = value => {
     power.value = value;
     if (charge) fire.textContent = `Disparar (${value}%)`;
@@ -16,12 +17,24 @@ export function wireBattleControls({form, fire, angle, power, moveLeft, moveRigh
       return;
     }
     const elapsed = now - charge.start;
-    if (elapsed >= holdDelay) {
-      const fraction = Math.min(1, (elapsed - holdDelay) / chargeDuration);
-      const startPower = Number(charge.power);
-      updatePower(Math.round(startPower + fraction * (Number(power.max) - startPower)));
+    if (charge.adjustable) {
+      if (elapsed >= holdDelay) {
+        const fraction = Math.min(1, (elapsed - holdDelay) / chargeDuration);
+        const startPower = Number(charge.power);
+        updatePower(Math.round(startPower + fraction * (Number(power.max) - startPower)));
+      }
+      if (elapsed < holdDelay + chargeDuration) charge.frame = requestAnimationFrame(tick);
+      return;
     }
-    if (elapsed < holdDelay + chargeDuration) charge.frame = requestAnimationFrame(tick);
+    const fraction = Math.min(1, elapsed / chargeDuration);
+    const min = Number(power.min);
+    const val = Math.round(min + fraction * (Number(power.max) - min));
+    updatePower(val);
+    if (fraction >= 1) {
+      if (stop() && canPlay()) form.requestSubmit(fire);
+      return;
+    }
+    charge.frame = requestAnimationFrame(tick);
   }
 
   function isInsideFire(event) {
@@ -32,7 +45,9 @@ export function wireBattleControls({form, fire, angle, power, moveLeft, moveRigh
 
   function start(source) {
     if (charge || !canPlay()) return false;
-    charge = {source, start: performance.now(), power: power.value, frame: requestAnimationFrame(tick)};
+    const adjustable = Boolean(isAdjustable?.());
+    if (!adjustable) power.value = power.min;
+    charge = {source, adjustable, start: performance.now(), power: power.value, frame: requestAnimationFrame(tick)};
     form.dataset.charging = '';
     fire.textContent = `Disparar (${power.value}%)`;
     return true;
@@ -43,13 +58,13 @@ export function wireBattleControls({form, fire, angle, power, moveLeft, moveRigh
     charge = null;
     if (previous) cancelAnimationFrame(previous.frame);
     delete form.dataset.charging;
-    fire.textContent = 'Disparar';
+    fire.textContent = idleLabel();
     return previous;
   }
 
   function cancel() {
     const previous = stop();
-    if (previous) updatePower(previous.power);
+    if (previous) updatePower(previous.adjustable ? previous.power : power.min);
   }
 
   function release(source) {

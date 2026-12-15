@@ -328,7 +328,8 @@ function renderResult(arena, seat) {
 
 function paintAim(arena) {
   const previous = previousShots[aimSeat];
-  const preview = !$('fire').disabled && aimSeat === arena.turn ? aim(arena, shotOptions()) : null;
+  const allowPreview = Boolean(practice || local?.difficulty === 'easy');
+  const preview = allowPreview && !$('fire').disabled && aimSeat === arena.turn ? aim(arena, shotOptions()) : null;
   drawArena(arena, null, preview, previous?.landing ?? previous?.impact);
 }
 
@@ -611,37 +612,19 @@ const cancelCharge = wireBattleControls({
   moveLeft: $('move-left'), moveRight: $('move-right'), angleDown: $('angle-down'), angleUp: $('angle-up'),
   canPlay: () => activeScreen === 'game' && !$('fire').disabled && $('fire').getClientRects().length > 0 &&
     !$('exit-dialog').open && !$('result-dialog').open && !$('help-dialog').open,
+  isAdjustable: () => Boolean($('adjustable-power')?.checked),
   refresh: () => showAim()
 });
-let arenaDrag = null;
-const updateAimFromPointer = event => {
-  const arena = practice || local?.arena || state?.arena;
-  if (!arena || $('fire').disabled) return;
-  const rect = canvas.getBoundingClientRect();
-  if (!rect.width || !rect.height) return;
-  const cx = (event.clientX - rect.left) * (canvas.width / rect.width);
-  const cy = (event.clientY - rect.top) * (canvas.height / rect.height);
-  const fighter = arena.fighters[aimSeat];
-  const dx = (cx - fighter.x) * (aimSeat ? -1 : 1);
-  const dy = (fighter.y - 20) - cy;
-  const angle = Math.max(Number($('angle').min), Math.min(Number($('angle').max), Math.round(Math.atan2(dy, Math.max(1, dx)) * 180 / Math.PI)));
-  const power = Math.max(Number($('power').min), Math.min(Number($('power').max), Math.round(Math.hypot(dx, dy) / 2.2)));
-  $('angle').value = angle;
-  $('power').value = power;
-  rememberedAim[aimSeat] = {angle, power};
-  showAim();
-};
-canvas.addEventListener('pointerdown', event => {
-  if (event.button !== 0 || !event.isPrimary || $('fire').disabled) return;
-  arenaDrag = event.pointerId;
-  canvas.setPointerCapture(event.pointerId);
-  updateAimFromPointer(event);
-});
-canvas.addEventListener('pointermove', event => {
-  if (arenaDrag === event.pointerId) updateAimFromPointer(event);
-});
-for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-  canvas.addEventListener(type, event => { if (arenaDrag === event.pointerId) arenaDrag = null; });
+const adjBox = $('adjustable-power');
+if (adjBox) {
+  adjBox.checked = localStorage.getItem('arco_adjustable_power') === '1';
+  const syncAdj = () => {
+    $('shot-form').toggleAttribute('data-adjustable', adjBox.checked);
+    localStorage.setItem('arco_adjustable_power', adjBox.checked ? '1' : '0');
+    $('fire').textContent = adjBox.checked ? 'Disparar' : 'Segure para carregar · solte para disparar';
+  };
+  syncAdj();
+  adjBox.addEventListener('change', syncAdj);
 }
 $('shot-form').onsubmit = event => {
   event.preventDefault();
