@@ -1,20 +1,128 @@
 [hidden] { display: none !important }
 main { width: 100%; min-width: 0; max-width: 30rem }
-main.playing { max-width: 45rem }
-.arena-table { display: grid; gap: .7rem; min-width: 0 }
-.arena-table .nav-row { margin-bottom: 0; align-items: center }
+main.playing { max-width: 74rem }
+.arena-table {
+  --arena-ink: #f8f3dd;
+  --arena-muted: #c0cdc0;
+  --arena-frame: #202f2b;
+  --arena-field: #162722;
+  --arena-line: #647870;
+  --arena-gold: #ffd374;
+  display: grid;
+  gap: .55rem;
+  min-width: 0;
+  padding: .65rem;
+  background: var(--arena-frame);
+  border-color: var(--arena-line);
+  color: var(--arena-ink);
+}
+#game .arena-header { margin: 0; align-items: center; flex-wrap: nowrap }
 .arena-table h1 { font-size: 1.3rem; margin: 0 }
-.arena-score { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .75rem }
-.arena-score p { margin: 0; overflow-wrap: anywhere; font-size: .875rem }
-.arena-score p + p { text-align: end }
-canvas { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: .75rem }
-#shot-form { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); column-gap: .75rem; align-items: center }
-#shot-form output { margin-inline-start: .3rem; color: var(--muted); font-variant-numeric: tabular-nums }
-#shot-form input[type=range] { width: 100%; min-height: 44px; margin: 0; padding: 0; accent-color: var(--p1); touch-action: pan-y }
-#shot-form .full, #practice-kit-wrap { grid-column: 1 / -1 }
-.arena-skill { grid-column: 1 / -1; display: flex; align-items: center; min-height: 44px; gap: .7rem; padding-block: .5rem; margin-bottom: .5rem }
-.arena-skill input { width: 1.15rem; height: 1.15rem; flex: none; margin: 0; accent-color: var(--p1) }
-.arena-skill small { display: block; color: var(--muted) }
+#game :is(.sec, .ghost) { color: var(--arena-ink); border-color: var(--arena-line) }
+#game :focus-visible { outline-color: var(--arena-gold) }
+.arena-stage {
+  position: relative;
+  overflow: hidden;
+  background: #2f4740;
+  border: 1px solid var(--arena-line);
+  border-radius: .75rem;
+}
+#arena {
+  display: block;
+  width: 100%;
+  height: min(66dvh, 41rem, calc((100vw - 3.5rem) * 9 / 16));
+  object-fit: fill;
+}
+.arena-readout {
+  position: absolute;
+  inset: .45rem .55rem auto;
+  display: flex;
+  justify-content: space-between;
+  gap: .5rem;
+  pointer-events: none;
+}
+.arena-readout p {
+  margin: 0;
+  padding: .28rem .55rem;
+  border-radius: .45rem;
+  color: var(--arena-ink);
+  background: #192822;
+  font-size: .875rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.arena-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.arena-actions { display: grid; gap: .35rem; min-width: 0 }
+#shot-form {
+  display: grid;
+  grid-template-columns: auto minmax(9rem, 1fr) minmax(7rem, 2fr) minmax(6.5rem, auto) minmax(6rem, auto);
+  gap: .25rem .8rem;
+  align-items: end;
+  min-width: 0;
+  padding: .4rem .55rem;
+  border-radius: .7rem;
+  background: var(--arena-field);
+  font-size: .875rem;
+}
+#shot-form :is(label, .arena-movement > span) { font-weight: 650 }
+#shot-form output { margin-inline-start: .22rem; color: var(--arena-gold); font-variant-numeric: tabular-nums }
+#shot-form input[type=range] { width: 100%; min-width: 0; min-height: 44px; margin: 0; padding: 0; accent-color: var(--arena-gold); touch-action: pan-y }
+#practice-kit-wrap, .arena-feedback { grid-column: 1 / -1 }
+#practice-kit-wrap { display: flex; align-items: center; flex-wrap: wrap; gap: .3rem .6rem }
+#practice-kit-wrap .fld { margin: 0; color: var(--arena-muted) }
+.arena-angle, .arena-power { min-width: 0 }
+.arena-fire { min-width: 0 }
+#fire-help { color: var(--arena-muted); font-size: .8125rem; text-align: center }
+.arena-angle-controls { display: flex; align-items: center; gap: .32rem }
+.arena-movement > div { display: flex; gap: .32rem }
+.arena-movement button, .arena-angle button { width: 44px; min-width: 44px; min-height: 44px; padding: 0; font-size: 1.15rem }
+.arena-power-track { position: relative; height: 44px; isolation: isolate }
+.arena-power-scale {
+  position: absolute;
+  inset: 13px 8px;
+  border: 1px solid var(--arena-line);
+  border-radius: .3rem;
+  background: linear-gradient(to right, var(--arena-gold) var(--power-fill, 75.55%), #304039 var(--power-fill, 75.55%));
+  pointer-events: none;
+}
+.arena-power-scale::before, .arena-power-scale::after {
+  content: "";
+  position: absolute;
+  inset: -2px auto -2px;
+  width: 2px;
+  background: #946719;
+}
+.arena-power-scale::before { left: 44.444% }
+.arena-power-scale::after { left: var(--last-power, -20px); background: var(--arena-ink) }
+.arena-power-scale { overflow: hidden }
+#shot-form #power { appearance: none; position: relative; background: transparent; border: none }
+#power::-webkit-slider-runnable-track { height: 16px; background: transparent }
+#power::-moz-range-track { height: 16px; background: transparent }
+#power::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; border: 2px solid #835921; border-radius: 50%; background: #fff6dd }
+#power::-moz-range-thumb { width: 13px; height: 13px; border: 2px solid #835921; border-radius: 50%; background: #fff6dd }
+.arena-skill { display: flex; align-items: center; gap: .45rem; min-height: 44px; overflow-wrap: anywhere }
+.arena-skill input { width: 1.15rem; height: 1.15rem; min-height: 0; flex: none; margin: 0; accent-color: var(--arena-gold) }
+#fire {
+  width: 100%;
+  min-height: 44px;
+  background: var(--arena-gold);
+  color: #252214;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+#shot-form[data-charging] #fire { box-shadow: inset 0 0 0 2px #856025 }
+#aim-history, #shot-status { margin: 0; color: var(--arena-muted); font-size: .8125rem }
+.arena-feedback { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .15rem .8rem }
+.arena-feedback .hint { text-align: start }
+.arena-actions .full { margin-top: 0 }
 #help-dialog ul { display: grid; gap: .5rem; padding-inline-start: 1.25rem }
 :focus-visible { outline: 2px solid var(--p1); outline-offset: 2px }
 
@@ -24,7 +132,6 @@ canvas { display: block; width: 100%; height: auto; border: 1px solid var(--line
 #setup-balance { text-align: start; margin-block: .8rem .25rem }
 
 .arena-rotate { display: none }
-.arena-stage, .arena-actions { display: grid; gap: .7rem; min-width: 0 }
 
 @media (orientation: portrait) and (pointer: coarse) and (hover: none) and (max-width: 600px) {
   .arena-table > :is(.arena-stage, .arena-actions) { display: none }
@@ -71,49 +178,17 @@ canvas { display: block; width: 100%; height: auto; border: 1px solid var(--line
     padding: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
       max(6px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
   }
-  main.playing { max-width: 68rem }
-  .arena-table {
-    grid-template-columns: minmax(0, 1fr) clamp(11rem, 31vw, 19rem);
-    align-items: start;
-    gap: .45rem .75rem;
-    padding: .55rem .75rem;
-  }
-  .arena-table > .nav-row { grid-column: 1 / -1 }
-  .arena-stage, .arena-actions { gap: .4rem }
-  .arena-stage canvas {
-    width: auto;
-    max-width: 100%;
-    max-height: calc(100dvh - 7.5rem);
-    justify-self: center;
-    object-fit: contain;
-  }
-  #shot-form { column-gap: .45rem }
-  .arena-skill { margin-bottom: 0 }
+  .arena-table { gap: .3rem; padding: .3rem }
+  #arena { height: max(8rem, calc(100dvh - 10.8rem)); }
+  #shot-form { gap: .16rem .45rem; padding: .2rem .35rem }
+  #practice-kit-wrap select { min-height: 36px }
 }
 
 #quick-play { margin-block: .6rem 1rem }
-.arena-movement {
-  display: grid;
-  grid-column: 1 / -1;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: .45rem;
-  min-width: 0;
-}
-.arena-movement > div {
-  display: flex;
-  gap: .35rem;
-}
-.arena-movement button {
-  min-width: 44px;
-  min-height: 44px;
-  padding: 0;
-  font-size: 1.15rem;
-}
-#aim-history {
-  grid-column: 1 / -1;
-  margin: .25rem 0;
-  color: var(--muted);
-  font-size: .875rem;
-  font-variant-numeric: tabular-nums;
+
+@media (max-width: 675px) {
+  #shot-form { grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) }
+  .arena-power { grid-column: span 2; grid-row: 2 }
+  .arena-fire { grid-column: 3; grid-row: 2 }
+  #shot-form:has(#practice-kit-wrap:not([hidden])) :is(.arena-power, .arena-fire) { grid-row: 3 }
 }
