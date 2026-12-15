@@ -63,7 +63,7 @@ main.playing { max-width: 74rem }
 .arena-actions { display: grid; gap: .35rem; min-width: 0 }
 #shot-form {
   display: grid;
-  grid-template-columns: auto minmax(9rem, 1fr) minmax(7rem, 2fr) minmax(6.5rem, auto) minmax(6rem, auto);
+  grid-template-columns: auto auto minmax(9rem, 1fr) auto minmax(8rem, auto);
   gap: .25rem .8rem;
   align-items: end;
   min-width: 0;
@@ -82,35 +82,53 @@ main.playing { max-width: 74rem }
 .arena-fire { min-width: 0 }
 #fire-help { color: var(--arena-muted); font-size: .8125rem; text-align: center }
 .arena-angle-controls { display: flex; align-items: center; gap: .32rem }
+.arena-angle-gauge {
+  position: relative;
+  width: 46px;
+  height: 23px;
+  border: 1px solid var(--arena-line);
+  border-bottom: 2px solid var(--arena-line);
+  border-radius: 46px 46px 0 0;
+  background: var(--arena-frame);
+}
+#angle-needle {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: 19px;
+  height: 2px;
+  background: var(--arena-gold);
+  transform-origin: left center;
+}
 .arena-movement > div { display: flex; gap: .32rem }
 .arena-movement button, .arena-angle button { width: 44px; min-width: 44px; min-height: 44px; padding: 0; font-size: 1.15rem }
-.arena-power-track { position: relative; height: 44px; isolation: isolate }
+.arena-power-track { position: relative; height: 44px; margin-inline: 8px; isolation: isolate }
 .arena-power-scale {
   position: absolute;
-  inset: 13px 8px;
+  inset: 10px 0;
   border: 1px solid var(--arena-line);
   border-radius: .3rem;
-  background: linear-gradient(to right, var(--arena-gold) var(--power-fill, 75.55%), #304039 var(--power-fill, 75.55%));
+  background: linear-gradient(to right, var(--arena-gold) var(--power-fill, 0%), #304039 var(--power-fill, 0%));
   pointer-events: none;
 }
-.arena-power-scale::before, .arena-power-scale::after {
+.arena-power-scale::before {
   content: "";
   position: absolute;
   inset: -2px auto -2px;
   width: 2px;
   background: #946719;
 }
-.arena-power-scale::before { left: 44.444% }
-.arena-power-scale::after { left: var(--last-power, -20px); background: var(--arena-ink) }
+.arena-power-scale::before { left: 50% }
 .arena-power-scale { overflow: hidden }
 .arena-power-mark {
   position: absolute;
-  top: 6px;
-  bottom: 6px;
-  width: 3px;
-  margin-left: -1.5px;
+  top: 2px;
+  bottom: 2px;
+  width: 4px;
+  transform: translateX(-50%);
   border-radius: 2px;
-  background: var(--arena-ink, #17202a);
+  background: #ff695e;
+  box-shadow: 0 0 0 1px #211d19;
   pointer-events: none;
   z-index: 2;
 }
@@ -262,6 +280,8 @@ main.playing { max-width: 74rem }
 }
 
 .arena-specials {
+  grid-column: 1 / -1;
+  grid-row: 3;
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
@@ -273,16 +293,23 @@ main.playing { max-width: 74rem }
   gap: 5px;
   padding: 6px 10px;
   border-radius: 10px;
-  border: 1.5px solid var(--border, #d8d1c5);
-  background: var(--surface, #fff);
+  border: 1px solid var(--arena-line);
+  background: var(--arena-frame);
+  color: var(--arena-ink);
   font-size: 0.82rem;
   font-weight: 600;
   cursor: pointer;
 }
 .arena-pow {
-  border-color: #ea580c;
-  background: #fff7ed;
-  color: #9a3412;
+  color: var(--arena-gold);
+}
+.arena-specials input, .arena-assist input {
+  width: 1rem;
+  height: 1rem;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--arena-gold);
 }
 .arena-item input:disabled + span, .arena-pow input:disabled + span {
   opacity: 0.55;
@@ -293,15 +320,7 @@ main.playing { max-width: 74rem }
   justify-content: space-between;
   font-size: 0.7rem;
   opacity: 0.75;
-  margin-top: 2px;
-}
-.arena-power-mark {
-  background: #dc2626 !important;
-  width: 4px;
-}
-#shot-form:not([data-adjustable]) #power {
-  opacity: 0;
-  pointer-events: none;
+  margin: 2px 8px 0;
 }
 .arena-assist {
   display: inline-flex;
@@ -310,4 +329,12 @@ main.playing { max-width: 74rem }
   font-size: 0.8rem;
   opacity: 0.85;
   cursor: pointer;
+}
+@media (max-width: 850px) {
+  .arena-power-ruler span:nth-child(even) { display: none }
+}
+#practice-kit-wrap:not([hidden]) ~ .arena-specials { grid-row: 4 }
+@media (max-width: 675px) {
+  .arena-specials { grid-row: 4 }
+  #practice-kit-wrap:not([hidden]) ~ .arena-specials { grid-row: 5 }
 }

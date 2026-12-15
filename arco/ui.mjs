@@ -12,7 +12,6 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const validCode = code => /^arco-[a-z0-9]{7}$/.test(code);
 const screens = ['menu', 'setup', 'lobby', 'game'];
 const sliders = ['angle', 'power'];
-const forcePosition = value => ((value - 10) / 90 * 100) + '%';
 const defaults = {angle: 45, power: 78};
 const rememberedAim = [null, null];
 const previousShots = [null, null];
@@ -22,7 +21,11 @@ let local, cpuTimer;
 let activeScreen = 'menu', flight = 0, lastShot = '', resultId = '';
 
 function show(screen) {
-  if (screen !== 'game' && activeScreen === 'game') cancelCharge();
+  if (screen !== 'game' && activeScreen === 'game') {
+    cancelCharge();
+    adjBox.checked = false;
+    syncPowerMode();
+  }
   activeScreen = screen;
   for (const id of screens) $(id).hidden = id !== screen;
   document.querySelector('main').classList.toggle('playing', screen === 'game');
@@ -266,13 +269,13 @@ function renderGame(arena, previous) {
     aimSeat = seat;
     const aim = rememberedAim[seat] || defaults;
     $('angle').value = aim.angle;
-    $('power').value = aim.power;
+    $('power').value = adjBox.checked ? aim.power : 0;
   }
   showAim(false);
   const mark = $('power-mark');
   const prevPower = previousShots[seat]?.power;
   mark.hidden = !prevPower;
-  if (prevPower) mark.style.left = ((prevPower - 10) / 90 * 100) + '%';
+  if (prevPower) mark.style.left = prevPower + '%';
   const lastActor = arena.last ? (arena.last.seat === seat ? 'Seu disparo' : `O disparo de ${playerName(arena.last.seat)}`) : '';
   text('shot-status', arena.last ? shotFeedback(arena, arena.last, lastActor) : 'Ajuste sua mira e dispare.');
 
@@ -343,8 +346,9 @@ function showAim(redraw = true) {
   movement = Math.max(-range, Math.min(range, movement));
   const options = shotOptions();
   text('angle-value', options.angle + '°');
+  $('angle-needle').style.transform = 'rotate(' + -options.angle + 'deg)';
   text('power-value', options.power + '%');
-  $('shot-form').style.setProperty('--power-fill', forcePosition(options.power));
+  $('shot-form').style.setProperty('--power-fill', options.power + '%');
   const displacement = enabled ? aim(arena, options).x - fighter.x : 0;
   text('move-value', displacement ? (displacement < 0 ? '← ' : '→ ') + Math.abs(displacement) : '0');
   for (const [id, direction] of [['move-left', -1], ['move-right', 1]]) {
@@ -352,8 +356,6 @@ function showAim(redraw = true) {
     $(id).disabled = !enabled || aim(arena, {...options, move: next}).x - fighter.x === displacement;
   }
   const previous = previousShots[aimSeat];
-  if (previous?.power == null) $('shot-form').style.removeProperty('--last-power');
-  else $('shot-form').style.setProperty('--last-power', forcePosition(previous.power));
   note('aim-history', previous?.angle == null ? '' : 'Seu último disparo · ' + previous.angle + '° · ' + previous.power + '%');
   if (redraw && !flight) paintAim(arena);
 }
@@ -602,7 +604,7 @@ for (const button of document.querySelectorAll('.how-to')) button.onclick = () =
 $('close-help').onclick = () => $('help-dialog').close();
 for (const id of sliders) $(id).oninput = () => {
   const {angle, power} = shotOptions();
-  rememberedAim[aimSeat] = {angle, power};
+  rememberedAim[aimSeat] = {angle, power: adjBox.checked ? power : (rememberedAim[aimSeat] || defaults).power};
   showAim();
 };
 $('skill').oninput = () => showAim();
@@ -617,21 +619,24 @@ const cancelCharge = wireBattleControls({
   refresh: () => showAim()
 });
 const adjBox = $('adjustable-power');
-try { adjBox.checked = localStorage.getItem('arco_adjustable_power') === '1'; } catch {}
 function syncPowerMode() {
   cancelCharge();
   $('shot-form').toggleAttribute('data-adjustable', adjBox.checked);
-  $('power').tabIndex = adjBox.checked ? 0 : -1;
+  $('power').hidden = !adjBox.checked;
+  $('power').value = adjBox.checked ? (rememberedAim[aimSeat] || defaults).power : 0;
+  text('fire', adjBox.checked ? 'Disparar' : 'Carregar e disparar');
+  text('fire-help', adjBox.checked ? 'Ajuste a força na barra' : 'Segure e solte para disparar');
 }
 syncPowerMode();
 adjBox.onchange = () => {
   syncPowerMode();
-  try { localStorage.setItem('arco_adjustable_power', adjBox.checked ? '1' : '0'); } catch {}
+  showAim();
 };
 $('shot-form').onsubmit = event => {
   event.preventDefault();
   if ($('fire').disabled) return;
   const shot = shotOptions();
+  shot.power = Math.max(10, shot.power);
   rememberedAim[aimSeat] = {angle: shot.angle, power: shot.power};
   if (local) {
     const previous = local.arena;

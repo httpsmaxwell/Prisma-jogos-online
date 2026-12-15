@@ -1,14 +1,15 @@
-const holdDelay = 140;
-const chargeDuration = 1600;
+const chargeDuration = 2750;
 
 export function wireBattleControls({form, fire, angle, power, moveLeft, moveRight, angleDown, angleUp, canPlay, isAdjustable, refresh}) {
   let charge = null;
-  const idleLabel = () => isAdjustable?.() ? 'Disparar' : 'Segure para carregar · solte para disparar';
   const updatePower = value => {
     power.value = value;
-    if (charge) fire.textContent = `Disparar (${value}%)`;
     refresh();
   };
+
+  function chargedPower(now) {
+    return Math.min(Number(power.max), Math.round((now - charge.start) * 100 / chargeDuration));
+  }
 
   function tick(now) {
     if (!charge) return;
@@ -16,40 +17,17 @@ export function wireBattleControls({form, fire, angle, power, moveLeft, moveRigh
       cancel();
       return;
     }
-    const elapsed = now - charge.start;
-    if (charge.adjustable) {
-      if (elapsed >= holdDelay) {
-        const fraction = Math.min(1, (elapsed - holdDelay) / chargeDuration);
-        const startPower = Number(charge.power);
-        updatePower(Math.round(startPower + fraction * (Number(power.max) - startPower)));
-      }
-      if (elapsed < holdDelay + chargeDuration) charge.frame = requestAnimationFrame(tick);
-      return;
-    }
-    const fraction = Math.min(1, elapsed / chargeDuration);
-    const min = Number(power.min);
-    const val = Math.round(min + fraction * (Number(power.max) - min));
+    const val = chargedPower(now);
     updatePower(val);
-    if (fraction >= 1) {
-      if (stop() && canPlay()) form.requestSubmit(fire);
-      return;
-    }
-    charge.frame = requestAnimationFrame(tick);
+    if (val === Number(power.max)) release(charge.source, now);
+    else charge.frame = requestAnimationFrame(tick);
   }
 
-  function isInsideFire(event) {
-    const rect = fire.getBoundingClientRect();
-    return event.clientX >= rect.left && event.clientX <= rect.right &&
-      event.clientY >= rect.top && event.clientY <= rect.bottom;
-  }
-
-  function start(source) {
-    if (charge || !canPlay()) return false;
-    const adjustable = Boolean(isAdjustable?.());
-    if (!adjustable) power.value = power.min;
-    charge = {source, adjustable, start: performance.now(), power: power.value, frame: requestAnimationFrame(tick)};
+  function start(source, bounds = null) {
+    if (charge || !canPlay() || isAdjustable()) return false;
+    charge = {source, bounds, start: performance.now(), frame: requestAnimationFrame(tick)};
     form.dataset.charging = '';
-    fire.textContent = `Disparar (${power.value}%)`;
+    updatePower(0);
     return true;
   }
 
@@ -58,60 +36,63 @@ export function wireBattleControls({form, fire, angle, power, moveLeft, moveRigh
     charge = null;
     if (previous) cancelAnimationFrame(previous.frame);
     delete form.dataset.charging;
-    fire.textContent = idleLabel();
     return previous;
   }
 
   function cancel() {
     const previous = stop();
-    if (previous) updatePower(previous.adjustable ? previous.power : power.min);
+    if (previous) updatePower(0);
   }
 
-  function release(source) {
+  function release(source, now = performance.now()) {
     if (charge?.source !== source) return;
-    tick(performance.now());
-    if (!stop() || !canPlay()) return;
-    form.requestSubmit(fire);
+    const value = chargedPower(now);
+    stop();
+    if (canPlay()) {
+      power.value = value;
+      form.requestSubmit(fire);
+    }
+    updatePower(0);
   }
 
   function adjustAngle(delta) {
     if (!canPlay()) return;
-    angle.value = Number(angle.value) + delta;
+    angle.value = Math.min(Number(angle.max), Math.max(Number(angle.min), Number(angle.value) + delta));
     angle.dispatchEvent(new Event('input', {bubbles: true}));
   }
 
   angleDown.onclick = () => adjustAngle(-1);
   angleUp.onclick = () => adjustAngle(1);
   fire.addEventListener('pointerdown', event => {
-    if (event.button !== 0 || !event.isPrimary || !start(event.pointerId)) return;
-    fire.setPointerCapture(event.pointerId);
+    if (event.button === 0 && event.isPrimary) start(event.pointerId, fire.getBoundingClientRect());
   });
-  fire.addEventListener('pointermove', event => {
-    if (charge?.source === event.pointerId && !isInsideFire(event)) cancel();
-  });
-  fire.addEventListener('pointerup', event => {
+  document.addEventListener('pointerup', event => {
     if (charge?.source !== event.pointerId) return;
-    if (!isInsideFire(event)) {
+    const {left, right, top, bottom} = charge.bounds;
+    const inside = event.clientX >= left && event.clientX <= right &&
+      event.clientY >= top && event.clientY <= bottom;
+    if (!inside && !fire.contains(document.elementFromPoint(event.clientX, event.clientY))) {
       cancel();
       return;
     }
     release(event.pointerId);
   });
-  for (const type of ['pointercancel', 'lostpointercapture']) {
-    fire.addEventListener(type, event => { if (charge?.source === event.pointerId) cancel(); });
-  }
+  document.addEventListener('pointercancel', event => { if (charge?.source === event.pointerId) cancel(); });
   fire.addEventListener('click', event => {
-    if (event.detail > 0) event.preventDefault();
+    if (!isAdjustable() && event.detail > 0) event.preventDefault();
   });
   fire.addEventListener('contextmenu', event => { if (charge) event.preventDefault(); });
   document.addEventListener('keydown', event => {
     if (event.code === 'Escape') cancel();
     if (!canPlay() || event.altKey || event.ctrlKey || event.metaKey ||
-      event.target.closest?.('input, select, textarea, a, [contenteditable]')) return;
+      event.target !== power && event.target.closest?.('input, select, textarea, a, [contenteditable]')) return;
     if (event.code === 'Space') {
       if (event.target.closest?.('button') && event.target !== fire) return;
       event.preventDefault();
-      if (!event.repeat) start('keyboard');
+      if (!event.repeat) {
+        if (isAdjustable()) form.requestSubmit(fire);
+        else start('keyboard');
+      }
       return;
     }
     const directions = {
@@ -121,6 +102,7 @@ export function wireBattleControls({form, fire, angle, power, moveLeft, moveRigh
     };
     const control = directions[event.key];
     if (!control) return;
+    if (event.target === power && !['ArrowLeft', 'ArrowRight', 'a', 'A', 'd', 'D'].includes(event.key)) return;
     event.preventDefault();
     if (!control.disabled) control.click();
   });
