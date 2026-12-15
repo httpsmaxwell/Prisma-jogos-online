@@ -112,7 +112,9 @@ test('procedural audio separates effects, music and ambience and cleans continuo
   engine.playAmbience('ponte');
   engine.playPower('casca');
   engine.playPower('salto');
-  engine.playPowShot('trovao');
+  for (const weapon of ['tijolo', 'cesto', 'ventosa', 'arcoiris', 'trovao', 'kitmedico', 'cometa', 'sino']) {
+    for (const phase of ['windup', 'launch', 'impact']) engine.playWeaponPow(weapon, phase, {x: .4});
+  }
   engine.playThunderPowWindup({x: .2});
   engine.playThunderPowLaunch({x: .2});
   engine.playThunderPowImpact({x: .8});
@@ -163,6 +165,9 @@ test('muted audio does not construct or resume an AudioContext', () => {
   engine.playThunderPowWindup();
   engine.playThunderPowLaunch();
   engine.playThunderPowImpact();
+  engine.playWeaponPow('sino', 'windup');
+  engine.playWeaponPow('ventosa', 'launch');
+  engine.playWeaponPow('arcoiris', 'impact');
   engine.setBattleActive(true, 'dunas');
   engine.setEffectsVolume(25);
   engine.setMusicVolume(25);
@@ -191,4 +196,25 @@ test('all generated oscillator voices stay smooth sine layers and each map has i
   assert.ok(oscillators.every(node => node.type === 'sine'));
   engine.stopAll();
   engine.dispose();
+});
+
+test('each POW phase has a different sound for every weapon', t => {
+  const engine = new AudioEngine();
+  let cues = [];
+  for (const method of ['_tone', '_noise', '_fmBell', '_pluck']) {
+    t.mock.method(engine, method, voice => cues.push([method, voice]));
+  }
+  t.mock.method(engine, '_duckMusic', () => {});
+  const weapons = ['tijolo', 'cesto', 'ventosa', 'arcoiris', 'trovao', 'kitmedico', 'cometa', 'sino'];
+  const position = {x: .4};
+  for (const phase of ['windup', 'launch', 'impact']) {
+    const signatures = weapons.map(weapon => {
+      cues = [];
+      engine.playWeaponPow(weapon, phase, position);
+      assert.ok(cues.length > 0 && cues.length <= 4);
+      assert.ok(cues.every(([, voice]) => voice.position === position));
+      return JSON.stringify(cues);
+    });
+    assert.equal(new Set(signatures).size, weapons.length);
+  }
 });

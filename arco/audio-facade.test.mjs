@@ -84,27 +84,41 @@ test('audio facade defaults to audible effects and quiet music and persists sepa
 
   const phases = [];
   for (const method of ['playThunderPowWindup', 'playThunderPowLaunch', 'playThunderPowImpact',
-    'playPowShot', 'playShoot', 'playExplosion']) {
+    'playShoot', 'playExplosion']) {
     t.mock.method(play.engine, method, (...args) => phases.push([method, ...args]));
   }
+  const playWeaponPow = play.engine.playWeaponPow.bind(play.engine);
+  t.mock.method(play.engine, 'playWeaponPow', (weapon, phase, position) => {
+    if (weapon !== 'trovao') phases.push([weapon, phase, position]);
+    playWeaponPow(weapon, phase, position);
+  });
   const source = {x: .25};
   const impact = {x: .75};
   play.event('thunder-pow-windup', {position: source});
   play('trovao', 'launch', 'pow', null, {position: source});
   play.landing({weapon: 'trovao', special: 'pow', position: impact});
   play.landing({weapon: 'trovao', special: 'pow', impact: true, position: impact});
-  play('arcoiris', 'launch', 'pow', null, {position: source});
+  for (const weapon of ['tijolo', 'cesto', 'ventosa', 'arcoiris', 'kitmedico', 'cometa', 'sino']) {
+    play.event('weapon-pow-windup', {weapon, position: source});
+    play(weapon, 'launch', 'pow', null, {position: source});
+    play.landing({weapon, special: 'pow', position: impact});
+    play.landing({weapon, special: 'pow', impact: true, position: impact});
+  }
   play.landing({weapon: 'trovao', position: impact, radius: 45});
   assert.deepEqual(phases, [
     ['playThunderPowWindup', source], ['playThunderPowLaunch', source], ['playThunderPowImpact', impact],
-    ['playPowShot', 'arcoiris', source], ['playShoot', 'arcoiris', true, source],
+    ...['tijolo', 'cesto', 'ventosa', 'arcoiris', 'kitmedico', 'cometa', 'sino'].flatMap(weapon =>
+      [[weapon, 'windup', source], [weapon, 'launch', source], [weapon, 'impact', impact]]),
     ['playExplosion', 45, 'trovao', impact],
   ]);
   globalThis.document.hidden = true;
   play.event('thunder-pow-windup', {position: source});
   play('trovao', 'launch', 'pow', null, {position: source});
   play.landing({weapon: 'trovao', special: 'pow', impact: true, position: impact});
-  assert.equal(phases.length, 6, 'a sequência do POW não toca com a aba oculta');
+  play.event('weapon-pow-windup', {weapon: 'sino', position: source});
+  play('sino', 'launch', 'pow', null, {position: source});
+  play.landing({weapon: 'sino', special: 'pow', impact: true, position: impact});
+  assert.equal(phases.length, 25, 'a sequência do POW não toca com a aba oculta');
   play.engine.dispose();
 });
 
@@ -130,5 +144,20 @@ test('sound preview panel routes map samples to the procedural engine', t => {
   const selected = {dataset: {audioPreview: 'theme:ponte'}, disabled: false};
   previewPanel.events.click({target: {closest: () => selected}});
   assert.deepEqual(calls, [['theme', 'ponte', 5200]]);
+  t.mock.timers.enable({apis: ['setTimeout']});
+  t.mock.method(play.engine, 'playWeaponPow', (...args) => calls.push(['pow', ...args]));
+  t.mock.method(play.engine, 'startProjectileWind', (...args) => calls.push(['flight', ...args]));
+  for (const audioPreview of ['pow:sino', 'effect:pow']) {
+    calls.length = 0;
+    selected.dataset.audioPreview = audioPreview;
+    previewPanel.events.click({target: {closest: () => selected}});
+    t.mock.timers.tick(900);
+    const weapon = audioPreview === 'pow:sino' ? 'sino' : 'trovao';
+    assert.deepEqual(calls, [
+      ['pow', weapon, 'windup', {x: .5}], ['pow', weapon, 'launch', {x: .5}],
+      ['flight', weapon, {x: .5}], ['pow', weapon, 'impact', {x: .5}],
+    ]);
+  }
+  play.stopAll();
   play.engine.dispose();
 });

@@ -47,6 +47,124 @@ const WEAPON_ACCENTS = {
   sino: {notes: [784, 1175], ratio: 2.76, tail: .34},
 };
 
+const POW_VOICES = {
+  tijolo: {
+    windup: [
+      ['_noise', {kind: 'brown', frequency: 260, endFrequency: 880, duration: .28, peak: .018, attack: .08}],
+      ['_tone', {frequency: 59, endFrequency: 105, duration: .27, peak: .022, attack: .06}],
+    ],
+    launch: [
+      ['_tone', {frequency: 118, endFrequency: 41, duration: .23, peak: .045, attack: .003}],
+      ['_noise', {kind: 'brown', frequency: 880, endFrequency: 200, duration: .15, peak: .027, attack: .003}],
+    ],
+    impact: [
+      ['_tone', {frequency: 85, endFrequency: 32, duration: .41, peak: .049, release: .13}],
+      ['_noise', {kind: 'brown', frequency: 1140, endFrequency: 110, duration: .37, peak: .034, attack: .002}],
+      ['_noise', {kind: 'brown', filter: 'bandpass', frequency: 520, duration: .14, peak: .014, delay: .14}],
+    ],
+  },
+  cesto: {
+    windup: [
+      ['_pluck', {frequency: 330, duration: .12, peak: .015, damping: .52}],
+      ['_pluck', {frequency: 495, duration: .14, peak: .018, damping: .55, delay: .13}],
+    ],
+    launch: [
+      ['_tone', {frequency: 190, endFrequency: 510, duration: .19, peak: .032, attack: .004}],
+      ['_pluck', {frequency: 720, duration: .17, peak: .028, damping: .47, delay: .04}],
+    ],
+    impact: [
+      ['_noise', {kind: 'brown', filter: 'bandpass', frequency: 750, endFrequency: 340, duration: .13, peak: .035, q: 1.3}],
+      ['_tone', {frequency: 345, endFrequency: 152, duration: .14, peak: .034, attack: .005}],
+      ['_pluck', {frequency: 560, duration: .19, peak: .023, damping: .44, delay: .095}],
+      ['_pluck', {frequency: 410, duration: .15, peak: .017, damping: .48, delay: .17}],
+    ],
+  },
+  ventosa: {
+    windup: [
+      ['_noise', {filter: 'bandpass', frequency: 260, endFrequency: 740, duration: .29, peak: .023, attack: .085, q: 2.2}],
+      ['_tone', {frequency: 360, endFrequency: 175, duration: .23, peak: .018, attack: .06}],
+    ],
+    launch: [
+      ['_tone', {frequency: 260, endFrequency: 670, duration: .11, peak: .027, attack: .002}],
+      ['_tone', {frequency: 520, endFrequency: 262, duration: .14, peak: .022, delay: .065}],
+      ['_noise', {kind: 'brown', filter: 'bandpass', frequency: 430, endFrequency: 1010, duration: .14, peak: .018, q: 1.5}],
+    ],
+    impact: [
+      ['_tone', {frequency: 510, endFrequency: 125, duration: .11, peak: .039, attack: .002}],
+      ['_noise', {kind: 'brown', filter: 'bandpass', frequency: 670, endFrequency: 295, duration: .24, peak: .024, q: 2}],
+      ['_tone', {frequency: 145, endFrequency: 242, duration: .15, peak: .019, delay: .14}],
+    ],
+  },
+  arcoiris: {
+    windup: [
+      ['_fmBell', {frequency: 440, duration: .17, peak: .014, ratio: 3.16, index: 1}],
+      ['_fmBell', {frequency: 660, duration: .19, peak: .015, ratio: 3.16, index: 1, delay: .11}],
+    ],
+    launch: [
+      ['_fmBell', {frequency: 880, duration: .39, peak: .023, ratio: 3.16, index: 2.1}],
+      ['_fmBell', {frequency: 1318, duration: .36, peak: .014, ratio: 2.64, index: 1.7, delay: .075}],
+      ['_noise', {filter: 'bandpass', frequency: 2630, duration: .23, peak: .013, attack: .022}],
+    ],
+    impact: [
+      ['_fmBell', {frequency: 330, duration: .46, peak: .025, ratio: 2.96, index: 2.15}],
+      ['_fmBell', {frequency: 990, duration: .41, peak: .016, ratio: 2.67, delay: .035}],
+      ['_fmBell', {frequency: 1480, duration: .34, peak: .013, ratio: 2.14, delay: .12}],
+      ['_noise', {filter: 'highpass', frequency: 1800, duration: .16, peak: .018, attack: .002}],
+    ],
+  },
+  kitmedico: {
+    windup: [
+      ['_tone', {frequency: 440, duration: .12, peak: .016, attack: .023}],
+      ['_tone', {frequency: 587, duration: .14, peak: .019, delay: .105, attack: .023}],
+    ],
+    launch: [
+      ['_fmBell', {frequency: 524, duration: .21, peak: .017, ratio: 1.5, index: .54}],
+      ['_fmBell', {frequency: 784, duration: .28, peak: .019, ratio: 2, index: .55, delay: .09}],
+    ],
+    impact: [
+      ['_tone', {frequency: 262, duration: .29, peak: .024, attack: .014}],
+      ['_fmBell', {frequency: 698, duration: .32, peak: .018, ratio: 1.68, index: .66, delay: .055}],
+      ['_fmBell', {frequency: 1047, duration: .39, peak: .018, ratio: 1.5, index: .55, delay: .13}],
+    ],
+  },
+  cometa: {
+    windup: [
+      ['_noise', {filter: 'bandpass', frequency: 800, endFrequency: 1420, duration: .29, peak: .025, attack: .075, q: .8}],
+      ['_pluck', {frequency: 410, duration: .17, peak: .012, delay: .1, damping: .42}],
+    ],
+    launch: [
+      ['_noise', {filter: 'bandpass', frequency: 2340, endFrequency: 540, duration: .31, peak: .029, q: .55}],
+      ['_tone', {frequency: 350, endFrequency: 1150, duration: .23, peak: .019, attack: .015}],
+    ],
+    impact: [
+      ['_noise', {filter: 'bandpass', frequency: 1470, endFrequency: 790, duration: .13, peak: .036, attack: .002, q: .9}],
+      ['_noise', {filter: 'highpass', frequency: 2400, endFrequency: 620, duration: .24, peak: .017, delay: .071}],
+      ['_pluck', {frequency: 214, duration: .25, peak: .015, delay: .028, damping: .48}],
+    ],
+  },
+  sino: {
+    windup: [
+      ['_fmBell', {frequency: 440, duration: .22, peak: .018, ratio: 3.82, index: 1.6}],
+      ['_fmBell', {frequency: 585, duration: .2, peak: .013, ratio: 3.82, index: 1.7, delay: .12}],
+    ],
+    launch: [
+      ['_fmBell', {frequency: 396, duration: .53, peak: .025, ratio: 3.82, index: 2.65}],
+      ['_fmBell', {frequency: 960, duration: .39, peak: .015, ratio: 2.42, index: 2.4, delay: .038}],
+    ],
+    impact: [
+      ['_fmBell', {frequency: 222, duration: .69, peak: .039, ratio: 3.82, index: 2.9}],
+      ['_fmBell', {frequency: 560, duration: .61, peak: .023, ratio: 2.36, index: 2.15, delay: .08}],
+      ['_tone', {frequency: 111, endFrequency: 101, duration: .44, peak: .02, attack: .013}],
+    ],
+  },
+};
+
+const THUNDER_POW_PHASES = {
+  windup: 'playThunderPowWindup',
+  launch: 'playThunderPowLaunch',
+  impact: 'playThunderPowImpact',
+};
+
 const MAP_AMBIENCE = {
   colinas: {kind: 'brown', filter: 'lowpass', cutoff: 430, q: .45, rhythm: 'birds'},
   dunas: {kind: 'brown', filter: 'lowpass', cutoff: 310, q: .6, rhythm: 'wind'},
@@ -633,13 +751,14 @@ export class AudioEngine {
     if (isPowerShot) this._duckMusic(.08, .65);
   }
 
-  playPowShot(weapon = 'arcoiris', position) {
-    this._duckMusic(.045, 1.05);
-    this._noise({kind: 'brown', filter: 'lowpass', frequency: 420, endFrequency: 42, duration: .72, peak: .027, position,
-      attack: .025, decay: .12, sustain: .28, release: .2});
-    this._noise({kind: 'white', filter: 'bandpass', frequency: 3400, endFrequency: 680, duration: .42, peak: .019, position,
-      attack: .004, decay: .075, sustain: .2, release: .12, q: .72});
-    this._fmBell({frequency: 392, duration: .62, peak: .016, ratio: 3.7, index: 2.5, delay: .04, position});
+  playWeaponPow(weapon, phase, position) {
+    if (!this.enabled || this.effectsVolume <= 0 || !Object.hasOwn(THUNDER_POW_PHASES, phase)) return;
+    const id = keyFor(weapon);
+    if (id === 'trovao') return this[THUNDER_POW_PHASES[phase]](position);
+    if (phase !== 'windup') this._duckMusic(.05, phase === 'impact' ? .82 : .65);
+    for (const [method, voice] of POW_VOICES[id][phase]) {
+      this[method]({...voice, position});
+    }
   }
 
   playThunderPowWindup(position) {

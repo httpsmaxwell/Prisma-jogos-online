@@ -14,7 +14,7 @@ import {terrainHit} from './terrain.mjs';
 import {drawDebris} from './debris.mjs';
 import {advanceAir, drawPennant, paintAir} from './ambience.mjs';
 import {paintWeaponArt, paintPowerArt} from './battle-art.mjs';
-import {drawThunderPowActivation, drawThunderPowImpact, isThunderPow, thunderPowActivationDuration} from './thunder-pow.mjs';
+import {drawWeaponPowActivation, drawWeaponPowImpact, isWeaponPow, weaponPowActivationDuration} from './weapon-pow.mjs';
 
 const $ = id => document.getElementById(id);
 const text = (id, value) => { if ($(id).textContent !== value) $(id).textContent = value; };
@@ -23,8 +23,6 @@ const battleHud = $('shot-form').closest('.arena-actions');
 const airCanvas = $('arena-air'), airCtx = airCanvas.getContext('2d');
 const air = {time: 0, drift: 0, last: 0, nextSound: 0};
 const previewCanvas = $('shot-preview'), previewCtx = previewCanvas.getContext('2d');
-const powBurst = new Image();
-powBurst.src = new URL('./art/pow-burst.png', import.meta.url).href;
 const touchScreen = matchMedia('(pointer: coarse)');
 const playWeaponSound = wireArcoAudio($('sound-btn'));
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -639,9 +637,9 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   if (impact) {
     const point = arena.last.impact;
     const compact = powerView.compact || impact.compact;
-    const thunderPow = isThunderPow(impact.profile.id, arena.last.special);
+    const weaponPow = isWeaponPow(impact.profile.id, arena.last.special);
     if (!reduced.matches && !performanceCompact) {
-      if (!thunderPow) {
+      if (!weaponPow) {
         paintWeaponArt(ctx, {weapon: impact.profile.id, point, elapsed: impact.elapsed, unitX, unitY,
           compact, special: arena.last.special});
       }
@@ -655,16 +653,6 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
         paintPowerArt(ctx, {special: arena.last.special, x: point[0], y: point[1] - 12 * unitY,
           elapsed: impact.elapsed, unitX, unitY, compact});
       }
-    }
-    if (arena.last.special === 'pow' && !thunderPow && point && powBurst.naturalWidth &&
-        !reduced.matches && !performanceCompact && impact.elapsed < 220) {
-      const progress = impact.elapsed / 220;
-      const size = (powerView.compact ? 104 : 148) * (.75 + .45 * progress);
-      ctx.save();
-      ctx.globalAlpha = .8 * (1 - progress);
-      ctx.drawImage(powBurst, point[0] - size * unitX / 2, point[1] - size * unitY / 3,
-        size * unitX, size * unitY * 2 / 3);
-      ctx.restore();
     }
     if (impact.hit) drawDebris(ctx, {...impact.hit, elapsed: impact.elapsed, unitX, unitY, compact});
     drawImpact(ctx, {point: arena.last.impact, elapsed: impact.elapsed, unitX, unitY,
@@ -740,12 +728,12 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   });
   if (projectile) {
     const actor = positions[arena.turn];
-    if (projectile.thunderWindup !== undefined) {
-      drawThunderPowActivation(ctx, {x: actor.x, y: actor.y - 29 * spriteY,
-        elapsed: projectile.thunderWindup, ...powerView});
+    if (projectile.powWindup !== undefined) {
+      drawWeaponPowActivation(ctx, {weapon: projectile.profile.id, x: actor.x, y: actor.y - 29 * spriteY,
+        elapsed: projectile.powWindup, ...powerView});
     }
     if (projectile.elapsed >= 0) {
-      if (!reduced.matches && !performanceCompact && !isThunderPow(projectile.profile.id, projectile.special)) {
+      if (!reduced.matches && !performanceCompact && !isWeaponPow(projectile.profile.id, projectile.special)) {
         paintWeaponArt(ctx, {weapon: projectile.profile.id, point: projectile.path[0], elapsed: projectile.elapsed,
           unitX, unitY, compact: powerView.compact, phase: 'launch', special: projectile.special});
         paintPowerArt(ctx, {special: projectile.special, x: actor.x, y: actor.y - 26 * unitY,
@@ -792,8 +780,8 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
     const safeTop = view.y + (readoutBottom - box.top + 25) * unitY;
     const x = Math.max(view.x + 22 * unitX, Math.min(view.x + (box.width - 22) * unitX, victim.x));
     const badgeTop = victim.y - 81 * spriteY - lift;
-    const thunderPow = isThunderPow(impact.profile.id, arena.last.special);
-    const aboveBadge = badgeTop - (thunderPow ? 25 : 14) * unitY;
+    const weaponPow = isWeaponPow(impact.profile.id, arena.last.special);
+    const aboveBadge = badgeTop - (weaponPow ? 25 : 14) * unitY;
     if (aboveBadge >= safeTop) {
       drawDamage(ctx, {x, y: aboveBadge, amount: arena.last.damage, elapsed: impact.elapsed, unitX, unitY,
         special: arena.last.special, reducedMotion: reduced.matches});
@@ -966,13 +954,14 @@ function renderGame(arena, previous) {
 
   lastShot = shotKey;
   const weaponId = newShot ? arena.fighters[arena.last.seat]?.weapon : null;
-  const thunderPow = isThunderPow(weaponId, arena.last?.special);
+  const weaponPow = isWeaponPow(weaponId, arena.last?.special);
+  const powLabel = weaponPow ? weaponPowName(weaponId) : '';
   const hit = newShot ? terrainHit(previous, arena) : null;
   const shieldBlocked = shieldSpent && (arena.last.absorbedDamage ?? arena.last.damage) > 0;
   if (newShot && !animateShot) {
     viewportOffset = {x: 0, y: 0};
     announceImpact();
-    if (thunderPow) announceSupply('POW do Trovão');
+    if (weaponPow) announceSupply(powLabel);
     playWeaponSound.flightStop();
     playWeaponSound(weaponId, 'launch', arena.last.special, null,
       {position: audioPosition(arena.last.seat, arena)});
@@ -1002,7 +991,7 @@ function renderGame(arena, previous) {
     const toX = arena.last.teleport?.from ?? arena.fighters[seat].x;
     const fromX = seat === visibleAim?.seat ? visibleAim.x : previous.fighters[seat].x;
     drawMiniMap($('mini-map'), previous);
-    const moveDuration = thunderPow ? thunderPowActivationDuration
+    const moveDuration = weaponPow ? weaponPowActivationDuration
       : arena.last.special === 'salto' && fromX !== toX ? 270 : 200;
     const repair = arena.last.special === 'reparo' ? Math.min(15, 100 - previous.fighters[seat].hp) : 0;
     const launchArena = repair ? {
@@ -1031,7 +1020,7 @@ function renderGame(arena, previous) {
       const blocked = shots.length === 1 ? shieldBlocked : shot.absorbedDamage > 0;
       const travel = flightDuration(shot.points) * (shots.length === 3 ? .34 : shots.length === 2 ? .5 : 1);
       const hasImpact = Boolean(shot.impact || fanShots?.some(ray => ray.impact) || healed || blocked);
-      const finalImpact = thunderPow && shot.impact ? 1100 : shots.length > 1 || practice ? impactDuration : 1050;
+      const finalImpact = weaponPow && shot.impact ? 1100 : shots.length > 1 || practice ? impactDuration : 1050;
       const linger = final ? (hasImpact ? finalImpact : 340) : hasImpact ? 385 : 160;
       snapshot = landed;
       return {before, landed, shot, drops, healed, blocked, travel, duration: travel + linger,
@@ -1055,13 +1044,13 @@ function renderGame(arena, previous) {
         const progress = 1 + elapsed / moveDuration;
         const muzzleX = Math.round(fromX + (toX - fromX) * progress);
         const target = focusCamera([muzzleX, previous.terrain[Math.round(muzzleX / 4)] - 20], arena.map, zoom, .7);
-        if (thunderPow && !windupPlayed) {
+        if (weaponPow && !windupPlayed) {
           windupPlayed = true;
-          text('turn', 'POW do Trovão');
-          playWeaponSound.event('thunder-pow-windup', {position: audioPosition(seat, previous)});
+          text('turn', powLabel);
+          playWeaponSound.event('weapon-pow-windup', {weapon: weaponId, position: audioPosition(seat, previous)});
         }
-        drawArena(previous, {muzzleX, stride: fromX === toX ? null : progress, angle: arena.last.angle, elapsed, special: arena.last.special,
-          thunderWindup: thunderPow ? elapsed + moveDuration : undefined,
+        drawArena(previous, {muzzleX, stride: fromX === toX ? null : progress, angle: arena.last.angle, elapsed, special: arena.last.special, profile,
+          powWindup: weaponPow ? elapsed + moveDuration : undefined,
           direction: Math.sign(toX - fromX)}, null, null, null, easeCamera(target, now));
         flight = requestAnimationFrame(animate);
         return;
@@ -1071,9 +1060,9 @@ function renderGame(arena, previous) {
       const path = shot.points;
       if (!clip.launchPlayed) {
         clip.launchPlayed = true;
-        if (thunderPow && !windupPlayed) {
+        if (weaponPow && !windupPlayed) {
           windupPlayed = true;
-          announceSupply('POW do Trovão');
+          announceSupply(powLabel);
         }
         if (repair && clipIndex === 0) {
           airborneArena = launchArena;
@@ -1115,14 +1104,14 @@ function renderGame(arena, previous) {
       }
       if (elapsed >= travel) {
         const impactElapsed = elapsed - travel;
-        const returnTime = Math.min(thunderPow && shot.impact ? 380 : 420, duration - travel);
+        const returnTime = Math.min(weaponPow && shot.impact ? 380 : 420, duration - travel);
         const returnStart = duration - returnTime;
         if (clip.final && elapsed >= returnStart) {
           recoveryCamera ??= camera;
           const t = (elapsed - returnStart) / returnTime;
           camera = blendCamera(recoveryCamera, centered, t * t * (3 - 2 * t));
         } else {
-          const hold = thunderPow && shot.damage > 0 ? landed.fighters[1 - seat] : null;
+          const hold = weaponPow && shot.damage > 0 ? landed.fighters[1 - seat] : null;
           const point = hold ? [hold.x, landed.terrain[Math.round(hold.x / 4)] - 22]
             : shot.impact ?? shot.landing ?? path.at(-1);
           easeCamera(focusCamera(point, arena.map, zoom, .66), now);
@@ -1154,10 +1143,6 @@ function renderGame(arena, previous) {
     flight = requestAnimationFrame(animate);
   } else if (!flight) {
     paintAim(arena);
-    if (reduced.matches && aimFrame && isThunderPow(arena.fighters[arena.last?.seat]?.weapon, arena.last?.special)) {
-      const {unitX, unitY} = aimFrame;
-      drawThunderPowImpact(ctx, {point: arena.last.impact, elapsed: 0, unitX, unitY, compact: true, reducedMotion: true});
-    }
     if (canAnimateScene()) {
       paintAir(airCtx, arena, air, touchScreen.matches);
     }
@@ -1172,6 +1157,10 @@ function showPow(value) {
   slot.toggleAttribute('data-full', value >= 60);
   text('pow-label', value >= 60 ? 'Tiro POW pronto' : `Tiro POW (${value}/60)`);
   slot.title = $('pow-label').textContent;
+}
+
+function weaponPowName(weapon) {
+  return 'POW ' + (weapon === 'ventosa' ? 'da ' : 'do ') + WEAPONS[weapon].name;
 }
 
 function syncPowReadiness(arena, match, seat) {
@@ -1231,8 +1220,8 @@ function showShotReadout(arena, seat, shieldSpent = false, healed) {
     ? `O Casulo de ${shieldOwner} terminou sem absorver dano.` : shieldSpent
       ? last.damage > 0 ? `O Casulo de ${shieldOwner} reduziu o dano.` : `O Casulo de ${shieldOwner} terminou.` : '';
   const activePower = shieldActive ? 'Casulo ativo até o próximo tiro rival.' : '';
-  const powerLabel = last && isThunderPow(arena.fighters[last.seat].weapon, last.special)
-    ? 'POW do Trovão' : special?.label;
+  const weapon = last && arena.fighters[last.seat].weapon;
+  const powerLabel = last && isWeaponPow(weapon, last.special) ? weaponPowName(weapon) : special?.label;
   const usedPower = powerLabel && !(activePower && last.special === 'casca') ? `${actor} usou ${powerLabel}` : '';
   const highlight = hitLabel(last?.damage);
   $('shot-status').toggleAttribute('data-strong', Boolean(highlight));
@@ -1437,6 +1426,11 @@ function paintAim(arena) {
     direction: Math.sign(position.x - arena.fighters[arena.turn].x),
   };
   aimFrame = drawArena(arena, null, guide, previous?.impact);
+  const weapon = arena.fighters[arena.last?.seat]?.weapon;
+  if (reduced.matches && aimFrame && isWeaponPow(weapon, arena.last?.special)) {
+    const {unitX, unitY} = aimFrame;
+    drawWeaponPowImpact(ctx, {weapon, point: arena.last.impact, elapsed: 0, unitX, unitY, compact: true, reducedMotion: true});
+  }
   if (!mapDrag) drawMiniMap($('mini-map'), arena, guide?.x);
   if (aimFrame && guide) Object.assign(aimFrame, {seat: arena.turn, x: guide.x});
   paintShotPreview(hasShotPreview(arena) ? position?.points : null);
@@ -2290,7 +2284,7 @@ const specialSlotMap = {
     const arena = practice || local?.arena || state?.arena;
     const weapon = arena?.fighters[aimSeat]?.weapon || 'tijolo';
     const summary = WEAPON_POW[weapon]?.summary || 'Disparo especial com bônus da arma.';
-    return `${label}. ${summary}${$('use-pow')?.checked ? ' Toque/clique de novo para desmarcar.' : ''}`;
+    return `${weaponPowName(weapon)}. ${label}. ${summary}${$('use-pow')?.checked ? ' Toque/clique de novo para desmarcar.' : ''}`;
   },
   'manual-slot': () => 'Força manual: ajuste a barra de força antes de disparar. Toque/clique de novo para voltar à carga.',
 };

@@ -1,5 +1,5 @@
 import {specialProfile} from './arsenal.mjs';
-import {drawThunderPowImpact, isThunderPow} from './thunder-pow.mjs';
+import {drawWeaponPowImpact, isWeaponPow} from './weapon-pow.mjs';
 
 export const impactDuration = 720;
 
@@ -514,8 +514,8 @@ export function drawPowerEffect(ctx, {special, x, y, elapsed, unitX = 1, unitY =
 export function drawImpact(ctx, {point, elapsed, unitX = 1, unitY = 1, profile, special, damage = 0,
   ground = profile.color, compact = false, reducedMotion = false}) {
   if (!point || elapsed < 0 || elapsed >= 415) return;
-  if (isThunderPow(profile.id, special)) {
-    drawThunderPowImpact(ctx, {point, elapsed, unitX, unitY, compact, reducedMotion});
+  if (isWeaponPow(profile.id, special)) {
+    drawWeaponPowImpact(ctx, {weapon: profile.id, point, elapsed, unitX, unitY, compact, reducedMotion});
     return;
   }
   if (reducedMotion) return;
