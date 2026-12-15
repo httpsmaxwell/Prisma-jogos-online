@@ -1,5 +1,5 @@
 import {HEIGHT, WIDTH, bridgeBottom, bridgeSpans} from './game.mjs';
-import {originalSurface, paintTerrain} from './terrain.mjs';
+import {originalSurface, paintTerrain, terrainSections} from './terrain.mjs';
 import {drawPennant} from './ambience.mjs';
 
 function oval(ctx, x, y, width, height, rotation = 0) {
@@ -69,6 +69,35 @@ const MAP_THEMES = {
   ponte: {skyTop: '#afd5d9', skyBottom: '#6a9e9d', ground: '#996847', edge: '#503529', band: '#e0b77d'},
 };
 export const groundColor = map => (MAP_THEMES[map] || MAP_THEMES.colinas).ground;
+
+export function drawMiniMap(node, arena, movingX) {
+  const pen = node.getContext('2d');
+  const mx = x => 6 + x * (node.width - 12) / WIDTH;
+  const my = y => node.height - (HEIGHT - y) * .23;
+  pen.clearRect(0, 0, node.width, node.height);
+  pen.fillStyle = '#829e8b';
+  for (const {top, bottom} of terrainSections(arena.map, arena.terrain)) {
+    pen.beginPath();
+    if (top.length) pen.moveTo(mx(top[0][0]), my(top[0][1]));
+    for (const [x, y] of top) pen.lineTo(mx(x), my(y));
+    for (let i = bottom.length - 1; i >= 0; i--) pen.lineTo(mx(bottom[i][0]), my(bottom[i][1]));
+    pen.fill();
+  }
+  const labels = arena.fighters.map((fighter, seat) => {
+    const active = seat === arena.turn;
+    const x = active ? movingX ?? fighter.x : fighter.x;
+    const y = my(arena.terrain[Math.round(x / 4)]) - 8;
+    pen.beginPath();
+    pen.arc(mx(x), y, 6, 0, Math.PI * 2);
+    pen.fillStyle = seat ? '#f59e68' : '#8edbb5';
+    pen.fill();
+    pen.lineWidth = 2;
+    pen.strokeStyle = active ? '#fff8d9' : '#162722';
+    pen.stroke();
+    return 'Jogador ' + (seat + 1) + ' a ' + Math.round(x / WIDTH * 100) + '% da esquerda';
+  });
+  node.setAttribute('aria-label', labels.join('. '));
+}
 
 export function previewMap(canvas, map) {
   const pen = canvas.getContext('2d');

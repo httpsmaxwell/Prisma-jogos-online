@@ -4,7 +4,7 @@ import {KITS, POWERS, WEAPONS, MAPS, WIDTH, HEIGHT, aim, chooseComputerShot, fir
   passTurn, turnDuration, turnPresentation, chargeWindow} from './game.mjs';
 import {drawCharacter, loadCharacters} from './characters.mjs';
 import {wireBattleControls} from './controls.mjs';
-import {landscapeFrame, drawFighterBadge, groundColor, loadLandscape, previewMap, drawShadow} from './scene.mjs';
+import {landscapeFrame, drawFighterBadge, groundColor, loadLandscape, previewMap, drawShadow, drawMiniMap} from './scene.mjs';
 import {arenaScale, arenaScaleX, arenaViewport} from './camera.mjs';
 import {impactDuration, impactFrame, drawImpact, drawDamage, drawFinalBurst, drawHitResponse, drawPowerEffect, drawFighterPower, hitLabel} from './impact.mjs';
 import {drawMuzzle, drawProjectile, drawShotWake, flightDuration, loadWeaponArt, specialProfile, weaponArtUrl, weaponProfile} from './arsenal.mjs';
@@ -673,6 +673,7 @@ function renderGame(arena, previous) {
   }
   if (animateShot) {
     clearTimeout(ambientFrame);
+    drawMiniMap($('mini-map'), previous, arena.fighters[arena.last.seat].x);
     const visibleAim = aimFrame;
     aimFrame = null;
     previewCanvas.hidden = true;
@@ -711,6 +712,7 @@ function renderGame(arena, previous) {
       if (!impactPlayed && elapsed >= travel) {
         impactPlayed = true;
         airborneArena = null;
+        drawMiniMap($('mini-map'), arena);
         if (hit && !reduced.matches) paintAir(airCtx, arena, air, touchScreen.matches);
         showShotReadout(arena, aimSeat, shieldSpent);
         showPow(arena.fighters[aimSeat].pow || 0);
@@ -843,6 +845,7 @@ function renderResult(arena, seat) {
   const dialog = $('result-dialog');
   if (arena.outcome === null) {
     if (dialog.open) dialog.close();
+    $('result-details').open = false;
     return;
   }
   if (!dialog.open) {
@@ -859,6 +862,17 @@ function renderResult(arena, seat) {
     }
   }
   const names = local?.names || state.players.map(player => player.name);
+  $('result-stats').replaceChildren(...arena.fighters.map((fighter, i) => {
+    const row = document.createElement('tr');
+    const power = fighter.used ? POWERS[fighter.power || fighter.kit].name : 'Nenhum';
+    for (const value of [names[i], fighter.turns, fighter.hp, power]) {
+      const cell = document.createElement(row.cells.length ? 'td' : 'th');
+      if (!row.cells.length) cell.scope = 'row';
+      cell.textContent = value;
+      row.append(cell);
+    }
+    return row;
+  }));
   text('result-score', arena.fighters.map((fighter, i) => names[i] + ' ' + fighter.hp).join(' × '));
   if (local) {
     text('result-title', arena.outcome === 'draw' ? 'Empate' : local.computer && arena.outcome === 0 ? 'Você venceu!' : names[arena.outcome] + ' venceu!');
@@ -936,6 +950,7 @@ function paintAim(arena) {
     length: practice || local?.difficulty === 'easy' ? 100 : 52,
   };
   aimFrame = drawArena(arena, null, guide, previous?.impact);
+  if (!mapDrag) drawMiniMap($('mini-map'), arena, guide?.x);
   if (aimFrame && guide) Object.assign(aimFrame, {seat: arena.turn, x: guide.x});
   paintShotPreview(hasShotPreview(arena) ? position?.points : null);
 }

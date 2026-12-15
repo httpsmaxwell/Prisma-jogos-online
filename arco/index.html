@@ -125,6 +125,7 @@
         <div class="arena-round">
           <p id="shot-count" class="arena-shot-count"></p>
           <p id="map-banner" class="arena-map-banner" hidden></p>
+          <canvas id="mini-map" width="216" height="64" role="img" aria-label="Posição dos jogadores"></canvas>
         </div>
       </div>
     </div>
@@ -218,6 +219,13 @@
 <dialog id="result-dialog" class="prisma-dialog" aria-labelledby="result-title">
   <canvas id="result-poses" width="320" height="144" aria-hidden="true" hidden></canvas>
   <h2 id="result-title"></h2><p id="result-score"></p><p id="result-hint" class="hint" role="status"></p>
+  <details id="result-details">
+    <summary>Estatísticas da partida</summary>
+    <table>
+      <thead><tr><th scope="col">Jogador</th><th scope="col">Turnos</th><th scope="col">Vida</th><th scope="col">Poder usado</th></tr></thead>
+      <tbody id="result-stats"></tbody>
+    </table>
+  </details>
   <div class="prisma-dialog-actions"><button id="rematch" class="full" type="button">Jogar novamente</button><button id="result-back" class="sec full" type="button">Voltar ao menu</button></div>
 </dialog>
 <script src="../prisma-preferences.js" defer></script>

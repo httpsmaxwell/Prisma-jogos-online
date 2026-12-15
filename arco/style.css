@@ -100,6 +100,16 @@ main.playing {
   margin: 0 auto .35rem;
 }
 #result-score, #result-hint { text-align: center; overflow-wrap: anywhere }
+#result-details summary { padding: .7rem 0; cursor: pointer; text-align: center; font-weight: 600 }
+#result-details table { width: 100%; font-size: .875rem; border-collapse: collapse; table-layout: fixed }
+#result-details :is(td, th) { padding: .35rem .1rem; overflow-wrap: anywhere; text-align: center; border-bottom: 1px solid var(--line) }
+#result-details :is(td, th):first-child { text-align: left; width: 30% }
+#result-details :is(td, th):last-child { width: 32% }
+#result-dialog:has(details[open]) #result-poses { display: none }
+@media (max-height: 420px) {
+  #result-dialog:has(details[open]) #result-score { display: none }
+  #result-details summary { padding-block: .45rem }
+}
 @media (max-height: 380px) {
   #result-dialog { padding-block: 10px 14px }
   #result-dialog h2 { margin-bottom: 6px }
@@ -148,6 +158,11 @@ main.playing {
   padding: .42rem .6rem;
 }
 .arena-round p { margin: 0; font-size: inherit; color: inherit }
+#mini-map { display: block; width: min(108px, 100%); height: auto; margin: 3px auto 0 }
+@media (max-height: 480px) {
+  #mini-map { width: min(84px, 100%); margin-top: 0 }
+  #map-banner:not([hidden]) + #mini-map { display: none }
+}
 .arena-round .arena-map-banner { font-size: .8125rem; font-weight: 500; color: var(--arena-muted); margin-top: .15rem }
 .arena-turn-controls {
   position: relative;
