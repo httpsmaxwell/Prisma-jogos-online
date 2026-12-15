@@ -5,8 +5,8 @@ import {drawCharacter, loadCharacters} from './characters.mjs';
 import {wireBattleControls} from './controls.mjs';
 import {landscapeFrame, drawFighterBadge, loadLandscape} from './scene.mjs';
 import {arenaScale, arenaViewport} from './camera.mjs';
-import {impactDuration, impactFrame, drawImpact, drawDamage, drawPowerEffect} from './impact.mjs';
-import {drawProjectile, flightDuration, loadWeaponArt, specialProfile, weaponArtUrl, weaponProfile} from './arsenal.mjs';
+import {impactDuration, impactFrame, drawImpact, drawDamage, drawHitResponse, drawPowerEffect} from './impact.mjs';
+import {drawMuzzle, drawProjectile, drawShotWake, flightDuration, loadWeaponArt, specialProfile, weaponArtUrl, weaponProfile} from './arsenal.mjs';
 import {wireArcoAudio} from './audio.mjs';
 
 const $ = id => document.getElementById(id);
@@ -256,11 +256,20 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   if (projectile) {
     const actor = positions[arena.turn];
     if (projectile.elapsed >= 0) {
+      drawMuzzle(ctx, {origin: projectile.path[0], direction: arena.turn ? -1 : 1, angle: projectile.angle,
+        elapsed: projectile.elapsed, profile: projectile.profile, special: projectile.special, unitX, unitY});
+      drawShotWake(ctx, projectile.profile, projectile.path, projectile.index, projectile.point, unitX, unitY, projectile.special);
       drawProjectile(ctx, projectile.profile, projectile.point, projectile.tail, unitX, unitY,
         projectile.special, projectile.elapsed);
     }
     drawPowerEffect(ctx, {special: projectile.special, x: actor.x,
       y: actor.y, elapsed: Math.max(0, projectile.elapsed), unitX, unitY});
+  }
+  if (impact) {
+    const shooter = positions[arena.last.seat];
+    const target = positions[1 - arena.last.seat];
+    drawHitResponse(ctx, {...shooter, elapsed: impact.elapsed, healed: impact.healed, unitX, unitY});
+    drawHitResponse(ctx, {...target, elapsed: impact.elapsed, shield: impact.shieldSpent, unitX, unitY});
   }
   if (impact && arena.last.damage > 0) {
     const victimSeat = 1 - arena.last.seat;
@@ -398,7 +407,11 @@ function renderGame(arena, previous) {
     const fromX = seat === visibleAim?.seat ? visibleAim.x : previous.fighters[seat].x;
     const moveDuration = fromX === toX ? 0 : 145;
     const travel = flightDuration(path);
-    const duration = travel + (arena.last.impact ? impactDuration : 0);
+    const target = 1 - seat;
+    const healed = Math.max(0, arena.fighters[seat].hp - previous.fighters[seat].hp);
+    const shieldSpent = previous.fighters[target].shield > arena.fighters[target].shield;
+    const showImpact = Boolean(arena.last.impact || healed || shieldSpent);
+    const duration = travel + (showImpact ? impactDuration : 0);
     const animate = now => {
       const elapsed = Math.max(0, now - start) - moveDuration;
       if (elapsed < 0) {
@@ -411,9 +424,10 @@ function renderGame(arena, previous) {
         launchPlayed = true;
         playWeaponSound(weaponId, 'launch', arena.last.special);
       }
-      if (!impactPlayed && elapsed >= travel && arena.last.impact) {
+      if (!impactPlayed && elapsed >= travel && showImpact) {
         impactPlayed = true;
-        playWeaponSound(weaponId, 'impact');
+        playWeaponSound(weaponId, arena.last.impact ? 'impact' : 'recovery',
+          shieldSpent ? 'casca' : healed ? 'reparo' : arena.last.special);
       }
       if (elapsed >= duration || reduced.matches) {
         flight = 0;
@@ -423,14 +437,15 @@ function renderGame(arena, previous) {
       }
       if (elapsed >= travel) {
         const impactElapsed = elapsed - travel;
-        drawArena(arena, null, null, null, {...impactFrame(arena, previous, impactElapsed), elapsed: impactElapsed, profile});
+        drawArena(arena, null, null, null, {...impactFrame(arena, previous, impactElapsed),
+          elapsed: impactElapsed, profile, healed, shieldSpent});
       } else {
         const index = elapsed / travel * (path.length - 1);
         const point = path[Math.floor(index)];
         const next = path[Math.ceil(index)];
         const dot = point.map((coordinate, i) => coordinate + (next[i] - coordinate) * (index % 1));
         drawArena(previous, {point: dot, tail: path[Math.max(0, Math.floor(index) - 1)],
-          profile, special: arena.last.special, muzzleX: toX, angle: arena.last.angle, elapsed});
+          profile, path, index, special: arena.last.special, muzzleX: toX, angle: arena.last.angle, elapsed});
       }
       flight = requestAnimationFrame(animate);
     };

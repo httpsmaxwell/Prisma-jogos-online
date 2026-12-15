@@ -5,6 +5,21 @@ export const impactDuration = 720;
 const progressAt = (elapsed, duration) => Math.max(0, Math.min(1, elapsed / duration));
 const lerp = (start, end, progress) => start + (end - start) * progress;
 
+function drawImpactRing(ctx, shape, spread) {
+  ctx.beginPath();
+  if (shape === 'bolt') {
+    ctx.moveTo(-spread, 2);
+    ctx.lineTo(-spread * .42, -8);
+    ctx.lineTo(-spread * .12, 1);
+    ctx.lineTo(spread * .45, -12);
+    ctx.lineTo(spread, 0);
+  } else {
+    const rise = shape === 'cross' ? -.28 * spread : 0;
+    ctx.ellipse(0, rise, spread, spread * .42, 0, 0, 2 * Math.PI);
+  }
+  ctx.stroke();
+}
+
 export function impactFrame(arena, previous, elapsed) {
   const descent = progressAt(elapsed, 310);
   const drain = 1 - (1 - progressAt(elapsed, 385)) ** 2;
@@ -85,12 +100,7 @@ export function drawImpact(ctx, {point, elapsed, unitX = 1, unitY = 1, profile, 
   ctx.fillStyle = profile.color;
   ctx.strokeStyle = profile.light;
   ctx.lineWidth = 2;
-  if (profile.shape === 'cup' || profile.shape === 'prism' || profile.shape === 'fruit') {
-    const spread = lerp(8, 39, dust);
-    ctx.beginPath();
-    ctx.ellipse(0, 0, spread, spread * .42, 0, 0, 2 * Math.PI);
-    ctx.stroke();
-  }
+  if (profile.shape !== 'block') drawImpactRing(ctx, profile.shape, lerp(8, 39, dust));
   for (const [i, direction] of [-1, -.58, -.2, .26, .68, 1].entries()) {
     const height = i % 2 ? 20 : 13;
     const x = direction * lerp(6, 36, dust);
@@ -145,5 +155,25 @@ export function drawDamage(ctx, {x, y, amount, elapsed, unitX = 1, unitY = 1}) {
   const labelY = -rise * 15;
   ctx.strokeText(label, 0, labelY);
   ctx.fillText(label, 0, labelY);
+  ctx.restore();
+}
+
+export function drawHitResponse(ctx, {x, y, elapsed, shield, healed, unitX, unitY}) {
+  if (elapsed >= 520 || (!shield && !healed)) return;
+  if (shield) drawPowerEffect(ctx, {special: 'casca', x, y, elapsed, unitX, unitY});
+  if (!healed) return;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(unitX, unitY);
+  ctx.globalAlpha = 1 - progressAt(elapsed - 320, 200);
+  ctx.font = '800 18px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = '#123c2a';
+  ctx.fillStyle = '#a4ffcc';
+  const offset = -29 - elapsed / 30;
+  ctx.strokeText('+' + healed, 0, offset);
+  ctx.fillText('+' + healed, 0, offset);
   ctx.restore();
 }

@@ -92,6 +92,56 @@ export function flightDuration(points) {
   return Math.max(620, Math.min(2000, 420 + points.length * 16));
 }
 
+export function drawShotWake(ctx, profile, path, index, point, unitX, unitY, special) {
+  const start = Math.max(0, Math.floor(index) - 9);
+  const end = Math.floor(index);
+  if (start === end) return;
+  ctx.save();
+  ctx.scale(unitX, unitY);
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = specialProfile(special)?.color ?? profile.color;
+  ctx.fillStyle = ctx.strokeStyle;
+  for (let i = start; i < end; i++) {
+    const [x, y] = path[i];
+    const [nextX, nextY] = i === end - 1 ? point : path[i + 1];
+    const size = 1 + 3 * (i - start + 1) / (end - start);
+    ctx.globalAlpha = size / 8;
+    ctx.beginPath();
+    if (profile.shape === 'block' || profile.shape === 'fruit') {
+      ctx.arc(x / unitX, y / unitY, size, 0, 2 * Math.PI);
+      ctx.fill();
+    } else {
+      ctx.lineWidth = size + (special === 'pow' ? 2 : 0);
+      ctx.moveTo(x / unitX, y / unitY);
+      ctx.lineTo(nextX / unitX, nextY / unitY);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+export function drawMuzzle(ctx, {origin, direction, angle, elapsed, profile, special, unitX, unitY}) {
+  if (elapsed < 0 || elapsed >= 210) return;
+  const progress = elapsed / 210;
+  ctx.save();
+  ctx.translate(...origin);
+  ctx.scale(unitX, unitY);
+  const radians = angle * Math.PI / 180;
+  ctx.rotate(Math.atan2(-Math.sin(radians) / unitY, direction * Math.cos(radians) / unitX));
+  ctx.fillStyle = specialProfile(special)?.color ?? profile.light;
+  ctx.globalAlpha = .85 * (1 - progress);
+  ctx.beginPath();
+  for (let i = -2; i <= 2; i++) {
+    const x = 7 + progress * (20 - Math.abs(i) * 4);
+    const y = i * (3 + progress * 6);
+    const r = 3 - progress * 1.7;
+    ctx.moveTo(x + r, y);
+    ctx.arc(x, y, r, 0, 2 * Math.PI);
+  }
+  ctx.fill();
+  ctx.restore();
+}
+
 export function drawProjectile(ctx, profile, point, tail, unitX, unitY, special, elapsed) {
   const [x, y] = point;
   const [tx, ty] = tail;

@@ -4,10 +4,15 @@ const soundAccents = {
   block: [.55, .45, .035], fruit: [1.45, 1.2, .065], cup: [.7, .29, .015],
   prism: [1.5, 1.75, .045], bolt: [1.8, .55, .008], cross: [1.25, 1.65, .065],
 };
+const impactTextures = {
+  block: [390, .18], fruit: [1300, .075], cup: [550, .065],
+  prism: [2100, .11], bolt: [3300, .12], cross: [1050, .045],
+};
 
 export function wireArcoAudio(button) {
   const active = new Set();
   let context;
+  let noise;
   let enabled = true;
   try { enabled = localStorage.getItem('prisma_sound') !== '0'; } catch {}
   const paint = () => {
@@ -56,17 +61,49 @@ export function wireArcoAudio(button) {
     tone.start(now);
     tone.stop(now + duration);
   }
+  function texture(shape, time, peak) {
+    const [frequency, duration] = impactTextures[shape];
+    if (!noise) {
+      noise = context.createBuffer(1, Math.ceil(context.sampleRate * .2), context.sampleRate);
+      const samples = noise.getChannelData(0);
+      for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+    }
+    const source = context.createBufferSource();
+    const filter = context.createBiquadFilter();
+    const gain = context.createGain();
+    source.buffer = noise;
+    filter.type = 'lowpass';
+    filter.frequency.value = frequency;
+    gain.gain.setValueAtTime(peak, time);
+    gain.gain.exponentialRampToValueAtTime(.0001, time + duration);
+    source.connect(filter);
+    filter.connect(gain);
+    gain.connect(context.destination);
+    active.add(source);
+    source.onended = () => {
+      active.delete(source);
+      source.disconnect();
+      filter.disconnect();
+      gain.disconnect();
+    };
+    source.start(time, 0, duration);
+  }
   return (weapon, phase, special) => {
     if (!enabled || document.hidden || context?.state !== 'running') return;
     const profile = weaponProfile(weapon);
     const now = context.currentTime;
     const impact = phase === 'impact';
     const peak = window.PrismaFeedback?.audio?.actionPeak ?? .05;
+    const effect = specialProfile(special);
+    if (phase === 'recovery') {
+      if (effect) voice('sine', ...effect.notes, now, .2, peak * .65);
+      return;
+    }
     const [accentStart, accentEnd, delay] = soundAccents[profile.shape];
     voice(profile.wave, impact ? profile.pitch : profile.pitch * 1.35,
       impact ? profile.end : profile.pitch * .67, now, impact ? profile.length : .12, peak * .6);
     voice('sine', profile.pitch * accentStart, profile.pitch * accentEnd, now + delay, .105, peak * .22);
-    const effect = specialProfile(special);
-    if (effect && !impact) voice('triangle', ...effect.notes, now + .025, .21, peak * .18);
+    if (impact) texture(profile.shape, now, peak * .16);
+    if (effect) voice('triangle', ...effect.notes, now + .025, .21, peak * .18);
   };
 }
