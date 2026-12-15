@@ -1,4 +1,4 @@
-import {HEIGHT, bridgeBottom, bridgeSpans, islandDepth, islandSpans, newArena} from './game.mjs';
+import {HEIGHT, WIDTH, bridgeBottom, bridgeSpans, islandDepth, islandSpans, newArena} from './game.mjs';
 
 // Índice na folha de texturas, sombra, luz e material do impacto.
 const materials = {
@@ -124,6 +124,21 @@ function stroke(ctx, path, color, width) {
   ctx.stroke(path);
 }
 
+function deepTexture(ctx, atlas, tile, visualHeight) {
+  const w = atlas.naturalWidth / 3, h = atlas.naturalHeight / 3;
+  const left = tile % 3 * w + 1, top = Math.floor(tile / 3) * h + h * .57;
+  const width = 160, y = HEIGHT - 102;
+  for (let x = 0; x < WIDTH; x += width) {
+    ctx.drawImage(atlas, left, top, w - 2, h * .42,
+      x, y, width, visualHeight - y);
+  }
+  const blend = ctx.createLinearGradient(0, HEIGHT - 30, 0, visualHeight);
+  blend.addColorStop(0, '#11101d00');
+  blend.addColorStop(1, '#11101d8c');
+  ctx.fillStyle = blend;
+  ctx.fillRect(0, HEIGHT - 30, WIDTH, visualHeight - HEIGHT + 30);
+}
+
 function exposedEdges(ctx, section, terrain, base, material) {
   const {top, first, last, linear, deck} = section;
   const [, shadow, light, type] = deck ? materials.conves : material;
@@ -185,21 +200,28 @@ function exposedEdges(ctx, section, terrain, base, material) {
   stroke(ctx, rim, shadow, 2);
 }
 
-export function paintTerrain(ctx, terrain, map, theme, atlas, dark) {
+export function paintTerrain(ctx, terrain, map, theme, atlas, dark, visualHeight = HEIGHT) {
   const base = originalSurface(map);
   const material = materials[map] || materials.colinas;
   for (const section of terrainSections(map, terrain)) {
     const {top, bottom, deck} = section;
     const edge = pathThrough(top);
     const solid = new Path2D(edge);
-    for (let j = bottom.length - 1; j >= 0; j--) solid.lineTo(...bottom[j]);
+    const extendsDown = map !== 'ilhas' && !deck;
+    for (let j = bottom.length - 1; j >= 0; j--) {
+      const [x, y] = bottom[j];
+      solid.lineTo(x, extendsDown ? visualHeight : y);
+    }
     solid.closePath();
     ctx.save();
     ctx.clip(solid);
     ctx.lineJoin = 'round';
     ctx.fillStyle = theme.ground;
     ctx.fill(solid);
-    if (atlas) texture(ctx, atlas, material[0], base, section);
+    if (atlas) {
+      if (extendsDown && visualHeight > HEIGHT) deepTexture(ctx, atlas, material[0], visualHeight);
+      texture(ctx, atlas, material[0], base, section);
+    }
     else stroke(ctx, edge, theme.band, 20);
     if (dark) {
       ctx.fillStyle = '#14183136';

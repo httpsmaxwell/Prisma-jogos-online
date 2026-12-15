@@ -6,7 +6,7 @@ import {KITS, POWERS, WEAPONS, WEAPON_POW, MAPS, WIDTH, HEIGHT, aim, chooseCompu
 import {drawCharacter, loadCharacters} from './characters.mjs';
 import {wireBattleControls} from './controls.mjs';
 import {landscapeFrame, drawFighterBadge, groundColor, loadLandscape, previewMap, drawShadow, drawMiniMap} from './scene.mjs';
-import {arenaScale, arenaScaleX, arenaViewport, followProjectile} from './camera.mjs';
+import {arenaScale, arenaScaleX, arenaViewport, arenaVisualHeight, followProjectile} from './camera.mjs';
 import {impactDuration, impactFrame, drawImpact, drawDamage, drawFinalBurst, drawHitResponse, drawPowerEffect, drawFighterPower, hitLabel} from './impact.mjs';
 import {drawMuzzle, drawProjectile, drawShotWake, flightDuration, loadWeaponArt, specialProfile, weaponArtUrl, weaponProfile} from './arsenal.mjs';
 import {wireArcoAudio} from './audio.mjs';
@@ -507,20 +507,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
     const shake = Math.max(0, 1 - impact.elapsed / 140) * 2;
     ctx.translate(Math.sin(impact.elapsed / 12) * shake, Math.cos(impact.elapsed / 14) * shake * .45);
   }
-  ctx.drawImage(landscape, 0, 0, WIDTH, HEIGHT);
-  const lowerEdge = view.y + HEIGHT / scaleY;
-  if (lowerEdge > HEIGHT) {
-    // Continue the cached scenery with real texture below the world edge.
-    // Stretching a single row produced vertical stripes behind the mobile HUD.
-    const depth = Math.min(HEIGHT, Math.ceil(lowerEdge - HEIGHT) + 2);
-    const sourceDepth = landscape.height * depth / HEIGHT;
-    ctx.save();
-    ctx.translate(0, HEIGHT);
-    ctx.scale(1, -1);
-    ctx.drawImage(landscape, 0, landscape.height - sourceDepth, landscape.width, sourceDepth,
-      0, -depth, WIDTH, depth);
-    ctx.restore();
-  }
+  ctx.drawImage(landscape, 0, 0, WIDTH, arenaVisualHeight);
   // A camada de ambiente acompanha o mapa por CSS, sem recalcular as partículas.
   if (air.scale !== scaleX || air.scaleY !== scaleY || air.x !== view.x || air.y !== view.y) {
     airCanvas.style.transform = `scale(${scaleX},${scaleY}) translate(${-view.x / WIDTH * 100}%,${-view.y / HEIGHT * 100}%)`;
@@ -1231,7 +1218,8 @@ function visibleArena(box, tracking = null) {
   // Em telas baixas, os mirantes altos precisam de espaço abaixo do painel da vez.
   const headroom = {ilhas: 40, canyon: 54, lagoa: 32, ponte: 18, conves: 24}[map] || 0;
   const extra = box.height <= 340 ? 14 : 0;
-  const shift = map === 'ilhas' || box.height < 500 ? headroom + extra : 0;
+  const shift = map === 'ilhas' || box.height < 500
+    ? (headroom + extra) * (battleHud.hidden ? .45 : 1) : 0;
   const base = arenaViewport(hudRatio, {x: viewportOffset.x, y: viewportOffset.y - shift}, map);
   return tracking ? followProjectile(base, tracking.point, hudRatio, map, tracking.weight, tracking.zoom) : base;
 }

@@ -1,6 +1,7 @@
 import {HEIGHT, WIDTH, bridgeBottom, bridgeSpans} from './game.mjs';
 import {originalSurface, paintTerrain, terrainSections} from './terrain.mjs';
 import {drawPennant} from './ambience.mjs';
+import {arenaVisualHeight} from './camera.mjs';
 
 function oval(ctx, x, y, width, height, rotation = 0) {
   ctx.beginPath();
@@ -213,15 +214,16 @@ export function landscapeFrame({width, height, terrain, map, dark}) {
 
   const canvas = landscapeCache?.canvas || document.createElement('canvas');
   if (canvas.width !== width) canvas.width = width;
-  if (canvas.height !== height) canvas.height = height;
+  const cacheHeight = Math.ceil(height * arenaVisualHeight / HEIGHT);
+  if (canvas.height !== cacheHeight) canvas.height = cacheHeight;
   const ctx = canvas.getContext('2d');
   ctx.resetTransform();
   ctx.fillStyle = '#263a30';
-  ctx.fillRect(0, 0, width, height);
-  ctx.setTransform(width / WIDTH, 0, 0, height / HEIGHT, 0, 0);
+  ctx.fillRect(0, 0, width, cacheHeight);
+  ctx.setTransform(width / WIDTH, 0, 0, cacheHeight / arenaVisualHeight, 0, 0);
   ctx.save();
   if (dark) ctx.filter = 'brightness(.78) saturate(.8)';
-  drawLandscape(ctx, terrain, map, dark);
+  drawLandscape(ctx, terrain, map, dark, arenaVisualHeight);
   ctx.restore();
   landscapeCache = {key, canvas};
   return canvas;
@@ -241,7 +243,7 @@ export function loadLandscape(onReady) {
   }
 }
 
-function drawLandscape(ctx, terrain, mapId, dark) {
+function drawLandscape(ctx, terrain, mapId, dark, visualHeight = HEIGHT) {
   const theme = MAP_THEMES[mapId] || MAP_THEMES.colinas;
   ctx.save();
   const sky = ctx.createLinearGradient(0, 0, 0, HEIGHT);
@@ -330,8 +332,31 @@ function drawLandscape(ctx, terrain, mapId, dark) {
   }
   if (mapId === 'ponte') drawSuspensionBridge(ctx, terrain);
   if (mapId === 'ilhas' && !backdrop) drawSkyIslands(ctx);
+  if (visualHeight > HEIGHT) {
+    const tail = ctx.createLinearGradient(0, HEIGHT, 0, visualHeight);
+    tail.addColorStop(0, theme.skyBottom);
+    tail.addColorStop(1, theme.skyTop);
+    ctx.fillStyle = tail;
+    ctx.fillRect(0, HEIGHT, WIDTH, visualHeight - HEIGHT);
+    if (backdrop) {
+      // Continue the lower scenery with a full band, then fade it into distance.
+      const depth = visualHeight - HEIGHT;
+      const source = backdrop.naturalHeight * depth / HEIGHT;
+      ctx.save();
+      ctx.translate(0, HEIGHT);
+      ctx.scale(1, -1);
+      ctx.drawImage(backdrop, 0, backdrop.naturalHeight - source, backdrop.naturalWidth, source,
+        0, -depth, WIDTH, depth);
+      ctx.restore();
+      const haze = ctx.createLinearGradient(0, HEIGHT, 0, visualHeight);
+      haze.addColorStop(0, theme.skyTop + '00');
+      haze.addColorStop(1, theme.skyTop + 'e0');
+      ctx.fillStyle = haze;
+      ctx.fillRect(0, HEIGHT, WIDTH, depth);
+    }
+  }
   ctx.filter = 'none';
-  paintTerrain(ctx, terrain, mapId, theme, terrainAtlas, dark);
+  paintTerrain(ctx, terrain, mapId, theme, terrainAtlas, dark, visualHeight);
   ctx.restore();
 }
 
