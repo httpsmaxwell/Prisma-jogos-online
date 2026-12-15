@@ -151,7 +151,7 @@ export function wireArcoAudio(button, options = {}) {
     if (damage > 0 || absorbedDamage > 0) callEngine('playHitDamage', damage + absorbedDamage, damagePosition || position);
     else if (nearMiss) callEngine('playNearMiss', position);
     if (craterFall) callEngine('playCraterFall', fallPosition || position);
-    if (healed > 0 || special === 'reparo' || weapon === 'kitmedico' && damage > 0) callEngine('playRepair', healPosition || position);
+    if (healed > 0 || weapon === 'kitmedico' && damage > 0) callEngine('playRepair', healPosition || position);
     if (chest) callEngine('playChest', chestPosition || position);
   };
   play.event = (name, detail = {}) => {
@@ -163,6 +163,7 @@ export function wireArcoAudio(button, options = {}) {
       case 'victory': callEngine('playVictory', detail.position); callEngine('playVoice', detail.character, 'victory', detail.position); break;
       case 'defeat': callEngine('playDefeat', detail.position); callEngine('playVoice', detail.character, 'defeat', detail.position); break;
       case 'movement': callEngine('playMovement', detail.position); break;
+      case 'repair': callEngine('playRepair', detail.position); break;
       case 'ui-click': callEngine('playUIClick', detail.position); break;
       case 'character-reaction': callEngine('playVoice', detail.character, detail.cue, detail.position); break;
     }

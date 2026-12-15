@@ -516,8 +516,36 @@ test('acertar o baú de reparo devolve o item ao jogador e fecha o baú', () => 
   arena.chest = {x, y, reward: 'kit'};
   const next = fire(arena, shot, 0);
   assert.equal(next.fighters[0].items.reparo, false);
+  assert.equal(next.last.chestReward, 'kit');
   assert.equal(next.chest, null);
   assert.equal(next.shot, 1);
+});
+
+test('o baú aparece uma vez e sai de jogo abaixo de 20 de vida', () => {
+  let arena = newArena(['brisa', 'casca'], 0, 3);
+  while (arena.shot < 11) {
+    assert.equal(arena.chest, undefined);
+    arena = passTurn(arena, 'pass', 0);
+  }
+  assert.equal(arena.chest.reward, 'pow');
+  arena.fighters[0].hp = 19;
+  arena = passTurn(arena, 'pass', 0);
+  assert.equal(arena.chest, null);
+  arena.fighters[0].hp = 95;
+  assert.equal(passTurn(arena, 'pass', 0).chest, null);
+});
+
+test('o vento desloca menos o tiro no Fácil e a IA calibra após os primeiros disparos', () => {
+  const arena = newArena(['brisa', 'casca'], 1, 4);
+  const neutral = aim({...arena, wind: 0}, shot).points[12][0];
+  const normal = aim(arena, shot).points[12][0];
+  const easy = aim({...arena, practiceAssist: true}, shot).points[12][0];
+  assert.ok(Math.abs(easy - neutral) < Math.abs(normal - neutral));
+  arena.wind = 0;
+  const early = chooseComputerShot(arena, () => .5, 'easy');
+  arena.fighters[1].stats.shots = 4;
+  const late = chooseComputerShot(arena, () => .5, 'easy');
+  assert.ok(fire(arena, late, 0).last.damage > fire(arena, early, 0).last.damage);
 });
 
 test('itens especiais só podem ser usados quando liberados', () => {

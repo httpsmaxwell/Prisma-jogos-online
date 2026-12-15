@@ -186,6 +186,7 @@ export function newArena(kits, first = 0, breeze = wind(), powers = kits, mapId 
     map: resolvedMap,
     rule: resolvedRule,
     terrain, wind: mapWind(resolvedMap, breeze, resolvedRule), turn: first, shot: 0, last: null, outcome: null,
+    chestTurn: 8 + Math.abs(breeze) % 4,
     fighters: kits.map((kit, i) => ({
       kit, power: validPower(powers[i]) ? powers[i] : kit,
       weapon: Object.hasOwn(WEAPONS, weapons[i]) ? weapons[i] : 'tijolo',
@@ -215,7 +216,7 @@ export function aim(arena, {angle, power, move = 0, skill = false, pow = false})
   const vy = -Math.sin(radians) * velocity;
   const equipped = active ? powerOf(actor) : null;
   const effectiveWind = equipped === 'brisa' ? 0 : equipped === 'nevoa' ? -arena.wind || 0 : arena.wind;
-  const airflow = effectiveWind * .009;
+  const airflow = effectiveWind * (arena.practiceAssist ? .005 : .009);
   const points = [[x, y]];
   let updraft = 0;
   let impact = null;
@@ -233,7 +234,7 @@ export function aim(arena, {angle, power, move = 0, skill = false, pow = false})
       lastX = px;
       lastY = py;
     }
-    points.push([Math.round(px), Math.round(py)]);
+    points.push([Math.round(px) || 0, Math.round(py) || 0]);
     if (px < 0 || px > WIDTH || (bridge || arena.map === 'ilhas') && py > HEIGHT) break;
     const column = px / 4;
     const island = islands.find(([first, last]) => column >= first && column <= last);
@@ -443,7 +444,7 @@ function applyProjectile(next, shot, {x, points, impact, wind: effectiveWind}) {
       * (powSpec ? powSpec.craterScale : 1);
     const distance = Math.hypot(ix - rival.x, iy - groundAt(terrain, rival.x) + 12);
     const cap = Math.round((skill && powerOf(actor) === 'duna' ? 24 : 37) * damageScale);
-    const damageRadius = (next.practiceAssist && next.turn === 0 ? 96 : 60)
+    const damageRadius = (next.practiceAssist && next.turn === 0 ? 120 : 60)
       * (weapon.splashScale ?? 1) * (pulse ? 1.28 : 1) * (powSpec ? powSpec.splashScale : 1);
     let rawDamage = Math.max(0, Math.round(cap * (1 - distance / damageRadius)));
     if (skill && powerOf(actor) === 'duna' && rawDamage > 0) rawDamage += 5;
@@ -478,9 +479,11 @@ function applyProjectile(next, shot, {x, points, impact, wind: effectiveWind}) {
       return Math.max(height, next.map === 'ponte' ? Math.min(carved, bridgeBottom(i)) : carved);
     });
   }
-  if (next.chest) {
+  let chestReward;
+  if (next.chest && actor.hp >= 20 && rival.hp >= 20) {
     const hitChest = points.some(([px, py]) => Math.hypot(px - next.chest.x, py - next.chest.y) < 22);
     if (hitChest) {
+      chestReward = next.chest.reward;
       if (next.chest.reward === 'hp') actor.hp = Math.min(100, actor.hp + 10);
       else if (next.chest.reward === 'pow') actor.pow = Math.min(60, (actor.pow || 0) + 30);
       else if (next.chest.reward === 'kit' && actor.items) actor.items.reparo = false;
@@ -501,6 +504,7 @@ function applyProjectile(next, shot, {x, points, impact, wind: effectiveWind}) {
   return {points, impact, damage, seat: next.turn, angle, power, wind: effectiveWind,
     turnWind: next.wind, feedback, landing, outSide,
     special: skill ? powerOf(actor) : pow ? 'pow' : item,
+    ...(chestReward ? {chestReward} : {}),
     ...(falls.length ? {falls} : {}),
     ...(hadShield ? {absorbedDamage} : {})};
 }
@@ -519,16 +523,13 @@ export function passTurn(arena, reason = 'pass', nextWind = wind()) {
 
 function finishTurn(next, nextWind) {
   next.shot++;
-  if (next.shot === 8 && !next.chestUsed && next.fighters[0].hp >= 20 && next.fighters[1].hp >= 20) {
-    const rewards = [
-      {reward: 'hp', label: '+10 vida'},
-      {reward: 'pow', label: '+30 POW'},
-      {reward: 'kit', label: 'Recarrega Kit'},
-      {reward: 'salto', label: 'Recarrega Salto'},
-      {reward: 'forte', label: 'Recarrega Forte'},
-    ];
-    const pick = rewards[next.shot % rewards.length];
-    next.chest = {x: 320, y: 155, ...pick};
+  const healthy = next.fighters.every(fighter => fighter.hp >= 20);
+  if (!healthy) next.chest = null;
+  if (next.shot === (next.chestTurn ?? 8) && !next.chestUsed && healthy) {
+    const x = WIDTH / 2;
+    const y = clamp(groundAt(next.terrain, x) - 64, 94, 166);
+    const reward = next.fighters.every(fighter => fighter.hp <= 90) ? 'hp' : 'pow';
+    next.chest = {x, y, reward};
     next.chestUsed = true;
   }
   if (next.rule === 'demolicao') {
@@ -583,6 +584,10 @@ export function chooseComputerShot(arena, random = Math.random, difficulty = 'ea
   const targetY = groundAt(arena.terrain, rival.x) - 12;
   const distance = Math.abs(rival.x - actor.x);
   const toward = arena.turn ? -1 : 1;
+  const easy = difficulty !== 'normal';
+  const attempts = actor.stats?.shots ?? 0;
+  const calibration = easy ? Math.max(0, 3 - attempts) * 32 : 0;
+  const targetX = rival.x - toward * calibration;
   const move = distance > 340 ? moveLimit(equipped, skill, actor.kit) * toward : 0;
   let choice = {angle: 45, power: 65, move, skill};
   let best = Infinity;
@@ -591,16 +596,15 @@ export function chooseComputerShot(arena, random = Math.random, difficulty = 'ea
       const candidate = {angle, power, move, skill};
       const {impact, points} = aim(arena, candidate);
       const [x, y] = impact ?? points.at(-1);
-      const score = Math.hypot(x - rival.x, y - targetY) + (impact ? 0 : 50);
+      const score = Math.hypot(x - targetX, y - targetY) + (impact ? 0 : 50);
       if (score < best) {
         best = score;
         choice = candidate;
       }
     }
   }
-  const easy = difficulty !== 'normal';
-  const angleError = easy ? 20 : 5;
-  const powerError = easy ? 25 : 7;
+  const angleError = easy ? Math.max(13, 21 - attempts * 2) : 5;
+  const powerError = easy ? Math.max(14, 27 - attempts * 3) : 7;
   const variation = range => Math.floor(random() * (2 * range + 1)) - range;
   return {...choice,
     angle: clamp(choice.angle + variation(angleError), 8, 85),

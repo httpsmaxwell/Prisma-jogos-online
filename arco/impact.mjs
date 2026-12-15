@@ -627,6 +627,10 @@ export function drawHitResponse(ctx, {x, y, elapsed, shield, healed, unitX, unit
   ctx.translate(x, y);
   ctx.scale(unitX, unitY);
   ctx.globalAlpha = 1 - progressAt(elapsed - 320, 200);
+  ctx.fillStyle = '#a4ffcc30';
+  ctx.beginPath();
+  ctx.ellipse(0, -16, 12 + Math.min(12, elapsed / 24), 8 + Math.min(9, elapsed / 32), 0, 0, Math.PI * 2);
+  ctx.fill();
   ctx.font = '800 18px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.lineJoin = 'round';
