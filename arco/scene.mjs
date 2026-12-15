@@ -181,9 +181,9 @@ function drawSkyIslands(ctx, terrain, theme) {
 const backdrops = new Map();
 let landscapeCache;
 
-export function landscapeFrame({width, height, terrain, map, wind, view, scale, dark}) {
+export function landscapeFrame({width, height, terrain, map, wind, dark}) {
   const flagWind = map === 'conves' ? wind : 0;
-  const key = [width, height, terrain, map, flagWind, view.x, view.y, scale, dark, backdrops.get(map)];
+  const key = [width, height, terrain, map, flagWind, dark, backdrops.get(map)];
   if (landscapeCache?.key.every((value, i) => value === key[i])) return landscapeCache.canvas;
 
   const canvas = landscapeCache?.canvas || document.createElement('canvas');
@@ -193,11 +193,10 @@ export function landscapeFrame({width, height, terrain, map, wind, view, scale, 
   ctx.resetTransform();
   ctx.fillStyle = '#263a30';
   ctx.fillRect(0, 0, width, height);
-  ctx.setTransform(width / WIDTH * scale, 0, 0, height / HEIGHT * scale,
-    -view.x * width / WIDTH * scale, -view.y * height / HEIGHT * scale);
+  ctx.setTransform(width / WIDTH, 0, 0, height / HEIGHT, 0, 0);
   ctx.save();
   if (dark) ctx.filter = 'brightness(.78) saturate(.8)';
-  drawLandscape(ctx, terrain, map, flagWind, view.y);
+  drawLandscape(ctx, terrain, map, flagWind);
   ctx.restore();
   landscapeCache = {key, canvas};
   return canvas;
@@ -211,7 +210,7 @@ export function loadLandscape(onReady) {
   }
 }
 
-export function drawLandscape(ctx, terrain, mapId = 'colinas', wind = 0, viewY = 0) {
+function drawLandscape(ctx, terrain, mapId, wind) {
   const theme = MAP_THEMES[mapId] || MAP_THEMES.colinas;
   ctx.save();
   const sky = ctx.createLinearGradient(0, 0, 0, HEIGHT);
@@ -221,7 +220,7 @@ export function drawLandscape(ctx, terrain, mapId = 'colinas', wind = 0, viewY =
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
   const backdrop = backdrops.get(mapId);
   if (backdrop) {
-    ctx.drawImage(backdrop, 0, viewY * .65, WIDTH, HEIGHT);
+    ctx.drawImage(backdrop, 0, 0, WIDTH, HEIGHT);
   } else if (mapId === 'caverna') {
     ctx.fillStyle = '#2d3348';
     ctx.beginPath();

@@ -1,6 +1,7 @@
 const chargeDuration = 2750;
+const chargeReadoutInterval = 60;
 
-export function wireBattleControls({form, fire, angle, power, moveLeft, moveRight, angleDown, angleUp, canPlay, isAdjustable, refresh}) {
+export function wireBattleControls({form, fire, angle, power, powerFill, moveLeft, moveRight, angleDown, angleUp, canPlay, isAdjustable, refresh}) {
   let charge = null;
   let pointerPlay = false;
   const updatePower = value => {
@@ -14,19 +15,30 @@ export function wireBattleControls({form, fire, angle, power, moveLeft, moveRigh
 
   function tick(now) {
     if (!charge) return;
-    if (!canPlay()) {
-      cancel();
+    const value = chargedPower(now);
+    if (value === Number(power.max)) {
+      release(charge.source, now);
       return;
     }
-    const val = chargedPower(now);
-    if (val !== Number(power.value)) updatePower(val);
-    if (val === Number(power.max)) release(charge.source, now);
-    else charge.frame = requestAnimationFrame(tick);
+    if (now >= charge.nextReadout) {
+      if (!canPlay()) {
+        cancel();
+        return;
+      }
+      charge.nextReadout = now + chargeReadoutInterval;
+      if (value !== Number(power.value)) updatePower(value);
+    }
+    charge.frame = requestAnimationFrame(tick);
   }
 
   function start(source, bounds = null) {
     if (charge || !canPlay() || isAdjustable()) return false;
-    charge = {source, bounds, start: performance.now(), frame: requestAnimationFrame(tick)};
+    const start = performance.now();
+    const animation = powerFill.animate?.(
+      [{transform: 'scaleX(0)'}, {transform: 'scaleX(1)'}],
+      {duration: chargeDuration, fill: 'both'}
+    );
+    charge = {source, bounds, start, animation, nextReadout: start, frame: requestAnimationFrame(tick)};
     form.dataset.charging = '';
     updatePower(0);
     return true;
@@ -35,7 +47,10 @@ export function wireBattleControls({form, fire, angle, power, moveLeft, moveRigh
   function stop() {
     const previous = charge;
     charge = null;
-    if (previous) cancelAnimationFrame(previous.frame);
+    if (previous) {
+      cancelAnimationFrame(previous.frame);
+      previous.animation?.cancel();
+    }
     delete form.dataset.charging;
     return previous;
   }

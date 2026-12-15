@@ -29,8 +29,7 @@ let viewportOffset = {x: 0, y: 0}, mapDrag;
 
 function show(screen) {
   if (screen !== 'game' && activeScreen === 'game') {
-    mapDrag = null;
-    canvas.removeAttribute('data-dragging');
+    endMapDrag();
     cancelCharge();
     adjBox.checked = false;
     syncPowerMode();
@@ -159,12 +158,13 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   const theme = document.documentElement.dataset.theme;
   const dark = theme === 'dark' || !theme && matchMedia('(prefers-color-scheme: dark)').matches;
   const landscape = landscapeFrame({width, height, terrain: arena.terrain, map: arena.map,
-    wind: arena.wind, view, scale: arenaScale, dark});
-  ctx.resetTransform();
-  ctx.drawImage(landscape, 0, 0);
+    wind: arena.wind, dark});
   ctx.setTransform(width / WIDTH, 0, 0, height / HEIGHT, 0, 0);
+  ctx.fillStyle = '#263a30';
+  ctx.fillRect(0, 0, WIDTH, HEIGHT);
   ctx.scale(arenaScale, arenaScale);
   ctx.translate(-view.x, -view.y);
+  ctx.drawImage(landscape, 0, 0, WIDTH, HEIGHT);
   // Keep the sprites and badges proportional when the landscape stage is unusually wide.
   const characterScale = box.height < 520 ? Math.min(.78, box.height / HEIGHT) : box.height / HEIGHT;
   const spriteX = characterScale * WIDTH / box.width;
@@ -473,7 +473,7 @@ function paintAim(arena) {
 
 function showPower(power) {
   text('power-value', power + '%');
-  $('shot-form').style.setProperty('--power-fill', power + '%');
+  $('power-fill').style.transform = 'scaleX(' + power / 100 + ')';
 }
 
 function showAim(redraw = true) {
@@ -739,7 +739,6 @@ $('lobby-weapon').onchange = updateLobbyChoice;
 $('start').onclick = () => { send('start'); enterArenaFullscreen(); };
 $('leave-lobby').onclick = $('result-back').onclick = $('exit-confirm').onclick = exit;
 const arenaMain = $('game').closest('main');
-const fullscreenButton = $('arena-fullscreen');
 const fullscreenPrompt = $('arena-fullscreen-prompt');
 const enterFullscreenButton = $('arena-enter-fullscreen');
 const canRequestFullscreen = () => document.fullscreenEnabled && Boolean(arenaMain.requestFullscreen);
@@ -749,7 +748,6 @@ function syncFullscreen() {
   fullscreenPrompt.hidden = !needsFullscreen;
   enterFullscreenButton.disabled = fullscreenPending;
   $('shot-form').inert = needsFullscreen;
-  fullscreenButton.hidden = !canRequestFullscreen() || fullscreenUnavailable || entered;
   if (needsFullscreen && !fullscreenPending && fullscreenPrompt.getClientRects().length) enterFullscreenButton.focus();
 }
 async function enterArenaFullscreen() {
@@ -768,7 +766,7 @@ async function enterArenaFullscreen() {
     if (local?.computer && $('shot-form').inert === false) scheduleComputer();
   }
 }
-fullscreenButton.onclick = enterFullscreenButton.onclick = enterArenaFullscreen;
+enterFullscreenButton.onclick = enterArenaFullscreen;
 document.addEventListener('fullscreenchange', () => {
   cancelCharge();
   syncFullscreen();
@@ -805,7 +803,7 @@ $('skill').oninput = () => showAim();
 $('move-left').onclick = () => { movement -= 6; showAim(); };
 $('move-right').onclick = () => { movement += 6; showAim(); };
 const cancelCharge = wireBattleControls({
-  form: $('shot-form'), fire: $('fire'), angle: $('angle'), power: $('power'),
+  form: $('shot-form'), fire: $('fire'), angle: $('angle'), power: $('power'), powerFill: $('power-fill'),
   moveLeft: $('move-left'), moveRight: $('move-right'), angleDown: $('angle-down'), angleUp: $('angle-up'),
   canPlay: () => activeScreen === 'game' && !$('shot-form').inert && !$('fire').disabled && $('fire').getClientRects().length > 0 &&
     !$('exit-dialog').open && !$('result-dialog').open && !$('help-dialog').open,
@@ -852,33 +850,48 @@ new MutationObserver(() => { if (activeScreen === 'game' && !flight) render(); }
   .observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
 canvas.addEventListener('pointerdown', event => {
   if (event.button !== 0 || !event.isPrimary) return;
-  mapDrag = {id: event.pointerId, x: event.clientX, y: event.clientY};
+  mapDrag = {id: event.pointerId, x: event.clientX, y: event.clientY, dx: 0, dy: 0, frame: 0};
   canvas.setPointerCapture(event.pointerId);
   canvas.setAttribute('data-dragging', '');
 });
-canvas.addEventListener('pointermove', event => {
-  if (mapDrag?.id !== event.pointerId) return;
+function panMap() {
+  mapDrag.frame = 0;
   const box = canvas.getBoundingClientRect();
   if (!box.width || !box.height) return;
   const before = visibleArena(box);
-  const dx = (mapDrag.x - event.clientX) * WIDTH / (box.width * arenaScale);
-  const dy = (mapDrag.y - event.clientY) * HEIGHT / (box.height * arenaScale);
+  const dx = mapDrag.dx * WIDTH / (box.width * arenaScale);
+  const dy = mapDrag.dy * HEIGHT / (box.height * arenaScale);
+  mapDrag.dx = mapDrag.dy = 0;
   viewportOffset.x += dx;
   viewportOffset.y += dy;
   const after = visibleArena(box);
   // Discard movement beyond the map edge so dragging back responds immediately.
   viewportOffset.x += after.x - before.x - dx;
   viewportOffset.y += after.y - before.y - dy;
+  const arena = practice || local?.arena || state?.arena;
+  if (arena && !flight && (after.x !== before.x || after.y !== before.y)) paintAim(arena);
+}
+canvas.addEventListener('pointermove', event => {
+  if (mapDrag?.id !== event.pointerId) return;
+  mapDrag.dx += mapDrag.x - event.clientX;
+  mapDrag.dy += mapDrag.y - event.clientY;
   mapDrag.x = event.clientX;
   mapDrag.y = event.clientY;
-  const arena = practice || local?.arena || state?.arena;
-  if (arena && !flight) paintAim(arena);
+  if (!mapDrag.frame) mapDrag.frame = requestAnimationFrame(panMap);
 });
+function endMapDrag() {
+  if (mapDrag?.frame) cancelAnimationFrame(mapDrag.frame);
+  mapDrag = null;
+  canvas.removeAttribute('data-dragging');
+}
 for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
   canvas.addEventListener(type, event => {
     if (mapDrag?.id !== event.pointerId) return;
-    mapDrag = null;
-    canvas.removeAttribute('data-dragging');
+    if (type === 'pointerup' && mapDrag.frame) {
+      cancelAnimationFrame(mapDrag.frame);
+      panMap();
+    }
+    endMapDrag();
   });
 }
 new ResizeObserver(() => {

@@ -21,7 +21,7 @@
 <body>
 <main>
   <section id="menu" class="card prisma-pregame prisma-menu">
-    <div class="nav-row"><a class="back" href="../index.html">← Página inicial</a><button class="sec theme-toggle" type="button" aria-label="Alternar tema">◐</button></div>
+    <div class="nav-row"><a class="back" href="../index.html">← Página inicial</a><button id="sound-btn" class="sec prisma-menu-sound" type="button" aria-label="Som do jogo">🔊</button><button class="sec theme-toggle" type="button" aria-label="Alternar tema">◐</button></div>
     <h1>Arco</h1>
     <p class="sub">Duelos de pontaria por turnos.</p>
     <button id="quick-play" class="full" type="button">Partida rápida · Fácil</button>
@@ -85,14 +85,8 @@
     <button id="start" class="full" type="button">Iniciar partida</button>
     <p id="start-hint" class="hint" role="status"></p>
   </section>
-  <section id="game" class="card arena-table" hidden>
-    <div class="nav-row arena-header">
-      <button id="leave-game" class="ghost" type="button">← Sair</button>
-      <h1>Arco</h1>
-      <button id="sound-btn" class="sec" type="button" aria-label="Som do jogo">🔊</button>
-      <button id="arena-fullscreen" class="sec" type="button" aria-label="Tela cheia" aria-pressed="false" title="Tela cheia" hidden>⛶</button>
-      <button class="sec theme-toggle" type="button" aria-label="Alternar tema">◐</button>
-    </div>
+  <section id="game" class="card arena-table" aria-label="Arena do Arco" hidden>
+    <button id="leave-game" class="sec" type="button" aria-label="Sair da partida" title="Sair da partida">×</button>
     <div class="arena-rotate" role="status">
       <span class="arena-rotate-icon" aria-hidden="true">▯</span>
       <h2>Vire a tela</h2>
@@ -158,7 +152,7 @@
             </p>
           </div>
           <div class="arena-power-track">
-            <span class="arena-power-scale" aria-hidden="true"></span>
+            <span class="arena-power-scale" aria-hidden="true"><span id="power-fill"></span></span>
             <span id="power-mark" class="arena-power-mark" aria-hidden="true" hidden></span>
             <input id="power" type="range" min="0" max="100" value="0" aria-describedby="aim-history" hidden>
           </div>

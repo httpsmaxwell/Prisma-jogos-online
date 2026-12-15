@@ -29,7 +29,8 @@ main.playing {
   --arena-field: #162722;
   --arena-line: #647870;
   --arena-gold: #ffd374;
-  --arena-top: calc(52px + max(0px, env(safe-area-inset-top) - 4px));
+  --arena-top: max(4px, env(safe-area-inset-top));
+  --arena-right: max(.55rem, env(safe-area-inset-right));
   display: grid;
   gap: .55rem;
   min-width: 0;
@@ -38,20 +39,17 @@ main.playing {
   border-color: var(--arena-line);
   color: var(--arena-ink);
 }
-#game .arena-header {
-  grid-area: 1 / 1;
-  align-self: start;
-  z-index: 1;
+#leave-game {
+  position: absolute;
+  inset: var(--arena-top) var(--arena-right) auto auto;
+  z-index: 3;
+  width: 44px;
+  min-height: 44px;
   margin: 0;
-  padding: max(4px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 4px max(12px, env(safe-area-inset-left));
-  align-items: center;
-  flex-wrap: nowrap;
-  gap: .5rem;
-  background: linear-gradient(#162722ed, #162722c9);
+  padding: 0;
+  font-size: 1.25rem;
+  background: #192822;
 }
-#game .arena-header h1 { margin-inline-end: auto }
-#game .arena-header .theme-toggle { margin: 0 }
-#arena-fullscreen { min-width: 44px; min-height: 44px; padding: 0; font-size: 1.3rem }
 #arena-fullscreen-prompt {
   grid-area: 1 / 1;
   z-index: 2;
@@ -64,7 +62,6 @@ main.playing {
   background: var(--arena-gold);
   color: #252214;
 }
-.arena-table h1 { font-size: 1.3rem; margin: 0 }
 #game :is(.sec, .ghost) { color: var(--arena-ink); border-color: var(--arena-line) }
 #game :focus-visible { outline-color: var(--arena-gold) }
 .arena-stage {
@@ -85,7 +82,7 @@ main.playing {
 #arena[data-dragging] { cursor: grabbing }
 .arena-readout {
   position: absolute;
-  inset: calc(var(--arena-top) + 6px) max(.55rem, env(safe-area-inset-right)) auto max(.55rem, env(safe-area-inset-left));
+  inset: calc(var(--arena-top) + 6px) calc(var(--arena-right) + 50px) auto max(.55rem, env(safe-area-inset-left));
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: start;
@@ -227,18 +224,27 @@ main.playing {
   inset: 7px 0;
   border: 1px solid var(--arena-line);
   border-radius: .3rem;
-  background: linear-gradient(to right, var(--arena-gold) var(--power-fill, 0%), #304039 var(--power-fill, 0%));
+  background: #304039;
+  overflow: hidden;
   pointer-events: none;
 }
-.arena-power-scale::before {
+.arena-power-scale::after {
   content: "";
   position: absolute;
   inset: -2px auto -2px;
   width: 2px;
   background: #946719;
+  left: 50%;
 }
-.arena-power-scale::before { left: 50% }
-.arena-power-scale { overflow: hidden }
+#power-fill {
+  position: absolute;
+  inset: 0;
+  background: var(--arena-gold);
+  transform-origin: left;
+  transform: scaleX(0);
+}
+#shot-form[data-charging] #power-fill { will-change: transform }
+#power-value { display: inline-block; min-width: 4ch; font-variant-numeric: tabular-nums }
 .arena-power-mark {
   position: absolute;
   top: 2px;
