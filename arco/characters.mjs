@@ -61,10 +61,30 @@ const artists = {
     oval(ctx, -3, -2, 5, 2, '#b65573');
     oval(ctx, 8, -2, 5, 2, '#b65573');
   },
+  lumo(ctx) {
+    oval(ctx, -9, -3, 7, 3, '#844524');
+    oval(ctx, 8, -3, 7, 3, '#844524');
+    oval(ctx, 0, -15, 13, 12, '#df8442');
+    oval(ctx, 0, -32, 13, 12, '#f6c55d');
+    shape(ctx, '#ee9f4e', [[-6,-41],[1,-51],[7,-42]]);
+    oval(ctx, 5, -32, 5, 5, '#fff5c7');
+    oval(ctx, 6, -32, 1.6, 2.1, ink);
+    oval(ctx, -4, -17, 5, 5, '#f4be65');
+  },
+  nevoa(ctx) {
+    shape(ctx, '#8f78bb', [[-6,-32],[-25,-29],[-17,-11],[5,-13]]);
+    oval(ctx, -5, -3, 7, 3, '#473d75');
+    oval(ctx, 7, -3, 6, 3, '#473d75');
+    shape(ctx, '#675594', [[-11,-5],[-7,-30],[7,-28],[13,-5]]);
+    oval(ctx, 0, -35, 13, 12, '#a698cd');
+    shape(ctx, '#cec4ea', [[-11,-34],[0,-49],[12,-37],[4,-32]]);
+    oval(ctx, 7, -32, 5, 6, '#eee7f9');
+    oval(ctx, 9, -33, 1.5, 2, ink);
+  },
 };
 
 export function drawCharacter(ctx, fighter, y, {seat = 0, angle = 45, active = false,
-  now = 0, recoil = 0, reaction = 0, dizzy = false, result = 0} = {}) {
+  now = 0, recoil = 0, reaction = 0, dizzy = false, result = 0, showWeapon = true} = {}) {
   ctx.save();
   ctx.translate(fighter.x, y);
   ctx.lineWidth = 1.5;
@@ -93,7 +113,7 @@ export function drawCharacter(ctx, fighter, y, {seat = 0, angle = 45, active = f
     ctx.drawImage(portrait, -width * .55, -height, width, height);
   } else (artists[fighter.kit] ?? artists.brisa)(ctx);
 
-  const equipped = drawEquippedWeapon(ctx, fighter.weapon, active ? angle + recoil * 9 : 12);
+  const equipped = showWeapon && drawEquippedWeapon(ctx, fighter.weapon, active ? angle + recoil * 9 : 12);
   if (active && !equipped) {
     // A semente luminosa mostra para onde o personagem está mirando.
     const radians = angle * Math.PI / 180;

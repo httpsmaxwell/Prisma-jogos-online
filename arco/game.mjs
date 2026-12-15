@@ -5,6 +5,8 @@ export const KITS = {
   duna: {name: 'Duna', skill: 'Escavação', detail: 'Abre uma cratera maior, mas causa menos dano.'},
   casca: {name: 'Casca', skill: 'Casulo', detail: 'Reduz pela metade o dano do próximo tiro rival, até 15 pontos.'},
   salto: {name: 'Salto', skill: 'Impulso', detail: 'Permite se deslocar até 36 m neste turno.'},
+  lumo: {name: 'Lumo', skill: 'Pulso', detail: 'Neste disparo, o dano alcança mais longe, com força menor.'},
+  nevoa: {name: 'Névoa', skill: 'Contravento', detail: 'Inverte o vento durante este disparo.'},
 };
 
 export const POWERS = Object.fromEntries(Object.entries(KITS).map(([id, kit]) =>
@@ -29,6 +31,8 @@ export const WEAPONS = {
   arcoiris: {name: 'Canhão Arco-Íris', icon: '🌈', detail: 'Cratera bem maior, dano direto menor.', damageScale: 0.88, craterScale: 1.45},
   trovao: {name: 'Trovão', icon: '⚡', detail: 'Cratera mais estreita e dano direto maior.', damageScale: 1.05, craterScale: 0.85},
   kitmedico: {name: 'Kit Médico', icon: '🩺', detail: 'Cura +5 de vida ao acertar (até 2x).', damageScale: 0.88, craterScale: 0.9},
+  cometa: {name: 'Cometa de Papel', icon: '🪁', detail: 'Voa mais longe com a mesma força. Causa menos dano.', damageScale: .84, craterScale: .85, speedScale: 1.14},
+  sino: {name: 'Sino de Bolso', icon: '🔔', detail: 'O impacto alcança mais longe e abre uma cratera rasa.', damageScale: .8, craterScale: .58, splashScale: 1.24},
 };
 
 export const MAPS = {
@@ -38,6 +42,8 @@ export const MAPS = {
   conves: {name: 'Convés do Salto', detail: 'Convés de madeira com mastro central.'},
   praia: {name: 'Praia da Casca', detail: 'Areia plana com concha gigante no centro.'},
   caverna: {name: 'Caverna de Cristal', detail: 'Chão rochoso com cristais brilhantes.'},
+  canyon: {name: 'Cânion dos Ventos', detail: 'Mirantes em alturas diferentes e rajadas mais fortes.'},
+  lagoa: {name: 'Lagoa das Lanternas', detail: 'Margens altas e uma corrente de ar que levanta o tiro sobre a água.'},
 };
 
 const skyIslands = [
@@ -95,8 +101,20 @@ function buildTerrain(mapId) {
     if (mapId === 'caverna') {
       return Math.round(286 - 24 * Math.cos(d * Math.PI / 160) + 8 * Math.sin(i * Math.PI / 14));
     }
+    if (mapId === 'canyon') {
+      return Math.round(307 - 87 * Math.exp(-(((x - 94) / 95) ** 2))
+        - 48 * Math.exp(-(((x - 551) / 83) ** 2)) + 5 * Math.sin(x / 22));
+    }
+    if (mapId === 'lagoa') {
+      const bank = d > 180 ? 72 : d > 115 ? 42 : d > 56 ? 18 : 0;
+      return Math.round(312 - bank + 6 * Math.sin(x / 25));
+    }
     return Math.round(280 - 31 * Math.cos((i - 80) * Math.PI / 80) + 10 * Math.sin(i * Math.PI / 40) ** 2);
   });
+}
+
+function mapWind(map, breeze) {
+  return map === 'canyon' ? Math.sign(breeze) * Math.ceil(Math.abs(breeze) * 1.5) : breeze;
 }
 
 export function newArena(kits, first = 0, breeze = wind(), powers = kits, mapId = 'colinas', weapons = ['tijolo', 'tijolo']) {
@@ -104,7 +122,7 @@ export function newArena(kits, first = 0, breeze = wind(), powers = kits, mapId 
   const terrain = buildTerrain(resolvedMap);
   return {
     map: resolvedMap,
-    terrain, wind: breeze, turn: first, shot: 0, last: null, outcome: null,
+    terrain, wind: mapWind(resolvedMap, breeze), turn: first, shot: 0, last: null, outcome: null,
     fighters: kits.map((kit, i) => ({
       kit, power: validPower(powers[i]) ? powers[i] : kit,
       weapon: Object.hasOwn(WEAPONS, weapons[i]) ? weapons[i] : 'tijolo',
@@ -125,16 +143,19 @@ export function aim(arena, {angle, power, move = 0, skill = false}) {
   const x = support ? clamp(intendedX, support[0] * 4, support[1] * 4) : intendedX;
   const y = groundAt(arena.terrain, x) - 16;
   const radians = angle * Math.PI / 180;
-  const velocity = 2 + power * .115;
+  const velocity = (2 + power * .115) * (WEAPONS[actor.weapon]?.speedScale ?? 1);
   const vx = (arena.turn ? -1 : 1) * Math.cos(radians) * velocity;
   const vy = -Math.sin(radians) * velocity;
-  const effectiveWind = active && powerOf(actor) === 'brisa' ? 0 : arena.wind;
+  const equipped = active ? powerOf(actor) : null;
+  const effectiveWind = equipped === 'brisa' ? 0 : equipped === 'nevoa' ? -arena.wind || 0 : arena.wind;
   const airflow = effectiveWind * .015;
   const points = [[x, y]];
+  let updraft = 0;
   let impact = null;
   for (let t = 1; t < 220; t++) {
     const px = x + vx * t + airflow * t * t;
-    const py = y + vy * t + .115 * t * t;
+    if (arena.map === 'lagoa' && px >= 250 && px <= 390) updraft += .72;
+    const py = y + vy * t + .115 * t * t - updraft;
     points.push([Math.round(px), Math.round(py)]);
     if (px < 0 || px > WIDTH || arena.map === 'ilhas' && py > HEIGHT) break;
     const column = px / 4;
@@ -190,16 +211,19 @@ export function fire(arena, shot, nextWind = wind()) {
   if (impact) {
     const [ix, iy] = impact;
     const weapon = WEAPONS[actor.weapon] || WEAPONS.tijolo;
+    const pulse = skill && powerOf(actor) === 'lumo';
     const damageScale = weapon.damageScale
       * (actor.kit === 'duna' ? 0.92 : 1)
       * (item === 'duplo' ? 1.2 : 1)
-      * (pow ? 1.5 : 1);
+      * (pow ? 1.5 : 1)
+      * (pulse ? .78 : 1);
     const craterScale = weapon.craterScale
       * (actor.kit === 'brisa' || actor.kit === 'salto' ? 0.9 : actor.kit === 'duna' ? 1.1 : 1)
       * (pow ? 1.2 : 1);
     const distance = Math.hypot(ix - rival.x, iy - groundAt(arena.terrain, rival.x) + 12);
     const cap = Math.round((skill && powerOf(actor) === 'duna' ? 24 : 37) * damageScale);
-    const damageRadius = arena.practiceAssist && arena.turn === 0 ? 96 : 60;
+    const damageRadius = (arena.practiceAssist && arena.turn === 0 ? 96 : 60)
+      * (weapon.splashScale ?? 1) * (pulse ? 1.28 : 1);
     let rawDamage = Math.max(0, Math.round(cap * (1 - distance / damageRadius)));
     if (skill && powerOf(actor) === 'duna' && rawDamage > 0) rawDamage += 5;
     if (rival.shield > 0 && rawDamage > 0) {
@@ -261,7 +285,7 @@ export function fire(arena, shot, nextWind = wind()) {
     next.outcome = difference === 0 ? 'draw' : Number(difference < 0);
   }
   next.turn = 1 - arena.turn;
-  next.wind = nextWind;
+  next.wind = mapWind(arena.map, nextWind);
   return next;
 }
 
@@ -283,7 +307,7 @@ export function chooseComputerShot(arena, random = Math.random, difficulty = 'ea
   const actor = arena.fighters[arena.turn];
   const rival = arena.fighters[1 - arena.turn];
   const equipped = powerOf(actor);
-  const skill = !actor.used && (equipped === 'brisa' ? Math.abs(arena.wind) >= 3
+  const skill = !actor.used && (equipped === 'brisa' || equipped === 'nevoa' ? Math.abs(arena.wind) >= 3
     : equipped === 'casca' ? actor.hp <= 65 : arena.shot >= 3);
   const targetY = groundAt(arena.terrain, rival.x) - 12;
   const distance = Math.abs(rival.x - actor.x);

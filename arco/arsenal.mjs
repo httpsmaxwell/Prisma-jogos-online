@@ -5,6 +5,8 @@ const profiles = {
   arcoiris: {shape: 'prism', color: '#38b7cb', light: '#f6b9f7', pitch: 800, end: 380, wave: 'triangle', length: .27},
   trovao: {shape: 'bolt', color: '#ffc552', light: '#fff8d0', pitch: 440, end: 70, wave: 'sawtooth', length: .16},
   kitmedico: {shape: 'cross', color: '#51bd98', light: '#c7ffe1', pitch: 500, end: 730, wave: 'sine', length: .23},
+  cometa: {shape: 'kite', color: '#e8798a', light: '#fff2a9', pitch: 590, end: 316, wave: 'triangle', length: .21},
+  sino: {shape: 'bell', color: '#df9a53', light: '#fff0a0', pitch: 670, end: 330, wave: 'sine', length: .3},
 };
 
 export const weaponProfile = id => Object.hasOwn(profiles, id) ? profiles[id] : profiles.tijolo;
@@ -13,6 +15,8 @@ const specials = {
   duna: {color: '#ffa970', label: 'Escavação', notes: [170, 95]},
   casca: {color: '#aaf7a1', label: 'Casulo', notes: [270, 540]},
   salto: {color: '#e2adff', label: 'Impulso', notes: [290, 630]},
+  lumo: {color: '#ffd373', label: 'Pulso', notes: [260, 380]},
+  nevoa: {color: '#b5adff', label: 'Contravento', notes: [520, 340]},
   pow: {color: '#ffe080', label: 'POW', notes: [110, 240]},
   duplo: {color: '#b7ddff', label: 'Tiro Duplo', notes: [350, 350]},
   reparo: {color: '#a0f4cc', label: 'Reparo', notes: [420, 630]},
@@ -58,6 +62,13 @@ function drawTrail(ctx, profile) {
       ctx.moveTo(-21, -5); ctx.lineTo(-21, 3); ctx.moveTo(-25, -1); ctx.lineTo(-17, -1);
       ctx.stroke();
       break;
+    case 'kite':
+      ctx.moveTo(-33, 3); ctx.bezierCurveTo(-22, -10, -19, 9, -8, 0); ctx.stroke();
+      break;
+    case 'bell':
+      ctx.moveTo(-21, -6); ctx.quadraticCurveTo(-27, 0, -21, 6);
+      ctx.moveTo(-14, -4); ctx.quadraticCurveTo(-18, 0, -14, 4); ctx.stroke();
+      break;
   }
   ctx.globalAlpha = 1;
 }
@@ -69,6 +80,7 @@ export function weaponArtUrl(id) {
 
 export function loadWeaponArt(onReady) {
   for (const id of Object.keys(profiles)) {
+    if (id === 'cometa' || id === 'sino') continue;
     const image = new Image();
     image.onload = () => { weaponArt.set(id, image); onReady(); };
     image.src = weaponArtUrl(id);
@@ -76,6 +88,25 @@ export function loadWeaponArt(onReady) {
 }
 
 export function drawEquippedWeapon(ctx, id, angle) {
+  if (id === 'cometa' || id === 'sino') {
+    const profile = weaponProfile(id);
+    ctx.save();
+    ctx.translate(15, -17);
+    ctx.rotate(-angle * Math.PI / 180);
+    ctx.fillStyle = profile.color;
+    ctx.strokeStyle = '#24303b';
+    ctx.beginPath();
+    ctx.roundRect(-4, -4, 20, 8, 3);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = profile.light;
+    ctx.beginPath();
+    ctx.ellipse(15, 0, 4, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+    return true;
+  }
   const image = weaponArt.get(id) || weaponArt.get('tijolo');
   if (!image) return false;
   const width = 30;
@@ -191,6 +222,14 @@ export function drawProjectile(ctx, profile, point, tail, unitX, unitY, special,
       ctx.moveTo(-2, -6); ctx.lineTo(2, -6); ctx.lineTo(2, -2); ctx.lineTo(6, -2);
       ctx.lineTo(6, 2); ctx.lineTo(2, 2); ctx.lineTo(2, 6); ctx.lineTo(-2, 6);
       ctx.lineTo(-2, 2); ctx.lineTo(-6, 2); ctx.lineTo(-6, -2); ctx.lineTo(-2, -2);
+      break;
+    case 'kite':
+      ctx.moveTo(9, 0); ctx.lineTo(0, -7); ctx.lineTo(-8, 0); ctx.lineTo(0, 7);
+      break;
+    case 'bell':
+      ctx.moveTo(5, -6); ctx.quadraticCurveTo(6, 0, 5, 6);
+      ctx.lineTo(1, 6); ctx.quadraticCurveTo(1, 4, -4, 3);
+      ctx.quadraticCurveTo(-7, 0, -4, -3); ctx.quadraticCurveTo(1, -4, 1, -6);
       break;
   }
   ctx.closePath();

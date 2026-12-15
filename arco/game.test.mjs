@@ -5,6 +5,28 @@ import {persistentEngine} from '../blackjack/server-common.mjs';
 
 const shot = {angle: 45, power: 78, move: 0, skill: false};
 
+test('Contravento inverte a rajada do cânion e a escolha sobrevive ao checkpoint', () => {
+  const arena = newArena(['nevoa', 'lumo'], 0, 4, ['nevoa', 'lumo'], 'canyon', ['cometa', 'sino']);
+  assert.equal(arena.wind, 6);
+  const next = fire(arena, {...shot, skill: true}, -3);
+  assert.equal(next.wind, -5);
+  assert.equal(next.last.wind, -6);
+  assert.equal(next.last.special, 'nevoa');
+  assert.equal(next.fighters[0].used, true);
+  const resumed = JSON.parse(JSON.stringify(next));
+  assert.equal(fire(resumed, shot, 0).map, 'canyon');
+});
+
+test('a corrente da lagoa eleva o projétil e o Cometa muda sua velocidade', () => {
+  const lagoon = newArena(['lumo', 'nevoa'], 0, 0, ['lumo', 'nevoa'], 'lagoa');
+  const rising = aim(lagoon, shot).points;
+  const flat = aim({...lagoon, map: 'colinas'}, shot).points;
+  const point = rising.findIndex(([x]) => x >= 320);
+  assert.ok(point > 0 && rising[point][1] < flat[point][1]);
+  const comet = newArena(['lumo', 'nevoa'], 0, 0, undefined, 'lagoa', ['cometa', 'sino']);
+  assert.ok(aim(comet, shot).points[3][0] > rising[3][0]);
+});
+
 test('guarda o vento do último disparo por jogador e registra o efeito da Calmaria', () => {
   const arena = newArena(['duna', 'casca'], 0, -3, ['brisa', 'casca']);
   const normal = fire(arena, shot, 4);

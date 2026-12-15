@@ -3,10 +3,12 @@ import {specialProfile, weaponProfile} from './arsenal.mjs';
 const soundAccents = {
   block: [.55, .45, .035], fruit: [1.45, 1.2, .065], cup: [.7, .29, .015],
   prism: [1.5, 1.75, .045], bolt: [1.8, .55, .008], cross: [1.25, 1.65, .065],
+  kite: [1.33, .86, .055], bell: [1.5, 1.48, .02],
 };
 const impactTextures = {
   block: [390, .18], fruit: [1300, .075], cup: [550, .065],
   prism: [2100, .11], bolt: [3300, .12], cross: [1050, .045],
+  kite: [1460, .07], bell: [2500, .04],
 };
 
 export function wireArcoAudio(button) {

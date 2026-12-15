@@ -332,13 +332,14 @@ function renderGame(arena, previous) {
   const previousWind = arena.last?.turnWind ?? arena.last?.wind;
   note('wind-previous', Number.isFinite(previousWind) ? 'Anterior ' + windReading(previousWind) : '');
   if (Number.isFinite(previousWind)) {
-    const calm = arena.last.wind === 0 && previousWind !== 0 ? '. Calmaria anulou o efeito no disparo.' : '';
-    $('wind-previous').setAttribute('aria-label', 'Vento anterior, ' + windDescription(previousWind) + calm);
-    $('wind-previous').title = 'Vento anterior, ' + windDescription(previousWind) + calm;
+    const breeze = arena.last.wind === 0 && previousWind !== 0 ? '. Calmaria anulou o vento.'
+      : arena.last.special === 'nevoa' && previousWind !== 0 ? '. Contravento inverteu o vento.' : '';
+    $('wind-previous').setAttribute('aria-label', 'Vento anterior, ' + windDescription(previousWind) + breeze);
+    $('wind-previous').title = 'Vento anterior, ' + windDescription(previousWind) + breeze;
   }
   const power = POWERS[own.power || own.kit];
   text('skill-name', power.name);
-  text('skill-icon', ({brisa: '≈', duna: '⛏', casca: '⬟', salto: '↗'})[own.power || own.kit] || '✦');
+  text('skill-icon', POWER_CARD_ICONS[own.power || own.kit] || '✦');
   $('skill-slot').title = power.name;
   text('skill-detail', own.used ? 'Poder usado neste duelo.' : power.detail);
   $('skill').disabled = !canFire || own.used;
@@ -1033,15 +1034,18 @@ loadLandscape(map => {
 
 const CARD_ICONS = {
   brisa: '🌬️', duna: '🏜️', casca: '🐢', salto: '🦊',
+  lumo: '🏮', nevoa: '🌙',
 };
 const POWER_CARD_ICONS = {
-  brisa: '💨', duna: '⛏️', casca: '🛡️', salto: '↗',
+  brisa: '💨', duna: '⛏️', casca: '🛡️', salto: '↗', lumo: '✹', nevoa: '⇄',
 };
 const CARD_NOTES = {
-  brisa: 'Menos vento, cratera um pouco menor.',
+  brisa: 'Abre crateras um pouco menores.',
   duna: 'Cratera maior, dano direto um pouco menor.',
   casca: 'Firme no chão, anda um pouco menos.',
-  salto: 'Anda mais (21m), cratera menor.'
+  salto: 'Anda até 21 m e abre crateras menores.',
+  lumo: 'Explorador com capacete de lanterna.',
+  nevoa: 'Viajante com capa e capuz lilás.',
 };
 function syncSetupCards(selectId, containerId) {
   const select = $(selectId);
@@ -1071,15 +1075,25 @@ function initSetupCards(selectId, containerId, items) {
     art.setAttribute('aria-hidden', 'true');
     art.textContent = icon || '🎯';
 
-    const portrait = document.createElement('img');
-    portrait.className = 'setup-card-portrait';
-    portrait.alt = '';
-    portrait.decoding = 'async';
-    portrait.hidden = true;
-    portrait.addEventListener('load', () => art.replaceChildren(portrait), {once: true});
-    portrait.addEventListener('load', () => { portrait.hidden = false; }, {once: true});
-    const sprite = (isPower ? 'power-' : '') + key;
-    portrait.src = isWeapon ? weaponArtUrl(key) : new URL('./art/' + sprite + '.png', import.meta.url);
+    if (['lumo', 'nevoa', 'cometa', 'sino'].includes(key)) {
+      if (!isPower) {
+        const thumbnail = document.createElement('canvas');
+        thumbnail.className = 'setup-card-portrait';
+        thumbnail.width = thumbnail.height = 64;
+        const context = thumbnail.getContext('2d');
+        if (isWeapon) drawProjectile(context, weaponProfile(key), [33, 32], [20, 32], 1.65, 1.65, null, 0);
+        else drawCharacter(context, {kit: key, x: 33, weapon: null}, 58, {showWeapon: false});
+        art.replaceChildren(thumbnail);
+      }
+    } else {
+      const portrait = document.createElement('img');
+      portrait.className = 'setup-card-portrait';
+      portrait.alt = '';
+      portrait.decoding = 'async';
+      portrait.addEventListener('load', () => art.replaceChildren(portrait), {once: true});
+      const sprite = (isPower ? 'power-' : '') + key;
+      portrait.src = isWeapon ? weaponArtUrl(key) : new URL('./art/' + sprite + '.png', import.meta.url);
+    }
 
     const name = document.createElement('span');
     name.className = 'setup-card-head';

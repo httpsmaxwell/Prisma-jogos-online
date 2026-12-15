@@ -68,6 +68,8 @@ const MAP_THEMES = {
   conves: {skyTop: '#d7ecfa', skyBottom: '#f2f9ff', ground: '#8d5b3a', edge: '#4e311d', band: '#b37a52'},
   praia: {skyTop: '#d4f1f9', skyBottom: '#f4fcff', ground: '#dec089', edge: '#a6844c', band: '#edd4a4'},
   caverna: {skyTop: '#262b40', skyBottom: '#3a415c', ground: '#4f556e', edge: '#89a7d6', band: '#64748b'},
+  canyon: {skyTop: '#d49a73', skyBottom: '#fff0c4', ground: '#a2593e', edge: '#653e32', band: '#da9a5d'},
+  lagoa: {skyTop: '#544571', skyBottom: '#c995a2', ground: '#62677f', edge: '#b6c9ae', band: '#839b96'},
 };
 export const groundColor = map => (MAP_THEMES[map] || MAP_THEMES.colinas).ground;
 
@@ -205,6 +207,7 @@ export function landscapeFrame({width, height, terrain, map, wind, dark}) {
 
 export function loadLandscape(onReady) {
   for (const map of Object.keys(MAP_THEMES)) {
+    if (map === 'canyon' || map === 'lagoa') continue;
     const image = new Image();
     image.onload = () => { backdrops.set(map, image); onReady(map); };
     image.src = new URL('./art/' + map + '.jpg', import.meta.url);
@@ -239,6 +242,37 @@ function drawLandscape(ctx, terrain, mapId, wind) {
       ctx.lineTo(cx + 7, cy - 18);
       ctx.closePath();
       ctx.fill();
+    }
+  } else if (mapId === 'canyon' || mapId === 'lagoa') {
+    const lagoon = mapId === 'lagoa';
+    ctx.fillStyle = lagoon ? '#eece9e' : '#f8cc81';
+    ctx.beginPath();
+    ctx.arc(478, 94, lagoon ? 27 : 42, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = lagoon ? '#6c6486' : '#c98161';
+    ctx.beginPath();
+    ctx.moveTo(0, 256);
+    for (const [x, y] of [[88,170],[152,175],[242,248],[341,190],[405,188],[502,255],[640,193]]) {
+      ctx.lineTo(x, y);
+    }
+    ctx.lineTo(WIDTH, HEIGHT); ctx.lineTo(0, HEIGHT); ctx.closePath(); ctx.fill();
+    if (lagoon) {
+      ctx.fillStyle = '#8eb5b4';
+      ctx.fillRect(0, 268, WIDTH, HEIGHT - 268);
+      ctx.strokeStyle = '#d7b9ab';
+      ctx.beginPath();
+      for (let y = 279; y < 330; y += 12) {
+        ctx.moveTo(126 + y % 20, y); ctx.lineTo(510 - y % 20, y);
+      }
+      ctx.stroke();
+      ctx.strokeStyle = '#fce1b0a8';
+      ctx.beginPath();
+      for (const x of [278, 320, 362]) {
+        ctx.moveTo(x - 4, 254);
+        ctx.quadraticCurveTo(x + 8, 239, x, 228);
+        ctx.moveTo(x - 6, 234); ctx.lineTo(x, 228); ctx.lineTo(x + 7, 233);
+      }
+      ctx.stroke();
     }
   } else {
     drawSun(ctx);

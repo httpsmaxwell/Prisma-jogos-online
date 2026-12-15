@@ -64,7 +64,7 @@ export function drawPowerEffect(ctx, {special, x, y, elapsed, unitX, unitY}) {
     ctx.moveTo(0, -spread - 7); ctx.lineTo(0, -spread + 7);
   } else {
     const vertical = special === 'salto' ? spread : 6;
-    const rings = special === 'pow' ? 2 : 1;
+    const rings = special === 'pow' || special === 'lumo' ? 2 : 1;
     for (let i = 0; i < rings; i++) {
       const radius = 12 + spread + i * 9;
       ctx.moveTo(radius, -vertical);
@@ -102,6 +102,7 @@ export function drawImpact(ctx, {point, elapsed, unitX = 1, unitY = 1, profile, 
   ctx.strokeStyle = profile.light;
   ctx.lineWidth = 2;
   if (profile.shape !== 'block') drawImpactRing(ctx, profile.shape, lerp(8, 39, dust));
+  if (profile.shape === 'bell') drawImpactRing(ctx, profile.shape, lerp(13, 57, dust));
   for (const [i, direction] of [-1, -.58, -.2, .26, .68, 1].entries()) {
     const height = i % 2 ? 20 : 13;
     const x = direction * lerp(6, 36, dust);
@@ -123,9 +124,12 @@ export function drawImpact(ctx, {point, elapsed, unitX = 1, unitY = 1, profile, 
       ctx.moveTo(x, y - radius); ctx.lineTo(x, y + radius);
       ctx.stroke();
       continue;
-    } else if (profile.shape === 'cup') {
+    } else if (profile.shape === 'cup' || profile.shape === 'bell') {
       ctx.arc(x, y, radius, 0, 2 * Math.PI); ctx.stroke();
       continue;
+    } else if (profile.shape === 'kite') {
+      ctx.moveTo(x - radius, y); ctx.lineTo(x, y - radius);
+      ctx.lineTo(x + radius, y + radius / 2); ctx.closePath();
     } else {
       ctx.fillStyle = i % 2 ? '#ffad54' : profile.color;
       ctx.arc(x, y, radius, 0, 2 * Math.PI);
@@ -146,7 +150,7 @@ export function drawImpact(ctx, {point, elapsed, unitX = 1, unitY = 1, profile, 
   ctx.ellipse(0, -dust * 20, 8 + dust * 14, 6 + dust * 5, 0, 0, 2 * Math.PI);
   ctx.fill();
   ctx.restore();
-  if (special === 'duna' || special === 'pow') {
+  if (special === 'duna' || special === 'pow' || special === 'lumo') {
     drawPowerEffect(ctx, {special, x: point[0], y: point[1], elapsed, unitX, unitY});
   }
 }

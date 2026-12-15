@@ -90,7 +90,7 @@ main.playing {
     radial-gradient(ellipse 11% 16% at 72% 68%, #fff6dd, transparent);
   animation: arena-breeze 36s linear infinite alternate;
 }
-[data-map="praia"] .arena-air, [data-map="conves"] .arena-air {
+[data-map="praia"] .arena-air, [data-map="conves"] .arena-air, [data-map="lagoa"] .arena-air {
   inset-block-start: 29%;
   opacity: .24;
   background: repeating-linear-gradient(177deg, transparent 0 13px, #defbff45 14px 15px, transparent 16px 27px);
