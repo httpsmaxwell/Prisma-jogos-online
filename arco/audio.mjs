@@ -28,7 +28,7 @@ export function wireArcoAudio(button, options = {}) {
   const engine = new AudioEngine({
     enabled,
     effectsVolume: preference('prisma_arco_effects_volume', 75) / 100,
-    musicVolume: preference('prisma_arco_music_volume', 20) / 100,
+    musicVolume: preference('prisma_arco_music_volume', 45) / 100,
     ambienceVolume: preference('prisma_arco_ambience_volume', 24) / 100,
   });
   const callEngine = (method, ...args) => safely(() => engine[method](...args));
@@ -53,13 +53,13 @@ export function wireArcoAudio(button, options = {}) {
       const value = clampPercent(input.value);
       if (output) output.value = `${value}%`;
       try { localStorage.setItem(saved, String(value)); } catch {}
-      if (input === effectsInput) callEngine('setEffectsVolume', value);
-      else if (input === musicInput) callEngine('setMusicVolume', value);
-      else callEngine('setAmbienceVolume', value);
+      if (input === effectsInput) callEngine('setEffectsVolume', value / 100);
+      else if (input === musicInput) callEngine('setMusicVolume', value / 100);
+      else callEngine('setAmbienceVolume', value / 100);
     });
   };
   setInput(effectsInput, effectsOutput, 'prisma_arco_effects_volume', 75);
-  setInput(musicInput, musicOutput, 'prisma_arco_music_volume', 20);
+  setInput(musicInput, musicOutput, 'prisma_arco_music_volume', 45);
   setInput(ambienceInput, ambienceOutput, 'prisma_arco_ambience_volume', 24);
 
   const unlock = () => { if (enabled) safely(() => engine.init()); };
@@ -113,7 +113,8 @@ export function wireArcoAudio(button, options = {}) {
         [18, 42, 68, 92].forEach((percent, index) => later(() => callEngine('updateCharge', percent), index * 240));
         later(() => callEngine('stopCharge', {released: false}), 1050); break;
       case 'angle': callEngine('playAngleTick', 67, {x: .5}); break;
-      case 'powers': ['brisa', 'duna', 'casca', 'salto', 'lumo', 'nevoa'].forEach((power, index) => later(() => callEngine('playPower', power, {x: .5}), index * 320)); break;
+      case 'powers': ['brisa', 'duna', 'casca', 'salto', 'lumo', 'nevoa', 'saltoVento', 'triplo', 'leque', 'tiroForte']
+        .forEach((power, index) => later(() => callEngine('playPower', power, {x: .5}), index * 320)); break;
       case 'voice': ['brisa', 'duna', 'casca', 'salto', 'lumo', 'nevoa'].forEach((character, index) => later(() => callEngine('playVoice', character, 'hit', {x: .5}), index * 380)); break;
       case 'pow': callEngine('playPowReady', {x: .5}); later(() => callEngine('playPowShot', 'arcoiris', {x: .5}), 450); break;
       case 'impact': callEngine('playSurfaceImpact', 'sand', {x: .5}); callEngine('playExplosion', 75, 'trovao', {x: .5}); break;

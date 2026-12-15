@@ -35,12 +35,12 @@ test('audio facade defaults to audible effects and quiet music and persists sepa
   const button = new FakeControl();
   const play = wireArcoAudio(button);
   assert.equal(play.engine.effectsVolume, 0.75);
-  assert.equal(play.engine.musicVolume, 0.2);
+  assert.equal(play.engine.musicVolume, 0.45);
   assert.equal(play.engine.ambienceVolume, 0.24);
   assert.equal(elements.get('effects-volume').value, '75');
   assert.equal(elements.get('music-volume').value, '20');
   assert.equal(elements.get('effects-volume-value').value, '75%');
-  assert.equal(elements.get('music-volume-value').value, '20%');
+  assert.equal(elements.get('music-volume-value').value, '45%');
   assert.equal(elements.get('ambience-volume').value, '24');
   assert.equal(elements.get('ambience-volume-value').value, '24%');
 

@@ -24,6 +24,29 @@ const MAP_THEMES = {
   ponte: {title: 'Ponte Suspensa', instrument: 'guitar', root: 196, bpm: 109, pattern: [0, null, 2, null, 4, 3, null, 2, null, 5, null, 4, null, 2, 0, null]},
 };
 
+const MAP_GROOVES = {
+  colinas: {bpm: 128, chords: [0, 5, 7, 0], accents: [2, 6], drum: 1800},
+  dunas: {bpm: 120, chords: [0, 2, 5, 7], accents: [3, 6], drum: 1100},
+  ilhas: {bpm: 132, chords: [0, 9, 5, 7], accents: [2, 5, 7], drum: 3400},
+  conves: {bpm: 126, chords: [0, 7, 5, 7], accents: [2, 4, 7], drum: 850},
+  praia: {bpm: 124, chords: [0, 4, 5, 7], accents: [3, 7], drum: 2800},
+  caverna: {bpm: 118, chords: [0, 5, 9, 7], accents: [2, 7], drum: 2500},
+  canyon: {bpm: 130, chords: [0, 5, 0, 7], accents: [1, 4, 6], drum: 1400},
+  lagoa: {bpm: 122, chords: [0, 9, 2, 7], accents: [3, 5], drum: 4200},
+  ponte: {bpm: 128, chords: [0, 5, 4, 7], accents: [2, 4, 6], drum: 650},
+};
+
+const WEAPON_ACCENTS = {
+  tijolo: {notes: [132, 91], ratio: 1.5, tail: .12},
+  cesto: {notes: [465, 685, 930], ratio: 1.75, tail: .11},
+  ventosa: {notes: [310, 205], ratio: 1.22, tail: .19},
+  arcoiris: {notes: [659, 880, 1318], ratio: 2.5, tail: .21},
+  trovao: {notes: [465, 171], ratio: 3.18, tail: .16},
+  kitmedico: {notes: [523, 659, 784], ratio: 1.99, tail: .23},
+  cometa: {notes: [740, 988], ratio: 2.17, tail: .15},
+  sino: {notes: [784, 1175], ratio: 2.76, tail: .34},
+};
+
 const MAP_AMBIENCE = {
   colinas: {kind: 'brown', filter: 'lowpass', cutoff: 430, q: .45, rhythm: 'birds'},
   dunas: {kind: 'brown', filter: 'lowpass', cutoff: 310, q: .6, rhythm: 'wind'},
@@ -187,7 +210,7 @@ export class AudioEngine {
     const effectsTarget = this.enabled ? this.effectsVolume : 0;
     const activeMusic = this.battleActive || this.menuActive;
     const musicTarget = this.enabled && this.musicEnabled && activeMusic
-      ? this.musicVolume * (this.battleActive ? 0.58 : 0.31) * this.musicDuck : 0;
+      ? this.musicVolume * (this.battleActive ? .82 : .42) * this.musicDuck : 0;
     this.effectsGain.gain.setTargetAtTime(effectsTarget, now, timeConstant);
     this.musicGain.gain.setTargetAtTime(musicTarget, now, timeConstant);
     this.ambienceGain.gain.setTargetAtTime(this.enabled && this.battleActive ? this.ambienceVolume * 0.27 : 0, now, timeConstant);
@@ -562,6 +585,9 @@ export class AudioEngine {
     const shape = keyFor(weapon);
     const profile = WEAPONS[shape];
     const boost = isPowerShot ? 1.22 : 1;
+    const accent = WEAPON_ACCENTS[shape];
+    this._fmBell({frequency: accent.notes[0], duration: accent.tail, peak: .0055 * boost,
+      ratio: accent.ratio, index: .95, position});
     this._noise({kind: shape === 'tijolo' || shape === 'trovao' ? 'brown' : 'white',
       filter: profile.filter, frequency: profile.cutoff, endFrequency: profile.cutoff * .35, duration: .18,
       peak: (shape === 'trovao' ? .021 : .012) * boost, position, attack: .003, decay: .035, sustain: .16, release: .065, q: .85});
@@ -664,6 +690,11 @@ export class AudioEngine {
     const size = clamp(Number(radius) / 100 || radius, 0.25, 2.5);
     const shape = keyFor(weapon);
     const profile = WEAPONS[shape];
+    const accent = WEAPON_ACCENTS[shape];
+    accent.notes.slice(1).forEach((frequency, index) => {
+      this._fmBell({frequency, duration: accent.tail, peak: .005 * Math.min(1.4, size + .5),
+        ratio: accent.ratio, index: .72, delay: .055 + index * .066, position});
+    });
     if (shape === 'ventosa') {
       this._noise({kind: 'brown', filter: 'bandpass', frequency: 420, endFrequency: 880, duration: .12, peak: .016, position,
         attack: .018, decay: .025, sustain: .18, release: .04, q: 1.9});
@@ -719,6 +750,9 @@ export class AudioEngine {
     if (profile.rhythm === 'birds') {
       this._fmBell({frequency: 1680 + Math.random() * 420, duration: .18, peak: .0025, ratio: 1.5, index: .28, position, category: 'ambience'});
       this._fmBell({frequency: 1280 + Math.random() * 300, duration: .15, peak: .0018, ratio: 1.8, index: .22, delay: .13, position, category: 'ambience'});
+    } else if (map === 'ilhas') {
+      this._fmBell({frequency: 1245, duration: .42, peak: .0027, ratio: 2.1, index: .4, position, category: 'ambience'});
+      this._fmBell({frequency: 1661, duration: .31, peak: .0018, ratio: 2, index: .4, delay: .11, position, category: 'ambience'});
     } else if (profile.rhythm === 'drops' || profile.rhythm === 'water') {
       this._fmBell({frequency: profile.rhythm === 'drops' ? 920 : 740, duration: .32, peak: .003, ratio: 2.74, index: .8, position, category: 'ambience'});
     } else if (profile.rhythm === 'wood' || profile.rhythm === 'rope') {
@@ -789,7 +823,25 @@ export class AudioEngine {
     this._fmBell({frequency: 880, duration: .24, peak: .006, ratio: 2.2, index: .8, delay: .06, position});
   }
   playPower(power = 'brisa', position) {
+    if (power === 'tiroForte' || /^dano(?:10|30|40|50)$/.test(power)) {
+      const amount = power === 'tiroForte' ? 20 : Number(power.slice(4));
+      this._fmBell({frequency: 390 + amount * 5, duration: .22, peak: .013, ratio: 2.1, index: 1.3, position});
+      this._fmBell({frequency: 520 + amount * 7, duration: .24, peak: .008, ratio: 2.1, index: .8, delay: .07, position});
+      return;
+    }
     switch (power) {
+      case 'triplo':
+        [260, 392, 523].forEach((frequency, index) => this._pluck({frequency, duration: .16, peak: .013,
+          delay: index * .065, damping: .48, position})); break;
+      case 'leque':
+        this._noise({kind: 'white', filter: 'bandpass', frequency: 540, endFrequency: 2350,
+          duration: .19, peak: .012, attack: .02, position});
+        [556, 745, 990].forEach((frequency, index) => this._fmBell({frequency, duration: .19, peak: .006,
+          ratio: 1.75, index: .6, delay: index * .022, position})); break;
+      case 'saltoVento':
+        this._noise({kind: 'white', filter: 'bandpass', frequency: 2000, endFrequency: 780, duration: .26,
+          peak: .01, attack: .024, position});
+        this._tone({frequency: 523, endFrequency: 784, duration: .26, peak: .008, attack: .033, position}); break;
       case 'duna':
         this._noise({kind: 'brown', filter: 'lowpass', frequency: 780, endFrequency: 180, duration: .34, peak: .018, position,
           attack: .008, decay: .075, sustain: .2, release: .09, q: .7});
@@ -931,18 +983,21 @@ export class AudioEngine {
     if (this.musicHandle || !(this.battleActive || this.menuActive) || !this.enabled || !this.musicEnabled || this.musicVolume <= 0 || !this.context) return;
     this.musicHandle = {stopped: false};
     const handle = this.musicHandle;
-    const theme = MAP_THEMES[this.menuActive ? 'colinas' : this.battleMap] || MAP_THEMES.colinas;
     const menu = this.menuActive;
     this.musicTheme = this.menuActive ? 'colinas' : this.battleMap;
+    const theme = MAP_THEMES[this.musicTheme] || MAP_THEMES.colinas;
+    const groove = MAP_GROOVES[this.musicTheme] || MAP_GROOVES.colinas;
     this.musicStep = 0;
     const scale = [0, 2, 4, 7, 9, 12, 14, 16];
-    const beatMs = 60000 / theme.bpm * (menu ? 1.32 : .5);
+    const beatMs = 60000 / (menu ? theme.bpm : groove.bpm) * (menu ? 1.32 : .5);
     const tick = () => {
       if (handle.stopped || this.musicHandle !== handle || !(this.battleActive || this.menuActive) || !this.enabled || !this.musicEnabled) return;
-      const step = this.musicStep++ % theme.pattern.length;
+      const position = this.musicStep++;
+      const step = position % theme.pattern.length;
+      const chord = menu ? 0 : groove.chords[Math.floor(position / 8) % groove.chords.length];
       const degree = theme.pattern[step];
       if (degree !== null && degree !== undefined) {
-        const frequency = theme.root * 2 ** (scale[degree % scale.length] / 12);
+        const frequency = theme.root * 2 ** ((chord + scale[degree % scale.length]) / 12);
         const noteLength = Math.max(.24, beatMs / 1000 * (menu ? .64 : 1.7));
         if (theme.instrument === 'marimba' || theme.instrument === 'guitar')
           this._pluck({frequency, duration: noteLength, peak: menu ? .0048 : .0062, category: 'music', damping: theme.instrument === 'guitar' ? .74 : .56});
@@ -951,8 +1006,19 @@ export class AudioEngine {
         else this._fmBell({frequency, duration: noteLength, peak: menu ? .0043 : .0055,
           ratio: theme.instrument === 'piano' ? 1.92 : 3.05, index: theme.instrument === 'piano' ? .7 : 1.5, category: 'music'});
       }
-      if (step % 8 === 0) this._pluck({frequency: theme.root / 2, duration: Math.max(.3, beatMs / 1000 * 2.4), peak: menu ? .0026 : .0038,
-        category: 'music', damping: .45});
+      if (menu ? step % 8 === 0 : step % 4 === 0) {
+        const bass = theme.root / 2 * 2 ** ((chord + (step % 8 === 4 ? 7 : 0)) / 12);
+        this._pluck({frequency: bass, duration: Math.max(.3, beatMs / 1000 * 2.4),
+          peak: menu ? .0026 : .008, category: 'music', damping: .5});
+      }
+      if (!menu && groove.accents.includes(step % 8)) {
+        this._noise({kind: 'white', filter: 'bandpass', frequency: groove.drum, duration: .085,
+          peak: .0052, category: 'music', attack: .004, decay: .018, sustain: .09, release: .03, q: .85});
+      }
+      if (!menu && step % 8 === 6) {
+        this._fmBell({frequency: theme.root * 2 ** ((chord + 7) / 12), duration: .24, peak: .0036,
+          ratio: 1.7, index: .38, category: 'music'});
+      }
       if (step % 4 === 2) this._noise({kind: 'brown', filter: 'lowpass', frequency: 145, duration: .32, peak: .0014, category: 'music',
         attack: .09, decay: .08, sustain: .12, release: .08});
       if (!menu && this.tension > .05 && step % 4 === 0) {
