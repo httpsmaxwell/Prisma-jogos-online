@@ -167,24 +167,35 @@ function drawPrismImpact(ctx, elapsed, compact) {
 }
 
 function drawBoltImpact(ctx, elapsed, profile, compact) {
-  const fade = progressAt(elapsed, 210);
+  const fade = progressAt(elapsed, 255);
   if (fade === 1) return;
-  const spread = lerp(14, 31, progressAt(elapsed, 85));
+  const spread = lerp(.85, 1.2, progressAt(elapsed, 90));
+  const flash = progressAt(elapsed, 85);
+  if (flash < 1) {
+    ctx.globalAlpha = .54 * (1 - flash) ** 2;
+    ctx.fillStyle = profile.light;
+    ctx.beginPath();
+    ctx.ellipse(0, -4, lerp(11, compact ? 23 : 33, flash), lerp(7, 15, flash), 0, 0, 2 * Math.PI);
+    ctx.fill();
+  }
   ctx.globalAlpha = .98 * (1 - fade);
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.moveTo(-spread, 7); ctx.lineTo(-spread * .53, -9);
-  ctx.lineTo(-spread * .23, -2); ctx.lineTo(spread * .05, -20);
-  ctx.lineTo(spread * .33, -12); ctx.lineTo(spread * .76, -25);
-  ctx.moveTo(-spread * .53, -9); ctx.lineTo(-spread * .8, -20);
-  ctx.moveTo(spread * .05, -20); ctx.lineTo(-spread * .08, -31);
+  ctx.moveTo(0, 0);
+  ctx.lineTo(-13 * spread, -15 * spread); ctx.lineTo(4 * spread, -24 * spread);
+  ctx.lineTo(-9 * spread, -39 * spread); ctx.lineTo(13 * spread, -55 * spread);
+  ctx.moveTo(-13 * spread, -15 * spread); ctx.lineTo(-24 * spread, -17 * spread);
+  ctx.lineTo(-30 * spread, -27 * spread);
+  ctx.moveTo(4 * spread, -24 * spread); ctx.lineTo(21 * spread, -29 * spread);
+  ctx.lineTo(27 * spread, -41 * spread);
   if (!compact) {
-    ctx.moveTo(-spread * .23, -2); ctx.lineTo(spread * .02, 9); ctx.lineTo(spread * .29, 5);
-    ctx.moveTo(spread * .33, -12); ctx.lineTo(spread * .65, -4);
+    ctx.moveTo(-9 * spread, -39 * spread); ctx.lineTo(-23 * spread, -42 * spread);
+    ctx.lineTo(-18 * spread, -52 * spread);
+    ctx.moveTo(21 * spread, -29 * spread); ctx.lineTo(30 * spread, -21 * spread);
   }
   ctx.strokeStyle = '#2f3e76';
-  ctx.lineWidth = 5;
+  ctx.lineWidth = 6;
   ctx.stroke();
   ctx.strokeStyle = profile.light;
   ctx.lineWidth = 2.4;

@@ -247,7 +247,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   });
   if (impact) drawImpact(ctx, {point: arena.last.impact, elapsed: impact.elapsed, unitX, unitY,
     profile: impact.profile, special: arena.last.special, damage: arena.last.damage,
-    ground: groundColor(arena.map), compact: powerView.compact});
+    ground: groundColor(arena.map), compact: powerView.compact || impact.compact});
   const [left, right] = positions;
   const labelsClose = Math.abs(left.x - right.x) < 150 * spriteX && Math.abs(left.y - right.y) < 30 * spriteY;
   arena.fighters.forEach((fighter, i) => {
@@ -291,7 +291,8 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
     if (projectile.elapsed >= 0) {
       drawMuzzle(ctx, {origin: projectile.path[0], direction: arena.turn ? -1 : 1, angle: projectile.angle,
         elapsed: projectile.elapsed, profile: projectile.profile, special: projectile.special, unitX, unitY});
-      drawShotWake(ctx, projectile.profile, projectile.path, projectile.index, projectile.point, unitX, unitY, projectile.special);
+      drawShotWake(ctx, projectile.profile, projectile.path, projectile.index, projectile.point, unitX, unitY, projectile.special,
+        {compact: powerView.compact || projectile.compact});
       drawProjectile(ctx, projectile.profile, projectile.point, projectile.tail, unitX, unitY,
         projectile.special, projectile.elapsed);
     }
@@ -430,6 +431,8 @@ function renderGame(arena, previous) {
     const profile = weaponProfile(weaponId);
     let launchPlayed = false, impactPlayed = false;
     const path = arena.last.points, start = performance.now();
+    const thunder = profile.shape === 'bolt';
+    let lastFrame = 0, slowFrames = 0, compact = false;
     const seat = arena.last.seat;
     const toX = arena.fighters[seat].x;
     const fromX = seat === visibleAim?.seat ? visibleAim.x : previous.fighters[seat].x;
@@ -439,6 +442,12 @@ function renderGame(arena, previous) {
     const showImpact = Boolean(arena.last.impact || healed || shieldBlocked);
     const duration = travel + Math.max(0, (showImpact ? impactDuration : 0) - moveDuration);
     const animate = now => {
+      // Simplify the rest of this Trovão shot after sustained frame delays.
+      if (thunder && !compact) {
+        slowFrames = lastFrame && now - lastFrame > 28 ? slowFrames + 1 : 0;
+        compact = slowFrames >= 3;
+        lastFrame = now;
+      }
       const elapsed = Math.max(0, now - start) - moveDuration;
       if (elapsed < 0) {
         const muzzleX = Math.round(fromX + (toX - fromX) * (1 + elapsed / moveDuration));
@@ -468,14 +477,14 @@ function renderGame(arena, previous) {
       if (elapsed >= travel) {
         const impactElapsed = elapsed - travel;
         drawArena(arena, null, null, null, {...impactFrame(arena, previous, impactElapsed),
-          elapsed: impactElapsed, profile, healed, shieldSpent: shieldBlocked});
+          elapsed: impactElapsed, profile, healed, compact, shieldSpent: shieldBlocked});
       } else {
         const index = elapsed / travel * (path.length - 1);
         const point = path[Math.floor(index)];
         const next = path[Math.ceil(index)];
         const dot = point.map((coordinate, i) => coordinate + (next[i] - coordinate) * (index % 1));
         drawArena(previous, {point: dot, tail: path[Math.max(0, Math.floor(index) - 1)],
-          profile, path, index, special: arena.last.special, muzzleX: toX, angle: arena.last.angle, elapsed});
+          profile, path, index, special: arena.last.special, muzzleX: toX, angle: arena.last.angle, elapsed, compact});
       }
       flight = requestAnimationFrame(animate);
     };

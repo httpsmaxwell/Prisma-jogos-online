@@ -122,9 +122,44 @@ export function flightDuration(points) {
   return Math.max(620, Math.min(2000, 420 + points.length * 16));
 }
 
-export function drawShotWake(ctx, profile, path, index, point, unitX, unitY, special) {
-  const start = Math.max(0, Math.floor(index) - 9);
+function drawBoltWake(ctx, profile, path, end, point, unitX, unitY, special, compact) {
+  const start = Math.max(0, end - (compact ? 4 : 8));
+  ctx.save();
+  ctx.scale(unitX, unitY);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(path[start][0] / unitX, path[start][1] / unitY);
+  for (let i = start; i <= end; i++) {
+    const [x, y] = path[i];
+    const [nextX, nextY] = i === end ? point : path[i + 1];
+    const dx = (nextX - x) / unitX;
+    const dy = (nextY - y) / unitY;
+    const length = Math.hypot(dx, dy);
+    if (length < .5) continue;
+    const offset = Math.min(length * .35, compact ? 2.8 : 4.6) * (i % 2 ? -1 : 1);
+    ctx.lineTo(x / unitX + dx * .48 - dy / length * offset,
+      y / unitY + dy * .48 + dx / length * offset);
+    ctx.lineTo(nextX / unitX, nextY / unitY);
+  }
+  ctx.strokeStyle = '#2f3e76';
+  ctx.lineWidth = special === 'pow' ? 6 : 4.5;
+  ctx.globalAlpha = .72;
+  ctx.stroke();
+  ctx.strokeStyle = specialProfile(special)?.color ?? profile.light;
+  ctx.lineWidth = 1.8;
+  ctx.globalAlpha = .96;
+  ctx.stroke();
+  ctx.restore();
+}
+
+export function drawShotWake(ctx, profile, path, index, point, unitX, unitY, special, {compact = false} = {}) {
   const end = Math.floor(index);
+  if (profile.shape === 'bolt') {
+    drawBoltWake(ctx, profile, path, end, point, unitX, unitY, special, compact);
+    return;
+  }
+  const start = Math.max(0, end - 9);
   if (start === end) return;
   ctx.save();
   ctx.scale(unitX, unitY);
