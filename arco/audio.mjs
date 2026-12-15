@@ -113,40 +113,29 @@ const ambience = {
 
 export function wireArcoAudio(button) {
   const active = new Set();
+  const touchScreen = matchMedia('(pointer: coarse)');
   let context;
   let noise;
   let enabled = true;
+  let battleActive = false;
+  let musicTimer = null;
+  let musicStep = 0;
+  let chargeActive = false;
+  let chargePower = 0;
+  let chargeTone = null;
+  let flightNodes = null;
+  let lastMovement = 0;
   try { enabled = localStorage.getItem('prisma_sound') !== '0'; } catch {}
+
+  const audioPeak = () => window.PrismaFeedback?.audio?.actionPeak ?? .05;
+  const ready = () => enabled && !document.hidden && context?.state === 'running';
+
   const paint = () => {
     button.textContent = enabled ? '🔊' : '🔇';
     button.setAttribute('aria-pressed', String(enabled));
     button.setAttribute('aria-label', enabled ? 'Desativar som do jogo' : 'Ativar som do jogo');
   };
-  const unlock = () => {
-    if (!enabled) return;
-    try {
-      const AudioContext = window.AudioContext || window.webkitAudioContext;
-      if (!AudioContext) return;
-      context ??= new AudioContext();
-      if (context.state === 'suspended') context.resume().catch(() => {});
-    } catch {}
-  };
-  const stop = () => {
-    for (const source of active) {
-      try { source.stop(); } catch {}
-    }
-    active.clear();
-  };
-  button.onclick = () => {
-    enabled = !enabled;
-    paint();
-    if (enabled) unlock();
-    else stop();
-  };
-  document.addEventListener('pointerdown', unlock);
-  document.addEventListener('keydown', unlock);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); });
-  paint();
+
   function voice(wave, start, end, now, duration, peak, attack = .012) {
     const tone = context.createOscillator();
     const gain = context.createGain();
@@ -192,6 +181,7 @@ export function wireArcoAudio(button) {
     };
     source.start(time, 0, duration);
   }
+
   function playSignature(signature, now, peak, noiseAttack = 0) {
     for (const [wave, start, end, delay, duration, level, attack] of signature.tones ?? []) {
       voice(wave, start, end, now + delay, duration, peak * level, attack);
@@ -200,10 +190,126 @@ export function wireArcoAudio(button) {
       texture(type, frequency, duration, now + delay, peak * level, noiseAttack);
     }
   }
-  return (weapon, phase, special, surface = null) => {
-    if (!enabled || document.hidden || context?.state !== 'running') return;
+
+  function stopMusic() {
+    if (musicTimer !== null) clearTimeout(musicTimer);
+    musicTimer = null;
+  }
+
+  function scheduleMusic() {
+    if (!battleActive || !ready() || musicTimer !== null) return;
+    const notes = [261.63, 329.63, 392, 329.63, 293.66, 349.23, 440, 349.23];
+    const note = notes[musicStep % notes.length];
     const now = context.currentTime;
-    const peak = window.PrismaFeedback?.audio?.actionPeak ?? .05;
+    const peak = audioPeak();
+    voice('sine', note, note * .997, now, .52, peak * .075, .07);
+    if (musicStep % 4 === 0) voice('sine', note / 2, note / 2 * .997, now, .68, peak * .028, .09);
+    musicStep++;
+    musicTimer = setTimeout(() => {
+      musicTimer = null;
+      scheduleMusic();
+    }, 480);
+  }
+
+  function startChargeTone() {
+    if (!chargeActive || chargeTone || !ready()) return;
+    const oscillator = context.createOscillator();
+    const gain = context.createGain();
+    const now = context.currentTime;
+    oscillator.type = 'sine';
+    oscillator.frequency.setValueAtTime(125 + chargePower * 3.4, now);
+    gain.gain.setValueAtTime(.0001, now);
+    gain.gain.linearRampToValueAtTime(audioPeak() * .13, now + .08);
+    oscillator.connect(gain);
+    gain.connect(context.destination);
+    const token = {oscillator, gain};
+    chargeTone = token;
+    active.add(oscillator);
+    oscillator.onended = () => {
+      active.delete(oscillator);
+      oscillator.disconnect();
+      gain.disconnect();
+      if (chargeTone === token) chargeTone = null;
+    };
+    oscillator.start(now);
+  }
+
+  function endChargeTone(immediate = false) {
+    const token = chargeTone;
+    chargeTone = null;
+    if (!token || !context) return;
+    const now = context.currentTime;
+    try {
+      token.gain.gain.cancelScheduledValues(now);
+      token.gain.gain.setTargetAtTime(0, now, immediate ? .006 : .035);
+      token.oscillator.stop(now + (immediate ? .03 : .15));
+    } catch { try { token.oscillator.stop(); } catch {} }
+  }
+
+  function flightStop(immediate = false) {
+    const nodes = flightNodes;
+    flightNodes = null;
+    if (!nodes || !context) return;
+    const now = context.currentTime;
+    try {
+      nodes.gain.gain.cancelScheduledValues(now);
+      nodes.gain.gain.setTargetAtTime(0, now, immediate ? .006 : .055);
+      nodes.source.stop(now + (immediate ? .025 : .2));
+    } catch { try { nodes.source.stop(); } catch {} }
+  }
+
+  function stopAll() {
+    stopMusic();
+    chargeActive = false;
+    endChargeTone(true);
+    flightStop(true);
+    for (const source of active) {
+      try { source.stop(); } catch {}
+    }
+    active.clear();
+  }
+
+  function startMusicIfReady() {
+    if (battleActive && ready()) scheduleMusic();
+  }
+
+  function unlock() {
+    if (!enabled) return;
+    try {
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContext) return;
+      context ??= new AudioContext();
+      if (context.state === 'suspended') {
+        context.resume().then(() => {
+          startChargeTone();
+          startMusicIfReady();
+        }).catch(() => {});
+      } else {
+        startChargeTone();
+        startMusicIfReady();
+      }
+    } catch {}
+  }
+
+  button.onclick = () => {
+    enabled = !enabled;
+    try { localStorage.setItem('prisma_sound', enabled ? '1' : '0'); } catch {}
+    paint();
+    if (enabled) unlock();
+    else stopAll();
+  };
+  document.addEventListener('pointerdown', unlock);
+  document.addEventListener('keydown', unlock);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) stopAll();
+    else if (enabled) unlock();
+  });
+  paint();
+
+  const playWeaponSound = (weapon, phase, special, surface = null) => {
+    if (!ready()) return;
+    const now = context.currentTime;
+    const peak = audioPeak();
     if (phase === 'tick') {
       const pitch = 620 + (5 - special) * 90;
       voice('sine', pitch, pitch * .92, now, special === 1 ? .14 : .085, peak * .48, .006);
@@ -229,4 +335,103 @@ export function wireArcoAudio(button) {
     }
     if (effect) voice('triangle', ...effect.notes, now + .025, .21, peak * .18);
   };
+
+  playWeaponSound.chargeStart = () => {
+    chargeActive = true;
+    chargePower = 0;
+    startChargeTone();
+  };
+  playWeaponSound.chargeProgress = value => {
+    chargePower = Math.max(0, Math.min(100, Number(value) || 0));
+    startChargeTone();
+    if (!ready() || !chargeTone) return;
+    const now = context.currentTime;
+    const frequency = 125 + chargePower * 3.4;
+    chargeTone.oscillator.frequency.cancelScheduledValues(now);
+    chargeTone.oscillator.frequency.setTargetAtTime(frequency, now, .045);
+    chargeTone.gain.gain.setTargetAtTime(audioPeak() * (.1 + chargePower * .00055), now, .05);
+  };
+  playWeaponSound.chargeEnd = fired => {
+    chargeActive = false;
+    if (fired && ready()) {
+      const now = context.currentTime;
+      const peak = audioPeak();
+      voice('sine', 780, 520, now, .1, peak * .2, .008);
+    }
+    endChargeTone();
+  };
+  playWeaponSound.flightStart = (weapon, special) => {
+    flightStop(true);
+    if (!ready()) return;
+    const shape = weaponProfile(weapon).shape;
+    const filters = {
+      block: ['lowpass', 560], fruit: ['bandpass', 1350], cup: ['bandpass', 720],
+      prism: ['highpass', 2250], bolt: ['bandpass', 1780], cross: ['lowpass', 920],
+      kite: ['bandpass', 1080], bell: ['bandpass', 1560],
+    };
+    const [filterType, frequency] = filters[shape] || filters.block;
+    const source = context.createBufferSource();
+    const filter = context.createBiquadFilter();
+    const gain = context.createGain();
+    source.buffer = noise || (noise = (() => {
+      const buffer = context.createBuffer(1, Math.ceil(context.sampleRate * .2), context.sampleRate);
+      const samples = buffer.getChannelData(0);
+      for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+      return buffer;
+    })());
+    source.loop = true;
+    filter.type = filterType;
+    filter.frequency.value = frequency;
+    filter.Q.value = shape === 'bolt' ? 1.8 : .75;
+    gain.gain.setValueAtTime(.0001, context.currentTime);
+    gain.gain.linearRampToValueAtTime(audioPeak() * (special === 'pow' ? .11 : .075), context.currentTime + .11);
+    source.connect(filter);
+    filter.connect(gain);
+    gain.connect(context.destination);
+    const nodes = {source, filter, gain};
+    flightNodes = nodes;
+    active.add(source);
+    source.onended = () => {
+      active.delete(source);
+      source.disconnect();
+      filter.disconnect();
+      gain.disconnect();
+      if (flightNodes === nodes) flightNodes = null;
+    };
+    source.start();
+  };
+  playWeaponSound.flightStop = immediate => flightStop(Boolean(immediate));
+  playWeaponSound.event = name => {
+    if (!ready()) return;
+    const now = context.currentTime;
+    const peak = audioPeak();
+    const cues = {
+      'pow-ready': [[720, 980], .24, .45],
+      'pow-fired': [[220, 440, 660], .38, .5],
+      'turn-start': [[450, 590], .16, .28],
+      'game-over': [[520, 390], .24, .24],
+      victory: [[520, 660, 820], .34, .4],
+      defeat: [[460, 330, 220], .38, .35],
+      movement: [[105, 78], .06, .13],
+    };
+    const [notes, duration, volume] = cues[name] || [];
+    if (!notes) return;
+    const rate = name === 'movement' && !touchScreen.matches ? 110 : 75;
+    if (name === 'movement' && now - lastMovement < rate / 1000) return;
+    if (name === 'movement') lastMovement = now;
+    notes.forEach((note, index) => {
+      const delay = index * (name === 'movement' ? .008 : .09);
+      const peakScale = name === 'movement' ? .17 : volume;
+      voice(name === 'movement' ? 'triangle' : 'sine', note, note * .96,
+        now + delay, duration, peak * peakScale, .01);
+    });
+  };
+  playWeaponSound.setBattleActive = active => {
+    battleActive = Boolean(active);
+    if (battleActive) {
+      unlock();
+      startMusicIfReady();
+    } else stopAll();
+  };
+  return playWeaponSound;
 }

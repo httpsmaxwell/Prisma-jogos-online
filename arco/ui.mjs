@@ -32,6 +32,7 @@ let movement = 0, aimSeat = null, aimMatch = null;
 let table, state, identity, code, attempt, pending, practice, connected, generation = 0;
 let local, cpuTimer;
 let activeScreen = 'menu', flight = 0, lastShot = '', resultId = '', mapBannerTimer;
+let performanceCompact = false, performanceMatch = '';
 let fullscreenUnavailable = false, fullscreenPending = false, fullscreenSession = false;
 let viewportOffset = {x: 0, y: 0}, mapDrag;
 let aimFrame;
@@ -44,9 +45,14 @@ let turnKey = '', turnReady = false, localUnlockAt = 0, turnTimer, turnBannerTim
 let serverTimeOffset = 0, lastClockSync = '';
 let nextTick = 5;
 let localPausedAt, activeCharge, interruptedChargeId;
+let powReadinessMatch = '', powReadiness = [null, null];
 
 function startCharge() {
-  if (practice) return true;
+  if (practice) {
+    activeCharge = {key: turnKey, chargeId: null};
+    playWeaponSound.chargeStart();
+    return true;
+  }
   const clock = clockFrame();
   if (clock.paused || clock.preparing || (clock.timed && !clock.seconds) || pending) return false;
   // Só os últimos instantes precisam de uma reserva no servidor.
@@ -54,6 +60,7 @@ function startCharge() {
   if (!local && state.chargeId) return false;
   if (chargeId && !table.send({type: 'charge', round: state.matchId, chargeId})) return false;
   activeCharge = {key: turnKey, chargeId};
+  playWeaponSound.chargeStart();
   $('pass-turn').disabled = true;
   note('turn-banner');
   return true;
@@ -62,6 +69,7 @@ function startCharge() {
 function discardCharge() {
   const charge = activeCharge;
   activeCharge = null;
+  playWeaponSound.chargeEnd(false);
   if (!charge || charge.key !== turnKey) return;
   if (!charge.chargeId || state.arena?.outcome !== null) return;
   if (!connected || state.pause?.active) interruptedChargeId = charge.chargeId;
@@ -105,6 +113,7 @@ function updateTurnClock(arena, match, animating) {
     turnKey = key;
     nextTick = 5;
     for (const layer of actorLayers) layer.step = null;
+    playWeaponSound.chargeEnd(false);
     activeCharge = null;
     turnReady = false;
     clearTimeout(turnBannerTimer);
@@ -146,6 +155,7 @@ function updateTurnClock(arena, match, animating) {
   else if (!turnReady) {
     turnReady = true;
     announceTurn(label, !ownTurn);
+    playWeaponSound.event('turn-start');
   }
   const status = animating ? 'Disparo em andamento' :
     paused ? local ? 'Pausa' : !connected ? 'Reconectando…' : 'Aguardando reconexão' :
@@ -220,6 +230,9 @@ const powerReadyText = {
 
 function show(screen) {
   if (screen !== 'game' && activeScreen === 'game') {
+    playWeaponSound.chargeEnd(false);
+    playWeaponSound.flightStop();
+    playWeaponSound.setBattleActive(false);
     endMapDrag();
     cancelCharge();
     aimFrame = null;
@@ -409,7 +422,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
     air.x = view.x;
     air.y = view.y;
   }
-  const hideAir = reduced.matches || (arena.outcome !== null && !impact);
+  const hideAir = reduced.matches || performanceCompact || (arena.outcome !== null && !impact);
   if (airCanvas.hidden !== hideAir) airCanvas.hidden = hideAir;
   if (airCanvas.hidden && arena.map === 'conves') drawPennant(ctx, arena.wind, 0);
   // Keep the sprites and badges proportional when the landscape stage is unusually wide.
@@ -418,7 +431,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   const spriteY = characterScale * HEIGHT / box.height;
   const unitX = WIDTH / (box.width * scaleX);
   const unitY = HEIGHT / (box.height * arenaScale);
-  const powerView = {unitX, unitY, compact: touchScreen.matches || box.height < 460, reducedMotion: reduced.matches};
+  const powerView = {unitX, unitY, compact: touchScreen.matches || box.height < 460 || performanceCompact, reducedMotion: reduced.matches};
   if (arena.chest) {
     const {x: cx, y: cy, label} = arena.chest;
     ctx.save();
@@ -581,10 +594,16 @@ function renderGame(arena, previous) {
   show('game');
   if ($('game').dataset.map !== arena.map) $('game').dataset.map = arena.map;
   const match = practice ? 'practice' : local?.id || state.matchId;
+  if (performanceMatch !== match) {
+    performanceMatch = match;
+    performanceCompact = false;
+    $('performance-note').hidden = true;
+  }
   const shotKey = match + ':' + arena.shot;
   const newShot = aimMatch === match && shotKey !== lastShot &&
     previous?.shot === arena.shot - 1 && arena.last?.points?.length;
   const animateShot = !reduced.matches && newShot;
+  playWeaponSound.setBattleActive(arena.outcome === null || animateShot || flight);
   const shieldSpent = newShot && previous.fighters[1 - arena.last.seat].shield > 0;
   if (newShot) shieldFeedbackShot = shieldSpent ? shotKey : '';
   const animating = Boolean(animateShot || flight);
@@ -629,10 +648,12 @@ function renderGame(arena, previous) {
     text('item-reparo-note', own.items?.reparo ? 'Usado.' : 'A partir do turno 5. Recupera 15 de vida ao disparar.');
   }
   if (powEl) {
-    const powVal = (airborneArena || arena).fighters[seat].pow || 0;
+    const displayArena = airborneArena || arena;
+    const powVal = displayArena.fighters[seat].pow || 0;
     powEl.disabled = !canFire || powVal < 60;
     if (powEl.disabled) powEl.checked = false;
     showPow(powVal);
+    syncPowReadiness(displayArena, match, seat);
   }
   for (const id of [...sliders, 'fire', 'angle-down', 'angle-up']) $(id).disabled = !canFire;
   if (aimMatch !== match) {
@@ -667,7 +688,9 @@ function renderGame(arena, previous) {
   const weaponId = newShot ? arena.fighters[arena.last.seat]?.weapon : null;
   const hit = newShot ? terrainHit(previous, arena) : null;
   const shieldBlocked = shieldSpent && (arena.last.absorbedDamage ?? arena.last.damage) > 0;
+  if (newShot && arena.last.special === 'pow') playWeaponSound.event('pow-fired');
   if (newShot && !animateShot) {
+    playWeaponSound.flightStop();
     playWeaponSound(weaponId, arena.last.impact ? 'impact' : 'launch',
       shieldBlocked ? 'casca' : arena.last.special, hit?.material);
   }
@@ -695,6 +718,10 @@ function renderGame(arena, previous) {
       if (!compact) {
         slowFrames = lastFrame && now - lastFrame > 28 ? slowFrames + 1 : 0;
         compact = slowFrames >= 3;
+        if (compact && !performanceCompact) {
+          performanceCompact = true;
+          $('performance-note').hidden = false;
+        }
         lastFrame = now;
       }
       const elapsed = Math.max(0, now - start) - moveDuration;
@@ -708,18 +735,32 @@ function renderGame(arena, previous) {
       if (!launchPlayed) {
         launchPlayed = true;
         playWeaponSound(weaponId, 'launch', arena.last.special);
+        playWeaponSound.flightStart(weaponId, arena.last.special);
       }
       if (!impactPlayed && elapsed >= travel) {
         impactPlayed = true;
+        playWeaponSound.flightStop();
         airborneArena = null;
         drawMiniMap($('mini-map'), arena);
-        if (hit && !reduced.matches) paintAir(airCtx, arena, air, touchScreen.matches);
+        if (hit && !reduced.matches && !performanceCompact) paintAir(airCtx, arena, air, touchScreen.matches);
         showShotReadout(arena, aimSeat, shieldSpent);
         showPow(arena.fighters[aimSeat].pow || 0);
+        syncPowReadiness(arena, match, seat);
+        if (showImpact) playWeaponSound(weaponId, arena.last.impact ? 'impact' : 'recovery',
+          shieldBlocked ? 'casca' : healed ? 'reparo' : arena.last.special, hit?.material);
+      }
+      if (reduced.matches && !impactPlayed) {
+        impactPlayed = true;
+        playWeaponSound.flightStop(true);
+        drawMiniMap($('mini-map'), arena);
+        showShotReadout(arena, seat, shieldSpent);
+        showPow(arena.fighters[seat].pow || 0);
+        syncPowReadiness(arena, match, seat);
         if (showImpact) playWeaponSound(weaponId, arena.last.impact ? 'impact' : 'recovery',
           shieldBlocked ? 'casca' : healed ? 'reparo' : arena.last.special, hit?.material);
       }
       if (elapsed >= duration || reduced.matches) {
+        playWeaponSound.flightStop();
         airborneArena = null;
         flight = 0;
         render();
@@ -759,6 +800,27 @@ function showPow(value) {
   slot.title = $('pow-label').textContent;
 }
 
+function syncPowReadiness(arena, match, seat) {
+  if (powReadinessMatch !== match) {
+    powReadinessMatch = match;
+    powReadiness = arena.fighters.map(fighter => (fighter.pow || 0) >= 60);
+    return;
+  }
+  arena.fighters.forEach((fighter, index) => {
+    const ready = (fighter.pow || 0) >= 60;
+    const canHear = practice ? index === 0 : local?.computer ? index === 0 : local ? true : index === seat;
+    if (powReadiness[index] === false && ready && canHear) playWeaponSound.event('pow-ready');
+    powReadiness[index] = ready;
+  });
+}
+
+function resultCue(arena, seat, againstComputer = false) {
+  if (arena.outcome === 'draw' || arena.outcome === 'abandoned') return 'game-over';
+  if (typeof arena.outcome !== 'number') return '';
+  if (againstComputer) return arena.outcome === 0 ? 'victory' : 'defeat';
+  return seat === null ? 'game-over' : arena.outcome === seat ? 'victory' : 'defeat';
+}
+
 function showShotReadout(arena, seat, shieldSpent = false) {
   arena.fighters.forEach((fighter, i) => {
     const wIcon = WEAPONS[fighter.weapon]?.icon || '🧱';
@@ -789,7 +851,7 @@ function showShotReadout(arena, seat, shieldSpent = false) {
 }
 
 function canAnimateScene() {
-  return aimFrame && !mapDrag && !flight && !document.hidden && !reduced.matches &&
+  return aimFrame && !mapDrag && !flight && !document.hidden && !reduced.matches && !performanceCompact &&
     !airCanvas.hidden && !$('shot-form').inert && !$('shot-form').hasAttribute('data-charging') &&
     !$('exit-dialog').open && !$('help-dialog').open && !state?.pause?.active &&
     (practice || local || connected);
@@ -863,15 +925,33 @@ function renderResult(arena, seat) {
   }
   const names = local?.names || state.players.map(player => player.name);
   $('result-stats').replaceChildren(...arena.fighters.map((fighter, i) => {
-    const row = document.createElement('tr');
-    const power = fighter.used ? POWERS[fighter.power || fighter.kit].name : 'Nenhum';
-    for (const value of [names[i], fighter.turns, fighter.hp, power]) {
-      const cell = document.createElement(row.cells.length ? 'td' : 'th');
-      if (!row.cells.length) cell.scope = 'row';
-      cell.textContent = value;
-      row.append(cell);
+    const section = document.createElement('section');
+    section.className = 'result-player-stats';
+    const heading = document.createElement('h3');
+    heading.textContent = names[i] || `Jogador ${i + 1}`;
+    const data = fighter.stats || {};
+    const hits = data.hits || 0;
+    const shots = data.shots || 0;
+    const values = [
+      ['Turnos', fighter.turns || 0],
+      ['Acertos', hits],
+      ['Erros', Math.max(0, shots - hits)],
+      ['Dano causado', data.damageDealt || 0],
+      ['Vida restante', fighter.hp],
+      ['Poder usado', fighter.used ? POWERS[fighter.power || fighter.kit].name : 'Nenhum'],
+    ];
+    const list = document.createElement('dl');
+    for (const [label, value] of values) {
+      const pair = document.createElement('div');
+      const term = document.createElement('dt');
+      const detail = document.createElement('dd');
+      term.textContent = label;
+      detail.textContent = String(value);
+      pair.append(term, detail);
+      list.append(pair);
     }
-    return row;
+    section.append(heading, list);
+    return section;
   }));
   text('result-score', arena.fighters.map((fighter, i) => names[i] + ' ' + fighter.hp).join(' × '));
   if (local) {
@@ -881,6 +961,8 @@ function renderResult(arena, seat) {
     $('rematch').hidden = $('rematch').disabled = false;
     if (resultId !== local.id && !$('exit-dialog').open) {
       resultId = local.id;
+      const cue = resultCue(arena, null, local.computer);
+      if (cue) playWeaponSound.event(cue);
       if (!dialog.open) dialog.showModal();
     }
     return;
@@ -895,6 +977,8 @@ function renderResult(arena, seat) {
   text('result-hint', arena.outcome === 'abandoned' ? 'O outro jogador saiu.' : accepted && !both ? 'Aguardando o outro jogador.' : '');
   if (state.matchId !== resultId && !$('exit-dialog').open && !$('help-dialog').open) {
     resultId = state.matchId;
+    const cue = resultCue(arena, seat);
+    if (cue) playWeaponSound.event(cue);
     if (!dialog.open) dialog.showModal();
   }
 }
@@ -1006,6 +1090,9 @@ function send(type, fields = {}) {
 }
 
 function closeSession(leave = false) {
+  playWeaponSound.chargeEnd(false);
+  playWeaponSound.flightStop();
+  playWeaponSound.setBattleActive(false);
   generation++;
   clearTimeout(cpuTimer);
   clearTimeout(mapBannerTimer);
@@ -1016,6 +1103,8 @@ function closeSession(leave = false) {
   turnKey = lastClockSync = '';
   localPausedAt = undefined;
   activeCharge = interruptedChargeId = null;
+  powReadinessMatch = '';
+  powReadiness = [null, null];
   serverTimeOffset = 0;
   airborneArena = null;
   local = null;
@@ -1150,6 +1239,9 @@ function resetPractice() {
   airborneArena = null;
   lastShot = '';
   aimMatch = null;
+  performanceMatch = 'practice';
+  performanceCompact = false;
+  $('performance-note').hidden = true;
   adjBox.checked = false;
   syncPowerMode();
   practice = newArena([$('practice-kit').value, 'casca'], 0, 2,
@@ -1210,6 +1302,9 @@ function startLocal(replay = false) {
   syncPowerMode();
   if (replay) local.first = 1 - local.first;
   local.id = crypto.randomUUID();
+  performanceMatch = local.id;
+  performanceCompact = false;
+  $('performance-note').hidden = true;
   const mapChoice = $('setup-map')?.value;
   if (!replay) {
     local.map = mapChoice && mapChoice !== 'random' ? mapChoice : randomKey(MAPS);
@@ -1314,6 +1409,9 @@ $('leave-game').onclick = () => {
 $('exit-dialog').addEventListener('close', () => { if (local) { render(); scheduleComputer(); } });
 $('exit-cancel').onclick = () => $('exit-dialog').close();
 $('rematch').onclick = () => {
+  playWeaponSound.chargeEnd(false);
+  playWeaponSound.flightStop();
+  playWeaponSound.setBattleActive(false);
   if (local) { startLocal(true); return; }
   if (state.ready.length === 2) send('rematch');
   else send('message', {message: {type: 'prisma-rematch-ready', round: state.matchId}});
@@ -1341,7 +1439,9 @@ function stepBy(delta) {
   const {x, y} = layer;
   movement += delta;
   showAim();
-  if (reduced.matches || !Number.isFinite(x) || x === layer.x || layer.node.hidden) return;
+  if (!Number.isFinite(x) || x === layer.x || layer.node.hidden) return;
+  playWeaponSound.event('movement');
+  if (reduced.matches) return;
   layer.step = {start: performance.now(), direction: Math.sign(delta),
     dx: (x - layer.x) / layer.size, dy: Math.max(-9, Math.min(9, (y - layer.y) / layer.size))};
   paintActor(layer, layer.step.start);
@@ -1361,6 +1461,7 @@ const cancelCharge = wireBattleControls({
 const adjBox = $('adjustable-power');
 function refreshPowerPreview(power) {
   showPower(power);
+  if ($('shot-form').hasAttribute('data-charging')) playWeaponSound.chargeProgress(power);
   const arena = practice || local?.arena || state?.arena;
   if (flight) return;
   const layer = actorLayers[aimSeat];
@@ -1395,6 +1496,7 @@ $('shot-form').onsubmit = event => {
       return;
     }
   }
+  playWeaponSound.chargeEnd(releasing);
   activeCharge = null;
   const shot = shotOptions();
   shot.power = Math.max(10, shot.power);

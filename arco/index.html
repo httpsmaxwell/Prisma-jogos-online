@@ -187,6 +187,7 @@
           <p id="power-ready" class="hint" role="status" hidden></p>
           <p id="shot-status" class="hint" role="status"></p>
         </div>
+        <p id="performance-note" class="hint" role="status" hidden>Efeitos simplificados para manter o jogo fluido.</p>
       </form>
     </div>
   </section>
@@ -201,6 +202,7 @@
 </dialog>
 <dialog id="help-dialog" class="prisma-dialog" aria-labelledby="help-title">
   <h2 id="help-title">Como jogar</h2>
+  <details class="aim-hint"><summary>Dica de mira</summary><p>O ângulo aponta a direção e a força muda o alcance. O vento empurra na direção da seta. Compare o marcador do minimapa e a marca vermelha da força anterior.</p></details>
   <ul>
     <li>Segure Disparar e solte sobre o botão na força desejada. Solte fora ou pressione Esc para cancelar. A marca vermelha mostra a força do último disparo. Os quadrados acima da barra ativam a força manual ou um dos especiais disponíveis.</li>
     <li>No computador, use ← e → ou A e D para mover. As setas ↑ e ↓ movem a guia de direção. Segure Espaço para ajustar a força do lançamento.</li>
@@ -221,10 +223,7 @@
   <h2 id="result-title"></h2><p id="result-score"></p><p id="result-hint" class="hint" role="status"></p>
   <details id="result-details">
     <summary>Estatísticas da partida</summary>
-    <table>
-      <thead><tr><th scope="col">Jogador</th><th scope="col">Turnos</th><th scope="col">Vida</th><th scope="col">Poder usado</th></tr></thead>
-      <tbody id="result-stats"></tbody>
-    </table>
+    <div id="result-stats" class="result-stats-list"></div>
   </details>
   <div class="prisma-dialog-actions"><button id="rematch" class="full" type="button">Jogar novamente</button><button id="result-back" class="sec full" type="button">Voltar ao menu</button></div>
 </dialog>

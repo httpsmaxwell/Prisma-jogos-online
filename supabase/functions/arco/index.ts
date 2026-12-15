@@ -477,7 +477,8 @@ function newArena(kits, first = 0, breeze = wind(), powers = kits, mapId = "coli
       x: i ? 550 : 90,
       hp: 100,
       shield: 0,
-      used: false
+      used: false,
+      stats: { shots: 0, hits: 0, damageDealt: 0 }
     }))
   };
 }
@@ -553,6 +554,9 @@ function fire(arena, shot, nextWind = wind()) {
   if (pow && (shooter.pow || 0) < 60) throw Error("POW ainda não está pronto.");
   const next = structuredClone(arena);
   const actor = next.fighters[arena.turn], rival = next.fighters[1 - arena.turn];
+  actor.stats ??= { shots: 0, hits: 0, damageDealt: 0 };
+  rival.stats ??= { shots: 0, hits: 0, damageDealt: 0 };
+  actor.stats.shots = (actor.stats.shots || 0) + 1;
   actor.turns = (actor.turns || 0) + 1;
   if (item) (actor.items ??= {})[item] = true;
   if (item === "reparo") actor.hp = Math.min(100, actor.hp + 15);
@@ -582,7 +586,10 @@ function fire(arena, shot, nextWind = wind()) {
       rawDamage -= absorbedDamage;
     }
     damage = rawDamage;
+    const previousHp = rival.hp;
     rival.hp = Math.max(0, rival.hp - damage);
+    if (damage + absorbedDamage > 0) actor.stats.hits = (actor.stats.hits || 0) + 1;
+    actor.stats.damageDealt = (actor.stats.damageDealt || 0) + previousHp - rival.hp;
     if (damage > 0) {
       if (!pow) actor.pow = Math.min(60, (actor.pow || 0) + damage);
       rival.pow = Math.min(60, (rival.pow || 0) + damage);

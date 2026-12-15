@@ -154,10 +154,27 @@ function drawPose(ctx, fighter, pose, row) {
 
 function drawCharge(ctx, charge, now, color) {
   ctx.save();
+  const ready = Math.max(0, Math.min(1, (charge - .82) / .18));
+  const pulse = .5 + Math.sin(now / 72) * .5;
+  const radius = 6 + charge * 5;
+  ctx.beginPath();
+  ctx.ellipse(18, -18, radius + ready * pulse * 2, 4 + charge * 2,
+    0, -Math.PI * .8, -Math.PI * .8 + Math.PI * 1.6 * charge);
+  ctx.lineWidth = 1.2 + ready * .8;
+  ctx.strokeStyle = color;
+  ctx.globalAlpha = .24 + charge * .42 + ready * pulse * .2;
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(18, -18, 1.2 + charge * 1.4 + ready * pulse, 0, Math.PI * 2);
+  ctx.fillStyle = cream;
+  ctx.globalAlpha = .4 + charge * .4 + ready * pulse * .2;
+  ctx.fill();
+
   ctx.lineWidth = 1.6;
   ctx.strokeStyle = color;
   ctx.fillStyle = cream;
-  ctx.globalAlpha = .45 + charge * .55;
+  ctx.globalAlpha = .35 + charge * .5;
   for (let i = 0; i < 3; i++) {
     const phase = (now / 600 + i / 3) % 1;
     const x = -22 - Math.sin(phase * Math.PI) * 8 + i * 4;
@@ -165,6 +182,14 @@ function drawCharge(ctx, charge, now, color) {
     ctx.beginPath();
     ctx.arc(x, y, 1 + charge * 1.6, 0, Math.PI * 2);
     ctx.fill();
+    ctx.stroke();
+  }
+  if (ready > 0) {
+    ctx.globalAlpha = ready * (.35 + pulse * .25);
+    ctx.beginPath();
+    ctx.arc(18, -18, radius + 3 + pulse * 2, -.5, 1.2);
+    ctx.strokeStyle = cream;
+    ctx.lineWidth = 1;
     ctx.stroke();
   }
   ctx.restore();

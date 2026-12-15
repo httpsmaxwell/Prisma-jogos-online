@@ -101,10 +101,13 @@ main.playing {
 }
 #result-score, #result-hint { text-align: center; overflow-wrap: anywhere }
 #result-details summary { padding: .7rem 0; cursor: pointer; text-align: center; font-weight: 600 }
-#result-details table { width: 100%; font-size: .875rem; border-collapse: collapse; table-layout: fixed }
-#result-details :is(td, th) { padding: .35rem .1rem; overflow-wrap: anywhere; text-align: center; border-bottom: 1px solid var(--line) }
-#result-details :is(td, th):first-child { text-align: left; width: 30% }
-#result-details :is(td, th):last-child { width: 32% }
+#result-stats { display: grid; gap: .55rem }
+.result-player-stats + .result-player-stats { border-top: 1px solid var(--line); padding-top: .55rem }
+.result-player-stats h3 { margin: 0 0 .35rem; font-size: .95rem; overflow-wrap: anywhere }
+.result-player-stats dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .45rem; margin: 0 }
+.result-player-stats dl > div { min-width: 0 }
+.result-player-stats dt { color: var(--muted); font-size: .8125rem; overflow-wrap: anywhere }
+.result-player-stats dd { margin: .08rem 0 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere }
 #result-dialog:has(details[open]) #result-poses { display: none }
 @media (max-height: 420px) {
   #result-dialog:has(details[open]) #result-score { display: none }
@@ -418,6 +421,10 @@ main.playing {
 #power-ready { color: var(--arena-gold); font-weight: 650 }
 #shot-status { margin-inline-start: auto; text-align: end; color: var(--arena-ink); max-width: 100% }
 #shot-status[data-strong] { color: var(--arena-gold); font-weight: 700 }
+#performance-note { grid-column: 1 / -1; margin: 0; text-align: center; font-size: .8125rem; color: var(--arena-muted) }
+.aim-hint { margin-bottom: .7rem; border-bottom: 1px solid var(--line) }
+.aim-hint summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 650 }
+.aim-hint p { margin: 0 0 .65rem; color: var(--muted) }
 #shot-form[data-impulse] .arena-movement button:enabled { border-color: var(--arena-gold) }
 .arena-actions .full { margin-top: 0 }
 #help-dialog ul { display: grid; gap: .5rem; padding-inline-start: 1.25rem }

@@ -96,6 +96,20 @@ export function drawMiniMap(node, arena, movingX) {
     pen.stroke();
     return 'Jogador ' + (seat + 1) + ' a ' + Math.round(x / WIDTH * 100) + '% da esquerda';
   });
+  const landing = arena.last?.landing;
+  if (landing) {
+    const [x, y] = landing;
+    pen.save();
+    pen.translate(mx(x), my(y));
+    pen.rotate(Math.PI / 4);
+    pen.fillStyle = '#ffd374';
+    pen.strokeStyle = '#162722';
+    pen.lineWidth = 2;
+    pen.fillRect(-4, -4, 8, 8);
+    pen.strokeRect(-4, -4, 8, 8);
+    pen.restore();
+    labels.push('Último tiro terminou a ' + Math.round(x / WIDTH * 100) + '% da esquerda');
+  }
   node.setAttribute('aria-label', labels.join('. '));
 }
 
