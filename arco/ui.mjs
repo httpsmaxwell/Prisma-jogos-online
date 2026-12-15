@@ -1426,6 +1426,11 @@ function syncFullscreen() {
   $('shot-form').inert = needsFullscreen;
   if (needsFullscreen && !fullscreenPending && fullscreenPrompt.getClientRects().length) enterFullscreenButton.focus();
 }
+function refreshAfterFullscreen() {
+  if (activeScreen !== 'game') return;
+  render();
+  scheduleComputer();
+}
 async function enterArenaFullscreen() {
   if (!canRequestFullscreen() || fullscreenUnavailable || fullscreenPending || document.fullscreenElement === arenaMain) return;
   fullscreenPending = true;
@@ -1439,17 +1444,16 @@ async function enterArenaFullscreen() {
   } finally {
     fullscreenPending = false;
     syncFullscreen();
-    if (local?.computer && $('shot-form').inert === false) scheduleComputer();
+    // Some browsers reject fullscreen without dispatching fullscreenchange. Refresh
+    // the shared fire controls after either outcome so local turns don't stay disabled.
+    refreshAfterFullscreen();
   }
 }
 enterFullscreenButton.onclick = enterArenaFullscreen;
 document.addEventListener('fullscreenchange', () => {
   cancelCharge();
   syncFullscreen();
-  if (local && activeScreen === 'game') {
-    render();
-    scheduleComputer();
-  }
+  refreshAfterFullscreen();
 });
 document.addEventListener('visibilitychange', () => {
   if (!local || activeScreen !== 'game') return;
