@@ -121,9 +121,8 @@ let terrainAtlas;
 const backdrops = new Map();
 let landscapeCache;
 
-export function landscapeFrame({width, height, terrain, map, wind, dark}) {
-  const flagWind = map === 'conves' ? wind : 0;
-  const key = [width, height, terrain, map, flagWind, dark, backdrops.get(map), terrainAtlas];
+export function landscapeFrame({width, height, terrain, map, dark}) {
+  const key = [width, height, terrain, map, dark, backdrops.get(map), terrainAtlas];
   if (landscapeCache?.key.every((value, i) => value === key[i])) return landscapeCache.canvas;
 
   const canvas = landscapeCache?.canvas || document.createElement('canvas');
@@ -136,7 +135,7 @@ export function landscapeFrame({width, height, terrain, map, wind, dark}) {
   ctx.setTransform(width / WIDTH, 0, 0, height / HEIGHT, 0, 0);
   ctx.save();
   if (dark) ctx.filter = 'brightness(.78) saturate(.8)';
-  drawLandscape(ctx, terrain, map, flagWind, dark);
+  drawLandscape(ctx, terrain, map, dark);
   ctx.restore();
   landscapeCache = {key, canvas};
   return canvas;
@@ -156,7 +155,7 @@ export function loadLandscape(onReady) {
   }
 }
 
-function drawLandscape(ctx, terrain, mapId, wind, dark) {
+function drawLandscape(ctx, terrain, mapId, dark) {
   const theme = MAP_THEMES[mapId] || MAP_THEMES.colinas;
   ctx.save();
   const sky = ctx.createLinearGradient(0, 0, 0, HEIGHT);
@@ -239,15 +238,9 @@ function drawLandscape(ctx, terrain, mapId, wind, dark) {
   }
   if (mapId === 'conves') {
     ctx.fillStyle = '#5c3c24';
-    ctx.fillRect(316, 130, 8, terrain[80] - 129);
-    ctx.fillStyle = '#e11d48';
-    const dir = wind >= 0 ? 1 : -1;
-    ctx.beginPath();
-    ctx.moveTo(320, 134);
-    ctx.lineTo(320 + dir * (22 + Math.min(18, Math.abs(wind) * 3)), 144);
-    ctx.lineTo(320, 154);
-    ctx.closePath();
-    ctx.fill();
+    ctx.fillRect(317, 179, 6, terrain[80] - 178);
+    ctx.fillStyle = '#eda543';
+    oval(ctx, 320, 179, 4.5, 4.5);
   }
   if (mapId === 'ponte') drawSuspensionBridge(ctx, terrain);
   if (mapId === 'ilhas' && !backdrop) drawSkyIslands(ctx);

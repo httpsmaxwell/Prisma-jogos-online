@@ -80,32 +80,13 @@ main.playing {
   object-fit: fill;
 }
 #arena[data-dragging] { cursor: grabbing }
-.arena-air {
+#arena-air {
   position: absolute;
-  inset: 8% -18% auto;
-  height: 27%;
+  inset: 0 auto auto 0;
+  width: 100%;
+  height: 100%;
+  transform-origin: top left;
   pointer-events: none;
-  opacity: .18;
-  background: radial-gradient(ellipse 8% 13% at 28% 46%, #fff6dd, transparent),
-    radial-gradient(ellipse 11% 16% at 72% 68%, #fff6dd, transparent);
-  animation: arena-breeze 36s linear infinite alternate;
-}
-[data-map="praia"] .arena-air, [data-map="conves"] .arena-air, [data-map="lagoa"] .arena-air {
-  inset-block-start: 29%;
-  opacity: .24;
-  background: repeating-linear-gradient(177deg, transparent 0 13px, #defbff45 14px 15px, transparent 16px 27px);
-}
-[data-map="caverna"] .arena-air {
-  opacity: .13;
-  background: radial-gradient(ellipse 5% 20% at 25% 60%, #8dcfff, transparent),
-    radial-gradient(ellipse 7% 18% at 70% 35%, #a0cfff, transparent);
-}
-@keyframes arena-breeze {
-  from { transform: translateX(-7%) }
-  to { transform: translateX(9%) }
-}
-@media (prefers-reduced-motion: reduce) {
-  .arena-air { animation: none }
 }
 .fighter-layer {
   position: absolute;

@@ -1,9 +1,45 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {bridgeBottom, bridgeSpans, HEIGHT, islandDepth, islandSpans, MAPS, newArena, WIDTH} from './game.mjs';
-import {terrainSections} from './terrain.mjs';
+import {terrainHit, terrainSections} from './terrain.mjs';
+import {advanceAir} from './ambience.mjs';
 
 const profile = map => newArena(['brisa', 'duna'], 0, 0, undefined, map).terrain;
+
+test('os nove materiais usam o ponto anterior à cratera e o vento da vez do impacto', () => {
+  const surfaces = {colinas: 'grass', dunas: 'sand', ilhas: 'granite', conves: 'wood',
+    praia: 'shell', caverna: 'crystal', canyon: 'sandstone', lagoa: 'slate', ponte: 'roots'};
+  for (const map of Object.keys(MAPS)) {
+    const previous = newArena(['brisa', 'casca'], 0, -2, undefined, map);
+    const column = 20, y = previous.terrain[column];
+    const after = {...previous, terrain: previous.terrain.slice(), wind: 4, last: {impact: [80, y - 14]}};
+    assert.equal(terrainHit(previous, after), null);
+    after.terrain[column] += 8;
+    assert.deepEqual(terrainHit(previous, after), {point: [80, y], material: surfaces[map], wind: previous.wind});
+    after.last.impact = null;
+    assert.equal(terrainHit(previous, after), null);
+  }
+});
+
+test('na ponte um impacto de baixo solta madeira sob o piso e um vão aberto não solta detritos', () => {
+  const previous = newArena(['brisa', 'casca'], 0, 2, undefined, 'ponte');
+  const y = bridgeBottom(80);
+  const after = {...previous, terrain: previous.terrain.slice(), last: {impact: [320, y]}};
+  after.terrain[80] = y;
+  assert.deepEqual(terrainHit(previous, after), {material: 'wood', point: [320, y], wind: 2});
+  assert.equal(terrainHit(after, {...after, last: {impact: null}}), null);
+});
+
+test('o ambiente respeita a direção do vento, a calmaria e o retorno depois de uma pausa', () => {
+  const air = {last: 0, time: 0, drift: 0};
+  advanceAir(air, 100, -2);
+  assert.ok(air.drift < 0);
+  advanceAir(air, 200, 2);
+  assert.equal(air.drift, 0);
+  advanceAir(air, 30200, 0);
+  assert.equal(air.drift, 0);
+  assert.ok(air.time > .2 && air.time <= .36);
+});
 
 function heightAt(points, x) {
   for (let i = 1; i < points.length; i++) {

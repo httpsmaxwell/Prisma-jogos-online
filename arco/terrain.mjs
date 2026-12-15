@@ -1,20 +1,41 @@
 import {HEIGHT, bridgeBottom, bridgeSpans, islandDepth, islandSpans, newArena} from './game.mjs';
 
-// Índice na folha de texturas, cor da borda exposta e luz sobre os fragmentos.
+// Índice na folha de texturas, sombra, luz e material do impacto.
 const materials = {
-  colinas: [0, '#542e22', '#ffc683'],
-  dunas:   [1, '#8a3b1d', '#ffe29a'],
-  ilhas:   [2, '#39374c', '#e1cfac'],
-  conves:  [3, '#492219', '#ffbf66'],
-  praia:   [4, '#985534', '#fff2b6'],
-  caverna: [5, '#1e153d', '#7ce3ff'],
-  canyon:  [6, '#642420', '#ffbf6c'],
-  lagoa:   [7, '#242042', '#b0c4fa'],
-  ponte:   [8, '#3a231e', '#ffcf80'],
+  colinas: [0, '#542e22', '#ffc683', 'grass'],
+  dunas:   [1, '#8a3b1d', '#ffe29a', 'sand'],
+  ilhas:   [2, '#39374c', '#e1cfac', 'granite'],
+  conves:  [3, '#492219', '#ffbf66', 'wood'],
+  praia:   [4, '#985534', '#fff2b6', 'shell'],
+  caverna: [5, '#1e153d', '#7ce3ff', 'crystal'],
+  canyon:  [6, '#642420', '#ffbf6c', 'sandstone'],
+  lagoa:   [7, '#242042', '#b0c4fa', 'slate'],
+  ponte:   [8, '#3a231e', '#ffcf80', 'roots'],
 };
 
+// O tiro pode acertar o personagem acima do chão ou a face inferior da ponte.
+// Só há detritos onde o motor realmente removeu material.
+export function terrainHit(previous, arena) {
+  const hit = arena.last?.impact;
+  if (!hit) return null;
+  const [x, y] = hit;
+  const before = previous.terrain;
+  let nearest = -1;
+  for (let i = 0; i < before.length; i++) {
+    if (arena.terrain[i] <= before[i]) continue;
+    if (nearest < 0 || Math.abs(i * 4 - x) < Math.abs(nearest * 4 - x)) nearest = i;
+  }
+  if (nearest < 0) return null;
+  const [start, end] = bridgeSpans[1];
+  const deck = arena.map === 'ponte' && nearest >= start && nearest <= end;
+  const material = materials[deck ? 'conves' : arena.map][3];
+  const px = Math.abs(nearest * 4 - x) <= 2 ? x : nearest * 4;
+  const py = deck ? Math.min(bridgeBottom(nearest), Math.max(before[nearest], y)) : before[nearest];
+  return {material, point: [px, py], wind: previous.wind};
+}
+
 const originals = new Map();
-function originalSurface(map) {
+export function originalSurface(map) {
   if (!originals.has(map)) {
     originals.set(map, newArena(['brisa', 'duna'], 0, 0, undefined, map).terrain);
   }
@@ -105,7 +126,7 @@ function stroke(ctx, path, color, width) {
 
 function exposedEdges(ctx, section, terrain, base, material) {
   const {top, first, last, linear, deck} = section;
-  const [, shadow, light] = deck ? materials.conves : material;
+  const [, shadow, light, type] = deck ? materials.conves : material;
   const rim = new Path2D(), cracks = new Path2D(), chips = new Path2D();
   let damaged = false;
   for (let j = 1; j < top.length; j++) {
@@ -125,6 +146,22 @@ function exposedEdges(ctx, section, terrain, base, material) {
     const x = i * 4, y = terrain[i];
     const side = (i % 2 ? 1 : -1);
     const length = Math.min(13, depth * .5 + 3);
+    if (type === 'sand' || type === 'shell') {
+      const radius = .8 + i % 3 * .3;
+      chips.moveTo(x + radius, y + 4 + i % 5);
+      chips.arc(x, y + 4 + i % 5, radius, 0, 2 * Math.PI);
+      continue;
+    }
+    if (type === 'wood') {
+      if (i % 2) {
+        cracks.moveTo(x, y + 3);
+        cracks.lineTo(x + 9, y + 5);
+        chips.moveTo(x, y + 2);
+        chips.lineTo(x - 8, y + 7);
+        chips.lineTo(x + 1, y + 4);
+      }
+      continue;
+    }
     if (i % 3 === 1) {
       cracks.moveTo(x, y + 2);
       cracks.lineTo(x + side * 3, y + length * .55);
@@ -134,7 +171,7 @@ function exposedEdges(ctx, section, terrain, base, material) {
     if (i % 3 !== 0) {
       chips.moveTo(x - 1, y + 2);
       chips.lineTo(x + 2, y + (linear ? 2 : 3));
-      chips.lineTo(x + side, y + 4 + i % 4);
+      chips.lineTo(x + side, y + (type === 'crystal' ? 9 : 4) + i % 4);
       chips.closePath();
     }
   }
