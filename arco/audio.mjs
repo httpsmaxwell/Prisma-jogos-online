@@ -204,6 +204,11 @@ export function wireArcoAudio(button) {
     if (!enabled || document.hidden || context?.state !== 'running') return;
     const now = context.currentTime;
     const peak = window.PrismaFeedback?.audio?.actionPeak ?? .05;
+    if (phase === 'tick') {
+      const pitch = 620 + (5 - special) * 90;
+      voice('sine', pitch, pitch * .92, now, special === 1 ? .14 : .085, peak * .48, .006);
+      return;
+    }
     if (phase === 'ambience') {
       if (Object.hasOwn(ambience, surface)) playSignature(ambience[surface], now, peak, .065);
       return;

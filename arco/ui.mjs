@@ -6,7 +6,7 @@ import {drawCharacter, loadCharacters} from './characters.mjs';
 import {wireBattleControls} from './controls.mjs';
 import {landscapeFrame, drawFighterBadge, groundColor, loadLandscape, previewMap, drawShadow} from './scene.mjs';
 import {arenaScale, arenaScaleX, arenaViewport} from './camera.mjs';
-import {impactDuration, impactFrame, drawImpact, drawDamage, drawHitResponse, drawPowerEffect, drawFighterPower} from './impact.mjs';
+import {impactDuration, impactFrame, drawImpact, drawDamage, drawFinalBurst, drawHitResponse, drawPowerEffect, drawFighterPower} from './impact.mjs';
 import {drawMuzzle, drawProjectile, drawShotWake, flightDuration, loadWeaponArt, specialProfile, weaponArtUrl, weaponProfile} from './arsenal.mjs';
 import {wireArcoAudio} from './audio.mjs';
 import {terrainHit} from './terrain.mjs';
@@ -42,6 +42,7 @@ const actorLayers = Array.from(document.querySelectorAll('.fighter-layer'), node
 let shieldFeedbackShot = '';
 let turnKey = '', turnReady = false, localUnlockAt = 0, turnTimer, turnBannerTimer;
 let serverTimeOffset = 0, lastClockSync = '';
+let nextTick = 5;
 let localPausedAt, activeCharge, interruptedChargeId;
 
 function startCharge() {
@@ -102,6 +103,7 @@ function updateTurnClock(arena, match, animating) {
   const key = match + ':' + arena.shot;
   if (key !== turnKey) {
     turnKey = key;
+    nextTick = 5;
     for (const layer of actorLayers) layer.step = null;
     activeCharge = null;
     turnReady = false;
@@ -159,6 +161,10 @@ function updateTurnClock(arena, match, animating) {
     const countdown = preparing ? Math.ceil((remaining - turnDuration) / 1000) : seconds;
     const value = paused ? 'Ⅱ' : closing ? '✓' : String(countdown);
     const low = phase === 'active' && seconds <= 5 && seconds > 0;
+    if (low && ready && ownTurn && seconds <= nextTick && !$('exit-dialog').open && !$('help-dialog').open) {
+      nextTick = seconds - 1;
+      playWeaponSound(null, 'tick', seconds);
+    }
     const changed = $('turn-time').textContent !== value || dial.dataset.phase !== phase;
     if (changed) {
       dial.dataset.phase = phase;
@@ -550,6 +556,10 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   if (impact && arena.last.damage > 0) {
     const victimSeat = 1 - arena.last.seat;
     const victim = positions[victimSeat];
+    if (arena.fighters[victimSeat].hp === 0 && arena.outcome === arena.last.seat) {
+      drawFinalBurst(ctx, {x: victim.x, y: victim.y - 22 * spriteY, elapsed: impact.elapsed,
+        unitX, unitY, compact: powerView.compact || impact.compact});
+    }
     const lift = labelsClose && victimSeat === Number(left.y > right.y) ? 32 : 0;
     const readoutBottom = canvas.parentElement.querySelector('.arena-readout').getBoundingClientRect().bottom;
     const safeTop = view.y + (readoutBottom - box.top + 25) * unitY;

@@ -444,6 +444,37 @@ export function drawImpact(ctx, {point, elapsed, unitX = 1, unitY = 1, profile, 
   }
 }
 
+// Estrelas em volta do personagem, depois da explosão e dentro do tempo do impacto.
+export function drawFinalBurst(ctx, {x, y, elapsed, unitX, unitY, compact}) {
+  const t = (elapsed - 240) / 470;
+  if (t < 0 || t >= 1) return;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(unitX, unitY);
+  ctx.globalAlpha = Math.min(1, t * 8, (1 - t) * 3);
+  ctx.strokeStyle = '#793d25';
+  ctx.lineWidth = 1.25;
+  const count = compact ? 6 : 10;
+  for (let i = 0; i < count; i++) {
+    const angle = (i + .5) * Math.PI / count;
+    const distance = 14 + (1 - (1 - t) ** 2) * (i % 2 ? 43 : 34);
+    ctx.save();
+    ctx.translate(Math.cos(angle) * distance, -Math.sin(angle) * distance + 13 * t * t);
+    ctx.rotate(t * 2 + i);
+    ctx.fillStyle = i % 2 ? '#ffce46' : '#fff9c9';
+    ctx.beginPath();
+    for (let k = 0; k < 10; k++) {
+      const radius = k % 2 ? 2.8 : 6;
+      ctx.lineTo(Math.cos(k * Math.PI / 5) * radius, Math.sin(k * Math.PI / 5) * radius);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
 export function drawDamage(ctx, {x, y, amount, elapsed, unitX = 1, unitY = 1}) {
   if (!(amount > 0) || elapsed < 0 || elapsed >= impactDuration) return;
   const rise = progressAt(elapsed, impactDuration);
