@@ -259,6 +259,7 @@ main.playing {
   white-space: nowrap;
 }
 .arena-actions {
+  position: relative;
   grid-area: 1 / 1;
   align-self: end;
   z-index: 1;
@@ -400,6 +401,11 @@ main.playing {
   transform: scaleX(0);
 }
 #shot-form[data-charging] #power-fill { will-change: transform }
+@media (prefers-reduced-motion: no-preference) {
+  #shot-form[data-charging] #power-fill {
+    background: linear-gradient(90deg, #e69142, #ffd374 72%, #fff1c5);
+  }
+}
 #power-value { display: inline-block; min-width: 4ch; font-variant-numeric: tabular-nums }
 .arena-power-mark {
   position: absolute;
@@ -718,11 +724,21 @@ main.playing {
 #shot-form:has(#shot-modifiers :focus-within) .arena-special-hint {
   z-index: 8;
 }
-@media (max-height: 700px) {
-  #shot-modifiers { grid-template-columns: repeat(2, var(--tile)) }
+@media (max-height: 700px), (pointer: coarse) {
+  #shot-modifiers {
+    right: auto;
+    left: max(.5rem, env(safe-area-inset-left));
+    grid-template-columns: repeat(8, var(--tile));
+  }
+  #shot-form:has(#shot-modifiers :is(:hover, :focus-within)) .arena-special-hint {
+    bottom: calc(100% + 52px);
+  }
 }
-@media (max-height: 430px) {
+@media (max-width: 410px) {
   #shot-modifiers { grid-template-columns: repeat(4, var(--tile)) }
+  #shot-form:has(#shot-modifiers :is(:hover, :focus-within)) .arena-special-hint {
+    bottom: calc(100% + 100px);
+  }
 }
 .arena-special-hint {
   position: absolute;

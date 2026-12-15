@@ -12,6 +12,7 @@ import {wireArcoAudio} from './audio.mjs';
 import {terrainHit} from './terrain.mjs';
 import {drawDebris} from './debris.mjs';
 import {advanceAir, drawPennant, paintAir} from './ambience.mjs';
+import {paintWeaponArt, paintPowerArt} from './battle-art.mjs';
 
 const $ = id => document.getElementById(id);
 const text = (id, value) => { if ($(id).textContent !== value) $(id).textContent = value; };
@@ -447,6 +448,12 @@ function paintActor(layer, now) {
   pen.save();
   pen.translate(48 + dx, 78 + dy);
   drawCharacter(pen, fighter, 0, {...options, now, stride, charge, direction: step?.direction});
+  if (charge > .04 && !reduced.matches && !performanceCompact) {
+    const angle = options.angle * Math.PI / 180;
+    const facing = options.seat ? -1 : 1;
+    paintPowerArt(pen, {special: 'charge', x: facing * (9 + 15 * Math.cos(angle)),
+      y: -21 - 15 * Math.sin(angle), charge});
+  }
   pen.restore();
 }
 
@@ -557,6 +564,15 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   for (const {x} of positions) drawShadow(ctx, arena.terrain, x, spriteX, spriteY);
   if (impact) {
     const point = arena.last.impact;
+    const compact = powerView.compact || impact.compact;
+    if (!reduced.matches && !performanceCompact) {
+      paintWeaponArt(ctx, {weapon: impact.profile.id, point, elapsed: impact.elapsed, unitX, unitY,
+        compact, special: arena.last.special});
+      if (point && ['duna', 'lumo', 'saltoVento'].includes(arena.last.special)) {
+        paintPowerArt(ctx, {special: arena.last.special, x: point[0], y: point[1] - 12 * unitY,
+          elapsed: impact.elapsed, unitX, unitY, compact});
+      }
+    }
     if (arena.last.special === 'pow' && point && powBurst.naturalWidth &&
         !reduced.matches && !performanceCompact && impact.elapsed < 220) {
       const progress = impact.elapsed / 220;
@@ -567,15 +583,18 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
         size * unitX, size * unitY * 2 / 3);
       ctx.restore();
     }
-    const compact = powerView.compact || impact.compact;
     if (impact.hit) drawDebris(ctx, {...impact.hit, elapsed: impact.elapsed, unitX, unitY, compact});
     drawImpact(ctx, {point: arena.last.impact, elapsed: impact.elapsed, unitX, unitY,
       profile: impact.profile, special: arena.last.special, damage: arena.last.damage, reducedMotion: reduced.matches,
       ground: groundColor(arena.map), compact});
     for (const shot of impact.extraShots ?? []) {
+      if (!powerView.compact && !reduced.matches && !performanceCompact) {
+        paintWeaponArt(ctx, {weapon: impact.profile.id, point: shot.impact, elapsed: impact.elapsed,
+          unitX, unitY, compact: true, special: shot.special});
+      }
       drawImpact(ctx, {point: shot.impact, elapsed: impact.elapsed, unitX, unitY,
         profile: impact.profile, special: shot.special, damage: shot.damage,
-        ground: groundColor(arena.map), compact: true});
+        ground: groundColor(arena.map), compact: true, reducedMotion: reduced.matches});
     }
   }
   const [left, right] = positions;
@@ -632,6 +651,12 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   if (projectile) {
     const actor = positions[arena.turn];
     if (projectile.elapsed >= 0) {
+      if (!reduced.matches && !performanceCompact) {
+        paintWeaponArt(ctx, {weapon: projectile.profile.id, point: projectile.path[0], elapsed: projectile.elapsed,
+          unitX, unitY, compact: powerView.compact, phase: 'launch', special: projectile.special});
+        paintPowerArt(ctx, {special: projectile.special, x: actor.x, y: actor.y - 26 * unitY,
+          elapsed: projectile.elapsed, unitX, unitY, compact: powerView.compact});
+      }
       drawMuzzle(ctx, {origin: projectile.path[0], direction: arena.turn ? -1 : 1, angle: projectile.angle,
         elapsed: projectile.elapsed, profile: projectile.profile, special: projectile.special, unitX, unitY,
         compact: powerView.compact || projectile.compact});
@@ -653,6 +678,10 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   if (impact) {
     const shooter = positions[arena.last.seat];
     const target = positions[1 - arena.last.seat];
+    if (impact.healed > 0 && !reduced.matches && !performanceCompact) {
+      paintWeaponArt(ctx, {weapon: 'kitmedico', point: [shooter.x, shooter.y - 24 * unitY],
+        elapsed: impact.elapsed, unitX, unitY, compact: powerView.compact});
+    }
     drawHitResponse(ctx, {...shooter, elapsed: impact.elapsed, healed: impact.healed, unitX, unitY});
     drawHitResponse(ctx, {...target, ...powerView, elapsed: impact.elapsed, shield: impact.shieldSpent,
       bodyHeight: (arena.fighters[1 - arena.last.seat].kit === 'casca' ? 46 : 57) * characterScale * arenaScale});
