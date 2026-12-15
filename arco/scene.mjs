@@ -326,19 +326,21 @@ function drawLandscape(ctx, terrain, mapId, dark) {
   ctx.restore();
 }
 
-export function drawFighterBadge(ctx, {x, y, name, life, active, seat, bounds = [4, WIDTH - 4]}) {
+export function drawFighterBadge(ctx, {x, y, name, life, active, seat, bounds}) {
   ctx.save();
   ctx.font = '700 12px system-ui, sans-serif';
-  ctx.textAlign = 'center';
+  ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   const health = Math.min(100, Math.max(0, life));
+  const value = String(Math.ceil(health));
+  const valueWidth = ctx.measureText(value).width;
   const [minX, maxX] = bounds;
-  const width = Math.min(maxX - minX, Math.max(28, Math.min(50, ctx.measureText(name).width + 8)));
+  const width = Math.min(maxX - minX, Math.max(68, Math.min(108, ctx.measureText(name).width + valueWidth + 19)));
   const left = Math.min(maxX - width, Math.max(minX, x - width / 2));
-  const top = Math.max(4, y - 76);
+  const top = y - 25;
   ctx.fillStyle = '#25332d';
   ctx.beginPath();
-  ctx.roundRect(left, top, width, 18, 5);
+  ctx.roundRect(left, top, width, 25, 6);
   ctx.fill();
   if (active) {
     ctx.strokeStyle = '#ffe294';
@@ -347,13 +349,15 @@ export function drawFighterBadge(ctx, {x, y, name, life, active, seat, bounds = 
   }
 
   ctx.fillStyle = '#fff3d5';
-  ctx.fillText(name, left + width / 2, top + 6.5, width - 8);
+  ctx.fillText(name, left + 5, top + 8, width - valueWidth - 16);
+  ctx.textAlign = 'right';
+  ctx.fillText(value, left + width - 5, top + 8);
 
   const barLeft = left + 4;
   const barWidth = width - 8;
-  ctx.fillStyle = '#556259';
-  ctx.fillRect(barLeft, top + 13, barWidth, 3);
-  ctx.fillStyle = seat ? '#f09b67' : '#8cc8ab';
-  ctx.fillRect(barLeft, top + 13, barWidth * health / 100, 3);
+  ctx.fillStyle = '#121c17';
+  ctx.fillRect(barLeft, top + 16, barWidth, 5);
+  ctx.fillStyle = seat ? '#ffad79' : '#9ce3c1';
+  ctx.fillRect(barLeft, top + 16, barWidth * health / 100, 5);
   ctx.restore();
 }

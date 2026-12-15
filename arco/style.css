@@ -157,13 +157,15 @@ main.playing {
 .arena-round {
   justify-self: end;
   margin-right: 50px;
+  width: min(8.25rem, max(0px, 100% - 50px));
   text-align: end;
-  padding: .42rem .6rem;
+  padding: .3rem .45rem;
 }
 .arena-round p { margin: 0; font-size: inherit; color: inherit }
-#mini-map { display: block; width: min(108px, 100%); height: auto; margin: 3px auto 0 }
+#mini-map { display: block; width: 100%; height: auto; margin: .1rem auto 0 }
 @media (max-height: 480px) {
-  #mini-map { width: min(84px, 100%); margin-top: 0 }
+  .arena-round { width: min(7.5rem, max(0px, 100% - 50px)) }
+  #mini-map { margin-top: 0 }
   #map-banner:not([hidden]) + #mini-map { display: none }
 }
 .arena-round .arena-map-banner { font-size: .8125rem; font-weight: 500; color: var(--arena-muted); margin-top: .15rem }
@@ -455,6 +457,25 @@ main.playing {
 #power-ready { color: var(--arena-gold); font-weight: 650 }
 #shot-status { margin-inline-start: auto; text-align: end; color: var(--arena-ink); max-width: 100% }
 #shot-status[data-strong] { color: var(--arena-gold); font-weight: 700 }
+@media (max-height: 480px) {
+  .arena-feedback {
+    grid-column: 1 / 3;
+    grid-row: 2;
+    align-self: end;
+    align-items: start;
+    flex-direction: column;
+    gap: .15rem;
+  }
+  .arena-feedback :is(#shot-status, #power-ready) {
+    margin: 0;
+    padding: .14rem .35rem;
+    border-radius: .3rem;
+    background: #162722e8;
+    text-align: start;
+    line-height: 1.2;
+  }
+  .arena-feedback #shot-status:empty { padding: 0 }
+}
 #performance-note { grid-column: 1 / -1; margin: 0; text-align: center; font-size: .8125rem; color: var(--arena-muted) }
 .aim-hint { margin-bottom: .7rem; border-bottom: 1px solid var(--line) }
 .aim-hint summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 650 }
@@ -563,6 +584,7 @@ main.playing {
   #shot-form { grid-template-columns: auto auto minmax(0, 1fr) }
   .arena-power { grid-column: 1 / 3; grid-row: 4 }
   .arena-fire { grid-column: 3; grid-row: 3 / 5; justify-self: end; width: min(100%, 4rem) }
+  .arena-feedback { grid-column: 1 / -1; grid-row: 5 }
   .arena-angle-controls, .arena-movement > div { gap: .2rem }
   .arena-angle-gauge { width: clamp(28px, 10vw, 52px) }
 }

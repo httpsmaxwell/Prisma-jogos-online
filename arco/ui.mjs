@@ -553,7 +553,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
       ground: groundColor(arena.map), compact});
   }
   const [left, right] = positions;
-  const labelsClose = Math.abs(left.x - right.x) < 150 * spriteX && Math.abs(left.y - right.y) < 30 * spriteY;
+  const labelsClose = Math.abs(left.x - right.x) < 110 * unitX && Math.abs(left.y - right.y) < 26 * unitY;
   arena.fighters.forEach((fighter, i) => {
     const {active, x, y} = positions[i];
     const layer = actorLayers[i];
@@ -592,14 +592,15 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   });
   arena.fighters.forEach((fighter, i) => {
     const {x, y, active, hp} = positions[i];
-    const lift = labelsClose && i === Number(left.y > right.y) ? 32 : 0;
+    const lift = labelsClose && i === Number(left.y > right.y) ? 28 : 0;
     const player = playerName(i);
     const name = local && !local.computer ? 'Jog. ' + (i + 1) : player === 'Computador' ? KITS[fighter.kit].name :
       player.length > 7 ? player.slice(0, 6) + '…' : player;
     ctx.save();
-    ctx.transform(spriteX, 0, 0, spriteY, x * (1 - spriteX), y * (1 - spriteY));
-    const bounds = [view.x + 6 * unitX, view.x + (box.width - 6) * unitX].map(edge => x + (edge - x) / spriteX);
-    drawFighterBadge(ctx, {x, y: y - lift - 5 * spriteY, name, life: hp, active, seat: i, bounds});
+    ctx.scale(unitX, unitY);
+    const bounds = [view.x / unitX + 6, view.x / unitX + box.width - 6];
+    const badgeBottom = Math.max(view.y / unitY + 30, (y - 58 * spriteY) / unitY - lift);
+    drawFighterBadge(ctx, {x: x / unitX, y: badgeBottom, name, life: hp, active, seat: i, bounds});
     ctx.restore();
   });
   if (projectile) {
@@ -919,7 +920,7 @@ function showShotReadout(arena, seat, shieldSpent = false) {
   const last = arena.last;
   const actor = last && (last.seat === seat ? 'Seu disparo' : `O disparo de ${playerName(last.seat)}`);
   const special = specialProfile(last?.special);
-  const feedback = shotFeedback(arena, last, actor);
+  const feedback = last ? shotFeedback(arena, last, actor) : '';
   const shieldActive = arena.outcome === null && arena.fighters.some(fighter => fighter.shield > 0);
   const absorbed = last?.absorbedDamage;
   const shieldFeedback = absorbed > 0 ? `Casulo absorveu ${absorbed} de dano.` : absorbed === 0
@@ -1139,7 +1140,7 @@ function showAim(redraw = true) {
   note('power-ready', enabled && options.skill ? impulse ? `Impulso · até ${range} m` : powerReadyText[power] : '');
   $('shot-form').toggleAttribute('data-impulse', impulse);
   text('fire-help', options.item === 'reparo' ? 'Reparo ao disparar'
-    : adjBox.checked ? 'Ajuste a força na barra' : 'Segure e solte para disparar');
+    : adjBox.checked ? 'Defina a força' : 'Segure e solte');
   text('angle-value', options.angle + '°');
   $('angle-needle').style.transform = 'rotate(' + -options.angle + 'deg)';
   showPower(options.power);
@@ -1562,7 +1563,7 @@ function syncPowerMode() {
   $('shot-form').toggleAttribute('data-adjustable', adjBox.checked);
   $('power').hidden = !adjBox.checked;
   $('power').value = adjBox.checked ? (rememberedAim[aimSeat] || defaults).power : 0;
-  text('fire-help', adjBox.checked ? 'Ajuste a força na barra' : 'Segure e solte para disparar');
+  text('fire-help', adjBox.checked ? 'Defina a força' : 'Segure e solte');
 }
 syncPowerMode();
 adjBox.onchange = () => {
