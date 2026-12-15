@@ -1,4 +1,5 @@
-import {HEIGHT, WIDTH, bridgeBottom, bridgeSpans, islandDepth, islandSpans} from './game.mjs';
+import {HEIGHT, WIDTH, bridgeBottom, bridgeSpans} from './game.mjs';
+import {paintTerrain} from './terrain.mjs';
 
 function oval(ctx, x, y, width, height, rotation = 0) {
   ctx.beginPath();
@@ -55,12 +56,6 @@ function drawHills(ctx) {
   ctx.fill();
 }
 
-function traceGround(ctx, terrain) {
-  ctx.beginPath();
-  ctx.moveTo(0, terrain[0]);
-  for (let i = 1; i < terrain.length; i++) ctx.lineTo(i * 4, terrain[i]);
-}
-
 const MAP_THEMES = {
   colinas: {skyTop: '#f6dfa1', skyBottom: '#fff0c9', ground: '#996849', edge: '#4e653e', band: '#abb65d'},
   dunas: {skyTop: '#f9d4a7', skyBottom: '#fdebd0', ground: '#c9975b', edge: '#8b5e2b', band: '#e2b679'},
@@ -74,90 +69,7 @@ const MAP_THEMES = {
 };
 export const groundColor = map => (MAP_THEMES[map] || MAP_THEMES.colinas).ground;
 
-function drawGround(ctx, terrain, theme = MAP_THEMES.colinas) {
-  ctx.save();
-  traceGround(ctx, terrain);
-  ctx.lineTo(WIDTH, HEIGHT);
-  ctx.lineTo(0, HEIGHT);
-  ctx.closePath();
-  ctx.clip();
-  ctx.fillStyle = theme.ground;
-  ctx.fillRect(0, 0, WIDTH, HEIGHT);
-
-  traceGround(ctx, terrain);
-  ctx.strokeStyle = theme.band;
-  ctx.lineWidth = 24;
-  ctx.lineJoin = 'round';
-  ctx.stroke();
-
-  // The blades and the pebbles follow the current surface, including new craters.
-  for (let column = 3; column < terrain.length - 2; column += 3) {
-    const x = column * 4;
-    const y = terrain[column];
-    ctx.fillStyle = '#72844b';
-    oval(ctx, x, y + 7, 1.1, 2.4, column % 2 ? -.5 : .6);
-    ctx.fillStyle = column % 2 ? '#b48055' : '#785641';
-    oval(ctx, x + 2, y + 18 + column % 17, 1.5 + column % 3, 1.2, .2);
-  }
-  ctx.restore();
-
-  traceGround(ctx, terrain);
-  ctx.strokeStyle = theme.edge;
-  ctx.lineWidth = 3.5;
-  ctx.lineJoin = 'round';
-  ctx.stroke();
-}
-
-function drawIslandSurface(ctx, terrain, first, last, offset = 0) {
-  ctx.beginPath();
-  ctx.moveTo(first * 4, terrain[first] + offset);
-  for (let column = first + 1; column <= last; column++) {
-    ctx.lineTo(column * 4, terrain[column] + offset);
-  }
-}
-
-function drawIsland(ctx, terrain, first, last, theme) {
-  ctx.save();
-  drawIslandSurface(ctx, terrain, first, last);
-  for (let column = last; column >= first; column--) {
-    ctx.lineTo(column * 4, islandDepth(terrain, first, last, column));
-  }
-  ctx.closePath();
-  ctx.fillStyle = theme.ground;
-  ctx.fill();
-  ctx.clip();
-
-  // Alternating facets give the hanging rock volume without obscuring the ground line.
-  for (let column = first; column < last; column += 6) {
-    const right = Math.min(last, column + 6);
-    const tip = Math.min(last, Math.max(first, column + (column % 2 ? 2 : 6)));
-    ctx.beginPath();
-    ctx.moveTo(column * 4, terrain[column]);
-    ctx.lineTo(right * 4, terrain[right]);
-    ctx.lineTo(tip * 4, islandDepth(terrain, first, last, tip));
-    ctx.closePath();
-    ctx.fillStyle = column % 4 < 2 ? '#998773' : '#514d49';
-    ctx.fill();
-  }
-  drawIslandSurface(ctx, terrain, first, last, 4);
-  ctx.strokeStyle = theme.band;
-  ctx.lineWidth = 15;
-  ctx.lineJoin = 'round';
-  ctx.stroke();
-  ctx.restore();
-
-  drawIslandSurface(ctx, terrain, first, last);
-  ctx.strokeStyle = theme.edge;
-  ctx.lineWidth = 3;
-  ctx.lineJoin = 'round';
-  ctx.stroke();
-  for (let column = first + 3; column < last - 1; column += 5) {
-    ctx.fillStyle = '#c4d687';
-    oval(ctx, column * 4, terrain[column] + 5, 2.2, 1.2, -.45);
-  }
-}
-
-function drawSkyIslands(ctx, terrain, theme) {
+function drawSkyIslands(ctx) {
   ctx.save();
   ctx.globalAlpha = .45;
   drawCloud(ctx, 45, 210, .82);
@@ -174,7 +86,6 @@ function drawSkyIslands(ctx, terrain, theme) {
     ctx.quadraticCurveTo(x - width / 3, y + 15, x - width / 2, y);
     ctx.fill();
   }
-  for (const [first, last] of islandSpans(terrain)) drawIsland(ctx, terrain, first, last, theme);
   ctx.save();
   ctx.globalAlpha = .66;
   drawCloud(ctx, 206, 338, .72);
@@ -182,7 +93,7 @@ function drawSkyIslands(ctx, terrain, theme) {
   ctx.restore();
 }
 
-function drawSuspensionBridge(ctx, terrain, theme) {
+function drawSuspensionBridge(ctx, terrain) {
   const [[, west], [first, last], [east]] = bridgeSpans;
   const start = west * 4, end = east * 4;
   ctx.lineCap = 'round';
@@ -198,48 +109,21 @@ function drawSuspensionBridge(ctx, terrain, theme) {
     ctx.lineTo(x, terrain[column]);
   }
   ctx.stroke();
-  for (const [left, right] of [bridgeSpans[0], bridgeSpans[2]]) {
-    drawIslandSurface(ctx, terrain, left, right);
-    ctx.lineTo(right * 4, HEIGHT);
-    ctx.lineTo(left * 4, HEIGHT);
-    ctx.closePath();
-    ctx.fillStyle = theme.ground;
-    ctx.fill();
-    drawIslandSurface(ctx, terrain, left, right);
-    ctx.strokeStyle = theme.edge;
-    ctx.lineWidth = 3;
-    ctx.stroke();
-  }
   ctx.strokeStyle = '#d0a678';
   ctx.lineWidth = 5;
   ctx.beginPath();
   ctx.moveTo(start, 130); ctx.lineTo(start, terrain[west]);
   ctx.moveTo(end, 130); ctx.lineTo(end, terrain[east]);
   ctx.stroke();
-  for (let column = first; column < last; column++) {
-    const top = terrain[column], bottom = bridgeBottom(column);
-    const nextTop = terrain[column + 1], nextBottom = bridgeBottom(column + 1);
-    if (top >= bottom && nextTop >= nextBottom) continue;
-    const x = column * 4;
-    ctx.beginPath();
-    ctx.moveTo(x, top); ctx.lineTo(x + 4, nextTop);
-    ctx.lineTo(x + 4, nextBottom); ctx.lineTo(x, bottom); ctx.closePath();
-    ctx.fillStyle = column % 4 < 2 ? theme.ground : theme.band;
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(x, top); ctx.lineTo(x + 4, nextTop);
-    ctx.strokeStyle = theme.edge;
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-  }
 }
 
+let terrainAtlas;
 const backdrops = new Map();
 let landscapeCache;
 
 export function landscapeFrame({width, height, terrain, map, wind, dark}) {
   const flagWind = map === 'conves' ? wind : 0;
-  const key = [width, height, terrain, map, flagWind, dark, backdrops.get(map)];
+  const key = [width, height, terrain, map, flagWind, dark, backdrops.get(map), terrainAtlas];
   if (landscapeCache?.key.every((value, i) => value === key[i])) return landscapeCache.canvas;
 
   const canvas = landscapeCache?.canvas || document.createElement('canvas');
@@ -252,13 +136,18 @@ export function landscapeFrame({width, height, terrain, map, wind, dark}) {
   ctx.setTransform(width / WIDTH, 0, 0, height / HEIGHT, 0, 0);
   ctx.save();
   if (dark) ctx.filter = 'brightness(.78) saturate(.8)';
-  drawLandscape(ctx, terrain, map, flagWind);
+  drawLandscape(ctx, terrain, map, flagWind, dark);
   ctx.restore();
   landscapeCache = {key, canvas};
   return canvas;
 }
 
 export function loadLandscape(onReady) {
+  const atlas = new Image();
+  atlas.decoding = 'async';
+  atlas.onload = () => { terrainAtlas = atlas; onReady(); };
+  atlas.src = new URL('./art/terrain.webp', import.meta.url);
+
   for (const map of Object.keys(MAP_THEMES)) {
     if (map === 'canyon' || map === 'lagoa') continue;
     const image = new Image();
@@ -267,7 +156,7 @@ export function loadLandscape(onReady) {
   }
 }
 
-function drawLandscape(ctx, terrain, mapId, wind) {
+function drawLandscape(ctx, terrain, mapId, wind, dark) {
   const theme = MAP_THEMES[mapId] || MAP_THEMES.colinas;
   ctx.save();
   const sky = ctx.createLinearGradient(0, 0, 0, HEIGHT);
@@ -350,7 +239,7 @@ function drawLandscape(ctx, terrain, mapId, wind) {
   }
   if (mapId === 'conves') {
     ctx.fillStyle = '#5c3c24';
-    ctx.fillRect(316, 130, 8, 92);
+    ctx.fillRect(316, 130, 8, terrain[80] - 129);
     ctx.fillStyle = '#e11d48';
     const dir = wind >= 0 ? 1 : -1;
     ctx.beginPath();
@@ -360,9 +249,10 @@ function drawLandscape(ctx, terrain, mapId, wind) {
     ctx.closePath();
     ctx.fill();
   }
-  if (mapId === 'ponte') drawSuspensionBridge(ctx, terrain, theme);
-  else if (mapId === 'ilhas') drawSkyIslands(ctx, terrain, theme);
-  else drawGround(ctx, terrain, theme);
+  if (mapId === 'ponte') drawSuspensionBridge(ctx, terrain);
+  if (mapId === 'ilhas' && !backdrop) drawSkyIslands(ctx);
+  ctx.filter = 'none';
+  paintTerrain(ctx, terrain, mapId, theme, terrainAtlas, dark);
   ctx.restore();
 }
 

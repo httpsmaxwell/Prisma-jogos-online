@@ -1406,7 +1406,7 @@ function refreshArt() { if (activeScreen === 'game' && !flight) render(); }
 loadCharacters(refreshArt);
 loadWeaponArt(refreshArt);
 loadLandscape(map => {
-  if ((practice || local?.arena || state?.arena)?.map === map) refreshArt();
+  if (!map || (practice || local?.arena || state?.arena)?.map === map) refreshArt();
 });
 
 const CARD_ICONS = {
