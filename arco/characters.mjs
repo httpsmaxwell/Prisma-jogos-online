@@ -1,3 +1,5 @@
+import {drawEquippedWeapon} from './arsenal.mjs';
+
 const ink = '#243343';
 const cream = '#fff3d5';
 
@@ -85,7 +87,8 @@ export function drawCharacter(ctx, fighter, y, {seat = 0, angle = 45, active = f
     ctx.drawImage(portrait, -width * .55, -height, width, height);
   } else (artists[fighter.kit] ?? artists.brisa)(ctx);
 
-  if (active) {
+  const equipped = drawEquippedWeapon(ctx, fighter.weapon, active ? angle : 12);
+  if (active && !equipped) {
     // A semente luminosa mostra para onde o personagem está mirando.
     const radians = angle * Math.PI / 180;
     oval(ctx, 11 + Math.cos(radians) * 8, -15 - Math.sin(radians) * 8, 3.5, 3.5, '#f4c56b');

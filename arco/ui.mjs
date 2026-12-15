@@ -6,7 +6,7 @@ import {wireBattleControls} from './controls.mjs';
 import {drawLandscape, drawFighterBadge, loadLandscape} from './scene.mjs';
 import {arenaScale, arenaViewport} from './camera.mjs';
 import {impactDuration, impactFrame, drawImpact, drawDamage} from './impact.mjs';
-import {drawProjectile, weaponProfile} from './arsenal.mjs';
+import {drawProjectile, flightDuration, loadWeaponArt, weaponArtUrl, weaponProfile} from './arsenal.mjs';
 import {wireArcoAudio} from './audio.mjs';
 
 const $ = id => document.getElementById(id);
@@ -361,7 +361,7 @@ function renderGame(arena, previous) {
     const profile = weaponProfile(weaponId);
     let impactPlayed = false;
     const path = arena.last.points, start = performance.now();
-    const travel = 460;
+    const travel = flightDuration(path);
     const duration = travel + (arena.last.impact ? impactDuration : 0);
     const animate = now => {
       const elapsed = Math.max(0, now - start);
@@ -855,6 +855,7 @@ openLocationInvite();
 addEventListener('hashchange', openLocationInvite);
 function refreshArt() { if (activeScreen === 'game' && !flight) render(); }
 loadCharacters(refreshArt);
+loadWeaponArt(refreshArt);
 loadLandscape(map => {
   if ((practice || local?.arena || state?.arena)?.map === map) refreshArt();
 });
@@ -890,11 +891,11 @@ function initSetupCards(selectId, containerId, items) {
     btn.setAttribute('aria-pressed', String(select.value === key));
     const desc = item.detail || CARD_NOTES[key] || '';
     btn.innerHTML = `<span class="setup-card-head"><span aria-hidden="true">${CARD_ICONS[key] || '🎯'}</span><span>${item.name}</span></span><span class="setup-card-desc">${desc}</span>`;
-    if (selectId === 'setup-kit') {
+    if (selectId === 'setup-kit' || selectId === 'setup-weapon') {
       const portrait = document.createElement('img');
       portrait.className = 'setup-card-portrait';
       portrait.alt = '';
-      portrait.src = new URL('./art/' + key + '.png', import.meta.url);
+      portrait.src = selectId === 'setup-kit' ? new URL('./art/' + key + '.png', import.meta.url) : weaponArtUrl(key);
       btn.classList.add('setup-character-card');
       btn.prepend(portrait);
     }

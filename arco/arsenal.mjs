@@ -8,6 +8,36 @@ const profiles = {
 };
 
 export const weaponProfile = id => Object.hasOwn(profiles, id) ? profiles[id] : profiles.tijolo;
+const weaponArt = new Map();
+
+export function weaponArtUrl(id) {
+  return new URL('./art/weapon-' + (Object.hasOwn(profiles, id) ? id : 'tijolo') + '.png', import.meta.url).href;
+}
+
+export function loadWeaponArt(onReady) {
+  for (const id of Object.keys(profiles)) {
+    const image = new Image();
+    image.onload = () => { weaponArt.set(id, image); onReady(); };
+    image.src = weaponArtUrl(id);
+  }
+}
+
+export function drawEquippedWeapon(ctx, id, angle) {
+  const image = weaponArt.get(id) || weaponArt.get('tijolo');
+  if (!image) return false;
+  const width = 30;
+  const height = width * image.naturalHeight / image.naturalWidth;
+  ctx.save();
+  ctx.translate(10, -17);
+  ctx.rotate(-angle * Math.PI / 180);
+  ctx.drawImage(image, -5, -height * .54, width, height);
+  ctx.restore();
+  return true;
+}
+
+export function flightDuration(points) {
+  return Math.max(620, Math.min(2000, 420 + points.length * 16));
+}
 
 export function drawProjectile(ctx, profile, point, tail, unitX, unitY) {
   const [x, y] = point;
