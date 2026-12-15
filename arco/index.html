@@ -93,6 +93,9 @@
       <h2>Vire a tela</h2>
       <p>Segure o celular na horizontal para jogar.</p>
     </div>
+    <div id="arena-fullscreen-prompt" hidden>
+      <button id="arena-enter-fullscreen" type="button">Entrar em tela cheia</button>
+    </div>
     <div class="arena-stage">
       <div class="arena-visually-hidden" aria-hidden="true"><p id="left-fighter"></p><p id="right-fighter"></p></div>
       <canvas id="arena" width="640" height="360" role="img" aria-label="Terreno da arena"></canvas>
@@ -133,14 +136,14 @@
           <label class="arena-assist"><input id="adjustable-power" type="checkbox"> Ajustar força manualmente</label>
         </div>
         <label class="arena-skill"><input id="skill" type="checkbox" aria-describedby="skill-detail"><strong id="skill-name"></strong><span id="skill-detail" class="arena-visually-hidden"></span></label>
+        <div class="arena-fire">
+          <p id="fire-help">Segure para carregar</p>
+          <button id="fire" type="submit" aria-describedby="fire-help">Disparar</button>
+        </div>
         <div class="arena-specials" role="group" aria-label="Itens e POW">
           <label class="arena-item"><input id="item-duplo" type="checkbox"><span>Tiro Duplo</span><small id="item-duplo-note">turno 3</small></label>
           <label class="arena-item"><input id="item-reparo" type="checkbox"><span>Reparo +15</span><small id="item-reparo-note">turno 5</small></label>
           <label class="arena-pow"><input id="use-pow" type="checkbox"><span id="pow-label">🔥 Tiro POW (0/60)</span></label>
-        </div>
-        <div class="arena-fire">
-          <p id="fire-help">Segure para carregar</p>
-          <button id="fire" type="submit" aria-describedby="fire-help">Disparar</button>
         </div>
         <div class="arena-feedback">
           <p id="aim-history" class="hint" hidden></p>

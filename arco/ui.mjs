@@ -4,6 +4,7 @@ import {KITS, POWERS, WEAPONS, MAPS, WIDTH, HEIGHT, aim, chooseComputerShot, fir
 import {drawCharacter} from './characters.mjs';
 import {wireBattleControls} from './controls.mjs';
 import {drawLandscape, drawFighterBadge} from './scene.mjs';
+import {cameraTarget, approachCamera} from './camera.mjs';
 
 const $ = id => document.getElementById(id);
 const text = (id, value) => { if ($(id).textContent !== value) $(id).textContent = value; };
@@ -19,19 +20,26 @@ let movement = 0, aimSeat = null, aimMatch = null;
 let table, state, identity, code, attempt, pending, practice, connected, generation = 0;
 let local, cpuTimer;
 let activeScreen = 'menu', flight = 0, lastShot = '', resultId = '';
+let fullscreenUnavailable = false, fullscreenPending = false, fullscreenSession = false;
+let view = cameraTarget(), cameraFrame = 0;
 
 function show(screen) {
   if (screen !== 'game' && activeScreen === 'game') {
+    cancelAnimationFrame(cameraFrame);
+    cameraFrame = 0;
+    view = cameraTarget();
     cancelCharge();
     adjBox.checked = false;
     syncPowerMode();
-    if (document.fullscreenElement === arenaMain) {
-      document.exitFullscreen().catch(() => {});
-    }
+  }
+  if (screen === 'menu' && fullscreenSession) {
+    fullscreenSession = false;
+    if (document.fullscreenElement === arenaMain) document.exitFullscreen().catch(() => {});
   }
   activeScreen = screen;
   for (const id of screens) $(id).hidden = id !== screen;
   document.querySelector('main').classList.toggle('playing', screen === 'game');
+  syncFullscreen();
 }
 
 function note(id, value = '') {
@@ -122,7 +130,7 @@ function playerName(seat) {
   return practice ? (seat ? 'Alvo' : 'Você') : local ? local.names[seat] : state.players[seat].name;
 }
 
-function drawArena(arena, dot = null, preview = null, ghost = null) {
+function drawArena(arena, dot = null, preview = null, ghost = null, aimPosition = preview) {
   const box = canvas.getBoundingClientRect();
   if (!box.width || !box.height) return;
   const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
@@ -133,8 +141,12 @@ function drawArena(arena, dot = null, preview = null, ghost = null) {
     canvas.height = height;
   }
   ctx.setTransform(width / WIDTH, 0, 0, height / HEIGHT, 0, 0);
+  ctx.fillStyle = '#263a30';
+  ctx.fillRect(0, 0, WIDTH, HEIGHT);
+  ctx.scale(view.zoom, view.zoom);
+  ctx.translate(-view.x, -view.y);
   // Keep the sprites and badges proportional when the landscape stage is unusually wide.
-  const characterScale = Math.max(box.height / HEIGHT, Math.min(.94, box.height / HEIGHT * 1.65));
+  const characterScale = box.height < 520 ? Math.min(.78, box.height / HEIGHT) : box.height / HEIGHT;
   const spriteX = characterScale * WIDTH / box.width;
   const spriteY = characterScale * HEIGHT / box.height;
   drawLandscape(ctx, arena.terrain, arena.map, arena.wind);
@@ -172,7 +184,7 @@ function drawArena(arena, dot = null, preview = null, ghost = null) {
   }
   const positions = arena.fighters.map((fighter, i) => {
     const active = i === arena.turn && arena.outcome === null;
-    const x = active && preview ? preview.x : fighter.x;
+    const x = active && aimPosition ? aimPosition.x : fighter.x;
     const y = arena.terrain[Math.round(x / 4)];
     return {active, x, y};
   });
@@ -282,17 +294,26 @@ function renderGame(arena, previous) {
   const lastActor = arena.last ? (arena.last.seat === seat ? 'Seu disparo' : `O disparo de ${playerName(arena.last.seat)}`) : '';
   text('shot-status', arena.last ? shotFeedback(arena, arena.last, lastActor) : 'Ajuste sua mira e dispare.');
 
-  if (arena.last && shotKey !== lastShot && !reduced.matches) {
+  if (arena.last?.points?.length && shotKey !== lastShot && !reduced.matches) {
     cancelAnimationFrame(flight);
+    cancelAnimationFrame(cameraFrame);
+    cameraFrame = 0;
     const path = arena.last.points, start = performance.now();
+    let lastFrame = start;
     const animate = now => {
-      const progress = Math.min(1, (now - start) / 430);
+      const progress = Math.max(0, Math.min(1, (now - start) / 650));
       if (progress >= 1) {
         flight = 0;
         paintAim(arena);
         return;
       }
-      drawArena(previous || arena, path[Math.floor(progress * (path.length - 1))]);
+      const index = progress * (path.length - 1);
+      const point = path[Math.floor(index)];
+      const next = path[Math.min(path.length - 1, Math.ceil(index))];
+      const dot = point.map((coordinate, i) => coordinate + (next[i] - coordinate) * (index % 1));
+      view = approachCamera(view, targetCamera(dot, true), now - lastFrame);
+      lastFrame = now;
+      drawArena(previous || arena, dot);
       flight = requestAnimationFrame(animate);
     };
     flight = requestAnimationFrame(animate);
@@ -333,11 +354,40 @@ function renderResult(arena, seat) {
   }
 }
 
+function targetCamera(point, flight = false) {
+  const box = canvas.getBoundingClientRect();
+  const hud = $('shot-form').closest('.arena-actions').getBoundingClientRect();
+  const hudRatio = box.height ? Math.max(0, box.bottom - hud.top) / box.height : 0;
+  if (!point) return {zoom: 1, x: 0, y: Math.max(0, hudRatio * HEIGHT - 36)};
+  const target = cameraTarget({point, flight, compact: box.height < 520, hudRatio});
+  if (!flight && box.height && hudRatio > .46) {
+    // Keep the fighter label clear of the top readout in short training layouts.
+    target.y -= Math.min(18, (hudRatio - .46) * 180);
+  }
+  return target;
+}
+
 function paintAim(arena) {
+  cancelAnimationFrame(cameraFrame);
   const previous = previousShots[aimSeat];
   const allowPreview = Boolean(practice || local?.difficulty === 'easy');
-  const preview = allowPreview && !$('fire').disabled && aimSeat === arena.turn ? aim(arena, shotOptions()) : null;
-  drawArena(arena, null, preview, previous?.landing ?? previous?.impact);
+  const canAim = !$('fire').disabled && aimSeat === arena.turn;
+  const aimPosition = canAim ? aim(arena, shotOptions()) : null;
+  const preview = allowPreview ? aimPosition : null;
+  const fighter = arena.fighters[arena.turn];
+  const target = targetCamera(reduced.matches || arena.outcome !== null ? null :
+    [aimPosition?.x ?? fighter.x, arena.terrain[Math.round((aimPosition?.x ?? fighter.x) / 4)]]);
+  const draw = () => drawArena(arena, null, preview, previous?.landing ?? previous?.impact, aimPosition);
+  if (reduced.matches) view = target;
+  draw();
+  let lastFrame = performance.now();
+  const animate = now => {
+    view = approachCamera(view, target, now - lastFrame);
+    lastFrame = now;
+    draw();
+    cameraFrame = view.zoom === target.zoom && view.x === target.x && view.y === target.y ? 0 : requestAnimationFrame(animate);
+  };
+  cameraFrame = view.zoom === target.zoom && view.x === target.x && view.y === target.y ? 0 : requestAnimationFrame(animate);
 }
 
 function showAim(redraw = true) {
@@ -381,6 +431,9 @@ function closeSession(leave = false) {
   clearTimeout(cpuTimer);
   local = null;
   cancelAnimationFrame(flight);
+  cancelAnimationFrame(cameraFrame);
+  cameraFrame = 0;
+  view = cameraTarget();
   flight = 0;
   if (leave) table?.leave(); else table?.close();
   table = state = identity = pending = practice = null;
@@ -472,6 +525,7 @@ function openSetup(create, invite = '') {
     try { localStorage.setItem('prisma_player_name', name); } catch {}
     if (create) saveQuickChoice();
     openTable({create, roomCode, name, config: {kit: $('setup-kit').value, power: $('setup-power').value}, saved: create ? null : readCloudSession('arco', roomCode)});
+    if (!create) enterArenaFullscreen();
   };
   show('setup');
 }
@@ -505,6 +559,7 @@ function openLocalSetup(computer) {
   $('room-form').onsubmit = event => {
     event.preventDefault();
     startConfiguredMatch(computer, $('difficulty').value);
+    enterArenaFullscreen();
   };
   show('setup');
 }
@@ -556,10 +611,11 @@ function startLocal(replay = false) {
 
 function scheduleComputer() {
   clearTimeout(cpuTimer);
-  if (!local?.computer || local.arena.turn !== 1 || local.arena.outcome !== null || $('exit-dialog').open) return;
+  if (!local?.computer || local.arena.turn !== 1 || local.arena.outcome !== null ||
+    $('exit-dialog').open || $('shot-form').inert) return;
   const match = local.id;
   cpuTimer = setTimeout(() => {
-    if (local?.id !== match || $('exit-dialog').open) return;
+    if (local?.id !== match || $('exit-dialog').open || $('shot-form').inert) return;
     const previous = local.arena;
     local.arena = fire(previous, chooseComputerShot(previous, Math.random, local.difficulty));
     render(previous);
@@ -572,30 +628,52 @@ function updateLobbyChoice() {
   send('kit', {kit, power: $('lobby-power').value || kit});
 }
 
-$('quick-play').onclick = () => startConfiguredMatch(true, 'easy');
+$('quick-play').onclick = () => { startConfiguredMatch(true, 'easy'); enterArenaFullscreen(); };
 $('computer-menu').onclick = () => openLocalSetup(true);
 $('local-menu').onclick = () => openLocalSetup(false);
 $('create-menu').onclick = () => openSetup(true);
 $('join-menu').onclick = () => openSetup(false);
-$('practice').onclick = () => { closeSession(); setRoomHash(); resetPractice(); };
+$('practice').onclick = () => { closeSession(); setRoomHash(); resetPractice(); enterArenaFullscreen(); };
 $('practice-kit').onchange = $('practice-power').onchange = $('reset').onclick = resetPractice;
 $('lobby-kit').onchange = updateLobbyChoice;
 $('lobby-power').onchange = () => { powerDetail('lobby'); updateLobbyChoice(); };
-$('start').onclick = () => send('start');
+$('start').onclick = () => { send('start'); enterArenaFullscreen(); };
 $('leave-lobby').onclick = $('result-back').onclick = $('exit-confirm').onclick = exit;
 const arenaMain = $('game').closest('main');
 const fullscreenButton = $('arena-fullscreen');
-fullscreenButton.hidden = !document.fullscreenEnabled || !arenaMain.requestFullscreen;
-fullscreenButton.onclick = async () => {
+const fullscreenPrompt = $('arena-fullscreen-prompt');
+const enterFullscreenButton = $('arena-enter-fullscreen');
+const canRequestFullscreen = () => document.fullscreenEnabled && Boolean(arenaMain.requestFullscreen);
+function syncFullscreen() {
+  const entered = document.fullscreenElement === arenaMain;
+  const needsFullscreen = activeScreen === 'game' && canRequestFullscreen() && !entered && !fullscreenUnavailable;
+  fullscreenPrompt.hidden = !needsFullscreen;
+  enterFullscreenButton.disabled = fullscreenPending;
+  $('shot-form').inert = needsFullscreen;
+  fullscreenButton.hidden = !canRequestFullscreen() || fullscreenUnavailable || entered;
+  if (needsFullscreen && !fullscreenPending && fullscreenPrompt.getClientRects().length) enterFullscreenButton.focus();
+}
+async function enterArenaFullscreen() {
+  if (!canRequestFullscreen() || fullscreenUnavailable || fullscreenPending || document.fullscreenElement === arenaMain) return;
+  fullscreenPending = true;
+  syncFullscreen();
   try {
-    if (document.fullscreenElement === arenaMain) await document.exitFullscreen();
-    else await arenaMain.requestFullscreen();
+    await arenaMain.requestFullscreen();
+    if (activeScreen === 'menu') await document.exitFullscreen();
+    else fullscreenSession = true;
   } catch {
-    note('notice', 'A tela cheia está indisponível neste navegador.');
+    if (navigator.userActivation?.isActive || activeScreen !== 'menu') fullscreenUnavailable = true;
+  } finally {
+    fullscreenPending = false;
+    syncFullscreen();
+    if (local?.computer && $('shot-form').inert === false) scheduleComputer();
   }
-};
+}
+fullscreenButton.onclick = enterFullscreenButton.onclick = enterArenaFullscreen;
 document.addEventListener('fullscreenchange', () => {
-  fullscreenButton.setAttribute('aria-pressed', String(document.fullscreenElement === arenaMain));
+  cancelCharge();
+  syncFullscreen();
+  if (local?.computer) scheduleComputer();
 });
 $('leave-game').onclick = () => {
   cancelCharge();
@@ -630,7 +708,7 @@ $('move-right').onclick = () => { movement += 6; showAim(); };
 const cancelCharge = wireBattleControls({
   form: $('shot-form'), fire: $('fire'), angle: $('angle'), power: $('power'),
   moveLeft: $('move-left'), moveRight: $('move-right'), angleDown: $('angle-down'), angleUp: $('angle-up'),
-  canPlay: () => activeScreen === 'game' && !$('fire').disabled && $('fire').getClientRects().length > 0 &&
+  canPlay: () => activeScreen === 'game' && !$('shot-form').inert && !$('fire').disabled && $('fire').getClientRects().length > 0 &&
     !$('exit-dialog').open && !$('result-dialog').open && !$('help-dialog').open,
   isAdjustable: () => Boolean($('adjustable-power')?.checked),
   refresh: () => showAim()
@@ -651,7 +729,7 @@ adjBox.onchange = () => {
 };
 $('shot-form').onsubmit = event => {
   event.preventDefault();
-  if ($('fire').disabled) return;
+  if ($('fire').disabled || $('shot-form').inert) return;
   const shot = shotOptions();
   shot.power = Math.max(10, shot.power);
   rememberedAim[aimSeat] = {angle: shot.angle, power: shot.power};

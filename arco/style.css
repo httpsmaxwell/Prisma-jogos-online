@@ -13,7 +13,8 @@ main.playing {
 }
 #game {
   isolation: isolate;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  position: relative;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   gap: 0;
   margin: 0;
   padding: 0;
@@ -28,6 +29,7 @@ main.playing {
   --arena-field: #162722;
   --arena-line: #647870;
   --arena-gold: #ffd374;
+  --arena-top: calc(52px + max(0px, env(safe-area-inset-top) - 4px));
   display: grid;
   gap: .55rem;
   min-width: 0;
@@ -38,23 +40,36 @@ main.playing {
 }
 #game .arena-header {
   grid-area: 1 / 1;
+  align-self: start;
   z-index: 1;
   margin: 0;
   padding: max(4px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 4px max(12px, env(safe-area-inset-left));
   align-items: center;
   flex-wrap: nowrap;
   gap: .5rem;
-  background: #202f2bf2;
+  background: linear-gradient(#162722ed, #162722c9);
 }
 #game .arena-header h1 { margin-inline-end: auto }
-#game .arena-header .theme-toggle { margin-inline-start: 0 }
+#game .arena-header .theme-toggle { margin: 0 }
 #arena-fullscreen { min-width: 44px; min-height: 44px; padding: 0; font-size: 1.3rem }
+#arena-fullscreen-prompt {
+  grid-area: 1 / 1;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  background: #162722b8;
+}
+#arena-enter-fullscreen {
+  min-height: 44px;
+  background: var(--arena-gold);
+  color: #252214;
+}
 .arena-table h1 { font-size: 1.3rem; margin: 0 }
 #game :is(.sec, .ghost) { color: var(--arena-ink); border-color: var(--arena-line) }
 #game :focus-visible { outline-color: var(--arena-gold) }
 .arena-stage {
   position: relative;
-  grid-area: 2 / 1;
+  grid-area: 1 / 1;
   min-height: 0;
   overflow: hidden;
   background: #2f4740;
@@ -67,12 +82,14 @@ main.playing {
 }
 .arena-readout {
   position: absolute;
-  inset: .45rem .55rem auto;
-  display: flex;
-  justify-content: space-between;
+  inset: calc(var(--arena-top) + 6px) max(.55rem, env(safe-area-inset-right)) auto max(.55rem, env(safe-area-inset-left));
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  justify-items: start;
   gap: .5rem;
   pointer-events: none;
 }
+.arena-readout p:last-child { justify-self: end; text-align: end }
 .arena-readout p {
   margin: 0;
   padding: .28rem .55rem;
@@ -93,11 +110,13 @@ main.playing {
   white-space: nowrap;
 }
 .arena-actions {
-  grid-area: 3 / 1;
+  grid-area: 1 / 1;
+  align-self: end;
+  z-index: 1;
   min-width: 0;
   padding: 4px max(8px, env(safe-area-inset-right)) max(5px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
-  background: var(--arena-field);
-  border-top: 1px solid var(--arena-line);
+  background: linear-gradient(#162722d1, #162722f2);
+  border-top: 1px solid #e1efda35;
 }
 #reset { width: auto; min-height: 36px; margin-inline-start: auto }
 #shot-form {
@@ -107,13 +126,12 @@ main.playing {
   align-items: end;
   min-width: 0;
   padding: .4rem .55rem;
-  background: var(--arena-field);
   font-size: .875rem;
 }
 #shot-form :is(label, .arena-movement > span) { font-weight: 650 }
 #shot-form output { margin-inline-start: .22rem; color: var(--arena-gold); font-variant-numeric: tabular-nums }
 #shot-form input[type=range] { width: 100%; min-width: 0; min-height: 44px; margin: 0; padding: 0; accent-color: var(--arena-gold); touch-action: pan-y }
-#practice-kit-wrap, .arena-feedback { grid-column: 1 / -1 }
+#practice-kit-wrap { grid-column: 1 / -1 }
 #practice-kit-wrap { display: flex; align-items: center; flex-wrap: wrap; gap: .3rem .6rem }
 #practice-kit-wrap .fld { margin: 0; color: var(--arena-muted) }
 .arena-angle, .arena-power { min-width: 0 }
@@ -185,10 +203,17 @@ main.playing {
   touch-action: none;
   -webkit-touch-callout: none;
 }
+.arena-fire #fire { min-width: 0 }
 #shot-form[data-charging] #fire { box-shadow: inset 0 0 0 2px #856025 }
 #aim-history, #shot-status { margin: 0; color: var(--arena-muted); font-size: .8125rem }
-.arena-feedback { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .15rem .8rem }
-.arena-feedback .hint { text-align: start }
+.arena-feedback {
+  grid-column: 4 / -1;
+  display: grid;
+  gap: .15rem;
+  align-self: center;
+  min-width: 0;
+}
+.arena-feedback .hint { text-align: end; overflow-wrap: anywhere }
 .arena-actions .full { margin-top: 0 }
 #help-dialog ul { display: grid; gap: .5rem; padding-inline-start: 1.25rem }
 :focus-visible { outline: 2px solid var(--p1); outline-offset: 2px }
@@ -201,9 +226,9 @@ main.playing {
 .arena-rotate { display: none }
 
 @media (orientation: portrait) and (pointer: coarse) and (hover: none) and (max-width: 600px) {
-  .arena-table > :is(.arena-stage, .arena-actions) { display: none }
+  .arena-table > :is(.arena-stage, .arena-actions), #arena-fullscreen-prompt { display: none }
   .arena-rotate {
-    grid-area: 2 / 1;
+    grid-area: 1 / 1;
     display: grid;
     align-content: center;
     justify-items: center;
@@ -247,6 +272,7 @@ main.playing {
   #practice-kit-wrap select { min-height: 36px }
 }
 @media (max-height: 460px) {
+  #game .arena-readout p { padding-block: .2rem }
   .arena-power-track { height: 32px }
   .arena-power-scale { inset-block: 6px }
   #shot-form #power { min-height: 32px }
@@ -307,7 +333,7 @@ main.playing {
 
 .arena-map-banner {
   position: absolute;
-  inset: 2.7rem 0 auto;
+  inset: calc(var(--arena-top) + 2.45rem) 0 auto;
   margin: 0 auto;
   padding: 4px 12px;
   border-radius: 999px;
@@ -321,13 +347,13 @@ main.playing {
 }
 
 .arena-specials {
-  grid-column: 1 / -1;
-  grid-row: 3;
+  grid-column: 1 / 4;
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
   align-items: center;
 }
+.arena-specials label { min-height: 36px }
 .arena-item, .arena-pow {
   display: inline-flex;
   align-items: center;
@@ -374,8 +400,7 @@ main.playing {
 @media (max-width: 850px) {
   .arena-power-ruler span:nth-child(even) { display: none }
 }
-#practice-kit-wrap:not([hidden]) ~ .arena-specials { grid-row: 4 }
 @media (max-width: 630px) {
-  .arena-specials { grid-row: 4 }
-  #practice-kit-wrap:not([hidden]) ~ .arena-specials { grid-row: 5 }
+  :is(.arena-specials, .arena-feedback) { grid-column: 1 / -1 }
+  .arena-feedback .hint { text-align: start }
 }
