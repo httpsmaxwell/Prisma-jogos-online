@@ -5,13 +5,15 @@ import {drawCharacter, loadCharacters} from './characters.mjs';
 import {wireBattleControls} from './controls.mjs';
 import {landscapeFrame, drawFighterBadge, loadLandscape} from './scene.mjs';
 import {arenaScale, arenaViewport} from './camera.mjs';
-import {impactDuration, impactFrame, drawImpact, drawDamage} from './impact.mjs';
-import {drawProjectile, flightDuration, loadWeaponArt, weaponArtUrl, weaponProfile} from './arsenal.mjs';
+import {impactDuration, impactFrame, drawImpact, drawDamage, drawPowerEffect} from './impact.mjs';
+import {drawProjectile, flightDuration, loadWeaponArt, specialProfile, weaponArtUrl, weaponProfile} from './arsenal.mjs';
 import {wireArcoAudio} from './audio.mjs';
 
 const $ = id => document.getElementById(id);
 const text = (id, value) => { if ($(id).textContent !== value) $(id).textContent = value; };
 const canvas = $('arena'), ctx = canvas.getContext('2d');
+const previewCanvas = $('shot-preview'), previewCtx = previewCanvas.getContext('2d');
+const touchScreen = matchMedia('(pointer: coarse)');
 const playWeaponSound = wireArcoAudio($('sound-btn'));
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const validCode = code => /^arco-[a-z0-9]{7}$/.test(code);
@@ -26,11 +28,14 @@ let local, cpuTimer;
 let activeScreen = 'menu', flight = 0, lastShot = '', resultId = '', mapBannerTimer;
 let fullscreenUnavailable = false, fullscreenPending = false, fullscreenSession = false;
 let viewportOffset = {x: 0, y: 0}, mapDrag;
+let aimFrame;
 
 function show(screen) {
   if (screen !== 'game' && activeScreen === 'game') {
     endMapDrag();
     cancelCharge();
+    aimFrame = null;
+    previewCanvas.hidden = true;
     adjBox.checked = false;
     syncPowerMode();
   }
@@ -147,7 +152,7 @@ function playerName(seat) {
 function drawArena(arena, projectile = null, guide = null, ghost = null, impact = null) {
   const box = canvas.getBoundingClientRect();
   if (!box.width || !box.height) return;
-  const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+  const pixelRatio = Math.min(window.devicePixelRatio || 1, touchScreen.matches ? 1.5 : 2);
   const width = Math.round(box.width * pixelRatio);
   const height = Math.round(box.height * pixelRatio);
   if (canvas.width !== width || canvas.height !== height) {
@@ -204,20 +209,6 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
     ctx.stroke();
   }
   if (guide) {
-    if (guide.points) {
-      ctx.save();
-      ctx.fillStyle = '#fff3cc';
-      ctx.strokeStyle = '#483b50';
-      ctx.lineWidth = 1.5 * unitY;
-      const points = guide.points;
-      for (let i = 5; i < points.length; i += 5) {
-        ctx.beginPath();
-        ctx.ellipse(...points[i], 2 * unitX, 2 * unitY, 0, 0, 2 * Math.PI);
-        ctx.fill();
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
     const radians = guide.angle * Math.PI / 180;
     const dx = (arena.turn ? -1 : 1) * Math.cos(radians);
     const dy = -Math.sin(radians);
@@ -237,18 +228,19 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   }
   const positions = arena.fighters.map((fighter, i) => {
     const active = i === arena.turn && arena.outcome === null;
-    const x = active && guide ? guide.x : fighter.x;
+    const x = active ? projectile?.muzzleX ?? guide?.x ?? fighter.x : fighter.x;
     const y = impact?.fighters[i].y ?? arena.terrain[Math.round(x / 4)];
     return {active, x, y, hp: impact?.fighters[i].hp ?? fighter.hp};
   });
-  if (impact) drawImpact(ctx, {point: arena.last.impact, elapsed: impact.elapsed, unitX, unitY, profile: impact.profile});
+  if (impact) drawImpact(ctx, {point: arena.last.impact, elapsed: impact.elapsed, unitX, unitY,
+    profile: impact.profile, special: arena.last.special});
   const [left, right] = positions;
   const labelsClose = Math.abs(left.x - right.x) < 150 * spriteX && Math.abs(left.y - right.y) < 30 * spriteY;
   arena.fighters.forEach((fighter, i) => {
     const {active, x, y} = positions[i];
     ctx.save();
     ctx.transform(spriteX, 0, 0, spriteY, x * (1 - spriteX), y * (1 - spriteY));
-    drawCharacter(ctx, {...fighter, x}, y, {seat: i, angle: active ? Number($('angle').value) : 45, active});
+    drawCharacter(ctx, {...fighter, x}, y, {seat: i, angle: active ? (projectile?.angle ?? Number($('angle').value)) : 45, active});
     ctx.restore();
   });
   arena.fighters.forEach((fighter, i) => {
@@ -261,7 +253,15 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
     drawFighterBadge(ctx, {x, y: y - lift, name, life: hp, active, seat: i, bounds});
     ctx.restore();
   });
-  if (projectile) drawProjectile(ctx, projectile.profile, projectile.point, projectile.tail, unitX, unitY);
+  if (projectile) {
+    const actor = positions[arena.turn];
+    if (projectile.elapsed >= 0) {
+      drawProjectile(ctx, projectile.profile, projectile.point, projectile.tail, unitX, unitY,
+        projectile.special, projectile.elapsed);
+    }
+    drawPowerEffect(ctx, {special: projectile.special, x: actor.x,
+      y: actor.y, elapsed: Math.max(0, projectile.elapsed), unitX, unitY});
+  }
   if (impact && arena.last.damage > 0) {
     const victimSeat = 1 - arena.last.seat;
     const victim = positions[victimSeat];
@@ -279,6 +279,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
       drawDamage(ctx, {x: labelX, y: badgeTop + 34 * unitY, amount: arena.last.damage, elapsed: impact.elapsed, unitX, unitY});
     }
   }
+  return {width, height, view, unitX, unitY};
 }
 
 function renderGame(arena, previous) {
@@ -377,20 +378,39 @@ function renderGame(arena, previous) {
   mark.hidden = !prevPower;
   if (prevPower) mark.style.left = prevPower + '%';
   const lastActor = arena.last ? (arena.last.seat === seat ? 'Seu disparo' : `O disparo de ${playerName(arena.last.seat)}`) : '';
-  text('shot-status', arena.last ? shotFeedback(arena, arena.last, lastActor) : 'Ajuste sua mira e dispare.');
+  const lastSpecial = specialProfile(arena.last?.special);
+  const feedback = arena.last ? shotFeedback(arena, arena.last, lastActor) : 'Ajuste sua mira e dispare.';
+  text('shot-status', lastSpecial ? lastSpecial.label + ' · ' + feedback : feedback);
 
   lastShot = shotKey;
   const weaponId = newShot ? arena.fighters[arena.last.seat]?.weapon : null;
-  if (newShot) playWeaponSound(weaponId, animateShot || !arena.last.impact ? 'launch' : 'impact');
+  if (newShot && !animateShot) playWeaponSound(weaponId, arena.last.impact ? 'impact' : 'launch', arena.last.special);
   if (animateShot) {
+    const visibleAim = aimFrame;
+    aimFrame = null;
+    previewCanvas.hidden = true;
     cancelAnimationFrame(flight);
     const profile = weaponProfile(weaponId);
-    let impactPlayed = false;
+    let launchPlayed = false, impactPlayed = false;
     const path = arena.last.points, start = performance.now();
+    const seat = arena.last.seat;
+    const toX = arena.fighters[seat].x;
+    const fromX = seat === visibleAim?.seat ? visibleAim.x : previous.fighters[seat].x;
+    const moveDuration = fromX === toX ? 0 : 145;
     const travel = flightDuration(path);
     const duration = travel + (arena.last.impact ? impactDuration : 0);
     const animate = now => {
-      const elapsed = Math.max(0, now - start);
+      const elapsed = Math.max(0, now - start) - moveDuration;
+      if (elapsed < 0) {
+        const muzzleX = Math.round(fromX + (toX - fromX) * (1 + elapsed / moveDuration));
+        drawArena(previous, {muzzleX, angle: arena.last.angle, elapsed, special: arena.last.special});
+        flight = requestAnimationFrame(animate);
+        return;
+      }
+      if (!launchPlayed) {
+        launchPlayed = true;
+        playWeaponSound(weaponId, 'launch', arena.last.special);
+      }
       if (!impactPlayed && elapsed >= travel && arena.last.impact) {
         impactPlayed = true;
         playWeaponSound(weaponId, 'impact');
@@ -409,7 +429,8 @@ function renderGame(arena, previous) {
         const point = path[Math.floor(index)];
         const next = path[Math.ceil(index)];
         const dot = point.map((coordinate, i) => coordinate + (next[i] - coordinate) * (index % 1));
-        drawArena(previous, {point: dot, tail: path[Math.max(0, Math.floor(index) - 1)], profile});
+        drawArena(previous, {point: dot, tail: path[Math.max(0, Math.floor(index) - 1)],
+          profile, special: arena.last.special, muzzleX: toX, angle: arena.last.angle, elapsed});
       }
       flight = requestAnimationFrame(animate);
     };
@@ -458,6 +479,34 @@ function visibleArena(box) {
   return arenaViewport(hudRatio, {x: viewportOffset.x, y: viewportOffset.y - (map === 'ilhas' ? 40 : 0)});
 }
 
+function paintShotPreview(points) {
+  previewCanvas.hidden = !aimFrame || !points || points.length < 6;
+  if (previewCanvas.hidden) return;
+  const {width, height, view, unitX, unitY} = aimFrame;
+  if (previewCanvas.width !== width) previewCanvas.width = width;
+  if (previewCanvas.height !== height) previewCanvas.height = height;
+  previewCtx.resetTransform();
+  previewCtx.clearRect(0, 0, width, height);
+  previewCtx.setTransform(width / WIDTH * arenaScale, 0, 0, height / HEIGHT * arenaScale,
+    -view.x * width / WIDTH * arenaScale, -view.y * height / HEIGHT * arenaScale);
+  previewCtx.fillStyle = '#fff3cc';
+  previewCtx.strokeStyle = '#483b50';
+  previewCtx.lineWidth = 1.5 * unitY;
+  previewCtx.beginPath();
+  for (let i = 5; i < points.length; i += 5) {
+    const [x, y] = points[i];
+    previewCtx.moveTo(x + 2 * unitX, y);
+    previewCtx.ellipse(x, y, 2 * unitX, 2 * unitY, 0, 0, 2 * Math.PI);
+  }
+  previewCtx.fill();
+  previewCtx.stroke();
+}
+
+function hasShotPreview(arena) {
+  return arena?.practiceAssist && !$('fire').disabled && aimSeat === arena.turn &&
+    ($('shot-form').hasAttribute('data-charging') || adjBox.checked);
+}
+
 function paintAim(arena) {
   const previous = previousShots[aimSeat];
   const canAim = !$('fire').disabled && aimSeat === arena.turn;
@@ -466,9 +515,10 @@ function paintAim(arena) {
   const guide = position && {
     x: position.x, y: position.y, angle: options.angle,
     length: practice || local?.difficulty === 'easy' ? 100 : 52,
-    points: arena.practiceAssist && ($('shot-form').hasAttribute('data-charging') || adjBox.checked) ? position.points : null,
   };
-  drawArena(arena, null, guide, previous?.landing ?? previous?.impact);
+  aimFrame = drawArena(arena, null, guide, previous?.landing ?? previous?.impact);
+  if (aimFrame && guide) Object.assign(aimFrame, {seat: arena.turn, x: guide.x});
+  paintShotPreview(hasShotPreview(arena) ? position?.points : null);
 }
 
 function showPower(power) {
@@ -794,10 +844,15 @@ $('retry').onclick = () => { if (state) table?.reconnect(); else if (attempt) op
 for (const button of document.querySelectorAll('.back-menu')) button.onclick = exit;
 for (const button of document.querySelectorAll('.how-to')) button.onclick = () => $('help-dialog').showModal();
 $('close-help').onclick = () => $('help-dialog').close();
-for (const id of sliders) $(id).oninput = () => {
+$('angle').oninput = () => {
   const {angle, power} = shotOptions();
   rememberedAim[aimSeat] = {angle, power: adjBox.checked ? power : (rememberedAim[aimSeat] || defaults).power};
   showAim();
+};
+$('power').oninput = () => {
+  const options = shotOptions();
+  rememberedAim[aimSeat] = {angle: options.angle, power: options.power};
+  refreshPowerPreview(options.power);
 };
 $('skill').oninput = () => showAim();
 $('move-left').onclick = () => { movement -= 6; showAim(); };
@@ -808,13 +863,17 @@ const cancelCharge = wireBattleControls({
   canPlay: () => activeScreen === 'game' && !$('shot-form').inert && !$('fire').disabled && $('fire').getClientRects().length > 0 &&
     !$('exit-dialog').open && !$('result-dialog').open && !$('help-dialog').open,
   isAdjustable: () => Boolean($('adjustable-power')?.checked),
-  refresh: power => {
-    showPower(power);
-    const arena = practice || local?.arena || state?.arena;
-    if (arena?.practiceAssist && !flight) paintAim(arena);
-  }
+  refresh: refreshPowerPreview
 });
 const adjBox = $('adjustable-power');
+function refreshPowerPreview(power) {
+  showPower(power);
+  const arena = practice || local?.arena || state?.arena;
+  if (flight) return;
+  const points = aimFrame && hasShotPreview(arena)
+    ? aim(arena, {...shotOptions(), power: Math.max(10, power)}).points : null;
+  paintShotPreview(points);
+}
 function syncPowerMode() {
   cancelCharge();
   $('shot-form').toggleAttribute('data-adjustable', adjBox.checked);
@@ -918,7 +977,9 @@ loadLandscape(map => {
 
 const CARD_ICONS = {
   brisa: '🌬️', duna: '🏜️', casca: '🐢', salto: '🦊',
-  calmaria: '🍃', escavacao: '⛏️', casulo: '🛡️', impulso: '⚡'
+};
+const POWER_CARD_ICONS = {
+  brisa: '💨', duna: '⛏️', casca: '🛡️', salto: '↗',
 };
 const CARD_NOTES = {
   brisa: 'Menos vento, cratera um pouco menor.',
@@ -946,15 +1007,31 @@ function initSetupCards(selectId, containerId, items) {
     btn.dataset.value = key;
     btn.setAttribute('aria-pressed', String(select.value === key));
     const desc = item.detail || CARD_NOTES[key] || '';
-    btn.innerHTML = `<span class="setup-card-head"><span aria-hidden="true">${CARD_ICONS[key] || '🎯'}</span><span>${item.name}</span></span><span class="setup-card-desc">${desc}</span>`;
-    if (selectId === 'setup-kit' || selectId === 'setup-weapon') {
-      const portrait = document.createElement('img');
-      portrait.className = 'setup-card-portrait';
-      portrait.alt = '';
-      portrait.src = selectId === 'setup-kit' ? new URL('./art/' + key + '.png', import.meta.url) : weaponArtUrl(key);
-      btn.classList.add('setup-character-card');
-      btn.prepend(portrait);
-    }
+    const isPower = selectId === 'setup-power';
+    const isWeapon = selectId === 'setup-weapon';
+    const icon = isPower ? POWER_CARD_ICONS[key] : isWeapon ? item.icon : CARD_ICONS[key];
+    const art = document.createElement('span');
+    art.className = 'setup-card-art';
+    art.setAttribute('aria-hidden', 'true');
+    art.textContent = icon || '🎯';
+
+    const portrait = document.createElement('img');
+    portrait.className = 'setup-card-portrait';
+    portrait.alt = '';
+    portrait.decoding = 'async';
+    portrait.hidden = true;
+    portrait.addEventListener('load', () => art.replaceChildren(portrait), {once: true});
+    portrait.addEventListener('load', () => { portrait.hidden = false; }, {once: true});
+    const sprite = (isPower ? 'power-' : '') + key;
+    portrait.src = isWeapon ? weaponArtUrl(key) : new URL('./art/' + sprite + '.png', import.meta.url);
+
+    const name = document.createElement('span');
+    name.className = 'setup-card-head';
+    name.textContent = item.name;
+    const detail = document.createElement('span');
+    detail.className = 'setup-card-desc';
+    detail.textContent = desc;
+    btn.append(art, name, detail);
     btn.onclick = () => {
       select.value = key;
       select.dispatchEvent(new Event('change', {bubbles: true}));
@@ -984,9 +1061,7 @@ for (const [key, item] of Object.entries(WEAPONS)) {
   $('opponent-weapon').appendChild(opt.cloneNode(true));
   $('practice-weapon').appendChild(opt.cloneNode(true));
 }
-initSetupCards('setup-weapon', 'setup-weapon-cards', Object.fromEntries(
-  Object.entries(WEAPONS).map(([k, v]) => [k, {name: `${v.icon} ${v.name}`, detail: v.detail}])
-));
+initSetupCards('setup-weapon', 'setup-weapon-cards', WEAPONS);
 
 const specialBoxes = ['skill', 'item-duplo', 'item-reparo', 'use-pow'];
 for (const id of specialBoxes) {

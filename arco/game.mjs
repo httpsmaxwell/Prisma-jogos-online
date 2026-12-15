@@ -252,7 +252,8 @@ export function fire(arena, shot, nextWind = wind()) {
   const landing = [clamp(endX, 0, WIDTH), clamp(endY, 0, HEIGHT)];
   const outSide = !impact ? (endX <= 0 ? 'left' : endX >= WIDTH ? 'right' : null) : null;
   next.last = {points, impact, damage, seat: arena.turn, angle, power, wind: effectiveWind,
-    turnWind: arena.wind, feedback, landing, outSide};
+    turnWind: arena.wind, feedback, landing, outSide,
+    special: skill ? powerOf(actor) : pow ? 'pow' : item};
   next.lastBySeat = {...(arena.lastBySeat ?? {}), [arena.turn]: next.last};
   if (!rival.hp) next.outcome = arena.turn;
   else if (next.shot >= 30) {

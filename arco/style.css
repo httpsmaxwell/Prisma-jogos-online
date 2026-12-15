@@ -80,6 +80,13 @@ main.playing {
   object-fit: fill;
 }
 #arena[data-dragging] { cursor: grabbing }
+#shot-preview {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
 .arena-readout {
   position: absolute;
   inset: calc(var(--arena-top) + 6px) calc(var(--arena-right) + 50px) auto max(.55rem, env(safe-area-inset-left));
@@ -361,52 +368,57 @@ main.playing {
   margin-bottom: 12px;
 }
 .setup-card {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
+  display: grid;
+  grid-template-columns: 2.75rem minmax(0, 1fr);
+  column-gap: .6rem;
+  row-gap: .2rem;
+  justify-content: normal;
+  align-content: center;
   padding: 10px 12px;
   min-height: 74px;
-  border: 2px solid var(--border, #d8d1c5);
+  border: 2px solid var(--line);
   border-radius: 12px;
-  background: var(--surface, #fff);
-  color: var(--ink, #17202a);
+  background: var(--card);
+  color: var(--fg);
   text-align: left;
   cursor: pointer;
 }
 .setup-card[aria-pressed="true"] {
-  border-color: var(--accent, #2563eb);
-  background: #eff6ff;
+  border-color: var(--p1);
+  background: color-mix(in srgb, var(--p1) 9%, var(--card));
 }
 .setup-card:focus-visible {
-  outline: 3px solid var(--accent, #2563eb);
+  outline: 3px solid var(--p1);
   outline-offset: 2px;
 }
 .setup-card-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
   font-weight: 700;
   font-size: 0.95rem;
 }
 .setup-card-desc {
-  font-size: 0.78rem;
-  opacity: 0.85;
-  line-height: 1.25;
+  font-size: 0.875rem;
+  font-weight: 400;
+  color: var(--muted);
+  line-height: 1.3;
 }
-.setup-character-card {
+.setup-card-art {
+  grid-row: 1 / 3;
+  align-self: center;
+  height: 2.75rem;
   display: grid;
-  grid-template-columns: 2.2rem minmax(0, 1fr);
-  column-gap: .5rem;
-  align-items: center;
+  place-items: center;
+  border-radius: .6rem;
+  background: var(--bg);
+  font-size: 1.35rem;
 }
 .setup-card-portrait {
-  grid-row: 1 / 3;
   width: 100%;
-  height: 3.4rem;
+  height: 100%;
   object-fit: contain;
 }
-.setup-character-card .setup-card-head > [aria-hidden] { display: none }
+@media (max-width: 420px) {
+  #setup-weapon-cards, #setup-power-cards { grid-template-columns: minmax(0, 1fr) }
+}
 @media (prefers-reduced-motion: reduce) {
   .setup-card { transition: none; }
 }

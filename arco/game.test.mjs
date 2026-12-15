@@ -12,12 +12,14 @@ test('guarda o vento do último disparo por jogador e registra o efeito da Calma
   assert.equal(normal.last.wind, -3);
   assert.equal(normal.last.turnWind, -3);
   assert.deepEqual(normal.lastBySeat[0], normal.last);
+  assert.equal(normal.last.special, null);
 
   const calm = fire(arena, {...shot, skill: true}, 4);
   const neutral = fire({...arena, wind: 0}, shot, 4);
   assert.deepEqual(calm.last.points, neutral.last.points);
   assert.equal(calm.last.wind, 0);
   assert.equal(calm.last.turnWind, -3);
+  assert.equal(calm.last.special, 'brisa');
   const reply = fire(JSON.parse(JSON.stringify(calm)), shot, -1);
   assert.equal(reply.last.wind, 4);
   assert.equal(reply.lastBySeat[0].wind, 0);
@@ -60,8 +62,10 @@ test('cada habilidade altera só a sua mecânica e tem uso único', () => {
   const excavation = fire(terrain, {...hit, skill: true}, 0);
   assert.ok(excavation.last.damage < normal.last.damage);
   assert.ok(excavation.terrain.reduce((a, b) => a + b) > normal.terrain.reduce((a, b) => a + b));
+  assert.equal(excavation.last.special, 'duna');
   const defense = fire(newArena(['casca', 'brisa'], 0, 0), {...shot, skill: true}, 0);
   assert.equal(defense.fighters[0].shield, 15);
+  assert.equal(defense.last.special, 'casca');
   const counter = findHit(defense);
   const unshielded = structuredClone(defense);
   unshielded.fighters[0].shield = 0;
@@ -72,6 +76,7 @@ test('cada habilidade altera só a sua mecânica e tem uso único', () => {
   const moved = fire(movement, {...shot, move: 36, skill: true}, 0);
   assert.equal(moved.fighters[0].x - movement.fighters[0].x, 36);
   assert.equal(moved.fighters[0].used, true);
+  assert.equal(moved.last.special, 'salto');
   moved.turn = 0;
   assert.throws(() => fire(moved, {...shot, skill: true}, 0), /ajustes/);
 });
@@ -95,9 +100,25 @@ test('convite exige dois jogadores, valida o turno e restaura o duelo', () => {
   const second = first === 'a' ? 'b' : 'a';
   assert.equal(send(second, 'fire', {...shot, round: match.matchId}).ok, false);
   assert.equal(send(first, 'fire', {...shot, round: 'atrasada'}).ok, false);
-  assert.equal(send(first, 'fire', {...shot, round: match.matchId}).ok, true);
-  assert.deepEqual(factory.restore(room.checkpoint()).view('b').arena, room.view('b').arena);
+  assert.equal(send(first, 'fire', {...shot, skill: true, round: match.matchId}).ok, true);
+  const saved = JSON.parse(JSON.stringify(room.checkpoint()));
+  const restored = factory.restore(saved);
+  const last = restored.view('b').arena.last;
+  assert.deepEqual(restored.view('b').arena, room.view('b').arena);
+  assert.equal(last.special, match.arena.fighters[match.arena.turn].power);
+  assert.equal(restored.view('b').arena.lastBySeat[match.arena.turn].special, last.special);
   assert.equal(room.view('a').arena.shot, 1);
+
+  const legacy = structuredClone(saved);
+  delete legacy.data.arena.last.special;
+  delete legacy.data.arena.lastBySeat[match.arena.turn].special;
+  const oldRoom = factory.restore(legacy);
+  const secondView = oldRoom.view(second);
+  assert.equal(secondView.arena.last.special, undefined);
+  assert.equal(oldRoom.dispatch(second, {
+    ...shot, type: 'fire', round: secondView.matchId, revision: secondView.revision,
+  }, 0).ok, true);
+  assert.equal(oldRoom.view(first).arena.last.special, null);
 });
 
 test('a revanche restaura vida, terreno e habilidades e alterna quem começa', () => {
@@ -245,6 +266,10 @@ test('itens especiais só podem ser usados quando liberados', () => {
   const next = fire(arena, shotWithRepair, 0);
   assert.equal(next.fighters[0].hp, 85);
   assert.equal(next.fighters[0].items.reparo, true);
+  assert.equal(next.last.special, 'reparo');
+  assert.equal(fire(arena, {...shot, item: 'duplo'}, 0).last.special, 'duplo');
+  arena.fighters[0].pow = 60;
+  assert.equal(fire(arena, {...shot, pow: true}, 0).last.special, 'pow');
   next.turn = 0;
   assert.throws(() => fire(next, shotWithRepair, 0), /ainda não está disponível/);
 });

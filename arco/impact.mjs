@@ -1,3 +1,5 @@
+import {specialProfile} from './arsenal.mjs';
+
 export const impactDuration = 720;
 
 const progressAt = (elapsed, duration) => Math.max(0, Math.min(1, elapsed / duration));
@@ -20,7 +22,45 @@ export function impactFrame(arena, previous, elapsed) {
   };
 }
 
-export function drawImpact(ctx, {point, elapsed, unitX = 1, unitY = 1, profile}) {
+export function drawPowerEffect(ctx, {special, x, y, elapsed, unitX, unitY}) {
+  const effect = specialProfile(special);
+  if (!effect || elapsed >= 440) return;
+  const spread = 1 + elapsed / 25;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(unitX, unitY);
+  ctx.globalAlpha = .85 * (1 - elapsed / 440);
+  ctx.strokeStyle = effect.color;
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  if (special === 'casca') {
+    const radius = 17 + spread / 4;
+    ctx.moveTo(-radius, -20);
+    ctx.quadraticCurveTo(0, -36, radius, -20);
+    ctx.quadraticCurveTo(radius, -4, 0, 5);
+    ctx.quadraticCurveTo(-radius, -4, -radius, -20);
+  } else if (special === 'duna') {
+    for (const side of [-1, 1]) {
+      ctx.moveTo(side * spread, 0); ctx.lineTo(side * (spread + 11), 8);
+      ctx.lineTo(side * (spread + 17), 4);
+    }
+  } else if (special === 'reparo') {
+    ctx.moveTo(-7, -spread); ctx.lineTo(7, -spread);
+    ctx.moveTo(0, -spread - 7); ctx.lineTo(0, -spread + 7);
+  } else {
+    const vertical = special === 'salto' ? spread : 6;
+    const rings = special === 'pow' ? 2 : 1;
+    for (let i = 0; i < rings; i++) {
+      const radius = 12 + spread + i * 9;
+      ctx.moveTo(radius, -vertical);
+      ctx.ellipse(0, -vertical, radius, 5 + i * 3, 0, 0, Math.PI * 2);
+    }
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+export function drawImpact(ctx, {point, elapsed, unitX = 1, unitY = 1, profile, special}) {
   if (!point || elapsed < 0 || elapsed >= 380) return;
   const flash = progressAt(elapsed, 150);
   const dust = progressAt(elapsed, 380);
@@ -45,7 +85,7 @@ export function drawImpact(ctx, {point, elapsed, unitX = 1, unitY = 1, profile})
   ctx.fillStyle = profile.color;
   ctx.strokeStyle = profile.light;
   ctx.lineWidth = 2;
-  if (profile.shape === 'cup' || profile.shape === 'prism') {
+  if (profile.shape === 'cup' || profile.shape === 'prism' || profile.shape === 'fruit') {
     const spread = lerp(8, 39, dust);
     ctx.beginPath();
     ctx.ellipse(0, 0, spread, spread * .42, 0, 0, 2 * Math.PI);
@@ -58,15 +98,33 @@ export function drawImpact(ctx, {point, elapsed, unitX = 1, unitY = 1, profile})
     const radius = lerp(2.4, 4.8, dust);
     ctx.beginPath();
     if (profile.shape === 'block') ctx.rect(x - radius, y - radius, radius * 2, radius * 2);
-    else if (profile.shape === 'bolt' || profile.shape === 'cross') {
+    else if (profile.shape === 'prism') {
+      ctx.fillStyle = [profile.color, '#ffce63', '#ed736f', '#80e2bd', profile.light, '#8bcafb'][i];
+      ctx.moveTo(x, y - radius); ctx.lineTo(x + radius, y);
+      ctx.lineTo(x, y + radius); ctx.lineTo(x - radius, y); ctx.closePath();
+    } else if (profile.shape === 'bolt') {
+      ctx.moveTo(x - radius, y + radius); ctx.lineTo(x, y);
+      ctx.lineTo(x - radius / 2, y - radius / 2); ctx.lineTo(x + radius, y - radius * 2);
+      ctx.stroke();
+      continue;
+    } else if (profile.shape === 'cross') {
       ctx.moveTo(x - radius, y); ctx.lineTo(x + radius, y);
       ctx.moveTo(x, y - radius); ctx.lineTo(x, y + radius);
       ctx.stroke();
       continue;
-    } else ctx.arc(x, y, radius, 0, 2 * Math.PI);
+    } else if (profile.shape === 'cup') {
+      ctx.arc(x, y, radius, 0, 2 * Math.PI); ctx.stroke();
+      continue;
+    } else {
+      ctx.fillStyle = i % 2 ? '#ffad54' : profile.color;
+      ctx.arc(x, y, radius, 0, 2 * Math.PI);
+    }
     ctx.fill();
   }
   ctx.restore();
+  if (special === 'duna' || special === 'pow') {
+    drawPowerEffect(ctx, {special, x: point[0], y: point[1], elapsed, unitX, unitY});
+  }
 }
 
 export function drawDamage(ctx, {x, y, amount, elapsed, unitX = 1, unitY = 1}) {

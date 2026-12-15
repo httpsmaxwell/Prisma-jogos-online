@@ -8,6 +8,59 @@ const profiles = {
 };
 
 export const weaponProfile = id => Object.hasOwn(profiles, id) ? profiles[id] : profiles.tijolo;
+const specials = {
+  brisa: {color: '#b9fbff', label: 'Calmaria', notes: [340, 470]},
+  duna: {color: '#ffa970', label: 'Escavação', notes: [170, 95]},
+  casca: {color: '#aaf7a1', label: 'Casulo', notes: [270, 540]},
+  salto: {color: '#e2adff', label: 'Impulso', notes: [290, 630]},
+  pow: {color: '#ffe080', label: 'POW', notes: [110, 240]},
+  duplo: {color: '#b7ddff', label: 'Tiro Duplo', notes: [350, 350]},
+  reparo: {color: '#a0f4cc', label: 'Reparo', notes: [420, 630]},
+};
+export const specialProfile = id => Object.hasOwn(specials, id) ? specials[id] : null;
+
+const spectrum = ['#ed736f', '#ffce63', '#80e2bd', '#8bcafb', '#e5a7ff'];
+
+function drawTrail(ctx, profile) {
+  ctx.globalAlpha = .76;
+  ctx.strokeStyle = profile.light;
+  ctx.fillStyle = profile.light;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  switch (profile.shape) {
+    case 'block':
+      ctx.rect(-14, -2, 3, 3);
+      ctx.rect(-21, 2, 2, 2);
+      ctx.rect(-26, -3, 2, 2);
+      ctx.fill();
+      break;
+    case 'fruit':
+      ctx.moveTo(-14, -2); ctx.arc(-16, -2, 2, 0, Math.PI * 2);
+      ctx.moveTo(-21, 3); ctx.arc(-22.5, 3, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    case 'cup':
+      ctx.moveTo(-27, -4); ctx.quadraticCurveTo(-19, 3, -12, 0);
+      ctx.stroke();
+      break;
+    case 'prism':
+      spectrum.forEach((color, i) => {
+        const y = (i - 2) * 2;
+        ctx.strokeStyle = color;
+        ctx.beginPath(); ctx.moveTo(-31, y); ctx.quadraticCurveTo(-18, y * 1.6, -5, 0); ctx.stroke();
+      });
+      break;
+    case 'bolt':
+      ctx.moveTo(-30, 2); ctx.lineTo(-21, -3); ctx.lineTo(-18, 2); ctx.lineTo(-7, -2);
+      ctx.stroke();
+      break;
+    case 'cross':
+      ctx.moveTo(-21, -5); ctx.lineTo(-21, 3); ctx.moveTo(-25, -1); ctx.lineTo(-17, -1);
+      ctx.stroke();
+      break;
+  }
+  ctx.globalAlpha = 1;
+}
 const weaponArt = new Map();
 
 export function weaponArtUrl(id) {
@@ -39,7 +92,7 @@ export function flightDuration(points) {
   return Math.max(620, Math.min(2000, 420 + points.length * 16));
 }
 
-export function drawProjectile(ctx, profile, point, tail, unitX, unitY) {
+export function drawProjectile(ctx, profile, point, tail, unitX, unitY, special, elapsed) {
   const [x, y] = point;
   const [tx, ty] = tail;
   ctx.save();
@@ -49,14 +102,16 @@ export function drawProjectile(ctx, profile, point, tail, unitX, unitY) {
   ctx.rotate(angle);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  ctx.globalAlpha = .72;
-  ctx.strokeStyle = profile.light;
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(-20, 0);
-  ctx.lineTo(-6, 0);
-  ctx.stroke();
-  ctx.globalAlpha = 1;
+  drawTrail(ctx, profile);
+  const effect = specialProfile(special);
+  if (effect) {
+    ctx.strokeStyle = effect.color;
+    ctx.lineWidth = special === 'pow' ? 3 : 1.5;
+    ctx.beginPath();
+    ctx.ellipse(-3, 0, 12, 8, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  if (profile.shape === 'block') ctx.rotate(elapsed / 110);
   ctx.fillStyle = profile.color;
   ctx.strokeStyle = '#24303b';
   ctx.lineWidth = 1.25;
@@ -90,5 +145,9 @@ export function drawProjectile(ctx, profile, point, tail, unitX, unitY) {
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
+  if (profile.shape === 'block' || profile.shape === 'prism') {
+    ctx.strokeStyle = profile.light;
+    ctx.beginPath(); ctx.moveTo(-4, 0); ctx.lineTo(4, 0); ctx.stroke();
+  }
   ctx.restore();
 }

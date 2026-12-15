@@ -558,7 +558,8 @@ function fire(arena, shot, nextWind = wind()) {
     turnWind: arena.wind,
     feedback,
     landing,
-    outSide
+    outSide,
+    special: skill ? powerOf(actor) : pow ? "pow" : item
   };
   next.lastBySeat = { ...arena.lastBySeat ?? {}, [arena.turn]: next.last };
   if (!rival.hp) next.outcome = arena.turn;
