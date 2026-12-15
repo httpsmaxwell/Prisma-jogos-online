@@ -688,31 +688,75 @@ main.playing {
 }
 
 .arena-specials {
+  position: relative;
   grid-column: 3;
   grid-row: 2;
   display: flex;
   flex-wrap: wrap;
-  gap: .28rem;
+  gap: .32rem;
+}
+.arena-special-hint {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 6px);
+  margin: 0;
+  padding: .34rem .58rem;
+  max-width: min(320px, 86vw);
+  border-radius: .5rem;
+  border: 1px solid var(--arena-line);
+  background: #101e1ae8;
+  color: var(--arena-ink);
+  font-size: .75rem;
+  line-height: 1.3;
+  pointer-events: none;
+  z-index: 6;
+  box-shadow: 0 4px 12px #0000004d;
 }
 .arena-slot {
   position: relative;
   display: grid;
   place-content: center;
   justify-items: center;
-  min-width: 44px;
-  padding-inline: .25rem;
-  height: 44px;
+  min-width: 46px;
+  min-height: 44px;
+  padding: .15rem .3rem;
   border-radius: .55rem;
-  border: 1px solid var(--arena-line);
+  border: 1.5px solid var(--arena-line);
   background: #162722b8;
   color: var(--arena-ink);
   font-size: .875rem;
   cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 .arena-slot small { font-size: .68rem; line-height: 1.15 }
-.arena-slot:has(:checked) { color: var(--arena-gold); border-color: var(--arena-gold); background: #343b22e8 }
+.arena-slot:not(#pow-slot)[data-badge]::before {
+  content: attr(data-badge);
+  position: absolute;
+  top: -5px;
+  right: -4px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #101e1af0;
+  border: 1px solid currentColor;
+  font-size: .58rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.arena-slot[data-state="selected"],
+.arena-slot:has(:checked) {
+  color: var(--arena-gold);
+  border-color: var(--arena-gold);
+  border-width: 2px;
+  background: #343b22e8;
+  box-shadow: 0 0 0 1px #ffd37455;
+}
 .arena-slot:has(:focus-visible) { outline: 2px solid var(--arena-gold); outline-offset: 2px }
 .arena-slot:has(:disabled) { color: var(--arena-muted); background: #162722d9; cursor: default }
+.arena-slot[data-state="locked"] { border-style: dashed; opacity: .82 }
+.arena-slot[data-state="used"] { border-style: dotted; opacity: .58 }
+.arena-slot[data-state="used"] small { text-decoration: line-through }
 .arena-slot:has(:disabled) > span[aria-hidden] { opacity: .7 }
 .arena-manual-slot { font-size: 1.25rem }
 #pow-slot::before, #pow-slot::after {

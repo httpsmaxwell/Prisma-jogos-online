@@ -394,7 +394,11 @@ function renderLobby() {
 }
 
 function shotOptions() {
-  const item = $('item-duplo')?.checked ? 'duplo' : $('item-reparo')?.checked ? 'reparo' : null;
+  const item = $('item-duplo')?.checked ? 'duplo'
+    : $('item-reparo')?.checked ? 'reparo'
+    : $('item-salto-vento')?.checked ? 'saltoVento'
+    : $('item-tiro-forte')?.checked ? 'tiroForte'
+    : null;
   const pow = Boolean($('use-pow')?.checked);
   return {angle: Number($('angle').value), power: Number($('power').value),
     move: movement, skill: $('skill').checked && !$('skill').disabled, item, pow};
@@ -689,6 +693,17 @@ function renderGame(arena, previous) {
     $('wind-previous').setAttribute('aria-label', 'Vento anterior, ' + windDescription(previousWind) + breeze);
     $('wind-previous').title = 'Vento anterior, ' + windDescription(previousWind) + breeze;
   }
+  const setSlotState = (slotId, {checked, used, locked, lockedBadge}) => {
+    const slot = $(slotId);
+    if (!slot) return;
+    const state = checked ? 'selected' : used ? 'used' : locked ? 'locked' : !canFire ? 'waiting' : 'available';
+    slot.dataset.state = state;
+    if (slotId === 'pow-slot') return;
+    if (checked) slot.dataset.badge = '✓';
+    else if (used) slot.dataset.badge = 'Usado';
+    else if (locked && lockedBadge) slot.dataset.badge = lockedBadge;
+    else delete slot.dataset.badge;
+  };
   const power = POWERS[own.power || own.kit];
   text('skill-name', power.name);
   text('skill-icon', POWER_CARD_ICONS[own.power || own.kit] || '✦');
@@ -696,23 +711,44 @@ function renderGame(arena, previous) {
   text('skill-detail', own.used ? 'Poder usado neste duelo.' : power.detail);
   $('skill').disabled = !canFire || own.used;
   if (own.used) $('skill').checked = false;
+  setSlotState('skill-slot', {checked: $('skill').checked, used: own.used, locked: false});
   const turns = (own.turns || 0) + 1;
-  const duploEl = $('item-duplo'), reparoEl = $('item-reparo'), powEl = $('use-pow');
+  const duploEl = $('item-duplo'), reparoEl = $('item-reparo'), saltoVentoEl = $('item-salto-vento'), tiroForteEl = $('item-tiro-forte'), powEl = $('use-pow');
   if (duploEl) {
-    duploEl.disabled = !canFire || turns < 3 || Boolean(own.items?.duplo);
+    const used = Boolean(own.items?.duplo), locked = !used && turns < 3;
+    duploEl.disabled = !canFire || locked || used;
     if (duploEl.disabled) duploEl.checked = false;
-    text('item-duplo-note', own.items?.duplo ? 'Já usado.' : 'A partir do turno 3. Dois tiros em sequência, com dano menor por impacto.');
+    setSlotState('duplo-slot', {checked: duploEl.checked, used, locked, lockedBadge: 'T3'});
+    text('item-duplo-note', used ? 'Já usado.' : 'A partir do turno 3. Dois tiros em sequência, com dano menor por impacto.');
   }
   if (reparoEl) {
-    reparoEl.disabled = !canFire || turns < 5 || Boolean(own.items?.reparo);
+    const used = Boolean(own.items?.reparo), locked = !used && turns < 5;
+    reparoEl.disabled = !canFire || locked || used;
     if (reparoEl.disabled) reparoEl.checked = false;
-    text('item-reparo-note', own.items?.reparo ? 'Usado.' : 'A partir do turno 5. Recupera 15 de vida ao disparar.');
+    setSlotState('reparo-slot', {checked: reparoEl.checked, used, locked, lockedBadge: 'T5'});
+    text('item-reparo-note', used ? 'Usado.' : 'A partir do turno 5. Recupera 15 de vida ao disparar.');
+  }
+  if (saltoVentoEl) {
+    const used = Boolean(own.items?.saltoVento);
+    saltoVentoEl.disabled = !canFire || used;
+    if (saltoVentoEl.disabled) saltoVentoEl.checked = false;
+    setSlotState('salto-vento-slot', {checked: saltoVentoEl.checked, used, locked: false});
+    text('item-salto-vento-note', used ? 'Já usado.' : 'Lança um marcador para se reposicionar sem causar dano.');
+  }
+  if (tiroForteEl) {
+    const used = Boolean(own.items?.tiroForte);
+    tiroForteEl.disabled = !canFire || used;
+    if (tiroForteEl.disabled) tiroForteEl.checked = false;
+    setSlotState('tiro-forte-slot', {checked: tiroForteEl.checked, used, locked: false});
+    text('item-tiro-forte-note', used ? 'Já usado.' : '+20% de dano no próximo disparo confirmado, sem mudar a trajetória.');
   }
   if (powEl) {
     const displayArena = airborneArena || arena;
     const powVal = displayArena.fighters[seat].pow || 0;
-    powEl.disabled = !canFire || powVal < 60;
+    const locked = powVal < 60;
+    powEl.disabled = !canFire || locked;
     if (powEl.disabled) powEl.checked = false;
+    setSlotState('pow-slot', {checked: powEl.checked, used: false, locked});
     showPow(powVal);
     syncPowReadiness(displayArena, match, seat);
   }
@@ -1798,7 +1834,61 @@ for (const [key, item] of Object.entries(WEAPONS)) {
 }
 initSetupChoices();
 
-const specialBoxes = ['skill', 'item-duplo', 'item-reparo', 'use-pow'];
+const specialBoxes = ['skill', 'item-duplo', 'item-reparo', 'item-salto-vento', 'item-tiro-forte', 'use-pow'];
+const specialSlotMap = {
+  'skill-slot': () => {
+    const name = $('skill-name')?.textContent || 'Poder';
+    const detail = $('skill-detail')?.textContent || '';
+    const checked = $('skill')?.checked;
+    return `${name}: ${detail}${checked ? ' Toque/clique de novo para desmarcar.' : ''}`;
+  },
+  'duplo-slot': () => `Tiro Duplo: ${$('item-duplo-note')?.textContent || ''}${$('item-duplo')?.checked ? ' Toque/clique de novo para desmarcar.' : ''}`,
+  'reparo-slot': () => `Reparo +15: ${$('item-reparo-note')?.textContent || ''}${$('item-reparo')?.checked ? ' Toque/clique de novo para desmarcar.' : ''}`,
+  'salto-vento-slot': () => `Salto de Vento: ${$('item-salto-vento-note')?.textContent || ''}${$('item-salto-vento')?.checked ? ' Toque/clique de novo para desmarcar.' : ''}`,
+  'tiro-forte-slot': () => `Tiro Forte: ${$('item-tiro-forte-note')?.textContent || ''}${$('item-tiro-forte')?.checked ? ' Toque/clique de novo para desmarcar.' : ''}`,
+  'pow-slot': () => `${$('pow-label')?.textContent || 'Tiro POW'}. Ao disparar, causa +50% de dano.${$('use-pow')?.checked ? ' Toque/clique de novo para desmarcar.' : ''}`,
+  'manual-slot': () => 'Força manual: ajuste a barra de força antes de disparar. Toque/clique de novo para voltar à carga.',
+};
+let specialHintTimer = null;
+function showSpecialHint(slotId, autoHide = false) {
+  const hint = $('special-hint');
+  const buildText = specialSlotMap[slotId];
+  if (!hint || !buildText) return;
+  clearTimeout(specialHintTimer);
+  hint.textContent = buildText();
+  hint.hidden = false;
+  if (autoHide) specialHintTimer = setTimeout(() => { hint.hidden = true; }, 3200);
+}
+function hideSpecialHint() {
+  clearTimeout(specialHintTimer);
+  const hint = $('special-hint');
+  if (hint) hint.hidden = true;
+}
+function syncSpecialSelectionVisuals() {
+  for (const id of specialBoxes) {
+    const input = $(id);
+    const slot = input?.closest('.arena-slot');
+    if (!input || !slot) continue;
+    if (input.checked) {
+      slot.dataset.state = 'selected';
+      if (slot.id !== 'pow-slot') slot.dataset.badge = '✓';
+    } else if (slot.dataset.state === 'selected') {
+      slot.dataset.state = input.disabled ? 'waiting' : 'available';
+      if (slot.id !== 'pow-slot') delete slot.dataset.badge;
+    }
+  }
+}
+for (const slotId of Object.keys(specialSlotMap)) {
+  const slot = $(slotId);
+  if (!slot) continue;
+  slot.addEventListener('mouseenter', () => showSpecialHint(slotId, false));
+  slot.addEventListener('mouseleave', hideSpecialHint);
+  slot.addEventListener('focusin', () => showSpecialHint(slotId, false));
+  slot.addEventListener('focusout', hideSpecialHint);
+  slot.addEventListener('pointerdown', event => {
+    if (event.pointerType === 'touch') showSpecialHint(slotId, true);
+  });
+}
 for (const id of specialBoxes) {
   $(id)?.addEventListener('change', () => {
     if ($(id).checked) {
@@ -1806,6 +1896,9 @@ for (const id of specialBoxes) {
         if (other !== id && $(other)) $(other).checked = false;
       }
     }
+    syncSpecialSelectionVisuals();
+    const slot = $(id).closest('.arena-slot');
+    if (slot) showSpecialHint(slot.id, true);
     showAim();
   });
 }

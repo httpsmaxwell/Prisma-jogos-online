@@ -175,7 +175,7 @@ export function newArena(kits, first = 0, breeze = wind(), powers = kits, mapId 
     fighters: kits.map((kit, i) => ({
       kit, power: validPower(powers[i]) ? powers[i] : kit,
       weapon: Object.hasOwn(WEAPONS, weapons[i]) ? weapons[i] : 'tijolo',
-      heals: 0, pow: 0, turns: 0, items: {duplo: false, aviao: false, reparo: false},
+      heals: 0, pow: 0, turns: 0, items: {duplo: false, aviao: false, reparo: false, saltoVento: false, tiroForte: false},
       x: i ? 550 : 90, hp: 100, shield: 0, used: false,
       stats: {shots: 0, hits: 0, damageDealt: 0},
     })),
@@ -251,7 +251,7 @@ export function fire(arena, shot, nextWind = wind()) {
     || !Number.isInteger(move) || Math.abs(move) > moveLimit(powerOf(shooter), skill, shooter.kit)
     || typeof skill !== 'boolean' || skill && shooter.used) throw Error('Confira os ajustes do disparo.');
   if ((skill ? 1 : 0) + (item ? 1 : 0) + (pow ? 1 : 0) > 1) throw Error('Apenas um especial por turno.');
-  const minItemTurn = {duplo: 3, reparo: 5};
+  const minItemTurn = {duplo: 3, reparo: 5, saltoVento: 1, tiroForte: 1};
   if (item !== null && (!Object.hasOwn(minItemTurn, item) || shooter.items?.[item]
     || (shooter.turns || 0) + 1 < minItemTurn[item])) throw Error('Este item ainda não está disponível.');
   if (pow && (shooter.pow || 0) < 60) throw Error('POW ainda não está pronto.');
@@ -265,6 +265,26 @@ export function fire(arena, shot, nextWind = wind()) {
   if (item === 'reparo') actor.hp = Math.min(100, actor.hp + 15);
   if (pow) actor.pow = 0;
   const trajectory = aim(arena, shot);
+  if (item === 'saltoVento') {
+    const {points, impact, wind: effectiveWind, x: startX} = trajectory;
+    const valid = Boolean(impact)
+      && impact[0] >= 12 && impact[0] <= WIDTH - 12 && impact[1] < HEIGHT - 20
+      && Math.hypot(impact[0] - rival.x, impact[1] - groundAt(next.terrain, rival.x) + 12) >= 14
+      && Math.abs(impact[0] - rival.x) >= 24;
+    actor.x = valid ? Math.round(impact[0]) : startX;
+    const [endX, endY] = impact ?? points.at(-1);
+    const summary = {
+      points, impact, damage: 0, seat: next.turn, angle, power, wind: effectiveWind,
+      turnWind: next.wind, feedback: valid ? 'teleport' : 'teleport_invalid',
+      landing: [clamp(endX, 0, WIDTH), clamp(endY, 0, HEIGHT)],
+      outSide: !impact ? (endX <= 0 ? 'left' : endX >= WIDTH ? 'right' : null) : null,
+      special: 'saltoVento',
+      teleport: {from: startX, to: actor.x, moved: valid},
+    };
+    next.last = summary;
+    next.lastBySeat = {...(arena.lastBySeat ?? {}), [arena.turn]: summary};
+    return finishTurn(next, nextWind);
+  }
   if (skill) {
     actor.used = true;
     if (powerOf(actor) === 'casca') actor.shield = 15;
@@ -310,6 +330,7 @@ function applyProjectile(next, shot, {x, points, impact, wind: effectiveWind}) {
     const damageScale = weapon.damageScale
       * (actor.kit === 'duna' ? 0.92 : 1)
       * (item === 'duplo' ? .65 : 1)
+      * (item === 'tiroForte' ? 1.2 : 1)
       * (pow ? 1.5 : 1)
       * (pulse ? .78 : 1);
     const craterScale = weapon.craterScale

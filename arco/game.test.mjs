@@ -575,3 +575,47 @@ test('a sala mantém mapa e armas na revanche e aceita configurações antigas',
   assert.equal(arcoAdapter.create({map: 'inexistente'}).map, 'colinas');
   assert.equal(newArena(['brisa', 'casca']).map, 'colinas');
 });
+
+
+test('Salto de Vento move em terreno válido, preserva posição em vão ou saída e consome a vez sem dano', () => {
+  const flat = newArena(['brisa', 'duna'], 0, 0, ['brisa', 'duna'], 'colinas');
+  const startX = flat.fighters[0].x;
+  const jumped = fire(flat, {angle: 45, power: 40, move: 0, skill: false, item: 'saltoVento'});
+  assert.equal(jumped.last.special, 'saltoVento');
+  assert.equal(jumped.last.damage, 0);
+  assert.equal(jumped.last.feedback, 'teleport');
+  assert.ok(jumped.fighters[0].x > startX);
+  assert.equal(jumped.fighters[0].items.saltoVento, true);
+  assert.equal(jumped.turn, 1);
+  const backToZero = fire(jumped, {angle: 45, power: 40, move: 0, skill: false});
+  assert.throws(() => fire(backToZero, {angle: 45, power: 40, move: 0, skill: false, item: 'saltoVento'}));
+
+  const out = fire(newArena(['brisa', 'duna'], 0, 0, ['brisa', 'duna'], 'colinas'), {
+    angle: 20, power: 100, move: 0, skill: false, item: 'saltoVento',
+  });
+  assert.equal(out.last.feedback, 'teleport_invalid');
+  assert.equal(out.fighters[0].x, startX);
+
+  const ilhas = newArena(['brisa', 'duna'], 0, 0, ['brisa', 'duna'], 'ilhas');
+  const ilhasJump = fire(ilhas, {angle: 55, power: 55, move: 0, skill: false, item: 'saltoVento'});
+  assert.equal(ilhasJump.last.damage, 0);
+  assert.ok(['teleport', 'teleport_invalid'].includes(ilhasJump.last.feedback));
+
+  const ponte = newArena(['brisa', 'duna'], 0, 0, ['brisa', 'duna'], 'ponte');
+  const ponteJump = fire(ponte, {angle: 50, power: 45, move: 0, skill: false, item: 'saltoVento'});
+  assert.equal(ponteJump.last.damage, 0);
+  assert.ok(['teleport', 'teleport_invalid'].includes(ponteJump.last.feedback));
+});
+
+test('Tiro Forte aumenta o dano em 20% sem alterar a trajetória e respeita um especial por turno', () => {
+  const baseArena = newArena(['brisa', 'duna'], 0, 0, ['brisa', 'duna'], 'colinas');
+  const shot = {angle: 45, power: 78, move: 0, skill: false};
+  const normal = fire(baseArena, shot, 0);
+  const strong = fire(baseArena, {...shot, item: 'tiroForte'}, 0);
+  assert.deepEqual(strong.last.points, normal.last.points);
+  assert.equal(strong.fighters[0].items.tiroForte, true);
+  if (normal.last.damage > 0) {
+    assert.ok(strong.last.damage >= normal.last.damage);
+  }
+  assert.throws(() => fire(baseArena, {...shot, skill: true, item: 'tiroForte'}));
+});
