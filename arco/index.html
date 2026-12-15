@@ -32,6 +32,13 @@
       <button id="practice" class="mc" type="button"><span class="mc-txt"><strong>Treino</strong><span class="d">Experimente a mira e os personagens</span></span><span class="chev" aria-hidden="true">›</span></button>
     </div>
     <button id="join-menu" class="lk" type="button">Entrar com código</button>
+    <details class="audio-options">
+      <summary>Configurar áudio</summary>
+      <div class="audio-levels">
+        <label class="audio-level" for="effects-volume"><span>Efeitos</span><input id="effects-volume" type="range" min="0" max="100" step="1" value="75"><output id="effects-volume-value" for="effects-volume">75%</output></label>
+        <label class="audio-level" for="music-volume"><span>Música</span><input id="music-volume" type="range" min="0" max="100" step="1" value="20"><output id="music-volume-value" for="music-volume">20%</output></label>
+      </div>
+    </details>
     <button class="pt-trigger how-to" type="button">ⓘ Tutorial · Como jogar</button>
   </section>
   <section id="setup" class="card prisma-pregame prisma-step" hidden>

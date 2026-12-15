@@ -484,6 +484,36 @@ main.playing {
 
 #quick-play { margin-block: .6rem 1rem }
 
+.audio-options {
+  margin-block: .15rem .4rem;
+  color: var(--muted);
+  font-size: .9rem;
+}
+.audio-options summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  width: fit-content;
+  cursor: pointer;
+  font-weight: 600;
+}
+.audio-options summary:focus-visible { outline: 2px solid var(--p1); outline-offset: 2px; border-radius: 4px }
+.audio-levels { display: grid; gap: .45rem; padding: .65rem .75rem; border: 1px solid var(--line); border-radius: 12px; background: var(--bg) }
+.audio-level {
+  display: grid;
+  grid-template-columns: 5.2rem minmax(0, 1fr) 2.8rem;
+  align-items: center;
+  gap: .6rem;
+  min-height: 36px;
+  color: var(--fg);
+}
+.audio-level input { width: 100%; min-width: 0; accent-color: var(--p1) }
+.audio-level output { color: var(--muted); text-align: end; font-variant-numeric: tabular-nums }
+@media (max-width: 420px) {
+  .audio-levels { gap: .35rem; padding-inline: .6rem }
+  .audio-level { grid-template-columns: 4.3rem minmax(0, 1fr) 2.65rem; gap: .45rem }
+}
+
 @media (max-width: 510px) {
   #shot-form { grid-template-columns: auto auto minmax(0, 1fr) }
   .arena-specials { grid-column: 1 / -1 }

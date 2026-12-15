@@ -47,10 +47,54 @@ let nextTick = 5;
 let localPausedAt, activeCharge, interruptedChargeId;
 let powReadinessMatch = '', powReadiness = [null, null];
 
+function audioPosition(seat = aimSeat, arena = practice || local?.arena || state?.arena) {
+  const x = arena?.fighters?.[seat]?.x;
+  return {x: Number.isFinite(x) ? Math.max(0, Math.min(1, x / WIDTH)) : .5};
+}
+
+function soundShotLanding(arena, previous, weapon, hit, shieldBlocked, healed = 0) {
+  const last = arena.last;
+  if (!last || !previous) return;
+  const impactX = last.impact?.[0] ?? last.landing?.[0] ?? WIDTH / 2;
+  let left = Infinity, right = -Infinity;
+  for (let i = 0; i < arena.terrain.length; i++) {
+    if (arena.terrain[i] <= previous.terrain[i] + 1) continue;
+    const x = i * 4;
+    left = Math.min(left, x);
+    right = Math.max(right, x);
+  }
+  const radius = Number.isFinite(left) ? Math.max(Math.abs(impactX - left), Math.abs(right - impactX)) : 0;
+  let fallen = null;
+  for (let seat = 0; seat < arena.fighters.length; seat++) {
+    const fighter = arena.fighters[seat];
+    const index = Math.max(0, Math.min(arena.terrain.length - 1, Math.round(fighter.x / 4)));
+    const drop = arena.terrain[index] - previous.terrain[index];
+    if (drop > (fallen?.drop ?? 10)) fallen = {drop, x: fighter.x};
+  }
+  const chestCollected = Boolean(previous.chest && !arena.chest);
+  playWeaponSound.landing({
+    weapon,
+    special: last.special,
+    position: {x: Math.max(0, Math.min(1, impactX / WIDTH))},
+    damagePosition: audioPosition(1 - last.seat, arena),
+    fallPosition: fallen ? {x: Math.max(0, Math.min(1, fallen.x / WIDTH))} : undefined,
+    healPosition: audioPosition(last.seat, arena),
+    chestPosition: previous.chest ? {x: Math.max(0, Math.min(1, previous.chest.x / WIDTH))} : undefined,
+    radius,
+    damage: last.damage || 0,
+    absorbedDamage: shieldBlocked ? last.absorbedDamage || 0 : 0,
+    surface: hit?.material,
+    nearMiss: !last.damage && ['short', 'long'].includes(last.feedback),
+    craterFall: Boolean(fallen),
+    healed,
+    chest: chestCollected,
+  });
+}
+
 function startCharge() {
   if (practice) {
     activeCharge = {key: turnKey, chargeId: null};
-    playWeaponSound.chargeStart();
+    playWeaponSound.chargeStart(audioPosition(aimSeat, practice));
     return true;
   }
   const clock = clockFrame();
@@ -60,7 +104,7 @@ function startCharge() {
   if (!local && state.chargeId) return false;
   if (chargeId && !table.send({type: 'charge', round: state.matchId, chargeId})) return false;
   activeCharge = {key: turnKey, chargeId};
-  playWeaponSound.chargeStart();
+  playWeaponSound.chargeStart(audioPosition(aimSeat, state.arena));
   $('pass-turn').disabled = true;
   note('turn-banner');
   return true;
@@ -155,7 +199,7 @@ function updateTurnClock(arena, match, animating) {
   else if (!turnReady) {
     turnReady = true;
     announceTurn(label, !ownTurn);
-    playWeaponSound.event('turn-start');
+    if (ownTurn) playWeaponSound.event('turn-start', {position: audioPosition(arena.turn, arena)});
   }
   const status = animating ? 'Disparo em andamento' :
     paused ? local ? 'Pausa' : !connected ? 'Reconectando…' : 'Aguardando reconexão' :
@@ -688,11 +732,12 @@ function renderGame(arena, previous) {
   const weaponId = newShot ? arena.fighters[arena.last.seat]?.weapon : null;
   const hit = newShot ? terrainHit(previous, arena) : null;
   const shieldBlocked = shieldSpent && (arena.last.absorbedDamage ?? arena.last.damage) > 0;
-  if (newShot && arena.last.special === 'pow') playWeaponSound.event('pow-fired');
   if (newShot && !animateShot) {
     playWeaponSound.flightStop();
-    playWeaponSound(weaponId, arena.last.impact ? 'impact' : 'launch',
-      shieldBlocked ? 'casca' : arena.last.special, hit?.material);
+    playWeaponSound(weaponId, 'launch', arena.last.special, null,
+      {position: audioPosition(arena.last.seat, arena)});
+    soundShotLanding(arena, previous, weaponId, hit, shieldBlocked,
+      Math.max(0, arena.fighters[arena.last.seat].hp - previous.fighters[arena.last.seat].hp));
   }
   if (animateShot) {
     clearTimeout(ambientFrame);
@@ -734,8 +779,9 @@ function renderGame(arena, previous) {
       }
       if (!launchPlayed) {
         launchPlayed = true;
-        playWeaponSound(weaponId, 'launch', arena.last.special);
-        playWeaponSound.flightStart(weaponId, arena.last.special);
+        playWeaponSound(weaponId, 'launch', arena.last.special, null,
+          {position: audioPosition(seat, arena)});
+        playWeaponSound.flightStart(weaponId, arena.last.special, audioPosition(seat, arena));
       }
       if (!impactPlayed && elapsed >= travel) {
         impactPlayed = true;
@@ -746,8 +792,7 @@ function renderGame(arena, previous) {
         showShotReadout(arena, aimSeat, shieldSpent);
         showPow(arena.fighters[aimSeat].pow || 0);
         syncPowReadiness(arena, match, seat);
-        if (showImpact) playWeaponSound(weaponId, arena.last.impact ? 'impact' : 'recovery',
-          shieldBlocked ? 'casca' : healed ? 'reparo' : arena.last.special, hit?.material);
+        soundShotLanding(arena, previous, weaponId, hit, shieldBlocked, healed);
       }
       if (reduced.matches && !impactPlayed) {
         impactPlayed = true;
@@ -756,8 +801,7 @@ function renderGame(arena, previous) {
         showShotReadout(arena, seat, shieldSpent);
         showPow(arena.fighters[seat].pow || 0);
         syncPowReadiness(arena, match, seat);
-        if (showImpact) playWeaponSound(weaponId, arena.last.impact ? 'impact' : 'recovery',
-          shieldBlocked ? 'casca' : healed ? 'reparo' : arena.last.special, hit?.material);
+        soundShotLanding(arena, previous, weaponId, hit, shieldBlocked, healed);
       }
       if (elapsed >= duration || reduced.matches) {
         playWeaponSound.flightStop();
@@ -776,6 +820,8 @@ function renderGame(arena, previous) {
         const point = path[Math.floor(index)];
         const next = path[Math.ceil(index)];
         const dot = point.map((coordinate, i) => coordinate + (next[i] - coordinate) * (index % 1));
+        playWeaponSound.flightProgress(Math.hypot(next[0] - point[0], next[1] - point[1]),
+          1 - dot[1] / HEIGHT, {x: dot[0] / WIDTH});
         drawArena(previous, {point: dot, tail: path[Math.max(0, Math.floor(index) - 1)],
           profile, path, index, special: arena.last.special, muzzleX: toX, angle: arena.last.angle, elapsed, compact});
       }
@@ -1427,6 +1473,7 @@ $('close-help').onclick = () => $('help-dialog').close();
 $('angle').oninput = () => {
   const {angle, power} = shotOptions();
   rememberedAim[aimSeat] = {angle, power: adjBox.checked ? power : (rememberedAim[aimSeat] || defaults).power};
+  playWeaponSound.playAngleTick(angle, audioPosition(aimSeat));
   showAim();
 };
 $('power').oninput = () => {
@@ -1440,7 +1487,7 @@ function stepBy(delta) {
   movement += delta;
   showAim();
   if (!Number.isFinite(x) || x === layer.x || layer.node.hidden) return;
-  playWeaponSound.event('movement');
+  playWeaponSound.event('movement', {position: audioPosition(aimSeat)});
   if (reduced.matches) return;
   layer.step = {start: performance.now(), direction: Math.sign(delta),
     dx: (x - layer.x) / layer.size, dy: Math.max(-9, Math.min(9, (y - layer.y) / layer.size))};
