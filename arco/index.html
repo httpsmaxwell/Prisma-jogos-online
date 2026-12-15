@@ -104,6 +104,19 @@
     </div>
     <div class="arena-actions">
       <form id="shot-form">
+        <div id="practice-kit-wrap" hidden>
+          <label class="fld" for="practice-map">Mapa</label><select id="practice-map"></select>
+          <label class="fld" for="practice-kit">Personagem</label><select id="practice-kit"></select>
+          <label class="fld" for="practice-power">Poder</label><select id="practice-power"></select>
+          <button id="reset" class="sec" type="button" hidden>Reiniciar treino</button>
+        </div>
+        <div class="arena-specials" role="group" aria-label="Poder, itens e força manual">
+          <label class="arena-slot" id="skill-slot"><input id="skill" class="arena-visually-hidden" type="checkbox" aria-labelledby="skill-name" aria-describedby="skill-detail"><span id="skill-icon" aria-hidden="true">✦</span><span id="skill-name" class="arena-visually-hidden"></span><span id="skill-detail" class="arena-visually-hidden"></span></label>
+          <label class="arena-slot" title="Tiro Duplo"><input id="item-duplo" class="arena-visually-hidden" type="checkbox" aria-label="Tiro Duplo" aria-describedby="item-duplo-note"><span aria-hidden="true">×2</span><small id="item-duplo-note" class="arena-visually-hidden">turno 3</small></label>
+          <label class="arena-slot" title="Reparo +15"><input id="item-reparo" class="arena-visually-hidden" type="checkbox" aria-label="Reparo +15" aria-describedby="item-reparo-note"><span aria-hidden="true">+15</span><small id="item-reparo-note" class="arena-visually-hidden">turno 5</small></label>
+          <label class="arena-slot" id="pow-slot"><input id="use-pow" class="arena-visually-hidden" type="checkbox" aria-labelledby="pow-label"><span aria-hidden="true">POW</span><span id="pow-label" class="arena-visually-hidden">Tiro POW (0/60)</span></label>
+          <label class="arena-slot arena-manual-slot" title="Ajustar força manualmente"><input id="adjustable-power" class="arena-visually-hidden" type="checkbox" aria-label="Ajustar força manualmente"><span aria-hidden="true">≡</span></label>
+        </div>
         <div class="arena-movement">
           <span>Mover <output id="move-value" aria-live="polite">0</output></span>
           <div>
@@ -129,24 +142,6 @@
           </div>
           <div class="arena-power-ruler" aria-hidden="true"><span>0</span><span>10</span><span>20</span><span>30</span><span>40</span><span>50</span><span>60</span><span>70</span><span>80</span><span>90</span><span>100</span></div>
         </div>
-        <details id="arena-options">
-          <summary>Opções</summary>
-          <div class="arena-options-panel">
-            <label class="arena-assist"><input id="adjustable-power" type="checkbox"> Ajustar força manualmente</label>
-            <div class="arena-specials" role="group" aria-label="Poder, itens e POW">
-              <label class="arena-skill"><input id="skill" type="checkbox" aria-describedby="skill-detail"><strong id="skill-name"></strong><span id="skill-detail" class="arena-visually-hidden"></span></label>
-              <label class="arena-item"><input id="item-duplo" type="checkbox"><span>Tiro Duplo</span><small id="item-duplo-note">turno 3</small></label>
-              <label class="arena-item"><input id="item-reparo" type="checkbox"><span>Reparo +15</span><small id="item-reparo-note">turno 5</small></label>
-              <label class="arena-pow"><input id="use-pow" type="checkbox"><span id="pow-label">🔥 Tiro POW (0/60)</span></label>
-            </div>
-            <div id="practice-kit-wrap" hidden>
-              <label class="fld" for="practice-map">Mapa</label><select id="practice-map"></select>
-              <label class="fld" for="practice-kit">Personagem</label><select id="practice-kit"></select>
-              <label class="fld" for="practice-power">Poder</label><select id="practice-power"></select>
-              <button id="reset" class="sec" type="button" hidden>Reiniciar treino</button>
-            </div>
-          </div>
-        </details>
         <div class="arena-fire">
           <p id="fire-help">Segure para carregar</p>
           <button id="fire" type="submit" aria-describedby="fire-help">Disparar</button>

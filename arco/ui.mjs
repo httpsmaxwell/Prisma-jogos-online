@@ -25,7 +25,6 @@ let viewportOffset = {x: 0, y: 0}, mapDrag;
 
 function show(screen) {
   if (screen !== 'game' && activeScreen === 'game') {
-    $('arena-options').open = false;
     mapDrag = null;
     canvas.removeAttribute('data-dragging');
     cancelCharge();
@@ -248,6 +247,8 @@ function renderGame(arena, previous) {
   canvas.setAttribute('aria-label', 'Arena. ' + $('left-fighter').textContent + '. ' + $('right-fighter').textContent);
   const power = POWERS[own.power || own.kit];
   text('skill-name', power.name);
+  text('skill-icon', ({brisa: '≈', duna: '⛏', casca: '⬟', salto: '↗'})[own.power || own.kit] || '✦');
+  $('skill-slot').title = power.name;
   text('skill-detail', own.used ? 'Poder usado neste duelo.' : power.detail);
   $('skill').disabled = !canFire || own.used;
   if (own.used) $('skill').checked = false;
@@ -268,6 +269,7 @@ function renderGame(arena, previous) {
     powEl.disabled = !canFire || powVal < 60;
     if (powEl.disabled) powEl.checked = false;
     text('pow-label', `🔥 Tiro POW (${powVal}/60)`);
+    $('pow-slot').title = $('pow-label').textContent;
   }
   for (const id of [...sliders, 'fire', 'angle-down', 'angle-up']) $(id).disabled = !canFire;
   const match = practice ? 'practice' : local?.id || state.matchId;
@@ -706,7 +708,6 @@ $('shot-form').onsubmit = event => {
   event.preventDefault();
   if ($('fire').disabled || $('shot-form').inert) return;
   const shot = shotOptions();
-  $('arena-options').open = false;
   shot.power = Math.max(10, shot.power);
   rememberedAim[aimSeat] = {angle: shot.angle, power: shot.power};
   if (local) {
