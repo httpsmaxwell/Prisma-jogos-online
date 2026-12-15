@@ -983,6 +983,17 @@ main.playing {
   .arena-slot { width: clamp(44px, 13vw, 60px) }
   #shot-modifiers { --tile: 56px }
 }
+#mobile-powers-toggle, #mobile-powers-close { display: none }
+#mobile-powers-panel { display: contents }
+#selected-power-marker {
+  position: absolute;
+  z-index: 2;
+  transform: translate(-50%, -100%);
+  border: 1px solid #eed297;
+  border-radius: .55rem;
+  background: #142822ef;
+  pointer-events: none;
+}
 .modifier-key, .modifier-state, .arena-slot > .power-icon { display: none }
 .power-icon {
   position: relative;
@@ -1010,12 +1021,12 @@ main.playing {
 }
 
 @media (min-width: 900px) and (min-height: 440px) and (hover: hover) and (pointer: fine) {
-  .arena-specials > .arena-slot:not(#shot-modifiers-toggle) {
+  #mobile-powers-panel > .arena-slot:not(#shot-modifiers-toggle, #mobile-powers-close) {
     width: 48px;
     min-height: 48px;
   }
   .arena-slot > .power-icon { display: grid }
-  .arena-specials > .arena-slot > :is(span:not(.power-icon):not(.arena-visually-hidden), small:not(.arena-visually-hidden)),
+  #mobile-powers-panel > .arena-slot > :is(span:not(.power-icon):not(.arena-visually-hidden), small:not(.arena-visually-hidden)),
   #shot-modifiers .modifier-icon {
     position: absolute;
     width: 1px;
@@ -1024,11 +1035,11 @@ main.playing {
     clip-path: inset(50%);
   }
   .arena-slot[data-badge]::before { z-index: 1 }
-  .arena-specials > .arena-slot:not(#pow-slot)[data-state="locked"]::before {
+  #mobile-powers-panel > .arena-slot:not(#pow-slot)[data-state="locked"]::before {
     content: "◷";
     transform: none;
   }
-  .arena-specials > .arena-slot:not(#pow-slot)[data-state="used"]::before { content: "×" }
+  #mobile-powers-panel > .arena-slot:not(#pow-slot)[data-state="used"]::before { content: "×" }
   .arena-slot:has(:disabled) > .power-icon { opacity: .68 }
   #skill-slot { border-bottom-color: #84c9f4 }
   :is(#reparo-slot, #salto-vento-slot) { border-bottom-color: #a0d5b3 }
@@ -1084,4 +1095,48 @@ main.playing {
   #shot-form:has(#shot-modifiers:not([hidden])) .arena-special-hint[data-modifier] {
     inset-inline-end: calc(max(.6rem, env(safe-area-inset-right)) + 126px);
   }
+}
+
+@media (hover: none) and (pointer: coarse) {
+  #mobile-powers-toggle:not([hidden]), #mobile-powers-close { display: grid }
+  #mobile-powers-toggle > .power-icon { display: grid }
+  #mobile-powers-toggle[aria-expanded="true"] { border-color: var(--arena-gold) }
+  #mobile-powers-panel:not([data-open]) { display: none }
+  #mobile-powers-panel[data-open] {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .3rem;
+    align-items: center;
+    position: absolute;
+    bottom: calc(100% + .35rem);
+    inset-inline-start: 0;
+    width: max-content;
+    max-width: min(82vw, 29rem);
+    padding: .45rem;
+    border: 1px solid var(--arena-line);
+    border-radius: .65rem;
+    background: #142822f2;
+    pointer-events: auto;
+    z-index: 3;
+  }
+  #mobile-powers-close { width: 44px; order: 1 }
+  #mobile-powers-panel #shot-modifiers:not([hidden]) { display: contents }
+  #mobile-powers-panel .arena-slot {
+    width: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+  }
+  #mobile-powers-panel .arena-slot > .power-icon { display: grid }
+  #mobile-powers-panel .arena-slot > :is(span:not(.power-icon):not(.arena-visually-hidden), small:not(.arena-visually-hidden)) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  #mobile-powers-panel .arena-slot[data-state="locked"]:not(#pow-slot)::before { content: "◷"; transform: none }
+  #mobile-powers-panel .arena-slot[data-state="used"]:not(#pow-slot)::before { content: "×" }
+  #mobile-powers-panel .arena-slot:has(:disabled) > .power-icon { opacity: .62 }
+  #shot-form .arena-special-hint { display: none }
 }
