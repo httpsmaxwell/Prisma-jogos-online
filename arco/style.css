@@ -260,3 +260,30 @@ main.playing { max-width: 74rem }
   width: fit-content;
   pointer-events: none;
 }
+
+.arena-specials {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.arena-item, .arena-pow {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border, #d8d1c5);
+  background: var(--surface, #fff);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.arena-pow {
+  border-color: #ea580c;
+  background: #fff7ed;
+  color: #9a3412;
+}
+.arena-item input:disabled + span, .arena-pow input:disabled + span {
+  opacity: 0.55;
+}

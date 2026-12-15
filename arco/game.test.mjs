@@ -40,15 +40,16 @@ test('cada habilidade altera só a sua mecânica e tem uso único', () => {
   assert.ok(excavation.last.damage < normal.last.damage);
   assert.ok(excavation.terrain.reduce((a, b) => a + b) > normal.terrain.reduce((a, b) => a + b));
   const defense = fire(newArena(['casca', 'brisa'], 0, 0), {...shot, skill: true}, 0);
-  assert.equal(defense.fighters[0].shield, 18);
+  assert.equal(defense.fighters[0].shield, 15);
   const counter = findHit(defense);
   const unshielded = structuredClone(defense);
   unshielded.fighters[0].shield = 0;
-  assert.equal(fire(defense, counter, 0).last.damage, Math.max(0, fire(unshielded, counter, 0).last.damage - 18));
+  const rawDmg = fire(unshielded, counter, 0).last.damage;
+  assert.equal(fire(defense, counter, 0).last.damage, Math.max(0, rawDmg - Math.min(15, Math.round(rawDmg * 0.5))));
   const movement = newArena(['salto', 'brisa'], 0, 0);
-  assert.throws(() => fire(movement, {...shot, move: 54}, 0), /ajustes/);
-  const moved = fire(movement, {...shot, move: 54, skill: true}, 0);
-  assert.equal(moved.fighters[0].x - movement.fighters[0].x, 54);
+  assert.throws(() => fire(movement, {...shot, move: 36}, 0), /ajustes/);
+  const moved = fire(movement, {...shot, move: 36, skill: true}, 0);
+  assert.equal(moved.fighters[0].x - movement.fighters[0].x, 36);
   assert.equal(moved.fighters[0].used, true);
   moved.turn = 0;
   assert.throws(() => fire(moved, {...shot, skill: true}, 0), /ajustes/);
@@ -150,7 +151,7 @@ test('as crateras permanecem no checkpoint e nos disparos seguintes dos dois lad
 
 test('a prévia usa o destino do movimento que o motor aplica', () => {
   const arena = newArena(['salto', 'brisa'], 0, 0);
-  const fields = {...shot, move: 54, skill: true};
+  const fields = {...shot, move: 36, skill: true};
   const preview = aim(arena, fields);
   const result = fire(arena, fields, 0);
   assert.equal(result.fighters[0].x, preview.x);

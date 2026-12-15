@@ -18,7 +18,7 @@ const validPower = id => Object.hasOwn(POWERS, id);
 const powerOf = fighter => fighter.power ?? fighter.kit;
 export const moveLimit = (power, skill, kit) => {
   const base = kit === 'casca' ? 15 : kit === 'salto' ? 21 : 18;
-  return skill && power === 'salto' ? 54 : base;
+  return skill && power === 'salto' ? 36 : base;
 };
 
 export const WEAPONS = {
@@ -79,7 +79,7 @@ export function newArena(kits, first = 0, breeze = wind(), powers = kits, mapId 
     fighters: kits.map((kit, i) => ({
       kit, power: validPower(powers[i]) ? powers[i] : kit,
       weapon: Object.hasOwn(WEAPONS, weapons[i]) ? weapons[i] : 'tijolo',
-      heals: 0,
+      heals: 0, pow: 0, turns: 0, items: {duplo: false, aviao: false, reparo: false},
       x: i ? 550 : 90, hp: 100, shield: 0, used: false,
     })),
   };
@@ -114,33 +114,54 @@ export function aim(arena, {angle, power, move = 0, skill = false}) {
 }
 
 export function fire(arena, shot, nextWind = wind()) {
-  const {angle, power, move, skill} = shot;
+  const {angle, power, move, skill, item = null, pow = false} = shot;
   const shooter = arena.fighters[arena.turn];
   if (arena.outcome !== null) throw Error('O duelo terminou.');
   if (!Number.isInteger(angle) || angle < 8 || angle > 85
     || !Number.isInteger(power) || power < 10 || power > 100
     || !Number.isInteger(move) || Math.abs(move) > moveLimit(powerOf(shooter), skill, shooter.kit)
     || typeof skill !== 'boolean' || skill && shooter.used) throw Error('Confira os ajustes do disparo.');
+  if ((skill ? 1 : 0) + (item ? 1 : 0) + (pow ? 1 : 0) > 1) throw Error('Apenas um especial por turno.');
+  if (pow && (shooter.pow || 0) < 60) throw Error('POW ainda não está pronto.');
 
   const next = structuredClone(arena);
   const actor = next.fighters[arena.turn], rival = next.fighters[1 - arena.turn];
+  actor.turns = (actor.turns || 0) + 1;
+  if (item && actor.items) actor.items[item] = true;
+  if (item === 'reparo') actor.hp = Math.min(100, actor.hp + 15);
+  if (pow) actor.pow = 0;
   const {x, points, impact} = aim(arena, shot);
   actor.x = x;
   if (skill) {
     actor.used = true;
-    if (powerOf(actor) === 'casca') actor.shield = 18;
+    if (powerOf(actor) === 'casca') actor.shield = 15;
   }
 
   let damage = 0;
   if (impact) {
     const [ix, iy] = impact;
     const weapon = WEAPONS[actor.weapon] || WEAPONS.tijolo;
-    const damageScale = weapon.damageScale * (actor.kit === 'duna' ? 0.92 : 1);
-    const craterScale = weapon.craterScale * (actor.kit === 'brisa' || actor.kit === 'salto' ? 0.9 : actor.kit === 'duna' ? 1.1 : 1);
+    const damageScale = weapon.damageScale
+      * (actor.kit === 'duna' ? 0.92 : 1)
+      * (item === 'duplo' ? 1.2 : 1)
+      * (pow ? 1.5 : 1);
+    const craterScale = weapon.craterScale
+      * (actor.kit === 'brisa' || actor.kit === 'salto' ? 0.9 : actor.kit === 'duna' ? 1.1 : 1)
+      * (pow ? 1.2 : 1);
     const distance = Math.hypot(ix - rival.x, iy - groundAt(arena.terrain, rival.x) + 12);
     const cap = Math.round((skill && powerOf(actor) === 'duna' ? 24 : 37) * damageScale);
-    damage = Math.max(0, Math.round(cap * (1 - distance / 60)) - rival.shield);
+    let rawDamage = Math.max(0, Math.round(cap * (1 - distance / 60)));
+    if (skill && powerOf(actor) === 'duna' && rawDamage > 0) rawDamage += 5;
+    if (rival.shield > 0 && rawDamage > 0) {
+      const reduced = Math.min(rival.shield, Math.round(rawDamage * 0.5));
+      rawDamage = Math.max(0, rawDamage - reduced);
+    }
+    damage = rawDamage;
     rival.hp = Math.max(0, rival.hp - damage);
+    if (damage > 0) {
+      if (!pow) actor.pow = Math.min(60, (actor.pow || 0) + damage);
+      rival.pow = Math.min(60, (rival.pow || 0) + damage);
+    }
     if (actor.weapon === 'kitmedico' && damage > 0 && (actor.heals || 0) < 2) {
       actor.hp = Math.min(100, actor.hp + 5);
       actor.heals = (actor.heals || 0) + 1;

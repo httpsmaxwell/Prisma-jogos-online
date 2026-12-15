@@ -106,8 +106,10 @@ function renderLobby() {
 }
 
 function shotOptions() {
+  const item = $('item-duplo')?.checked ? 'duplo' : $('item-reparo')?.checked ? 'reparo' : null;
+  const pow = Boolean($('use-pow')?.checked);
   return {angle: Number($('angle').value), power: Number($('power').value),
-    move: movement, skill: $('skill').checked && !$('skill').disabled};
+    move: movement, skill: $('skill').checked && !$('skill').disabled, item, pow};
 }
 
 function playerName(seat) {
@@ -216,6 +218,24 @@ function renderGame(arena, previous) {
   text('skill-detail', own.used ? 'Poder usado neste duelo.' : power.detail);
   $('skill').disabled = !canFire || own.used;
   if (own.used) $('skill').checked = false;
+  const turns = (own.turns || 0) + 1;
+  const duploEl = $('item-duplo'), reparoEl = $('item-reparo'), powEl = $('use-pow');
+  if (duploEl) {
+    duploEl.disabled = !canFire || turns < 3 || Boolean(own.items?.duplo);
+    if (duploEl.disabled) duploEl.checked = false;
+    text('item-duplo-note', own.items?.duplo ? 'usado' : 'turno 3');
+  }
+  if (reparoEl) {
+    reparoEl.disabled = !canFire || turns < 5 || Boolean(own.items?.reparo);
+    if (reparoEl.disabled) reparoEl.checked = false;
+    text('item-reparo-note', own.items?.reparo ? 'usado' : 'turno 5');
+  }
+  if (powEl) {
+    const powVal = own.pow || 0;
+    powEl.disabled = !canFire || powVal < 60;
+    if (powEl.disabled) powEl.checked = false;
+    text('pow-label', `🔥 Tiro POW (${powVal}/60)`);
+  }
   for (const id of [...sliders, 'fire', 'angle-down', 'angle-up']) $(id).disabled = !canFire;
   const match = practice ? 'practice' : local?.id || state.matchId;
   if (aimMatch !== match) {
@@ -704,3 +724,15 @@ for (const [key, item] of Object.entries(WEAPONS)) {
 initSetupCards('setup-weapon', 'setup-weapon-cards', Object.fromEntries(
   Object.entries(WEAPONS).map(([k, v]) => [k, {name: `${v.icon} ${v.name}`, detail: v.detail}])
 ));
+
+const specialBoxes = ['skill', 'item-duplo', 'item-reparo', 'use-pow'];
+for (const id of specialBoxes) {
+  $(id)?.addEventListener('change', () => {
+    if ($(id).checked) {
+      for (const other of specialBoxes) {
+        if (other !== id && $(other)) $(other).checked = false;
+      }
+    }
+    showAim();
+  });
+}
