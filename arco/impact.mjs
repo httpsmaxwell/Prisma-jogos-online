@@ -75,13 +75,14 @@ export function drawPowerEffect(ctx, {special, x, y, elapsed, unitX, unitY}) {
   ctx.restore();
 }
 
-export function drawImpact(ctx, {point, elapsed, unitX = 1, unitY = 1, profile, special}) {
+export function drawImpact(ctx, {point, elapsed, unitX = 1, unitY = 1, profile, special, damage = 0, ground = profile.color}) {
   if (!point || elapsed < 0 || elapsed >= 380) return;
   const flash = progressAt(elapsed, 150);
   const dust = progressAt(elapsed, 380);
+  const size = 1 + Math.min(.75, damage / 58) + (special === 'pow' ? .22 : 0);
   ctx.save();
   ctx.translate(...point);
-  ctx.scale(unitX, unitY);
+  ctx.scale(unitX * size, unitY * size);
 
   if (flash < 1) {
     // Just one burst fades from the impact point.
@@ -131,6 +132,19 @@ export function drawImpact(ctx, {point, elapsed, unitX = 1, unitY = 1, profile, 
     }
     ctx.fill();
   }
+  ctx.globalAlpha = (1 - dust) * .49;
+  ctx.fillStyle = ground;
+  ctx.beginPath();
+  for (let i = -2; i <= 2; i++) {
+    const x = i * (3 + dust * 15), y = -dust * (20 - Math.abs(i) * 5);
+    ctx.rect(x, y, 3, 3);
+  }
+  ctx.fill();
+  ctx.globalAlpha = (1 - dust) * .23;
+  ctx.fillStyle = '#ded9cd';
+  ctx.beginPath();
+  ctx.ellipse(0, -dust * 20, 8 + dust * 14, 6 + dust * 5, 0, 0, 2 * Math.PI);
+  ctx.fill();
   ctx.restore();
   if (special === 'duna' || special === 'pow') {
     drawPowerEffect(ctx, {special, x: point[0], y: point[1], elapsed, unitX, unitY});
@@ -144,7 +158,7 @@ export function drawDamage(ctx, {x, y, amount, elapsed, unitX = 1, unitY = 1}) {
   ctx.translate(x, y);
   ctx.scale(unitX, unitY);
   ctx.globalAlpha = 1 - progressAt(elapsed - 480, impactDuration - 480);
-  ctx.font = '800 23px system-ui, sans-serif';
+  ctx.font = '800 26px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';

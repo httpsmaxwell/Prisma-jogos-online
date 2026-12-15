@@ -69,6 +69,7 @@ const MAP_THEMES = {
   praia: {skyTop: '#d4f1f9', skyBottom: '#f4fcff', ground: '#dec089', edge: '#a6844c', band: '#edd4a4'},
   caverna: {skyTop: '#262b40', skyBottom: '#3a415c', ground: '#4f556e', edge: '#89a7d6', band: '#64748b'},
 };
+export const groundColor = map => (MAP_THEMES[map] || MAP_THEMES.colinas).ground;
 
 function drawGround(ctx, terrain, theme = MAP_THEMES.colinas) {
   ctx.save();
@@ -284,12 +285,12 @@ export function drawFighterBadge(ctx, {x, y, name, life, active, seat, bounds = 
   ctx.textBaseline = 'middle';
   const health = Math.min(100, Math.max(0, life));
   const [minX, maxX] = bounds;
-  const width = Math.min(maxX - minX, Math.max(60, Math.min(112, ctx.measureText(name).width + 14)));
+  const width = Math.min(maxX - minX, Math.max(28, Math.min(50, ctx.measureText(name).width + 8)));
   const left = Math.min(maxX - width, Math.max(minX, x - width / 2));
-  const top = Math.max(4, y - 82);
+  const top = Math.max(4, y - 76);
   ctx.fillStyle = '#25332d';
   ctx.beginPath();
-  ctx.roundRect(left, top, width, 27, 7);
+  ctx.roundRect(left, top, width, 18, 5);
   ctx.fill();
   if (active) {
     ctx.strokeStyle = '#ffe294';
@@ -298,13 +299,13 @@ export function drawFighterBadge(ctx, {x, y, name, life, active, seat, bounds = 
   }
 
   ctx.fillStyle = '#fff3d5';
-  ctx.fillText(name, left + width / 2, top + 8.5, width - 12);
+  ctx.fillText(name, left + width / 2, top + 6.5, width - 8);
 
-  const barLeft = left + 8;
-  const barWidth = width - 16;
+  const barLeft = left + 4;
+  const barWidth = width - 8;
   ctx.fillStyle = '#556259';
-  ctx.fillRect(barLeft, top + 18, barWidth, 4);
+  ctx.fillRect(barLeft, top + 13, barWidth, 3);
   ctx.fillStyle = seat ? '#f09b67' : '#8cc8ab';
-  ctx.fillRect(barLeft, top + 18, barWidth * health / 100, 4);
+  ctx.fillRect(barLeft, top + 13, barWidth * health / 100, 3);
   ctx.restore();
 }

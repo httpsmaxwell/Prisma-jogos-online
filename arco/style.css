@@ -80,6 +80,33 @@ main.playing {
   object-fit: fill;
 }
 #arena[data-dragging] { cursor: grabbing }
+.arena-air {
+  position: absolute;
+  inset: 8% -18% auto;
+  height: 27%;
+  pointer-events: none;
+  opacity: .18;
+  background: radial-gradient(ellipse 8% 13% at 28% 46%, #fff6dd, transparent),
+    radial-gradient(ellipse 11% 16% at 72% 68%, #fff6dd, transparent);
+  animation: arena-breeze 36s linear infinite alternate;
+}
+[data-map="praia"] .arena-air, [data-map="conves"] .arena-air {
+  inset-block-start: 29%;
+  opacity: .24;
+  background: repeating-linear-gradient(177deg, transparent 0 13px, #defbff45 14px 15px, transparent 16px 27px);
+}
+[data-map="caverna"] .arena-air {
+  opacity: .13;
+  background: radial-gradient(ellipse 5% 20% at 25% 60%, #8dcfff, transparent),
+    radial-gradient(ellipse 7% 18% at 70% 35%, #a0cfff, transparent);
+}
+@keyframes arena-breeze {
+  from { transform: translateX(-7%) }
+  to { transform: translateX(9%) }
+}
+@media (prefers-reduced-motion: reduce) {
+  .arena-air { animation: none }
+}
 #shot-preview {
   position: absolute;
   inset: 0;
@@ -292,7 +319,7 @@ main.playing {
   min-width: 0;
 }
 .arena-feedback .hint { text-align: start; overflow-wrap: anywhere }
-#shot-status { margin-inline-start: auto; text-align: end }
+#shot-status { margin-inline-start: auto; text-align: end; color: var(--arena-ink); max-width: 100%; overflow-wrap: anywhere }
 .arena-actions .full { margin-top: 0 }
 #help-dialog ul { display: grid; gap: .5rem; padding-inline-start: 1.25rem }
 :focus-visible { outline: 2px solid var(--p1); outline-offset: 2px }

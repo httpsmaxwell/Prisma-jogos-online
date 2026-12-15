@@ -63,7 +63,8 @@ const artists = {
   },
 };
 
-export function drawCharacter(ctx, fighter, y, {seat = 0, angle = 45, active = false} = {}) {
+export function drawCharacter(ctx, fighter, y, {seat = 0, angle = 45, active = false,
+  now = 0, recoil = 0, reaction = 0, dizzy = false, result = 0} = {}) {
   ctx.save();
   ctx.translate(fighter.x, y);
   ctx.lineWidth = 1.5;
@@ -80,6 +81,11 @@ export function drawCharacter(ctx, fighter, y, {seat = 0, angle = 45, active = f
     shape(ctx, cream, [[-4,top],[4,top],[0,top + 5]]);
   }
   ctx.scale(seat ? -1 : 1, 1);
+  const breath = now ? Math.sin(now / 380 + seat) * .018 : 0;
+  const bounce = now && result > 0 ? Math.abs(Math.sin(now / 150)) * 5 : 0;
+  ctx.translate(-recoil * 4, -bounce);
+  ctx.rotate(reaction * -.18 + (result < 0 ? -.22 : 0));
+  ctx.scale(1 + recoil * .06, 1 + breath - reaction * .12 - (result < 0 ? .12 : 0));
   const portrait = portraits.get(fighter.kit);
   if (portrait) {
     const height = fighter.kit === 'casca' ? 46 : 57;
@@ -87,11 +93,22 @@ export function drawCharacter(ctx, fighter, y, {seat = 0, angle = 45, active = f
     ctx.drawImage(portrait, -width * .55, -height, width, height);
   } else (artists[fighter.kit] ?? artists.brisa)(ctx);
 
-  const equipped = drawEquippedWeapon(ctx, fighter.weapon, active ? angle : 12);
+  const equipped = drawEquippedWeapon(ctx, fighter.weapon, active ? angle + recoil * 9 : 12);
   if (active && !equipped) {
     // A semente luminosa mostra para onde o personagem está mirando.
     const radians = angle * Math.PI / 180;
     oval(ctx, 11 + Math.cos(radians) * 8, -15 - Math.sin(radians) * 8, 3.5, 3.5, '#f4c56b');
+  }
+  if (dizzy || result < 0) {
+    ctx.strokeStyle = '#fff1ae';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    for (let i = 0; i < 20; i++) {
+      const t = i * .56, r = i * .28;
+      const sx = 7 + Math.cos(t) * r, sy = -33 + Math.sin(t) * r;
+      if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+    }
+    ctx.stroke();
   }
   ctx.restore();
 }

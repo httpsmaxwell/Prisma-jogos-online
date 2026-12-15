@@ -153,6 +153,7 @@ export function drawProjectile(ctx, profile, point, tail, unitX, unitY, special,
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   drawTrail(ctx, profile);
+  ctx.scale(1.45, 1.45);
   const effect = specialProfile(special);
   if (effect) {
     ctx.strokeStyle = effect.color;
