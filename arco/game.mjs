@@ -264,6 +264,8 @@ export function fire(arena, shot, nextWind = wind()) {
   }
 
   let damage = 0;
+  let absorbedDamage = 0;
+  const hadShield = rival.shield > 0;
   if (impact) {
     const [ix, iy] = impact;
     const weapon = WEAPONS[actor.weapon] || WEAPONS.tijolo;
@@ -282,9 +284,9 @@ export function fire(arena, shot, nextWind = wind()) {
       * (weapon.splashScale ?? 1) * (pulse ? 1.28 : 1);
     let rawDamage = Math.max(0, Math.round(cap * (1 - distance / damageRadius)));
     if (skill && powerOf(actor) === 'duna' && rawDamage > 0) rawDamage += 5;
-    if (rival.shield > 0 && rawDamage > 0) {
-      const reduced = Math.min(rival.shield, Math.round(rawDamage * 0.5));
-      rawDamage = Math.max(0, rawDamage - reduced);
+    if (hadShield && rawDamage > 0) {
+      absorbedDamage = Math.min(rival.shield, Math.round(rawDamage * 0.5));
+      rawDamage -= absorbedDamage;
     }
     damage = rawDamage;
     rival.hp = Math.max(0, rival.hp - damage);
@@ -334,7 +336,8 @@ export function fire(arena, shot, nextWind = wind()) {
   const outSide = !impact ? (endX <= 0 ? 'left' : endX >= WIDTH ? 'right' : null) : null;
   next.last = {points, impact, damage, seat: arena.turn, angle, power, wind: effectiveWind,
     turnWind: arena.wind, feedback, landing, outSide,
-    special: skill ? powerOf(actor) : pow ? 'pow' : item};
+    special: skill ? powerOf(actor) : pow ? 'pow' : item,
+    ...(hadShield ? {absorbedDamage} : {})};
   next.lastBySeat = {...(arena.lastBySeat ?? {}), [arena.turn]: next.last};
   if (!rival.hp) next.outcome = arena.turn;
   else if (next.shot >= 30) {

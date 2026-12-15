@@ -129,6 +129,29 @@ test('cada habilidade altera só a sua mecânica e tem uso único', () => {
   assert.throws(() => fire(moved, {...shot, skill: true}, 0), /ajustes/);
 });
 
+test('Casulo registra a absorção real no Tiro Duplo e zero quando a proteção expira sem dano', () => {
+  const ready = newArena(['casca', 'brisa'], 0, 0);
+  const shielded = fire(ready, {...shot, power: 10, skill: true}, 0);
+  assert.equal(shielded.fighters[0].shield, 15);
+  shielded.fighters[1].turns = 2;
+  const unshielded = structuredClone(shielded);
+  unshielded.fighters[0].shield = 0;
+  const counter = {...findHit(shielded), item: 'duplo'};
+  const raw = fire(unshielded, counter, 0).last.damage;
+  const blocked = fire(shielded, counter, 0);
+  assert.ok(raw > 0);
+  assert.equal(blocked.last.absorbedDamage, Math.min(15, Math.round(raw / 2)));
+  assert.equal(blocked.last.damage + blocked.last.absorbedDamage, raw);
+  assert.equal(blocked.fighters[0].shield, 0);
+  assert.equal(JSON.parse(JSON.stringify(blocked)).lastBySeat[1].absorbedDamage, blocked.last.absorbedDamage);
+
+  const miss = fire(shielded, {...shot, power: 10}, 0);
+  assert.equal(miss.last.damage, 0);
+  assert.equal(miss.last.absorbedDamage, 0);
+  assert.equal(miss.fighters[0].shield, 0);
+  assert.equal(fire(unshielded, counter, 0).last.absorbedDamage, undefined);
+});
+
 test('convite exige dois jogadores, valida o turno e restaura o duelo', () => {
   const factory = persistentEngine(arcoAdapter);
   const room = factory.create({leader: {id: 'a', name: 'Ana'}, now: 0});

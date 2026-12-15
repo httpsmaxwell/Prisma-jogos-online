@@ -5,7 +5,7 @@ import {drawCharacter, loadCharacters} from './characters.mjs';
 import {wireBattleControls} from './controls.mjs';
 import {landscapeFrame, drawFighterBadge, groundColor, loadLandscape} from './scene.mjs';
 import {arenaScale, arenaScaleX, arenaViewport} from './camera.mjs';
-import {impactDuration, impactFrame, drawImpact, drawDamage, drawHitResponse, drawPowerEffect} from './impact.mjs';
+import {impactDuration, impactFrame, drawImpact, drawDamage, drawHitResponse, drawPowerEffect, drawFighterPower} from './impact.mjs';
 import {drawMuzzle, drawProjectile, drawShotWake, flightDuration, loadWeaponArt, specialProfile, weaponArtUrl, weaponProfile} from './arsenal.mjs';
 import {wireArcoAudio} from './audio.mjs';
 
@@ -30,6 +30,15 @@ let fullscreenUnavailable = false, fullscreenPending = false, fullscreenSession 
 let viewportOffset = {x: 0, y: 0}, mapDrag;
 let aimFrame;
 let airborneArena, ambientFrame;
+let shieldFeedbackShot = '';
+
+const powerReadyText = {
+  brisa: 'Calmaria · tiro sem vento',
+  duna: 'Escavação · cratera maior',
+  casca: 'Casulo · protege após o tiro',
+  lumo: 'Pulso · impacto mais amplo',
+  nevoa: 'Contravento · inverte o vento',
+};
 
 function show(screen) {
   if (screen !== 'game' && activeScreen === 'game') {
@@ -182,6 +191,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   const spriteY = characterScale * HEIGHT / box.height;
   const unitX = WIDTH / (box.width * scaleX);
   const unitY = HEIGHT / (box.height * arenaScale);
+  const powerView = {unitX, unitY, compact: touchScreen.matches || box.height < 460, reducedMotion: reduced.matches};
   if (arena.chest) {
     const {x: cx, y: cy, label} = arena.chest;
     ctx.save();
@@ -237,7 +247,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   });
   if (impact) drawImpact(ctx, {point: arena.last.impact, elapsed: impact.elapsed, unitX, unitY,
     profile: impact.profile, special: arena.last.special, damage: arena.last.damage,
-    ground: groundColor(arena.map), compact: touchScreen.matches || box.height < 460});
+    ground: groundColor(arena.map), compact: powerView.compact});
   const [left, right] = positions;
   const labelsClose = Math.abs(left.x - right.x) < 150 * spriteX && Math.abs(left.y - right.y) < 30 * spriteY;
   arena.fighters.forEach((fighter, i) => {
@@ -253,6 +263,16 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
       dizzy: hit && arena.last.damage >= 20 && impact.elapsed < 550,
       result});
     ctx.restore();
+    if (fighter.shield > 0 || (active && projectile?.special === 'casca' && projectile.elapsed >= 0)) {
+      drawFighterPower(ctx, {...powerView, special: 'casca', x, y,
+        bodyHeight: (fighter.kit === 'casca' ? 46 : 57) * characterScale * arenaScale});
+    }
+    if (active && (guide?.impulse || projectile?.special === 'salto' && projectile.elapsed < 150)) {
+      const direction = guide?.direction || projectile?.direction || 0;
+      const moving = direction !== 0 && (guide || projectile.elapsed < 0);
+      drawFighterPower(ctx, {...powerView, special: 'salto', x, y, direction,
+        phase: moving ? 'moving' : 'armed', elapsed: Math.max(0, projectile?.elapsed ?? 0)});
+    }
   });
   arena.fighters.forEach((fighter, i) => {
     const {x, y, active, hp} = positions[i];
@@ -275,14 +295,17 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
       drawProjectile(ctx, projectile.profile, projectile.point, projectile.tail, unitX, unitY,
         projectile.special, projectile.elapsed);
     }
-    drawPowerEffect(ctx, {special: projectile.special, x: actor.x,
-      y: actor.y, elapsed: Math.max(0, projectile.elapsed), unitX, unitY});
+    if (projectile.elapsed >= 0 && projectile.special !== 'casca' && projectile.special !== 'salto') {
+      drawPowerEffect(ctx, {special: projectile.special, x: actor.x,
+        y: actor.y, elapsed: projectile.elapsed, ...powerView});
+    }
   }
   if (impact) {
     const shooter = positions[arena.last.seat];
     const target = positions[1 - arena.last.seat];
     drawHitResponse(ctx, {...shooter, elapsed: impact.elapsed, healed: impact.healed, unitX, unitY});
-    drawHitResponse(ctx, {...target, elapsed: impact.elapsed, shield: impact.shieldSpent, unitX, unitY});
+    drawHitResponse(ctx, {...target, ...powerView, elapsed: impact.elapsed, shield: impact.shieldSpent,
+      bodyHeight: (arena.fighters[1 - arena.last.seat].kit === 'casca' ? 46 : 57) * characterScale * arenaScale});
   }
   if (impact && arena.last.damage > 0) {
     const victimSeat = 1 - arena.last.seat;
@@ -312,6 +335,8 @@ function renderGame(arena, previous) {
   const newShot = aimMatch === match && shotKey !== lastShot &&
     previous?.shot === arena.shot - 1 && arena.last?.points?.length;
   const animateShot = !reduced.matches && newShot;
+  const shieldSpent = newShot && previous.fighters[1 - arena.last.seat].shield > 0;
+  if (newShot) shieldFeedbackShot = shieldSpent ? shotKey : '';
   const animating = Boolean(animateShot || flight);
   const seat = practice ? 0 : local ? (local.computer ? 0 : arena.turn) : state.seat;
   const own = arena.fighters[seat];
@@ -322,7 +347,7 @@ function renderGame(arena, previous) {
   $('practice-kit-wrap').hidden = !practice;
   $('reset').hidden = !practice;
   if (animateShot) airborneArena = previous;
-  showShotReadout(airborneArena || arena, seat);
+  showShotReadout(airborneArena || arena, seat, !airborneArena && shieldFeedbackShot === shotKey);
   text('turn', animating ? 'Disparo em andamento' : arena.outcome !== null ? 'Duelo encerrado' : practice ? 'Treino livre' : local ?
     (local.computer ? arena.turn === 0 ? 'Sua vez' : 'Vez do computador' : 'Vez de ' + local.names[arena.turn]) :
     !connected ? 'Reconectando…' : state.pause?.active || state.players.some(p => !p.online) ?
@@ -393,7 +418,10 @@ function renderGame(arena, previous) {
 
   lastShot = shotKey;
   const weaponId = newShot ? arena.fighters[arena.last.seat]?.weapon : null;
-  if (newShot && !animateShot) playWeaponSound(weaponId, arena.last.impact ? 'impact' : 'launch', arena.last.special);
+  const shieldBlocked = shieldSpent && (arena.last.absorbedDamage ?? arena.last.damage) > 0;
+  if (newShot && !animateShot) {
+    playWeaponSound(weaponId, arena.last.impact ? 'impact' : 'launch', shieldBlocked ? 'casca' : arena.last.special);
+  }
   if (animateShot) {
     const visibleAim = aimFrame;
     aimFrame = null;
@@ -407,16 +435,15 @@ function renderGame(arena, previous) {
     const fromX = seat === visibleAim?.seat ? visibleAim.x : previous.fighters[seat].x;
     const moveDuration = fromX === toX ? 0 : 145;
     const travel = flightDuration(path);
-    const target = 1 - seat;
     const healed = Math.max(0, arena.fighters[seat].hp - previous.fighters[seat].hp);
-    const shieldSpent = previous.fighters[target].shield > arena.fighters[target].shield;
-    const showImpact = Boolean(arena.last.impact || healed || shieldSpent);
+    const showImpact = Boolean(arena.last.impact || healed || shieldBlocked);
     const duration = travel + Math.max(0, (showImpact ? impactDuration : 0) - moveDuration);
     const animate = now => {
       const elapsed = Math.max(0, now - start) - moveDuration;
       if (elapsed < 0) {
         const muzzleX = Math.round(fromX + (toX - fromX) * (1 + elapsed / moveDuration));
-        drawArena(previous, {muzzleX, angle: arena.last.angle, elapsed, special: arena.last.special});
+        drawArena(previous, {muzzleX, angle: arena.last.angle, elapsed, special: arena.last.special,
+          direction: Math.sign(toX - fromX)});
         flight = requestAnimationFrame(animate);
         return;
       }
@@ -427,9 +454,9 @@ function renderGame(arena, previous) {
       if (!impactPlayed && elapsed >= travel) {
         impactPlayed = true;
         airborneArena = null;
-        showShotReadout(arena, aimSeat);
+        showShotReadout(arena, aimSeat, shieldSpent);
         if (showImpact) playWeaponSound(weaponId, arena.last.impact ? 'impact' : 'recovery',
-          shieldSpent ? 'casca' : healed ? 'reparo' : arena.last.special);
+          shieldBlocked ? 'casca' : healed ? 'reparo' : arena.last.special);
       }
       if (elapsed >= duration || reduced.matches) {
         airborneArena = null;
@@ -441,7 +468,7 @@ function renderGame(arena, previous) {
       if (elapsed >= travel) {
         const impactElapsed = elapsed - travel;
         drawArena(arena, null, null, null, {...impactFrame(arena, previous, impactElapsed),
-          elapsed: impactElapsed, profile, healed, shieldSpent});
+          elapsed: impactElapsed, profile, healed, shieldSpent: shieldBlocked});
       } else {
         const index = elapsed / travel * (path.length - 1);
         const point = path[Math.floor(index)];
@@ -460,7 +487,7 @@ function renderGame(arena, previous) {
   if (!practice && !flight) renderResult(arena, seat);
 }
 
-function showShotReadout(arena, seat) {
+function showShotReadout(arena, seat, shieldSpent = false) {
   arena.fighters.forEach((fighter, i) => {
     const wIcon = WEAPONS[fighter.weapon]?.icon || '🧱';
     text(i ? 'right-fighter' : 'left-fighter', `${wIcon} ${playerName(i)} · ${KITS[fighter.kit].name} · ${fighter.hp} de vida`);
@@ -477,7 +504,14 @@ function showShotReadout(arena, seat) {
   const actor = last && (last.seat === seat ? 'Seu disparo' : `O disparo de ${playerName(last.seat)}`);
   const special = specialProfile(last?.special);
   const feedback = shotFeedback(arena, last, actor);
-  text('shot-status', special ? special.label + ' · ' + feedback : feedback);
+  const shieldActive = arena.outcome === null && arena.fighters.some(fighter => fighter.shield > 0);
+  const absorbed = last?.absorbedDamage;
+  const shieldFeedback = absorbed > 0 ? `Casulo absorveu ${absorbed} de dano.` : absorbed === 0
+    ? 'Casulo terminou sem absorver dano.' : shieldSpent
+      ? last.damage > 0 ? 'Casulo reduziu o dano.' : 'Casulo terminou.' : '';
+  const activePower = shieldActive ? 'Casulo ativo até o próximo tiro rival.' : '';
+  const usedPower = activePower && last?.special === 'casca' ? '' : special?.label;
+  text('shot-status', [usedPower, feedback, shieldFeedback, activePower].filter(Boolean).join(' · '));
 }
 
 function scheduleAmbient() {
@@ -567,6 +601,8 @@ function paintAim(arena) {
   const position = canAim ? aim(arena, {...options, power: Math.max(10, options.power)}) : null;
   const guide = position && {
     x: position.x, y: position.y, angle: options.angle,
+    impulse: options.skill && (arena.fighters[arena.turn].power || arena.fighters[arena.turn].kit) === 'salto',
+    direction: Math.sign(position.x - arena.fighters[arena.turn].x),
     length: practice || local?.difficulty === 'easy' ? 100 : 52,
   };
   aimFrame = drawArena(arena, null, guide, previous?.impact);
@@ -587,6 +623,10 @@ function showAim(redraw = true) {
   const range = moveLimit(fighter.power || fighter.kit, $('skill').checked && !$('skill').disabled, fighter.kit);
   movement = Math.max(-range, Math.min(range, movement));
   const options = shotOptions();
+  const power = fighter.power || fighter.kit;
+  const impulse = enabled && options.skill && power === 'salto';
+  note('power-ready', enabled && options.skill ? impulse ? `Impulso · até ${range} m` : powerReadyText[power] : '');
+  $('shot-form').toggleAttribute('data-impulse', impulse);
   text('fire-help', options.item === 'reparo' ? 'Reparo ao disparar'
     : adjBox.checked ? 'Ajuste a força na barra' : 'Segure e solte para disparar');
   text('angle-value', options.angle + '°');
@@ -910,7 +950,6 @@ $('power').oninput = () => {
   rememberedAim[aimSeat] = {angle: options.angle, power: options.power};
   refreshPowerPreview(options.power);
 };
-$('skill').oninput = () => showAim();
 $('move-left').onclick = () => { movement -= 6; showAim(); };
 $('move-right').onclick = () => { movement += 6; showAim(); };
 const cancelCharge = wireBattleControls({

@@ -91,11 +91,6 @@ export function drawCharacter(ctx, fighter, y, {seat = 0, angle = 45, active = f
   ctx.lineJoin = 'round';
   ctx.strokeStyle = ink;
 
-  if (fighter.shield) {
-    ctx.strokeStyle = '#eeb349';
-    oval(ctx, 0, -20, 22, 24, 'rgba(252, 205, 95, .18)');
-    ctx.strokeStyle = ink;
-  }
   if (active) {
     const top = fighter.kit === 'salto' ? -50 : -43;
     shape(ctx, cream, [[-4,top],[4,top],[0,top + 5]]);

@@ -265,41 +265,121 @@ export function impactFrame(arena, previous, elapsed) {
   };
 }
 
-export function drawPowerEffect(ctx, {special, x, y, elapsed, unitX, unitY}) {
-  const effect = specialProfile(special);
-  if (!effect || elapsed >= 440) return;
-  const spread = 1 + elapsed / 25;
+function strokePowerPath(ctx, color, width = 2.4) {
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.lineWidth = width + 2;
+  ctx.strokeStyle = '#252538';
+  ctx.stroke();
+  ctx.lineWidth = width;
+  ctx.strokeStyle = color;
+  ctx.stroke();
+}
+
+export function drawFighterPower(ctx, {special, x, y, unitX = 1, unitY = 1, direction = 1,
+  phase = 'armed', elapsed = 0, bodyHeight = 36, compact = false, reducedMotion = false}) {
+  if (special !== 'casca' && special !== 'salto') return;
+  const isShield = special === 'casca';
+  const blocked = isShield && phase === 'blocked';
+  const progress = progressAt(elapsed, 380);
+  if (blocked && progress === 1) return;
+
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(unitX, unitY);
-  ctx.globalAlpha = .85 * (1 - elapsed / 440);
-  ctx.strokeStyle = effect.color;
-  ctx.lineWidth = 2.5;
   ctx.beginPath();
-  if (special === 'casca') {
-    const radius = 17 + spread / 4;
-    ctx.moveTo(-radius, -20);
-    ctx.quadraticCurveTo(0, -36, radius, -20);
-    ctx.quadraticCurveTo(radius, -4, 0, 5);
-    ctx.quadraticCurveTo(-radius, -4, -radius, -20);
-  } else if (special === 'duna') {
-    for (const side of [-1, 1]) {
-      ctx.moveTo(side * spread, 0); ctx.lineTo(side * (spread + 11), 8);
-      ctx.lineTo(side * (spread + 17), 4);
+  if (isShield) {
+    const height = Math.max(25, bodyHeight);
+    const radius = Math.max(14, height * .53);
+    const separation = blocked ? reducedMotion ? 4 : 3 + 8 * progress : 0;
+    const top = -height - 3;
+    const shoulder = -height * .70;
+    const waist = -height * .32;
+    if (!blocked) {
+      ctx.moveTo(0, top);
+      ctx.lineTo(radius, shoulder);
+      ctx.quadraticCurveTo(radius, waist, 0, 4);
+      ctx.quadraticCurveTo(-radius, waist, -radius, shoulder);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(136, 240, 171, .14)';
+      ctx.fill();
+    } else {
+      ctx.globalAlpha = reducedMotion ? 1 : 1 - progress * .74;
+      for (const side of [-1, 1]) {
+        const edge = side * (radius + separation);
+        ctx.moveTo(side * separation, top);
+        ctx.lineTo(edge, shoulder);
+        ctx.quadraticCurveTo(edge, waist, side * separation, 4);
+        if (!compact) {
+          ctx.moveTo(edge, shoulder); ctx.lineTo(edge + side * 4, shoulder - 4);
+        }
+      }
     }
+  } else {
+    // Show both choices while waiting for input and a trail on the side the fighter left.
+    const moving = phase === 'moving';
+    const sides = moving ? [direction < 0 ? -1 : 1] : [-1, 1];
+    const edge = Math.max(18, bodyHeight * .55);
+    for (const side of sides) {
+      const count = moving && !compact ? 2 : 1;
+      for (let i = 0; i < count; i++) {
+        const from = side * (moving ? -edge - 11 - i * 10 : edge);
+        ctx.moveTo(from, -15); ctx.lineTo(from + side * 6, -10);
+        ctx.lineTo(from, -5);
+      }
+    }
+  }
+  strokePowerPath(ctx, specialProfile(special).color);
+  ctx.restore();
+}
+
+export function drawPowerEffect(ctx, {special, x, y, elapsed, unitX = 1, unitY = 1,
+  phase = 'launch', reducedMotion = false}) {
+  const effect = specialProfile(special);
+  if (!effect || elapsed >= 440) return;
+  if (special === 'casca' || special === 'salto') {
+    drawFighterPower(ctx, {special, x, y, unitX, unitY, reducedMotion});
+    return;
+  }
+  const progress = reducedMotion ? .35 : progressAt(elapsed, 440);
+  const spread = 1 + progress * 18;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(unitX, unitY);
+  ctx.globalAlpha = reducedMotion ? .95 : 1 - progress;
+  ctx.beginPath();
+  if (special === 'duna') {
+    for (const side of [-1, 1]) {
+      const edge = (phase === 'impact' ? 12 : 5) + spread;
+      ctx.moveTo(side * 3, 1); ctx.lineTo(side * (edge - 7), 9);
+      ctx.lineTo(side * edge, 5); ctx.lineTo(side * (edge + 7), 11);
+    }
+  } else if (special === 'brisa') {
+    const edge = 10 + spread;
+    // The wind streaks end at the upright bar.
+    ctx.moveTo(-edge, -25); ctx.lineTo(5, -25);
+    ctx.moveTo(-edge + 5, -17); ctx.lineTo(5, -17);
+    ctx.moveTo(-edge + 9, -9); ctx.lineTo(5, -9);
+    ctx.moveTo(9, -29); ctx.lineTo(9, -5);
+  } else if (special === 'nevoa') {
+    const edge = 11 + spread;
+    ctx.moveTo(edge, -10); ctx.lineTo(edge, -18);
+    ctx.quadraticCurveTo(edge, -26, edge - 10, -26);
+    ctx.lineTo(-edge, -26);
+    ctx.moveTo(-edge + 6, -31); ctx.lineTo(-edge, -26); ctx.lineTo(-edge + 6, -21);
   } else if (special === 'reparo') {
     ctx.moveTo(-7, -spread); ctx.lineTo(7, -spread);
     ctx.moveTo(0, -spread - 7); ctx.lineTo(0, -spread + 7);
   } else {
-    const vertical = special === 'salto' ? spread : 6;
     const rings = special === 'pow' || special === 'lumo' ? 2 : 1;
     for (let i = 0; i < rings; i++) {
       const radius = 12 + spread + i * 9;
-      ctx.moveTo(radius, -vertical);
-      ctx.ellipse(0, -vertical, radius, 5 + i * 3, 0, 0, Math.PI * 2);
+      const rise = special === 'lumo' ? 10 + i * 4 : 5 + i * 3;
+      ctx.moveTo(radius, -6);
+      ctx.ellipse(0, -6, radius, rise, 0, 0, Math.PI * 2);
     }
   }
-  ctx.stroke();
+  strokePowerPath(ctx, effect.color);
   ctx.restore();
 }
 
@@ -321,7 +401,7 @@ export function drawImpact(ctx, {point, elapsed, unitX = 1, unitY = 1, profile, 
   else if (profile.shape === 'kite') drawPaperImpact(ctx, elapsed, profile, compact);
   ctx.restore();
   if (special === 'duna' || special === 'pow' || special === 'lumo') {
-    drawPowerEffect(ctx, {special, x: point[0], y: point[1], elapsed, unitX, unitY});
+    drawPowerEffect(ctx, {special, x: point[0], y: point[1], elapsed, unitX, unitY, phase: 'impact'});
   }
 }
 
@@ -346,9 +426,9 @@ export function drawDamage(ctx, {x, y, amount, elapsed, unitX = 1, unitY = 1}) {
   ctx.restore();
 }
 
-export function drawHitResponse(ctx, {x, y, elapsed, shield, healed, unitX, unitY}) {
+export function drawHitResponse(ctx, {x, y, elapsed, shield, healed, unitX, unitY, ...options}) {
   if (elapsed >= 520 || (!shield && !healed)) return;
-  if (shield) drawPowerEffect(ctx, {special: 'casca', x, y, elapsed, unitX, unitY});
+  if (shield) drawFighterPower(ctx, {...options, special: 'casca', x, y, elapsed, unitX, unitY, phase: 'blocked'});
   if (!healed) return;
   ctx.save();
   ctx.translate(x, y);
