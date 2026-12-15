@@ -42,30 +42,54 @@ class FakeAudioContext {
   node(extra = {}) { const value = Object.assign(new FakeNode(), extra); this.nodes.push(value); return value; }
   createGain() { return this.node({gain: new FakeParam()}); }
   createDynamicsCompressor() { return this.node({threshold: new FakeParam(), knee: new FakeParam(), ratio: new FakeParam(), attack: new FakeParam(), release: new FakeParam()}); }
+  createWaveShaper() { return this.node({curve: null, oversample: 'none'}); }
   createOscillator() { return this.node({frequency: new FakeParam(), start: FakeSource.prototype.start, stop: FakeSource.prototype.stop}); }
   createBufferSource() { const source = new FakeSource(); this.nodes.push(source); return source; }
   createBiquadFilter() { return this.node({frequency: new FakeParam(), Q: new FakeParam()}); }
+  createDelay() { return this.node({delayTime: new FakeParam()}); }
+  createConvolver() { return this.node({buffer: null}); }
   createStereoPanner() { return this.node({pan: new FakeParam()}); }
   createBuffer(_channels, length) { return new FakeBuffer(length); }
   resume() { this.state = 'running'; return Promise.resolve(); }
   close() { this.state = 'closed'; return Promise.resolve(); }
 }
 
-test('procedural audio has separated buses, supports game cues, and cleans continuous sources idempotently', async t => {
+test('procedural audio separates effects, music and ambience and cleans continuous sources idempotently', async t => {
   const previousContext = globalThis.AudioContext;
   globalThis.AudioContext = FakeAudioContext;
   t.after(() => { globalThis.AudioContext = previousContext; });
 
-  const engine = new AudioEngine({effectsVolume: .75, musicVolume: .2});
+  const engine = new AudioEngine({effectsVolume: .75, musicVolume: .2, ambienceVolume: .24});
   await engine.init();
   const context = engine.context;
   assert.ok(context);
   assert.deepEqual(engine.effectsGain.connections, [engine.compressor]);
   assert.deepEqual(engine.musicGain.connections, [engine.compressor]);
-  assert.deepEqual(engine.compressor.connections, [engine.masterGain]);
+  assert.deepEqual(engine.ambienceGain.connections, [engine.compressor]);
+  assert.ok(engine.reverb);
+  assert.deepEqual(engine.reverbGain.connections, [engine.compressor]);
+  assert.deepEqual(engine.compressor.connections, [engine.saturator]);
+  assert.ok(engine.saturator.curve instanceof Float32Array);
+  assert.equal(engine.saturator.oversample, '2x');
+  assert.deepEqual(engine.saturator.connections, [engine.masterGain]);
   assert.deepEqual(engine.masterGain.connections, [context.destination]);
 
-  engine.setBattleActive(true);
+  engine.setBattleActive(true, 'ilhas');
+  assert.equal(engine.musicTheme, 'ilhas');
+  assert.ok(engine.ambientRecord);
+  assert.ok(engine.musicHandle);
+  engine.setTension(.75);
+  assert.equal(engine.tension, .75);
+  const musicBeforeAmbienceMute = engine.musicHandle;
+  engine.setAmbienceVolume(0);
+  assert.equal(engine.ambientRecord, null);
+  assert.equal(engine.musicHandle, musicBeforeAmbienceMute, 'ambience volume does not stop the music bus');
+  engine.setAmbienceVolume(.24);
+  assert.ok(engine.ambientRecord);
+  const oldAmbient = engine.ambientRecord;
+  engine.setBattleActive(true, 'ponte');
+  assert.equal(engine.musicTheme, 'ponte');
+  assert.notEqual(engine.ambientRecord, oldAmbient, 'changing map restarts its ambience');
   engine.startCharge({x: .2});
   engine.updateCharge(60);
   engine.stopCharge();
@@ -86,6 +110,16 @@ test('procedural audio has separated buses, supports game cues, and cleans conti
     engine.playSurfaceImpact(surface, {x: .5});
   }
   engine.playAmbience('ponte');
+  engine.playPower('casca');
+  engine.playPower('salto');
+  engine.playPowShot('trovao');
+  engine.playVoice('nevoa', 'heavy');
+  const selectedBeforePreview = {battleActive: engine.battleActive, menuActive: engine.menuActive, battleMap: engine.battleMap};
+  engine.previewTheme('dunas', 1200);
+  assert.equal(engine.musicTheme, 'dunas');
+  engine.setBattleActive(true, 'ponte');
+  assert.deepEqual({battleActive: engine.battleActive, menuActive: engine.menuActive, battleMap: engine.battleMap},
+    {...selectedBeforePreview, battleMap: 'ponte'}, 'starting a battle cancels a theme preview safely');
   engine.playAngleTick(45, {x: .3});
   engine.playBuff(0);
   engine.playImpulse();
@@ -104,6 +138,7 @@ test('procedural audio has separated buses, supports game cues, and cleans conti
 
   engine.setEffectsVolume(50);
   engine.setMusicVolume(10);
+  engine.setAmbienceVolume(35);
   engine.stopAll();
   engine.stopAll();
   engine.setBattleActive(false);
@@ -122,9 +157,32 @@ test('muted audio does not construct or resume an AudioContext', () => {
   const engine = new AudioEngine({enabled: false});
   engine.playShoot('tijolo');
   engine.playAngleTick();
+  engine.setBattleActive(true, 'dunas');
   engine.setEffectsVolume(25);
   engine.setMusicVolume(25);
   assert.equal(FakeAudioContext.instances.length, before);
   engine.dispose();
   globalThis.AudioContext = previousContext;
+});
+
+test('all generated oscillator voices stay smooth sine layers and each map has its own theme', async t => {
+  const previousContext = globalThis.AudioContext;
+  globalThis.AudioContext = FakeAudioContext;
+  t.after(() => { globalThis.AudioContext = previousContext; });
+  const engine = new AudioEngine({musicVolume: .35});
+  await engine.init();
+  engine.setBattleActive(true, 'colinas');
+  const themes = ['colinas', 'dunas', 'ilhas', 'conves', 'praia', 'caverna', 'canyon', 'lagoa', 'ponte'];
+  for (const theme of themes) {
+    engine.setBattleActive(true, theme);
+    assert.equal(engine.musicTheme, theme);
+    assert.ok(engine.ambientRecord);
+  }
+  engine.playShoot('sino');
+  engine.playVictory();
+  const oscillators = engine.context.nodes.filter(node => Object.hasOwn(node, 'frequency') && Object.hasOwn(node, 'start'));
+  assert.ok(oscillators.length > 0);
+  assert.ok(oscillators.every(node => node.type === 'sine'));
+  engine.stopAll();
+  engine.dispose();
 });

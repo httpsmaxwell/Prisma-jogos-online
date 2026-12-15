@@ -509,9 +509,20 @@ main.playing {
 }
 .audio-level input { width: 100%; min-width: 0; accent-color: var(--p1) }
 .audio-level output { color: var(--muted); text-align: end; font-variant-numeric: tabular-nums }
+.audio-preview-options { margin: .15rem 0 .35rem; border-inline-start: 2px solid var(--line); padding-inline-start: .55rem }
+.audio-preview-options > summary { min-height: 44px; width: fit-content; cursor: pointer; font-size: .84rem; font-weight: 600 }
+.audio-preview-options > summary:focus-visible { outline: 2px solid var(--p1); outline-offset: 2px; border-radius: 4px }
+.audio-preview-groups { display: grid; gap: .65rem; padding: .35rem 0 .5rem }
+.audio-preview-group h3 { margin: 0 0 .3rem; color: var(--muted); font-size: .76rem; font-weight: 600 }
+.audio-preview-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .35rem }
+.audio-preview-button { min-height: 40px; padding: .4rem .55rem; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); font: inherit; font-size: .8rem; text-align: start; touch-action: manipulation }
+.audio-preview-button:focus-visible { outline: 2px solid var(--p1); outline-offset: 2px }
+.audio-preview-button:active { background: var(--surface, var(--bg)) }
 @media (max-width: 420px) {
   .audio-levels { gap: .35rem; padding-inline: .6rem }
-  .audio-level { grid-template-columns: 4.3rem minmax(0, 1fr) 2.65rem; gap: .45rem }
+  .audio-level { grid-template-columns: 4.3rem minmax(0, 1fr) 2.65rem; gap: .45rem; min-height: 44px }
+  .audio-preview-grid { gap: .3rem }
+  .audio-preview-button { min-height: 44px; font-size: .78rem }
 }
 
 @media (max-width: 510px) {

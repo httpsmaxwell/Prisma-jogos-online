@@ -37,7 +37,53 @@
       <div class="audio-levels">
         <label class="audio-level" for="effects-volume"><span>Efeitos</span><input id="effects-volume" type="range" min="0" max="100" step="1" value="75"><output id="effects-volume-value" for="effects-volume">75%</output></label>
         <label class="audio-level" for="music-volume"><span>Música</span><input id="music-volume" type="range" min="0" max="100" step="1" value="20"><output id="music-volume-value" for="music-volume">20%</output></label>
+        <label class="audio-level" for="ambience-volume"><span>Ambiente</span><input id="ambience-volume" type="range" min="0" max="100" step="1" value="24"><output id="ambience-volume-value" for="ambience-volume">24%</output></label>
       </div>
+      <details class="audio-preview-options">
+        <summary>Testar sons</summary>
+        <div id="audio-previews" class="audio-preview-groups">
+          <section class="audio-preview-group" aria-labelledby="audio-weapons-title">
+            <h3 id="audio-weapons-title">Armas</h3>
+            <div class="audio-preview-grid">
+              <button class="audio-preview-button" type="button" data-audio-preview="weapon:tijolo">Tijolo</button>
+              <button class="audio-preview-button" type="button" data-audio-preview="weapon:cesto">Cesto de frutas</button>
+              <button class="audio-preview-button" type="button" data-audio-preview="weapon:ventosa">Ventosa</button>
+              <button class="audio-preview-button" type="button" data-audio-preview="weapon:arcoiris">Canhão Arco-Íris</button>
+              <button class="audio-preview-button" type="button" data-audio-preview="weapon:trovao">Trovão</button>
+              <button class="audio-preview-button" type="button" data-audio-preview="weapon:kitmedico">Kit Médico</button>
+              <button class="audio-preview-button" type="button" data-audio-preview="weapon:cometa">Cometa de Papel</button>
+              <button class="audio-preview-button" type="button" data-audio-preview="weapon:sino">Sino de Bolso</button>
+            </div>
+          </section>
+          <section class="audio-preview-group" aria-labelledby="audio-effects-title">
+            <h3 id="audio-effects-title">Partida e poderes</h3>
+            <div class="audio-preview-grid">
+              <button class="audio-preview-button" type="button" data-audio-preview="effect:charge">Carga</button>
+              <button class="audio-preview-button" type="button" data-audio-preview="effect:angle">Mira</button>
+              <button class="audio-preview-button" type="button" data-audio-preview="effect:powers">Poderes</button>
+              <button class="audio-preview-button" type="button" data-audio-preview="effect:voice">Vozes</button>
+              <button class="audio-preview-button" type="button" data-audio-preview="effect:pow">POW</button>
+              <button class="audio-preview-button" type="button" data-audio-preview="effect:impact">Impacto</button>
+              <button class="audio-preview-button" type="button" data-audio-preview="effect:chest">Baú</button>
+              <button class="audio-preview-button" type="button" data-audio-preview="effect:result">Vitória e derrota</button>
+            </div>
+          </section>
+          <section class="audio-preview-group" aria-labelledby="audio-themes-title">
+            <h3 id="audio-themes-title">Temas dos mapas</h3>
+            <div class="audio-preview-grid">
+              <button class="audio-preview-button" type="button" data-audio-preview="theme:colinas">Colinas da Brisa</button>
+              <button class="audio-preview-button" type="button" data-audio-preview="theme:dunas">Dunas da Duna</button>
+              <button class="audio-preview-button" type="button" data-audio-preview="theme:ilhas">Ilhas do Céu</button>
+              <button class="audio-preview-button" type="button" data-audio-preview="theme:conves">Convés do Salto</button>
+              <button class="audio-preview-button" type="button" data-audio-preview="theme:praia">Praia da Casca</button>
+              <button class="audio-preview-button" type="button" data-audio-preview="theme:caverna">Caverna de Cristal</button>
+              <button class="audio-preview-button" type="button" data-audio-preview="theme:canyon">Cânion dos Ventos</button>
+              <button class="audio-preview-button" type="button" data-audio-preview="theme:lagoa">Lagoa das Lanternas</button>
+              <button class="audio-preview-button" type="button" data-audio-preview="theme:ponte">Ponte Suspensa</button>
+            </div>
+          </section>
+        </div>
+      </details>
     </details>
     <button class="pt-trigger how-to" type="button">ⓘ Tutorial · Como jogar</button>
   </section>

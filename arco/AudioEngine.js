@@ -2,14 +2,47 @@ const clamp = (value, min, max) => Math.min(max, Math.max(min, Number(value) || 
 const TAU = Math.PI * 2;
 
 const WEAPONS = {
-  tijolo: {wave: 'triangle', pitch: 185, filter: 'lowpass', cutoff: 780},
-  cesto: {wave: 'sine', pitch: 580, filter: 'bandpass', cutoff: 1250},
-  ventosa: {wave: 'sine', pitch: 330, filter: 'bandpass', cutoff: 620},
-  arcoiris: {wave: 'triangle', pitch: 800, filter: 'highpass', cutoff: 1850},
-  trovao: {wave: 'sawtooth', pitch: 440, filter: 'bandpass', cutoff: 2050},
-  kitmedico: {wave: 'sine', pitch: 500, filter: 'lowpass', cutoff: 1050},
-  cometa: {wave: 'triangle', pitch: 590, filter: 'bandpass', cutoff: 980},
-  sino: {wave: 'sine', pitch: 670, filter: 'bandpass', cutoff: 1480},
+  tijolo: {pitch: 146.83, filter: 'lowpass', cutoff: 720, material: 'sand'},
+  cesto: {pitch: 587.33, filter: 'bandpass', cutoff: 1480, material: 'wood'},
+  ventosa: {pitch: 246.94, filter: 'lowpass', cutoff: 590, material: 'rubber'},
+  arcoiris: {pitch: 659.25, filter: 'bandpass', cutoff: 2100, material: 'crystal'},
+  trovao: {pitch: 392, filter: 'highpass', cutoff: 2450, material: 'stone'},
+  kitmedico: {pitch: 523.25, filter: 'lowpass', cutoff: 1180, material: 'cloth'},
+  cometa: {pitch: 493.88, filter: 'bandpass', cutoff: 1120, material: 'paper'},
+  sino: {pitch: 784, filter: 'bandpass', cutoff: 1750, material: 'metal'},
+};
+
+const MAP_THEMES = {
+  colinas: {title: 'Colinas da Brisa', instrument: 'marimba', root: 261.63, bpm: 115, pattern: [0, null, 2, 4, null, 5, 4, null, 2, null, 1, 0, null, 2, 4, null]},
+  dunas: {title: 'Dunas da Duna', instrument: 'flute', root: 293.66, bpm: 108, pattern: [0, null, 3, null, 2, null, 5, null, 4, null, 2, null, 0, null, null, null]},
+  ilhas: {title: 'Ilhas do Céu', instrument: 'musicbox', root: 220, bpm: 112, pattern: [0, null, 4, 7, null, 5, 4, null, 2, null, 5, 7, null, 4, 2, null]},
+  conves: {title: 'Convés do Salto', instrument: 'reed', root: 196, bpm: 110, pattern: [0, null, null, 3, 5, null, 3, null, 0, null, 2, 3, null, null, 5, null]},
+  praia: {title: 'Praia da Casca', instrument: 'guitar', root: 220, bpm: 116, pattern: [0, null, 2, null, 4, null, 5, null, 7, null, 5, 4, null, 2, 0, null]},
+  caverna: {title: 'Caverna de Cristal', instrument: 'piano', root: 164.81, bpm: 106, pattern: [0, null, null, 4, null, 2, null, 6, null, 5, null, 2, null, 0, null, null]},
+  canyon: {title: 'Cânion dos Ventos', instrument: 'flute', root: 146.83, bpm: 112, pattern: [0, null, 1, null, null, 4, null, 3, null, null, 2, null, 0, null, null, null]},
+  lagoa: {title: 'Lagoa das Lanternas', instrument: 'musicbox', root: 246.94, bpm: 114, pattern: [0, null, 3, null, 5, null, 7, null, 5, null, 3, null, 2, null, 0, null]},
+  ponte: {title: 'Ponte Suspensa', instrument: 'guitar', root: 196, bpm: 109, pattern: [0, null, 2, null, 4, 3, null, 2, null, 5, null, 4, null, 2, 0, null]},
+};
+
+const MAP_AMBIENCE = {
+  colinas: {kind: 'brown', filter: 'lowpass', cutoff: 430, q: .45, rhythm: 'birds'},
+  dunas: {kind: 'brown', filter: 'lowpass', cutoff: 310, q: .6, rhythm: 'wind'},
+  ilhas: {kind: 'white', filter: 'lowpass', cutoff: 780, q: .35, rhythm: 'wind'},
+  conves: {kind: 'brown', filter: 'bandpass', cutoff: 390, q: .8, rhythm: 'wood'},
+  praia: {kind: 'brown', filter: 'lowpass', cutoff: 520, q: .35, rhythm: 'waves'},
+  caverna: {kind: 'brown', filter: 'lowpass', cutoff: 260, q: 1.1, rhythm: 'drops'},
+  canyon: {kind: 'white', filter: 'bandpass', cutoff: 620, q: .45, rhythm: 'wind'},
+  lagoa: {kind: 'brown', filter: 'lowpass', cutoff: 470, q: .4, rhythm: 'water'},
+  ponte: {kind: 'brown', filter: 'bandpass', cutoff: 350, q: .8, rhythm: 'rope'},
+};
+
+const VOICES = {
+  brisa: {pitch: 520, formants: [740, 1450, 2700], q: [4, 6, 7], breath: 2100},
+  duna: {pitch: 235, formants: [430, 980, 1850], q: [3, 4, 5], breath: 850},
+  casca: {pitch: 310, formants: [510, 920, 1500], q: [6, 7, 8], breath: 1050},
+  salto: {pitch: 650, formants: [950, 1750, 3100], q: [4, 5, 6], breath: 2600},
+  lumo: {pitch: 425, formants: [600, 1250, 2300], q: [5, 6, 6], breath: 1700},
+  nevoa: {pitch: 370, formants: [530, 1150, 2450], q: [3, 5, 7], breath: 2300},
 };
 
 const keyFor = weapon => {
@@ -26,17 +59,24 @@ const keyFor = weapon => {
 
 /** Lightweight, procedural sound engine for Arco. No downloaded audio assets. */
 export class AudioEngine {
-  constructor({effectsVolume = 0.8, musicVolume = 0.45, enabled = true, musicEnabled = true} = {}) {
+  constructor({effectsVolume = 0.8, musicVolume = 0.45, ambienceVolume = 0.24, enabled = true, musicEnabled = true} = {}) {
     this.effectsVolume = clamp(effectsVolume, 0, 1);
     this.musicVolume = clamp(musicVolume, 0, 1);
+    this.ambienceVolume = clamp(ambienceVolume, 0, 1);
     this.enabled = Boolean(enabled);
     this.musicEnabled = Boolean(musicEnabled);
     this.battleActive = false;
+    this.menuActive = true;
+    this.battleMap = 'colinas';
     this.context = null;
     this.effectsGain = null;
     this.musicGain = null;
+    this.ambienceGain = null;
     this.compressor = null;
+    this.saturator = null;
     this.masterGain = null;
+    this.reverb = null;
+    this.reverbGain = null;
     this.whiteNoise = null;
     this.brownNoise = null;
     this.activeSources = new Set();
@@ -44,7 +84,13 @@ export class AudioEngine {
     this.projectileHandle = null;
     this.musicHandle = null;
     this.musicTimer = null;
+    this.ambienceTimer = null;
+    this.ambientRecord = null;
     this.musicStep = 0;
+    this.musicDuck = 1;
+    this.tension = 0;
+    this.previewTimer = null;
+    this.voiceAt = new Map();
     this.angleTickAt = -Infinity;
     this.disposed = false;
   }
@@ -59,31 +105,69 @@ export class AudioEngine {
         const context = new AudioContextClass();
         const effectsGain = context.createGain();
         const musicGain = context.createGain();
+        const ambienceGain = context.createGain();
         const compressor = context.createDynamicsCompressor();
+        let saturator = null;
         const masterGain = context.createGain();
-        compressor.threshold.value = -20;
-        compressor.knee.value = 18;
-        compressor.ratio.value = 3.2;
-        compressor.attack.value = 0.008;
-        compressor.release.value = 0.22;
+        compressor.threshold.value = -14;
+        compressor.knee.value = 6;
+        compressor.ratio.value = 10;
+        compressor.attack.value = 0.003;
+        compressor.release.value = 0.16;
         effectsGain.connect(compressor);
         musicGain.connect(compressor);
-        compressor.connect(masterGain);
+        ambienceGain.connect(compressor);
+        let reverb = null, reverbGain = null;
+        try {
+          if (context.createConvolver) {
+            reverb = context.createConvolver();
+            reverbGain = context.createGain();
+            const length = Math.ceil(context.sampleRate * 0.28);
+            const impulse = context.createBuffer(2, length, context.sampleRate);
+            for (let channel = 0; channel < 2; channel++) {
+              const samples = impulse.getChannelData(channel);
+              for (let i = 0; i < length; i++) samples[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / length, 3.6) * 0.32;
+            }
+            reverb.buffer = impulse;
+            reverbGain.gain.value = 0.075;
+            reverb.connect(reverbGain);
+            reverbGain.connect(compressor);
+          }
+        } catch { reverb = null; reverbGain = null; }
+        try { saturator = context.createWaveShaper ? context.createWaveShaper() : null; } catch { saturator = null; }
+        if (saturator) {
+          try {
+            const curve = new Float32Array(1024);
+            const scale = Math.tanh(1.25);
+            for (let i = 0; i < curve.length; i++) {
+              const x = i / (curve.length - 1) * 2 - 1;
+              curve[i] = Math.tanh(1.25 * x) / scale;
+            }
+            saturator.curve = curve;
+            saturator.oversample = '2x';
+            compressor.connect(saturator); saturator.connect(masterGain);
+          } catch { saturator = null; }
+        }
+        if (!saturator) compressor.connect(masterGain);
         masterGain.connect(context.destination);
         masterGain.gain.value = 0.84;
         this.context = context;
         this.effectsGain = effectsGain;
         this.musicGain = musicGain;
+        this.ambienceGain = ambienceGain;
         this.compressor = compressor;
+        this.saturator = saturator;
         this.masterGain = masterGain;
+        this.reverb = reverb;
+        this.reverbGain = reverbGain;
         this._setBusLevels(0.005);
         this.context.onstatechange = () => {
-          if (this.context?.state === 'running' && this.battleActive) this._startMusic();
+          if (this.context?.state === 'running') this._resumeLoops();
         };
       }
       const resume = this.context.state === 'suspended' ? this.context.resume() : Promise.resolve();
       return Promise.resolve(resume).then(() => {
-        if (this.battleActive) this._startMusic();
+        this._resumeLoops();
         return true;
       }).catch(() => false);
     } catch {
@@ -101,9 +185,12 @@ export class AudioEngine {
     if (!this.context) return;
     const now = this.context.currentTime;
     const effectsTarget = this.enabled ? this.effectsVolume : 0;
-    const musicTarget = this.enabled && this.musicEnabled && this.battleActive ? this.musicVolume * 0.72 : 0;
+    const activeMusic = this.battleActive || this.menuActive;
+    const musicTarget = this.enabled && this.musicEnabled && activeMusic
+      ? this.musicVolume * (this.battleActive ? 0.58 : 0.31) * this.musicDuck : 0;
     this.effectsGain.gain.setTargetAtTime(effectsTarget, now, timeConstant);
     this.musicGain.gain.setTargetAtTime(musicTarget, now, timeConstant);
+    this.ambienceGain.gain.setTargetAtTime(this.enabled && this.battleActive ? this.ambienceVolume * 0.27 : 0, now, timeConstant);
   }
 
   _value(value) { return clamp(value > 1 ? value / 100 : value, 0, 1); }
@@ -112,7 +199,7 @@ export class AudioEngine {
     if (this.enabled) {
       void this.init();
       this._setBusLevels();
-      if (this.battleActive && this.musicEnabled) this._startMusic();
+      this._resumeLoops();
     } else {
       this.stopAll();
       this._setBusLevels(0.012);
@@ -128,29 +215,77 @@ export class AudioEngine {
     this.musicVolume = this._value(Number(volume) || 0);
     if (this.enabled && this.musicVolume > 0) this._ensureContext();
     if (this.musicVolume === 0) this._stopMusic();
-    else if (this.battleActive && this.enabled && this.musicEnabled) this._startMusic();
+    else if ((this.battleActive || this.menuActive) && this.enabled && this.musicEnabled) this._startMusic();
     this._setBusLevels();
   }
 
-  setBattleActive(active) {
+  setAmbienceVolume(volume) {
+    this.ambienceVolume = this._value(Number(volume) || 0);
+    if (this.enabled && this.ambienceVolume > 0) this._ensureContext();
+    if (this.battleActive && this.ambienceVolume > 0) this._startMapAmbience();
+    else if (!this.ambienceVolume) this._stopMapAmbience();
+    this._setBusLevels();
+  }
+
+  setBattleActive(active, map = this.battleMap) {
+    this._cancelThemePreview();
     const next = Boolean(active);
-    if (this.battleActive === next) {
+    const nextMap = MAP_THEMES[map] ? map : 'colinas';
+    const mapChanged = next && nextMap !== this.battleMap;
+    this.battleMap = nextMap;
+    if (this.battleActive === next && !mapChanged) {
       if (next && this.enabled && this.musicEnabled && !this.musicHandle) {
         void this.init();
         this._startMusic();
       }
+      if (next && this.enabled && this.ambienceVolume > 0 && !this.ambientRecord) this._startMapAmbience();
       return;
     }
     this.battleActive = next;
+    this.menuActive = false;
     if (!this.battleActive) {
       this._stopMusic();
+      this._stopMapAmbience();
       this.stopCharge();
       this.stopProjectileWind();
-    } else if (this.enabled && this.musicEnabled) {
-      void this.init();
-      this._startMusic();
+    } else {
+      this._stopMusic();
+      this._stopMapAmbience();
+      if (this.enabled) {
+        void this.init();
+        if (this.musicEnabled) this._startMusic();
+        this._startMapAmbience();
+      }
     }
     this._setBusLevels();
+  }
+
+  setMenuActive(active) {
+    this._cancelThemePreview();
+    this.menuActive = Boolean(active);
+    if (this.menuActive) { this.battleActive = false; this._stopMapAmbience(); }
+    if (this.enabled && this.musicEnabled && this.menuActive) {
+      void this.init();
+      this._startMusic();
+    } else if (!this.menuActive && !this.battleActive) this._stopMusic();
+    this._setBusLevels();
+  }
+
+  _resumeLoops() {
+    if (this.enabled && this.musicEnabled && (this.battleActive || this.menuActive)) this._startMusic();
+    if (this.enabled && this.battleActive && this.ambienceVolume > 0) this._startMapAmbience();
+  }
+
+  setTension(value = 0) { this.tension = clamp(Number(value), 0, 1); }
+
+  _cancelThemePreview() {
+    if (this.previewTimer === null || this.previewTimer === undefined) return;
+    clearTimeout(this.previewTimer); this.previewTimer = null;
+    if (!this.previewRestore) return;
+    const restore = this.previewRestore; this.previewRestore = null;
+    this._stopMusic();
+    this.battleActive = restore.battleActive; this.menuActive = restore.menuActive; this.battleMap = restore.battleMap;
+    this._setBusLevels(); this._resumeLoops();
   }
 
   _noiseBuffer(kind) {
@@ -182,14 +317,28 @@ export class AudioEngine {
     node.pan.setTargetAtTime(clamp(Number.isFinite(Number(x)) ? Number(x) * 2 - 1 : 0, -1, 1), this.context.currentTime, 0.025);
   }
 
-  _track(source, nodes, category = 'effects', sources = [source]) {
-    const record = {source, sources, nodes, category, stopped: false};
+  _connectOutput(node, category = 'effects') {
+    const destination = category === 'music' ? this.musicGain
+      : category === 'ambience' ? this.ambienceGain : this.effectsGain;
+    node.connect(destination);
+    if (category !== 'ambience' && this.reverb) {
+      try { node.connect(this.reverb); } catch {}
+    }
+  }
+
+  _track(source, nodes, category = 'effects', sources = [source], tail = 0) {
+    const record = {source, sources, nodes, category, stopped: false, tail, cleanupTimer: null};
     this.activeSources.add(record);
     source.onended = () => {
-      this.activeSources.delete(record);
-      for (const node of nodes) { try { node.disconnect(); } catch {} }
-      if (this.chargeHandle?.record === record) this.chargeHandle = null;
-      if (this.projectileHandle?.record === record) this.projectileHandle = null;
+      const cleanup = () => {
+        this.activeSources.delete(record);
+        for (const node of nodes) { try { node.disconnect(); } catch {} }
+        if (this.chargeHandle?.record === record) this.chargeHandle = null;
+        if (this.projectileHandle?.record === record) this.projectileHandle = null;
+        if (this.ambientRecord === record) this.ambientRecord = null;
+      };
+      if (tail > 0 && !record.stopped) record.cleanupTimer = setTimeout(cleanup, tail * 1000);
+      else cleanup();
     };
     return record;
   }
@@ -197,6 +346,8 @@ export class AudioEngine {
   _stopRecord(record, fade = 0.035) {
     if (!record || record.stopped) return;
     record.stopped = true;
+    if (record.cleanupTimer !== null) clearTimeout(record.cleanupTimer);
+    record.cleanupTimer = null;
     const now = this.context?.currentTime ?? 0;
     const gain = record.nodes.find(node => node?.gain && typeof node.gain.setTargetAtTime === 'function');
     try {
@@ -220,25 +371,25 @@ export class AudioEngine {
     return end;
   }
 
-  _tone({wave = 'sine', frequency = 440, endFrequency = frequency, duration = 0.12, peak = 0.025, delay = 0, position, category = 'effects', attack = 0.008, decay = 0.025, sustain = 0.48, release = 0.025, panNode, filter, filterFrequency = 1200} = {}) {
+  _tone({frequency = 440, endFrequency = frequency, duration = 0.12, peak = 0.025, delay = 0, position, category = 'effects', attack = 0.008, decay = 0.025, sustain = 0.48, release = 0.025, panNode, filter, filterFrequency = 1200} = {}) {
     if (!this.enabled || (category === 'effects' && this.effectsVolume <= 0) ||
-      (category === 'music' && (!this.musicEnabled || !this.battleActive || this.musicVolume <= 0))) return null;
+      (category === 'ambience' && (!this.battleActive || this.ambienceVolume <= 0)) ||
+      (category === 'music' && (!this.musicEnabled || !(this.battleActive || this.menuActive) || this.musicVolume <= 0))) return null;
     const context = this._ensureContext();
     if (!context) return null;
     const now = context.currentTime + Math.max(0, delay);
     const oscillator = context.createOscillator();
     const toneFilter = filter ? context.createBiquadFilter() : null;
     const gain = context.createGain();
-    oscillator.type = wave;
+    oscillator.type = 'sine';
     const pitchVariation = 0.97 + Math.random() * 0.06;
     oscillator.frequency.setValueAtTime(Math.max(8, frequency * pitchVariation), now);
     if (endFrequency !== frequency) oscillator.frequency.exponentialRampToValueAtTime(Math.max(8, endFrequency * pitchVariation), now + Math.max(0.025, duration * 0.82));
     const panner = panNode ?? this._panNode(position);
-    const destination = category === 'music' ? this.musicGain : this.effectsGain;
     if (toneFilter) { toneFilter.type = filter; toneFilter.frequency.value = filterFrequency; oscillator.connect(toneFilter); toneFilter.connect(gain); }
     else oscillator.connect(gain);
-    if (panner) { gain.connect(panner); panner.connect(destination); }
-    else gain.connect(destination);
+    if (panner) { gain.connect(panner); this._connectOutput(panner, category); }
+    else this._connectOutput(gain, category);
     const end = this._envelope(gain, now, duration, peak, {attack, decay, sustain, release});
     const record = this._track(oscillator, [oscillator, ...(toneFilter ? [toneFilter] : []), gain, ...(panner ? [panner] : [])], category);
     oscillator.start(now);
@@ -248,7 +399,8 @@ export class AudioEngine {
 
   _noise({kind = 'white', filter = 'lowpass', frequency = 1200, endFrequency, duration = 0.15, peak = 0.02, delay = 0, position, category = 'effects', attack = 0.008, decay = 0.025, sustain = 0.35, release = 0.035, q = 0.7} = {}) {
     if (!this.enabled || (category === 'effects' && this.effectsVolume <= 0) ||
-      (category === 'music' && (!this.musicEnabled || !this.battleActive || this.musicVolume <= 0))) return null;
+      (category === 'ambience' && (!this.battleActive || this.ambienceVolume <= 0)) ||
+      (category === 'music' && (!this.musicEnabled || !(this.battleActive || this.menuActive) || this.musicVolume <= 0))) return null;
     const context = this._ensureContext();
     if (!context) return null;
     const now = context.currentTime + Math.max(0, delay);
@@ -264,8 +416,8 @@ export class AudioEngine {
     filterNode.Q.value = q;
     source.connect(filterNode);
     filterNode.connect(gain);
-    if (panner) { gain.connect(panner); panner.connect(category === 'music' ? this.musicGain : this.effectsGain); }
-    else gain.connect(category === 'music' ? this.musicGain : this.effectsGain);
+    if (panner) { gain.connect(panner); this._connectOutput(panner, category); }
+    else this._connectOutput(gain, category);
     const end = this._envelope(gain, now, duration, peak, {attack, decay, sustain, release});
     const record = this._track(source, [source, filterNode, gain, ...(panner ? [panner] : [])], category);
     source.start(now);
@@ -273,9 +425,78 @@ export class AudioEngine {
     return record;
   }
 
-  _sequence(notes, {position, peak = 0.025, duration = 0.16, wave = 'sine', spacing = 0.075, category = 'effects'} = {}) {
-    notes.forEach((frequency, index) => this._tone({wave, frequency, endFrequency: frequency * (index % 2 ? 0.992 : 0.985), duration,
-      peak: peak * (index === 0 ? 1 : 0.84), delay: spacing * index, position, category, attack: 0.012, decay: 0.04, sustain: 0.54, release: 0.045}));
+  _fmBell({frequency = 660, duration = 0.28, peak = 0.009, ratio = 2.76, index = 1.8, delay = 0, position, category = 'effects'} = {}) {
+    if (!this.enabled || category === 'effects' && !this.effectsVolume ||
+      category === 'music' && (!this.musicEnabled || !this.musicVolume || !(this.menuActive || this.battleActive)) ||
+      category === 'ambience' && (!this.ambienceVolume || !this.battleActive)) return null;
+    const context = this._ensureContext();
+    if (!context) return null;
+    const now = context.currentTime + Math.max(0, delay);
+    const carrier = context.createOscillator();
+    const modulator = context.createOscillator();
+    const depth = context.createGain();
+    const tone = context.createGain();
+    const filter = context.createBiquadFilter();
+    const panner = this._panNode(position);
+    carrier.type = modulator.type = 'sine';
+    carrier.frequency.setValueAtTime(frequency, now);
+    modulator.frequency.setValueAtTime(frequency * ratio, now);
+    depth.gain.setValueAtTime(frequency * index, now);
+    modulator.connect(depth);
+    depth.connect(carrier.frequency);
+    filter.type = 'lowpass';
+    filter.frequency.value = Math.max(900, frequency * 5.5);
+    carrier.connect(filter);
+    filter.connect(tone);
+    if (panner) { tone.connect(panner); this._connectOutput(panner, category); }
+    else this._connectOutput(tone, category);
+    const end = this._envelope(tone, now, duration, peak, {attack: .004, decay: duration * .25, sustain: .12, release: duration * .42});
+    depth.gain.setTargetAtTime(frequency * .08, now + duration * .28, Math.max(.02, duration * .18));
+    const record = this._track(carrier, [carrier, modulator, depth, filter, tone, ...(panner ? [panner] : [])], category, [carrier, modulator]);
+    carrier.start(now); modulator.start(now);
+    carrier.stop(end + .01); modulator.stop(end + .01);
+    return record;
+  }
+
+  /** A one-sample noise impulse excites a damped feedback delay (Karplus–Strong pluck). */
+  _pluck({frequency = 330, duration = .42, peak = .009, position, category = 'effects', delay = 0, damping = 0.76} = {}) {
+    if (!this.enabled || category === 'effects' && !this.effectsVolume ||
+      category === 'music' && (!this.musicEnabled || !this.musicVolume || !(this.menuActive || this.battleActive)) ||
+      category === 'ambience' && (!this.ambienceVolume || !this.battleActive)) return null;
+    const context = this._ensureContext();
+    if (!context?.createDelay) {
+      this._noise({kind: 'white', filter: 'bandpass', frequency, duration: .12, peak: peak * .55, position, category});
+      this._fmBell({frequency, duration: .2, peak: peak * .45, position, category});
+      return null;
+    }
+    const now = context.currentTime + Math.max(0, delay);
+    const impulse = context.createBuffer(1, 1, context.sampleRate);
+    impulse.getChannelData(0)[0] = .9;
+    const source = context.createBufferSource(); source.buffer = impulse;
+    const resonator = context.createDelay(.08); resonator.delayTime.value = 1 / clamp(frequency, 70, 1600);
+    const filter = context.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.value = Math.min(5600, frequency * 3.8);
+    const feedback = context.createGain(); feedback.gain.value = clamp(damping, .35, .86);
+    const output = context.createGain();
+    const panner = this._panNode(position);
+    source.connect(resonator); resonator.connect(filter);
+    filter.connect(feedback); feedback.connect(resonator);
+    filter.connect(output);
+    const end = now + duration;
+    output.gain.setValueAtTime(Math.max(.0001, peak), now);
+    output.gain.setTargetAtTime(.0001, now + .025, Math.max(.035, duration / 5));
+    feedback.gain.setTargetAtTime(.0001, now + .04, Math.max(.03, duration / 5));
+    if (panner) { output.connect(panner); this._connectOutput(panner, category); }
+    else this._connectOutput(output, category);
+    const record = this._track(source, [source, resonator, filter, feedback, output, ...(panner ? [panner] : [])], category, [source], duration + .08);
+    source.start(now);
+    return record;
+  }
+
+  _flute({frequency = 440, duration = .38, peak = .006, position, category = 'music', delay = 0, breath = 900} = {}) {
+    this._noise({kind: 'brown', filter: 'bandpass', frequency: breath, duration: Math.min(.48, duration), peak: peak * .22,
+      position, category, attack: .045, decay: .12, sustain: .18, release: .11, q: .45, delay});
+    return this._tone({frequency, endFrequency: frequency * .998, duration, peak, position, category, delay,
+      filter: 'lowpass', filterFrequency: Math.min(4800, frequency * 5), attack: .07, decay: .13, sustain: .58, release: .12});
   }
 
   playAngleTick(angle = 45, position) {
@@ -284,8 +505,9 @@ export class AudioEngine {
     if (!context || context.currentTime - this.angleTickAt < 0.045) return;
     this.angleTickAt = context.currentTime;
     const normalized = clamp(Number(angle), 0, 90) / 90;
-    this._tone({wave: 'square', frequency: 1200 + normalized * 70, duration: 0.02, peak: 0.009, position,
-      filter: 'bandpass', filterFrequency: 1200, attack: 0.002, decay: 0.004, sustain: 0.16, release: 0.008});
+    this._noise({kind: 'white', filter: 'bandpass', frequency: 1750 + normalized * 500, duration: .035, peak: .0025,
+      position, attack: .002, decay: .006, sustain: .08, release: .012, q: 1.2});
+    this._fmBell({frequency: 720 + normalized * 260, duration: .065, peak: .0028, ratio: 3.1, index: .6, position});
   }
 
   startCharge(position) {
@@ -293,27 +515,25 @@ export class AudioEngine {
     if (!this.enabled || this.effectsVolume <= 0) return () => {};
     const context = this._ensureContext();
     if (!context) return () => {};
+    const source = context.createBufferSource();
     const oscillator = context.createOscillator();
-    const saw = context.createOscillator();
     const filter = context.createBiquadFilter();
     const gain = context.createGain();
-    const sawGain = context.createGain();
     const panner = this._panNode(position);
-    oscillator.type = 'triangle';
-    saw.type = 'sawtooth';
-    oscillator.frequency.value = 160;
-    saw.frequency.value = 80;
-    sawGain.gain.value = 0.18;
+    source.buffer = this._noiseBuffer('brown');
+    source.loop = true;
+    oscillator.type = 'sine';
+    oscillator.frequency.value = 125;
     filter.type = 'lowpass';
-    filter.frequency.value = 650;
+    filter.frequency.value = 360;
     gain.gain.setValueAtTime(0.0001, context.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.005, context.currentTime + 0.06);
-    oscillator.connect(filter); saw.connect(sawGain); sawGain.connect(filter); filter.connect(gain);
-    if (panner) { gain.connect(panner); panner.connect(this.effectsGain); } else gain.connect(this.effectsGain);
-    const record = this._track(oscillator, [oscillator, saw, filter, gain, sawGain, ...(panner ? [panner] : [])], 'effects', [oscillator, saw]);
-    const handle = {record, oscillator, saw, filter, gain, panner, percent: 0, stop: () => this.stopCharge()};
+    gain.gain.exponentialRampToValueAtTime(.0038, context.currentTime + .09);
+    source.connect(filter); oscillator.connect(filter); filter.connect(gain);
+    if (panner) { gain.connect(panner); this._connectOutput(panner); } else this._connectOutput(gain);
+    const record = this._track(source, [source, oscillator, filter, gain, ...(panner ? [panner] : [])], 'effects', [source, oscillator]);
+    const handle = {record, source, oscillator, filter, gain, panner, percent: 0, stop: () => this.stopCharge()};
     this.chargeHandle = handle;
-    oscillator.start(); saw.start();
+    source.start(); oscillator.start();
     return handle.stop;
   }
 
@@ -323,43 +543,77 @@ export class AudioEngine {
     const value = clamp(percent, 0, 100);
     handle.percent = value;
     const now = this.context.currentTime;
-    const frequency = 160 + value * 7.2;
-    handle.oscillator.frequency.setTargetAtTime(frequency, now, 0.055);
-    handle.saw.frequency.setTargetAtTime(frequency / 2, now, 0.055);
-    handle.filter.frequency.setTargetAtTime(520 + value * 18, now, 0.07);
-    handle.gain.gain.setTargetAtTime(0.004 + value * 0.00011, now, 0.06);
+    handle.oscillator.frequency.setTargetAtTime(115 + value * 2.6, now, 0.065);
+    handle.filter.frequency.setTargetAtTime(320 + value * 20, now, 0.075);
+    handle.gain.gain.setTargetAtTime(0.0025 + value * 0.000065, now, 0.07);
   }
 
-  stopCharge() {
+  stopCharge({released = false} = {}) {
     const handle = this.chargeHandle;
     this.chargeHandle = null;
     if (handle) this._stopRecord(handle.record, 0.055);
+    if (!released && handle?.percent > 4) {
+      this._noise({kind: 'brown', filter: 'bandpass', frequency: 260 + handle.percent * 7, endFrequency: 180, duration: .12,
+        peak: .006, position: handle.panner ? undefined : null, attack: .012, decay: .04, sustain: .2, release: .045, q: .5});
+    }
   }
 
   playShoot(weapon = 'tijolo', isPowerShot = false, position) {
     const shape = keyFor(weapon);
     const profile = WEAPONS[shape];
-    const multiplier = isPowerShot ? 1.22 : 1;
-    const peak = isPowerShot ? 0.036 : 0.026;
-    this._tone({wave: 'sine', frequency: 150, endFrequency: 32, duration: 0.25, peak: 0.018 * multiplier,
-      position, attack: 0.008, decay: 0.045, sustain: 0.24, release: 0.07});
-    this._noise({kind: 'white', filter: 'lowpass', frequency: 1500, endFrequency: 460, duration: 0.13,
-      peak: 0.011, position, attack: 0.004, decay: 0.025, sustain: 0.22, release: 0.04});
-    this._tone({wave: profile.wave, frequency: profile.pitch * 1.55, endFrequency: profile.pitch * 0.63, duration: isPowerShot ? 0.22 : 0.15,
-      peak: peak * 0.76 * multiplier, position, attack: 0.006, decay: 0.035, sustain: 0.36, release: 0.04});
-    this._tone({wave: 'sine', frequency: profile.pitch * 1.13, endFrequency: profile.pitch * 0.88, duration: 0.105,
-      peak: peak * 0.42, delay: 0.025, position, attack: 0.008, decay: 0.025, sustain: 0.28, release: 0.025});
-    if (keyFor(weapon) === 'trovao') this._noise({kind: 'white', filter: 'highpass', frequency: 2500, duration: 0.105, peak: 0.013, position, attack: 0.004, sustain: 0.18, q: 1.2});
-    if (shape === 'cesto') {
-      this._tone({wave: 'triangle', frequency: 930, endFrequency: 710, duration: 0.08, peak: 0.008, delay: 0.045, position, attack: 0.004, sustain: 0.18});
-      this._tone({wave: 'triangle', frequency: 680, endFrequency: 510, duration: 0.075, peak: 0.007, delay: 0.09, position, attack: 0.004, sustain: 0.18});
+    const boost = isPowerShot ? 1.22 : 1;
+    this._noise({kind: shape === 'tijolo' || shape === 'trovao' ? 'brown' : 'white',
+      filter: profile.filter, frequency: profile.cutoff, endFrequency: profile.cutoff * .35, duration: .18,
+      peak: (shape === 'trovao' ? .021 : .012) * boost, position, attack: .003, decay: .035, sustain: .16, release: .065, q: .85});
+    switch (shape) {
+      case 'tijolo':
+        this._tone({frequency: 92, endFrequency: 38, duration: .22, peak: .026 * boost, position, attack: .002, decay: .035, sustain: .12, release: .08});
+        this._noise({kind: 'brown', filter: 'lowpass', frequency: 260, endFrequency: 75, duration: .3, peak: .011, position, attack: .005, decay: .06, sustain: .2, release: .09});
+        break;
+      case 'cesto':
+        this._pluck({frequency: 245, duration: .24, peak: .014, position, damping: .52});
+        this._fmBell({frequency: 520, duration: .13, peak: .006, ratio: 1.7, index: .35, delay: .035, position});
+        this._noise({kind: 'brown', filter: 'bandpass', frequency: 1050, duration: .1, peak: .008, delay: .025, position, attack: .003, sustain: .12, q: 1.2});
+        break;
+      case 'ventosa':
+        this._noise({kind: 'brown', filter: 'bandpass', frequency: 390, endFrequency: 760, duration: .17, peak: .013, position, attack: .018, decay: .035, sustain: .22, release: .04, q: 1.7});
+        this._tone({frequency: 180, endFrequency: 430, duration: .14, peak: .012, delay: .045, position, attack: .012, decay: .03, sustain: .16, release: .04});
+        break;
+      case 'arcoiris':
+        this._noise({kind: 'white', filter: 'bandpass', frequency: 2550, endFrequency: 1200, duration: .32, peak: .008, position, attack: .055, decay: .06, sustain: .18, release: .09, q: .45});
+        this._fmBell({frequency: 740, duration: .28, peak: .008, ratio: 3.2, index: 1.1, delay: .04, position});
+        this._fmBell({frequency: 1046.5, duration: .36, peak: .006, ratio: 2.65, index: .8, delay: .15, position});
+        break;
+      case 'trovao':
+        this._noise({kind: 'white', filter: 'highpass', frequency: 2850, endFrequency: 900, duration: .17, peak: .023, position, attack: .001, decay: .018, sustain: .12, release: .06, q: 1.3});
+        this._tone({frequency: 130, endFrequency: 48, duration: .34, peak: .023 * boost, delay: .018, position, attack: .003, decay: .055, sustain: .14, release: .11});
+        this._fmBell({frequency: 310, duration: .13, peak: .005, ratio: 5.2, index: 2.2, delay: .012, position});
+        break;
+      case 'kitmedico':
+        this._noise({kind: 'white', filter: 'lowpass', frequency: 1200, endFrequency: 2200, duration: .22, peak: .006, position, attack: .055, decay: .04, sustain: .12, release: .08});
+        this._fmBell({frequency: 587, duration: .36, peak: .009, ratio: 2.7, index: .8, position});
+        this._fmBell({frequency: 880, duration: .4, peak: .007, ratio: 3.05, index: .7, delay: .11, position});
+        break;
+      case 'cometa':
+        this._noise({kind: 'white', filter: 'bandpass', frequency: 1450, endFrequency: 850, duration: .29, peak: .011, position, attack: .025, decay: .05, sustain: .16, release: .08, q: .5});
+        this._pluck({frequency: 392, duration: .38, peak: .008, delay: .025, position, damping: .66});
+        break;
+      case 'sino':
+        this._noise({kind: 'white', filter: 'highpass', frequency: 3100, duration: .06, peak: .006, position, attack: .001, decay: .01, sustain: .1, release: .025, q: .7});
+        this._fmBell({frequency: 740, duration: .62, peak: .018 * boost, ratio: 3.64, index: 2.8, position});
+        this._fmBell({frequency: 1110, duration: .46, peak: .008, ratio: 2.31, index: 1.7, delay: .028, position});
+        break;
     }
-    if (shape === 'ventosa') this._tone({wave: 'sine', frequency: 260, endFrequency: 510, duration: 0.11, peak: 0.01, delay: 0.035, position, attack: 0.006, sustain: 0.22});
-    if (shape === 'arcoiris') this._sequence([659.25, 880, 1174.66], {position, peak: 0.0055, duration: 0.12, spacing: 0.04});
-    if (shape === 'kitmedico') this._sequence([523.25, 659.25], {position, peak: 0.0045, duration: 0.11, spacing: 0.06});
-    if (shape === 'cometa') this._noise({kind: 'white', filter: 'bandpass', frequency: 980, duration: 0.13, peak: 0.008, position, attack: 0.015, decay: 0.035, sustain: 0.22, release: 0.04});
-    if (shape === 'sino') this._tone({wave: 'sine', frequency: 1340, endFrequency: 1320, duration: 0.22, peak: 0.009, delay: 0.055, position, attack: 0.006, sustain: 0.2, release: 0.08});
-    if (isPowerShot) this._sequence([392, 587, 784], {position, peak: 0.011, duration: 0.12, spacing: 0.045});
+    if (isPowerShot) this._duckMusic(.08, .65);
+  }
+
+  playPowShot(weapon = 'arcoiris', position) {
+    this._duckMusic(.045, 1.05);
+    this._noise({kind: 'brown', filter: 'lowpass', frequency: 420, endFrequency: 42, duration: .72, peak: .027, position,
+      attack: .025, decay: .12, sustain: .28, release: .2});
+    this._noise({kind: 'white', filter: 'bandpass', frequency: 3400, endFrequency: 680, duration: .42, peak: .019, position,
+      attack: .004, decay: .075, sustain: .2, release: .12, q: .72});
+    this._fmBell({frequency: 392, duration: .62, peak: .016, ratio: 3.7, index: 2.5, delay: .04, position});
   }
 
   updateProjectileWind(speed = 0, height = 0, position) {
@@ -411,9 +665,11 @@ export class AudioEngine {
     const shape = keyFor(weapon);
     const profile = WEAPONS[shape];
     if (shape === 'ventosa') {
-      this._tone({wave: 'sine', frequency: 188, endFrequency: 292, duration: 0.095, peak: 0.012, position,
+      this._noise({kind: 'brown', filter: 'bandpass', frequency: 420, endFrequency: 880, duration: .12, peak: .016, position,
+        attack: .018, decay: .025, sustain: .18, release: .04, q: 1.9});
+      this._tone({frequency: 188, endFrequency: 292, duration: 0.095, peak: 0.012, position,
         attack: 0.004, decay: 0.016, sustain: 0.2, release: 0.025});
-      this._noise({kind: 'brown', filter: 'lowpass', frequency: 620, duration: 0.105, peak: 0.007, position,
+      this._noise({kind: 'brown', filter: 'lowpass', frequency: 620, duration: 0.105, peak: 0.009, position,
         attack: 0.008, decay: 0.025, sustain: 0.18, release: 0.035});
       this._duckMusic();
       return;
@@ -421,13 +677,19 @@ export class AudioEngine {
     const peak = clamp(0.018 + size * 0.013, 0.019, 0.044);
     const thunder = shape === 'trovao';
     const rumbleDuration = 0.35 + Math.sqrt(size) * 0.25;
-    this._noise({kind: 'brown', filter: 'lowpass', frequency: 900, endFrequency: 80, duration: rumbleDuration,
-      peak: thunder ? peak * 1.08 : peak, position, attack: 0.009, decay: 0.09, sustain: 0.32, release: 0.12});
-    this._noise({kind: 'white', filter: profile.filter, frequency: profile.cutoff * 1.3, duration: thunder ? 0.26 : 0.12 + size * 0.08, peak: peak * (thunder ? 0.72 : 0.35), delay: 0.018, position, attack: 0.006, decay: 0.04, sustain: 0.2, release: 0.055});
-    this._tone({wave: 'triangle', frequency: 60, endFrequency: 18, duration: 0.6, peak: peak * (thunder ? 0.9 : 0.7), position, attack: 0.008, decay: 0.06, sustain: 0.24, release: 0.1});
-    if (shape === 'arcoiris') this._sequence([784, 1046.5, 1318.5], {position, peak: 0.006, duration: 0.16, spacing: 0.055});
-    if (shape === 'cesto') this._noise({kind: 'white', filter: 'bandpass', frequency: 1650, duration: 0.13, peak: 0.008, delay: 0.08, position, attack: 0.006, decay: 0.03, sustain: 0.2, release: 0.04});
-    if (shape === 'bell') this._tone({wave: 'sine', frequency: 980, endFrequency: 940, duration: 0.28, peak: 0.012, delay: 0.06, position, attack: 0.008, sustain: 0.22, release: 0.09});
+    const surfaceKind = ['cesto', 'cometa'].includes(shape) ? 'wood' : shape === 'arcoiris' || shape === 'sino' ? 'crystal' : 'sand';
+    this._noise({kind: 'brown', filter: 'lowpass', frequency: thunder ? 1250 : 760, endFrequency: 70, duration: rumbleDuration,
+      peak: thunder ? peak * 1.18 : peak * .75, position, attack: 0.009, decay: 0.09, sustain: 0.32, release: 0.12});
+    this._noise({kind: 'white', filter: profile.filter, frequency: profile.cutoff * 1.3, duration: thunder ? 0.26 : 0.12 + size * 0.08,
+      peak: peak * (thunder ? 0.92 : 0.46), delay: 0.018, position, attack: 0.003, decay: 0.04, sustain: 0.18, release: 0.055});
+    this._tone({frequency: thunder ? 72 : 94, endFrequency: 20, duration: 0.6, peak: peak * (thunder ? 1.1 : 0.62), position, attack: 0.008, decay: 0.06, sustain: 0.24, release: 0.1});
+    if (shape === 'arcoiris') this._fmBell({frequency: 1046, duration: .38, peak: .009, ratio: 3.16, index: 1.6, delay: .05, position});
+    if (shape === 'cesto') this._pluck({frequency: 180, duration: .24, peak: .012, delay: .075, position, damping: .5});
+    if (shape === 'sino') this._fmBell({frequency: 988, duration: .48, peak: .014, ratio: 2.76, index: 2.4, delay: .055, position});
+    if (shape === 'kitmedico') this._fmBell({frequency: 784, duration: .36, peak: .009, ratio: 2.4, index: .8, delay: .05, position});
+    if (shape === 'cometa') this._noise({kind: 'white', filter: 'bandpass', frequency: 1850, endFrequency: 780, duration: .22, peak: .011, delay: .075, position, attack: .02, decay: .05, sustain: .17, release: .06});
+    if (shape === 'tijolo') this._noise({kind: 'brown', filter: 'lowpass', frequency: 340, endFrequency: 110, duration: .2, peak: .01, delay: .04, position, attack: .006, sustain: .2});
+    if (shape === 'ventosa') this._fmBell({frequency: 260, duration: .14, peak: .005, ratio: 1.4, index: .3, delay: .04, position});
     this._duckMusic();
   }
 
@@ -443,124 +705,260 @@ export class AudioEngine {
     this._noise({kind, filter, frequency, duration: 0.12, peak, position, attack: 0.007, decay: 0.035, sustain: 0.22, release: 0.04});
     if (surface === 'granite' || surface === 'wood' || surface === 'crystal' || surface === 'slate') {
       const tone = surface === 'crystal' ? 1397 : surface === 'wood' ? 290 : surface === 'slate' ? 470 : 205;
-      this._tone({wave: surface === 'wood' ? 'triangle' : 'sine', frequency: tone, endFrequency: tone * 0.78,
+      this._tone({frequency: tone, endFrequency: tone * 0.78,
         duration: surface === 'crystal' ? 0.2 : 0.11, peak: surface === 'crystal' ? 0.007 : 0.009,
         position, attack: 0.006, decay: 0.025, sustain: 0.24, release: 0.035});
     }
+    if (surface === 'wood' || surface === 'roots') this._pluck({frequency: surface === 'wood' ? 210 : 160, duration: .22, peak: .008, position, damping: .52});
+    if (surface === 'crystal' || surface === 'shell') this._fmBell({frequency: surface === 'crystal' ? 1174 : 880, duration: .25, peak: .006, ratio: 2.93, index: .9, position});
   }
 
   playAmbience(map, position) {
-    const cues = {
-      colinas: [1320, 1760], dunas: [420, 610], ilhas: [880, 1174.66],
-      conves: [247, 330], praia: [520, 780], caverna: [392, 587],
-      canyon: [293.66, 440], lagoa: [987.77, 1318.5], ponte: [659.25, 440],
-    };
-    const notes = cues[map];
-    if (!notes) return;
-    const tonal = ['colinas', 'ilhas', 'caverna', 'lagoa'].includes(map);
-    const filter = map === 'praia' || map === 'dunas' ? 'lowpass' : 'bandpass';
-    this._noise({kind: map === 'praia' || map === 'dunas' ? 'brown' : 'white', filter,
-      frequency: map === 'ponte' ? 1850 : map === 'caverna' ? 720 : 1120,
-      duration: 0.2, peak: 0.0035, position, attack: 0.025, decay: 0.055, sustain: 0.28, release: 0.06});
-    if (tonal) this._sequence(notes, {position, peak: 0.0028, duration: 0.22, spacing: 0.12, wave: 'sine'});
-    else this._tone({wave: map === 'conves' ? 'triangle' : 'sine', frequency: notes[0], endFrequency: notes[1],
-      duration: 0.22, peak: 0.0025, position, attack: 0.04, decay: 0.06, sustain: 0.24, release: 0.06});
+    const profile = MAP_AMBIENCE[map];
+    if (!profile || !this.battleActive || !this.ambienceVolume) return;
+    if (profile.rhythm === 'birds') {
+      this._fmBell({frequency: 1680 + Math.random() * 420, duration: .18, peak: .0025, ratio: 1.5, index: .28, position, category: 'ambience'});
+      this._fmBell({frequency: 1280 + Math.random() * 300, duration: .15, peak: .0018, ratio: 1.8, index: .22, delay: .13, position, category: 'ambience'});
+    } else if (profile.rhythm === 'drops' || profile.rhythm === 'water') {
+      this._fmBell({frequency: profile.rhythm === 'drops' ? 920 : 740, duration: .32, peak: .003, ratio: 2.74, index: .8, position, category: 'ambience'});
+    } else if (profile.rhythm === 'wood' || profile.rhythm === 'rope') {
+      this._pluck({frequency: profile.rhythm === 'rope' ? 132 : 186, duration: .32, peak: .0028, position, category: 'ambience', damping: .52});
+    } else {
+      this._noise({kind: profile.kind, filter: profile.filter, frequency: profile.cutoff * 1.7, endFrequency: profile.cutoff,
+        duration: .52, peak: .0034, position, category: 'ambience', attack: .08, decay: .16, sustain: .14, release: .15, q: profile.q});
+    }
   }
 
-  _duckMusic() {
-    if (!this.context || !this.enabled || this.effectsVolume <= 0 || !this.musicEnabled || !this.battleActive) return;
-    const now = this.context.currentTime;
-    const target = this.enabled ? this.musicVolume * 0.18 : 0;
-    this.musicGain.gain.cancelScheduledValues(now);
-    this.musicGain.gain.setTargetAtTime(target, now, 0.035);
-    this.musicGain.gain.setTargetAtTime(this.enabled ? this.musicVolume * 0.72 : 0, now + 0.18, 0.42);
+  _startMapAmbience() {
+    if (this.ambientRecord || !this.battleActive || !this.enabled || this.ambienceVolume <= 0) return;
+    const context = this._ensureContext();
+    if (!context) return;
+    const profile = MAP_AMBIENCE[this.battleMap] || MAP_AMBIENCE.colinas;
+    const source = context.createBufferSource(); source.buffer = this._noiseBuffer(profile.kind); source.loop = true;
+    const filter = context.createBiquadFilter(); filter.type = profile.filter;
+    filter.frequency.value = profile.cutoff; filter.Q.value = profile.q;
+    const gain = context.createGain(); gain.gain.setValueAtTime(.0001, context.currentTime);
+    gain.gain.setTargetAtTime(.012, context.currentTime + .08, .5);
+    const lfo = context.createOscillator(); const depth = context.createGain();
+    lfo.type = 'sine'; lfo.frequency.value = profile.rhythm === 'waves' ? .12 : .07;
+    depth.gain.value = profile.cutoff * .23;
+    lfo.connect(depth); depth.connect(filter.frequency);
+    source.connect(filter); filter.connect(gain); this._connectOutput(gain, 'ambience');
+    const record = this._track(source, [source, filter, gain, lfo, depth], 'ambience', [source, lfo]);
+    this.ambientRecord = record;
+    source.start(); lfo.start();
+    const cue = () => {
+      if (!this.battleActive || this.ambientRecord !== record || this.context?.state !== 'running') return;
+      this.playAmbience(this.battleMap);
+      this.ambienceTimer = setTimeout(cue, 7500 + Math.random() * 6000);
+    };
+    this.ambienceTimer = setTimeout(cue, 4500 + Math.random() * 3500);
+  }
+
+  _stopMapAmbience() {
+    if (this.ambienceTimer !== null) clearTimeout(this.ambienceTimer);
+    this.ambienceTimer = null;
+    const record = this.ambientRecord;
+    this.ambientRecord = null;
+    if (record) this._stopRecord(record, .12);
+  }
+
+  _duckMusic(level = .2, release = .48) {
+    if (!this.context || !this.enabled || this.effectsVolume <= 0 || !this.musicEnabled || !(this.battleActive || this.menuActive)) return;
+    this.musicDuck = clamp(level, .04, 1);
+    this._setBusLevels(.025);
+    clearTimeout(this.duckTimer);
+    this.duckTimer = setTimeout(() => { this.musicDuck = 1; this._setBusLevels(release); }, Math.max(220, release * 1000));
   }
 
   playBuff(comboIndex = 0, position) {
-    const count = clamp(Number(comboIndex) + 3, 3, 6);
-    const notes = [523.25, 659.25, 783.99, 987.77, 1174.66, 1318.51].slice(0, count);
-    this._sequence(notes, {position, peak: 0.018, duration: 0.2, spacing: 0.055});
+    const pitch = 680 + clamp(Number(comboIndex), 0, 3) * 65;
+    this._noise({kind: 'white', filter: 'bandpass', frequency: 2100, endFrequency: 1100, duration: .18, peak: .0045, position,
+      attack: .035, decay: .04, sustain: .12, release: .045, q: .6});
+    this._fmBell({frequency: pitch, duration: .28, peak: .01, ratio: 2.4, index: .9, delay: .045, position});
   }
   playMovement(position) {
-    this._tone({wave: 'triangle', frequency: 132, endFrequency: 98, duration: 0.055, peak: 0.009, position,
-      attack: 0.004, decay: 0.012, sustain: 0.18, release: 0.015});
+    this._noise({kind: 'brown', filter: 'lowpass', frequency: 360, endFrequency: 150, duration: .07, peak: .006, position,
+      attack: .002, decay: .014, sustain: .12, release: .02});
+    this._pluck({frequency: 132, duration: .14, peak: .006, delay: .006, position, damping: .45});
   }
   playImpulse(position) {
-    this._noise({kind: 'white', filter: 'bandpass', frequency: 680, duration: 0.13, peak: 0.009, position,
-      attack: 0.018, decay: 0.04, sustain: 0.24, release: 0.04});
-    this._tone({wave: 'triangle', frequency: 125, endFrequency: 218, duration: 0.17, peak: 0.016, delay: 0.055, position,
-      attack: 0.006, decay: 0.035, sustain: 0.22, release: 0.04});
-    this._tone({wave: 'sine', frequency: 620, endFrequency: 880, duration: 0.18, peak: 0.008, delay: 0.1, position,
-      attack: 0.012, decay: 0.04, sustain: 0.22, release: 0.05});
+    this._noise({kind: 'white', filter: 'bandpass', frequency: 850, endFrequency: 2400, duration: .2, peak: .009, position,
+      attack: .025, decay: .04, sustain: .18, release: .05, q: .6});
+    this._pluck({frequency: 160, duration: .22, peak: .014, delay: .035, position, damping: .52});
+    this._fmBell({frequency: 880, duration: .24, peak: .006, ratio: 2.2, index: .8, delay: .06, position});
+  }
+  playPower(power = 'brisa', position) {
+    switch (power) {
+      case 'duna':
+        this._noise({kind: 'brown', filter: 'lowpass', frequency: 780, endFrequency: 180, duration: .34, peak: .018, position,
+          attack: .008, decay: .075, sustain: .2, release: .09, q: .7});
+        this._pluck({frequency: 82, duration: .26, peak: .009, delay: .04, position, damping: .42}); break;
+      case 'casca':
+        this._noise({kind: 'brown', filter: 'lowpass', frequency: 540, endFrequency: 220, duration: .28, peak: .008, position,
+          attack: .035, decay: .055, sustain: .16, release: .08, q: 1.5});
+        this._fmBell({frequency: 430, duration: .34, peak: .012, ratio: 1.45, index: .45, position}); break;
+      case 'salto': case 'impulso': this.playImpulse(position); break;
+      case 'lumo': case 'pulso':
+        this._noise({kind: 'white', filter: 'bandpass', frequency: 500, endFrequency: 2500, duration: .32, peak: .012, position,
+          attack: .035, decay: .055, sustain: .18, release: .08, q: .8});
+        this._fmBell({frequency: 660, duration: .38, peak: .012, ratio: 3.1, index: 1.8, delay: .035, position}); break;
+      case 'nevoa': case 'contravento':
+        this._noise({kind: 'white', filter: 'bandpass', frequency: 2400, endFrequency: 420, duration: .36, peak: .011, position,
+          attack: .055, decay: .07, sustain: .17, release: .1, q: .55}); break;
+      case 'brisa': case 'calmaria': default:
+        this._noise({kind: 'brown', filter: 'lowpass', frequency: 1050, endFrequency: 300, duration: .38, peak: .009, position,
+          attack: .08, decay: .08, sustain: .17, release: .1, q: .4});
+        this._fmBell({frequency: 587, duration: .32, peak: .007, ratio: 2.6, index: .5, delay: .08, position}); break;
+    }
+  }
+  playDoubleShot(position) {
+    this._noise({kind: 'white', filter: 'bandpass', frequency: 1900, endFrequency: 900, duration: .1, peak: .005, position,
+      attack: .004, decay: .02, sustain: .12, release: .03, q: .7});
+    this._noise({kind: 'white', filter: 'bandpass', frequency: 1500, endFrequency: 720, duration: .12, peak: .006, delay: .13, position,
+      attack: .004, decay: .02, sustain: .12, release: .035, q: .7});
   }
   playRepair(position) {
-    this._sequence([392, 523.25, 659.25, 783.99], {position, peak: 0.021, duration: 0.23, spacing: 0.07});
-    this._tone({wave: 'sine', frequency: 1046, endFrequency: 1318, duration: 0.28, peak: 0.012, delay: 0.19, position, attack: 0.025, sustain: 0.42});
+    this._noise({kind: 'white', filter: 'lowpass', frequency: 1500, endFrequency: 2900, duration: .3, peak: .006, position,
+      attack: .07, decay: .06, sustain: .15, release: .1});
+    this._fmBell({frequency: 659, duration: .42, peak: .012, ratio: 2.4, index: .8, position});
+    this._fmBell({frequency: 880, duration: .4, peak: .009, ratio: 2.7, index: .7, delay: .12, position});
   }
-  playPowReady(position) { this._sequence([392, 587.33, 783.99, 1046.5], {position, peak: 0.024, duration: 0.27, spacing: 0.085}); }
+  playPowReady(position) {
+    this._noise({kind: 'brown', filter: 'lowpass', frequency: 210, endFrequency: 75, duration: .42, peak: .011, position,
+      attack: .025, decay: .07, sustain: .22, release: .11});
+    this._fmBell({frequency: 392, duration: .5, peak: .017, ratio: 3.05, index: 2.4, position});
+    this._fmBell({frequency: 587, duration: .42, peak: .01, ratio: 2.4, index: 1.2, delay: .15, position});
+  }
   playTurnAlert(position) {
-    this._tone({wave: 'triangle', frequency: 520, endFrequency: 660, duration: 0.15, peak: 0.019, position, attack: 0.01, sustain: 0.4});
-    this._tone({wave: 'sine', frequency: 784, endFrequency: 740, duration: 0.2, peak: 0.014, delay: 0.095, position, attack: 0.012, sustain: 0.36});
+    this._pluck({frequency: 220, duration: .22, peak: .008, position, damping: .58});
+    this._fmBell({frequency: 660, duration: .26, peak: .01, ratio: 2.2, index: .55, delay: .08, position});
   }
   playHitDamage(damage = 10, position) {
     const heavy = Number(damage) >= 25;
-    this._tone({wave: heavy ? 'triangle' : 'sine', frequency: heavy ? 285 : 410, endFrequency: heavy ? 112 : 235, duration: heavy ? 0.22 : 0.14,
-      peak: heavy ? 0.032 : 0.021, position, attack: 0.006, decay: 0.035, sustain: 0.25, release: 0.045});
+    this._noise({kind: 'white', filter: 'bandpass', frequency: heavy ? 950 : 1450, endFrequency: 520, duration: heavy ? .22 : .14,
+      peak: heavy ? .018 : .011, position, attack: .002, decay: .025, sustain: .15, release: .06, q: 1.05});
+    this._tone({frequency: heavy ? 175 : 300, endFrequency: heavy ? 64 : 140, duration: heavy ? .24 : .15,
+      peak: heavy ? .027 : .016, position, attack: .004, decay: .035, sustain: .18, release: .07});
+    if (heavy) this._duckMusic(.16, .5);
   }
   playNearMiss(position) {
-    this._noise({kind: 'white', filter: 'bandpass', frequency: 1700, duration: 0.16, peak: 0.014, position, attack: 0.012, decay: 0.04, sustain: 0.22, release: 0.05, q: 0.8});
-    this._tone({wave: 'sine', frequency: 520, endFrequency: 350, duration: 0.17, peak: 0.011, position, attack: 0.02, sustain: 0.3});
+    this._noise({kind: 'white', filter: 'bandpass', frequency: 2100, endFrequency: 850, duration: .21, peak: .01, position,
+      attack: .012, decay: .045, sustain: .15, release: .065, q: .7});
+    this._fmBell({frequency: 520, duration: .17, peak: .005, ratio: 1.8, index: .6, delay: .06, position});
   }
   playCraterFall(position) {
-    this._noise({kind: 'brown', filter: 'lowpass', frequency: 480, duration: 0.36, peak: 0.02, position, attack: 0.025, decay: 0.08, sustain: 0.28, release: 0.1});
-    this._tone({wave: 'triangle', frequency: 210, endFrequency: 82, duration: 0.25, peak: 0.016, delay: 0.035, position, attack: 0.012, sustain: 0.23});
+    this._noise({kind: 'brown', filter: 'lowpass', frequency: 640, endFrequency: 115, duration: .42, peak: .018, position,
+      attack: .025, decay: .08, sustain: .24, release: .13});
+    this._pluck({frequency: 104, duration: .32, peak: .012, delay: .035, position, damping: .4});
   }
-  playChest(position) { this._sequence([523.25, 659.25, 880, 1174.66], {position, peak: 0.022, duration: 0.24, spacing: 0.065}); }
-  playVictory(position) { this._sequence([523.25, 659.25, 783.99, 1046.5, 1318.5], {position, peak: 0.028, duration: 0.34, spacing: 0.105}); }
+  playChest(position) {
+    this._noise({kind: 'white', filter: 'lowpass', frequency: 1800, endFrequency: 3200, duration: .4, peak: .006, position,
+      attack: .08, decay: .08, sustain: .14, release: .12});
+    this._fmBell({frequency: 784, duration: .54, peak: .014, ratio: 3.2, index: 1.7, delay: .08, position});
+  }
+  playVictory(position) {
+    this._pluck({frequency: 262, duration: .6, peak: .012, position, damping: .74});
+    this._fmBell({frequency: 523, duration: .68, peak: .018, ratio: 2.1, index: 1.35, delay: .1, position});
+    this._fmBell({frequency: 784, duration: .62, peak: .014, ratio: 2.55, index: 1.1, delay: .28, position});
+    this._duckMusic(.32, .9);
+  }
   playDefeat(position) {
-    this._sequence([493.88, 392, 329.63, 261.63], {position, peak: 0.023, duration: 0.34, spacing: 0.14, wave: 'triangle'});
-    this._tone({wave: 'sine', frequency: 196, endFrequency: 174, duration: 0.42, peak: 0.013, delay: 0.43, position, attack: 0.04, sustain: 0.35, release: 0.1});
+    this._noise({kind: 'brown', filter: 'lowpass', frequency: 360, endFrequency: 120, duration: .5, peak: .009, position,
+      attack: .08, decay: .08, sustain: .18, release: .15});
+    this._fmBell({frequency: 330, duration: .4, peak: .01, ratio: 2.2, index: .65, position});
+    this._fmBell({frequency: 246, duration: .48, peak: .007, ratio: 2.4, index: .55, delay: .2, position});
   }
   playUIClick(position) {
-    this._tone({wave: 'sine', frequency: 680, endFrequency: 560, duration: 0.055, peak: 0.012, position, attack: 0.004, decay: 0.01, sustain: 0.2, release: 0.012});
+    this._noise({kind: 'brown', filter: 'bandpass', frequency: 1250, endFrequency: 720, duration: .045, peak: .0035, position,
+      attack: .001, decay: .009, sustain: .1, release: .012, q: .9});
+    this._fmBell({frequency: 480, duration: .055, peak: .0025, ratio: 2.6, index: .25, position});
   }
   playGameOver(position) {
-    this._sequence([440, 349.23, 392], {position, peak: 0.012, duration: 0.18, spacing: 0.095, wave: 'triangle'});
+    this._noise({kind: 'brown', filter: 'lowpass', frequency: 260, endFrequency: 100, duration: .38, peak: .01, position,
+      attack: .04, decay: .08, sustain: .2, release: .11});
+    this._fmBell({frequency: 392, duration: .24, peak: .008, ratio: 2.1, index: .6, position});
+    this._fmBell({frequency: 330, duration: .28, peak: .006, ratio: 1.8, index: .5, delay: .15, position});
+  }
+
+  playVoice(character = 'brisa', cue = 'hit', position) {
+    const profile = VOICES[character] || VOICES.brisa;
+    const now = this.context?.currentTime ?? 0;
+    if (now - (this.voiceAt.get(character) ?? -Infinity) < .34) return;
+    this.voiceAt.set(character, now);
+    const contour = cue === 'victory' ? [1, 1.28, 1.55] : cue === 'defeat' ? [1, .84, .68]
+      : cue === 'miss' ? [1, 1.22, 1.06] : cue === 'heavy' ? [1.12, .78, .62] : [1, .9, .76];
+    const duration = cue === 'victory' ? .27 : .18;
+    contour.forEach((multiplier, index) => {
+      const base = profile.pitch * multiplier;
+      const partials = [1, 2.04, 3.02];
+      profile.formants.forEach((formant, band) => {
+        const frequency = base * partials[band];
+        this._tone({frequency, endFrequency: frequency * (cue === 'victory' ? 1.04 : .94), duration,
+          peak: [.0045, .0028, .0015][band], delay: index * .075, position, filter: 'bandpass', filterFrequency: formant,
+          attack: .012, decay: .04, sustain: .16, release: .045});
+      });
+    });
+    this._noise({kind: 'brown', filter: 'bandpass', frequency: profile.breath, duration: .12, peak: .0022, position,
+      attack: .015, decay: .035, sustain: .12, release: .035, q: .7});
+  }
+
+  previewTheme(map = 'colinas', duration = 5000) {
+    const next = MAP_THEMES[map] ? map : 'colinas';
+    const restore = this.previewRestore || {battleActive: this.battleActive, menuActive: this.menuActive, battleMap: this.battleMap};
+    this.previewRestore = restore;
+    clearTimeout(this.previewTimer);
+    this._stopMusic();
+    this.battleActive = true; this.menuActive = false; this.battleMap = next;
+    this._setBusLevels(); this._startMusic();
+    this.previewTimer = setTimeout(() => {
+      this.previewTimer = null; this._stopMusic();
+      this.battleActive = restore.battleActive; this.menuActive = restore.menuActive; this.battleMap = restore.battleMap;
+      this.previewRestore = null;
+      this._setBusLevels(); this._resumeLoops();
+    }, Math.max(1200, duration));
   }
 
   toggleMusic() {
     this.musicEnabled = !this.musicEnabled;
     if (!this.musicEnabled) this._stopMusic();
-    else if (this.battleActive && this.enabled) { void this.init(); this._startMusic(); }
+    else if ((this.battleActive || this.menuActive) && this.enabled) { void this.init(); this._startMusic(); }
     this._setBusLevels();
     return this.musicEnabled;
   }
 
   _startMusic() {
-    if (this.musicHandle || !this.battleActive || !this.enabled || !this.musicEnabled || this.musicVolume <= 0 || !this.context) return;
+    if (this.musicHandle || !(this.battleActive || this.menuActive) || !this.enabled || !this.musicEnabled || this.musicVolume <= 0 || !this.context) return;
     this.musicHandle = {stopped: false};
     const handle = this.musicHandle;
+    const theme = MAP_THEMES[this.menuActive ? 'colinas' : this.battleMap] || MAP_THEMES.colinas;
+    const menu = this.menuActive;
+    this.musicTheme = this.menuActive ? 'colinas' : this.battleMap;
     this.musicStep = 0;
-    const bpm = 115;
-    const beatMs = 60000 / bpm;
-    const melody = [261.63, 329.63, 392, 493.88, 392, 329.63, 293.66, 349.23, 440, 523.25, 440, 349.23,
-      246.94, 293.66, 369.99, 440, 369.99, 293.66, 220, 261.63, 329.63, 392, 329.63, 261.63];
+    const scale = [0, 2, 4, 7, 9, 12, 14, 16];
+    const beatMs = 60000 / theme.bpm * (menu ? 1.32 : .5);
     const tick = () => {
-      if (handle.stopped || this.musicHandle !== handle || !this.battleActive || !this.enabled || !this.musicEnabled) return;
-      const step = this.musicStep++ % melody.length;
-      const note = melody[step];
-      this._tone({wave: 'sine', frequency: note, endFrequency: note * 0.998, duration: beatMs / 1000 * 0.82, peak: 0.018, category: 'music',
-        attack: 0.045, decay: 0.12, sustain: 0.62, release: 0.08});
-      if (step % 3 === 0) this._tone({wave: 'triangle', frequency: note / 2, endFrequency: note / 2 * 0.999, duration: beatMs / 1000 * 1.4, peak: 0.006, category: 'music',
-        attack: 0.075, decay: 0.2, sustain: 0.48, release: 0.12});
-      if (step % 3 === 0) {
-        this._tone({wave: 'sine', frequency: note * 1.25, duration: beatMs / 1000 * 0.9, peak: 0.004, category: 'music', attack: 0.055, decay: 0.16, sustain: 0.5, release: 0.08});
-        this._tone({wave: 'sine', frequency: note * 1.5, duration: beatMs / 1000 * 0.9, peak: 0.0035, category: 'music', attack: 0.06, decay: 0.16, sustain: 0.48, release: 0.08});
+      if (handle.stopped || this.musicHandle !== handle || !(this.battleActive || this.menuActive) || !this.enabled || !this.musicEnabled) return;
+      const step = this.musicStep++ % theme.pattern.length;
+      const degree = theme.pattern[step];
+      if (degree !== null && degree !== undefined) {
+        const frequency = theme.root * 2 ** (scale[degree % scale.length] / 12);
+        const noteLength = Math.max(.24, beatMs / 1000 * (menu ? .64 : 1.7));
+        if (theme.instrument === 'marimba' || theme.instrument === 'guitar')
+          this._pluck({frequency, duration: noteLength, peak: menu ? .0048 : .0062, category: 'music', damping: theme.instrument === 'guitar' ? .74 : .56});
+        else if (theme.instrument === 'flute' || theme.instrument === 'reed')
+          this._flute({frequency, duration: noteLength, peak: menu ? .004 : .0054, category: 'music', breath: theme.instrument === 'reed' ? 620 : 1120});
+        else this._fmBell({frequency, duration: noteLength, peak: menu ? .0043 : .0055,
+          ratio: theme.instrument === 'piano' ? 1.92 : 3.05, index: theme.instrument === 'piano' ? .7 : 1.5, category: 'music'});
       }
-      if (step % 6 === 0) this._noise({kind: 'brown', filter: 'lowpass', frequency: 115, duration: 0.22, peak: 0.002, category: 'music',
-        attack: 0.025, decay: 0.08, sustain: 0.25, release: 0.06});
-      if (step % 2 === 1) this._noise({kind: 'white', filter: 'highpass', frequency: 2500, duration: 0.07, peak: 0.0012, category: 'music',
-        attack: 0.003, decay: 0.02, sustain: 0.12, release: 0.025});
+      if (step % 8 === 0) this._pluck({frequency: theme.root / 2, duration: Math.max(.3, beatMs / 1000 * 2.4), peak: menu ? .0026 : .0038,
+        category: 'music', damping: .45});
+      if (step % 4 === 2) this._noise({kind: 'brown', filter: 'lowpass', frequency: 145, duration: .32, peak: .0014, category: 'music',
+        attack: .09, decay: .08, sustain: .12, release: .08});
+      if (!menu && this.tension > .05 && step % 4 === 0) {
+        this._noise({kind: 'brown', filter: 'lowpass', frequency: 78 + this.tension * 72, duration: .36,
+          peak: .0015 + this.tension * .0023, category: 'music', attack: .09, decay: .08, sustain: .18, release: .12});
+      }
       this.musicTimer = setTimeout(tick, beatMs);
     };
     this._setBusLevels();
@@ -579,18 +977,26 @@ export class AudioEngine {
 
   stopAll() {
     this._stopMusic();
+    this._stopMapAmbience();
     this.stopCharge();
     this.stopProjectileWind();
+    clearTimeout(this.duckTimer);
+    this.duckTimer = null;
+    this.musicDuck = 1;
     for (const record of [...this.activeSources]) this._stopRecord(record, 0.035);
   }
 
   dispose() {
     if (this.disposed) return;
     this.stopAll();
+    clearTimeout(this.previewTimer);
+    this.previewTimer = null;
+    this.previewRestore = null;
     this.disposed = true;
     const context = this.context;
     this.context = null;
-    this.effectsGain = this.musicGain = this.compressor = this.masterGain = null;
+    this.effectsGain = this.musicGain = this.ambienceGain = this.compressor = this.saturator = this.masterGain = null;
+    this.reverb = this.reverbGain = null;
     this.whiteNoise = this.brownNoise = null;
     if (context) { context.onstatechange = null; void context.close().catch(() => {}); }
   }

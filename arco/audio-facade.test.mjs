@@ -15,7 +15,9 @@ test('audio facade defaults to audible effects and quiet music and persists sepa
   store.set('prisma_sound', '0');
   const elements = new Map([
     ['effects-volume', new FakeControl()], ['music-volume', new FakeControl()],
+    ['ambience-volume', new FakeControl()],
     ['effects-volume-value', new FakeControl()], ['music-volume-value', new FakeControl()],
+    ['ambience-volume-value', new FakeControl()],
   ]);
   Object.defineProperty(globalThis, 'localStorage', {configurable: true, writable: true, value: {
     getItem: key => store.has(key) ? store.get(key) : null,
@@ -34,10 +36,13 @@ test('audio facade defaults to audible effects and quiet music and persists sepa
   const play = wireArcoAudio(button);
   assert.equal(play.engine.effectsVolume, 0.75);
   assert.equal(play.engine.musicVolume, 0.2);
+  assert.equal(play.engine.ambienceVolume, 0.24);
   assert.equal(elements.get('effects-volume').value, '75');
   assert.equal(elements.get('music-volume').value, '20');
   assert.equal(elements.get('effects-volume-value').value, '75%');
   assert.equal(elements.get('music-volume-value').value, '20%');
+  assert.equal(elements.get('ambience-volume').value, '24');
+  assert.equal(elements.get('ambience-volume-value').value, '24%');
 
   const effects = elements.get('effects-volume');
   effects.value = '45';
@@ -50,6 +55,12 @@ test('audio facade defaults to audible effects and quiet music and persists sepa
   music.events.input();
   assert.equal(play.engine.musicVolume, 0.32);
   assert.equal(store.get('prisma_arco_music_volume'), '32');
+
+  const ambience = elements.get('ambience-volume');
+  ambience.value = '37';
+  ambience.events.input();
+  assert.equal(play.engine.ambienceVolume, .37);
+  assert.equal(store.get('prisma_arco_ambience_volume'), '37');
 
   button.onclick();
   assert.equal(store.get('prisma_sound'), '1');
@@ -70,5 +81,30 @@ test('audio facade defaults to audible effects and quiet music and persists sepa
   assert.doesNotThrow(() => play('tijolo', 'launch', 'salto', null, {position: {x: 0.5}}));
   assert.equal(launched, 1, 'a falha do som do poder não deve impedir nem o som do disparo');
   Object.assign(play.engine, originalAudioMethods);
+  play.engine.dispose();
+});
+
+test('sound preview panel routes map samples to the procedural engine', t => {
+  const previous = {document: globalThis.document, window: globalThis.window};
+  const storageDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const previewPanel = new FakeControl();
+  const elements = new Map([['audio-previews', previewPanel]]);
+  Object.defineProperty(globalThis, 'localStorage', {configurable: true, writable: true, value: {getItem: () => '1', setItem() {}}});
+  globalThis.document = {hidden: false, getElementById: id => elements.get(id) || null, addEventListener() {}};
+  globalThis.window = {addEventListener() {}};
+  t.after(() => {
+    globalThis.document = previous.document;
+    globalThis.window = previous.window;
+    if (storageDescriptor) Object.defineProperty(globalThis, 'localStorage', storageDescriptor);
+    else delete globalThis.localStorage;
+  });
+
+  const play = wireArcoAudio(null);
+  const calls = [];
+  play.engine.init = () => Promise.resolve(true);
+  play.engine.previewTheme = (...args) => calls.push(['theme', ...args]);
+  const selected = {dataset: {audioPreview: 'theme:ponte'}, disabled: false};
+  previewPanel.events.click({target: {closest: () => selected}});
+  assert.deepEqual(calls, [['theme', 'ponte', 5200]]);
   play.engine.dispose();
 });

@@ -89,6 +89,14 @@ function soundShotLanding(arena, previous, weapon, hit, shieldBlocked, healed = 
     healed,
     chest: chestCollected,
   });
+  if (last.damage > 0 || (last.absorbedDamage || 0) > 0) {
+    const defender = arena.fighters[1 - last.seat];
+    playWeaponSound.event('character-reaction', {
+      character: defender?.kit || defender?.power,
+      cue: last.damage >= 25 ? 'heavy' : 'hit',
+      position: audioPosition(1 - last.seat, arena),
+    });
+  }
 }
 
 function startCharge() {
@@ -294,6 +302,7 @@ function show(screen) {
   if (screen === 'setup') updateMapPreview();
   for (const id of screens) $(id).hidden = id !== screen;
   document.querySelector('main').classList.toggle('playing', screen === 'game');
+  playWeaponSound.setMenuActive(screen === 'menu');
   syncFullscreen();
 }
 
@@ -647,7 +656,9 @@ function renderGame(arena, previous) {
   const newShot = aimMatch === match && shotKey !== lastShot &&
     previous?.shot === arena.shot - 1 && arena.last?.points?.length;
   const animateShot = !reduced.matches && newShot;
-  playWeaponSound.setBattleActive(arena.outcome === null || animateShot || flight);
+  playWeaponSound.setBattleActive(arena.outcome === null || animateShot || flight, arena.map);
+  const lowestLife = Math.min(...arena.fighters.map(fighter => fighter.hp));
+  playWeaponSound.setTension(arena.outcome === null ? Math.max(0, Math.min(1, (42 - lowestLife) / 42)) : 0);
   const shieldSpent = newShot && previous.fighters[1 - arena.last.seat].shield > 0;
   if (newShot) shieldFeedbackShot = shieldSpent ? shotKey : '';
   const animating = Boolean(animateShot || flight);
@@ -1008,7 +1019,7 @@ function renderResult(arena, seat) {
     if (resultId !== local.id && !$('exit-dialog').open) {
       resultId = local.id;
       const cue = resultCue(arena, null, local.computer);
-      if (cue) playWeaponSound.event(cue);
+      if (cue) playWeaponSound.event(cue, {character: arena.fighters[cue === 'victory' ? 0 : 1]?.kit});
       if (!dialog.open) dialog.showModal();
     }
     return;
@@ -1024,7 +1035,7 @@ function renderResult(arena, seat) {
   if (state.matchId !== resultId && !$('exit-dialog').open && !$('help-dialog').open) {
     resultId = state.matchId;
     const cue = resultCue(arena, seat);
-    if (cue) playWeaponSound.event(cue);
+    if (cue) playWeaponSound.event(cue, {character: arena.fighters[cue === 'victory' ? seat : 1 - seat]?.kit});
     if (!dialog.open) dialog.showModal();
   }
 }
