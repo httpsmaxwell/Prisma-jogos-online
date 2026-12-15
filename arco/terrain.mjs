@@ -85,6 +85,7 @@ function layerHeight(base, i, neighbor) {
 function texture(ctx, atlas, index, base, section) {
   const {first, last, deck, linear} = section;
   const w = atlas.naturalWidth / 3, h = atlas.naturalHeight / 3;
+  const inset = 2;
   const tile = deck ? materials.conves[0] : index;
   const sx = tile % 3 * w, sy = Math.floor(tile / 3) * h;
   const repeat = deck ? 32 : 54;
@@ -104,14 +105,14 @@ function texture(ctx, atlas, index, base, section) {
       if (start !== y + rise * count || end - start !== rise) break;
       count++;
     }
-    const source = (flipped ? repeat - count - j : j) * (w - 2) / repeat;
+    const source = (flipped ? repeat - count - j : j) * (w - inset * 2) / repeat;
     ctx.save();
     ctx.transform(1, rise / 4, 0, 1, x, y - (linear ? 1 : 4));
     if (flipped) {
       ctx.translate(4 * count, 0);
       ctx.scale(-1, 1);
     }
-    ctx.drawImage(atlas, sx + 1 + source, sy + 1, count * (w - 2) / repeat, h - 2,
+    ctx.drawImage(atlas, sx + inset + source, sy + inset, count * (w - inset * 2) / repeat, h - inset * 2,
       -.35, 0, count * 4 + .7, height);
     ctx.restore();
     i += count;
@@ -126,11 +127,14 @@ function stroke(ctx, path, color, width) {
 
 function deepTexture(ctx, atlas, tile, visualHeight) {
   const w = atlas.naturalWidth / 3, h = atlas.naturalHeight / 3;
-  const left = tile % 3 * w + 1, top = Math.floor(tile / 3) * h + h * .57;
+  const left = tile % 3 * w + 2, top = Math.floor(tile / 3) * h + h * .57;
   const width = 160, y = HEIGHT - 102;
   for (let x = 0; x < WIDTH; x += width) {
-    ctx.drawImage(atlas, left, top, w - 2, h * .42,
-      x, y, width, visualHeight - y);
+    ctx.save();
+    ctx.translate(x + (x / width % 2 ? width : 0), y);
+    if (x / width % 2) ctx.scale(-1, 1);
+    ctx.drawImage(atlas, left, top, w - 4, h * .42, 0, 0, width, visualHeight - y);
+    ctx.restore();
   }
   const blend = ctx.createLinearGradient(0, HEIGHT - 30, 0, visualHeight);
   blend.addColorStop(0, '#11101d00');

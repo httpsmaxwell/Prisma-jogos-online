@@ -129,12 +129,13 @@ export function previewMap(canvas, map) {
   pen.setTransform(canvas.width / WIDTH, 0, 0, canvas.height / HEIGHT, 0, 0);
   const slice = WIDTH / maps.length;
   maps.forEach((id, i) => {
+    requestBackdrop(id, canvas.width / maps.length);
     pen.save();
     pen.beginPath();
     pen.rect(i * slice, 0, slice, HEIGHT);
     pen.clip();
     pen.translate((i + .5) * slice - WIDTH / 2, 0);
-    drawLandscape(pen, originalSurface(id), id, 0, false);
+    drawLandscape(pen, originalSurface(id), id, false);
     if (id === 'conves') drawPennant(pen, 2, 0);
     pen.restore();
   });
@@ -206,9 +207,34 @@ function drawSuspensionBridge(ctx, terrain) {
 
 let terrainAtlas;
 const backdrops = new Map();
+const backdropRequests = new Set();
+let landscapeReady;
 let landscapeCache;
 
+function requestBackdrop(map, renderWidth) {
+  if (!Object.hasOwn(MAP_THEMES, map)) return;
+  const hd = renderWidth > 1000 && !matchMedia('(pointer: coarse)').matches;
+  const key = map + (hd ? ':hd' : ':mobile');
+  if (backdropRequests.has(key)) return;
+  backdropRequests.add(key);
+  const image = new Image();
+  image.decoding = 'async';
+  image.onload = () => {
+    if (hd || !backdrops.has(map)) backdrops.set(map, image);
+    landscapeReady?.(map);
+  };
+  image.onerror = () => {
+    if (hd) requestBackdrop(map, 0);
+    else {
+      image.onerror = null;
+      image.src = new URL('./art/arena-' + map + '.jpg', import.meta.url);
+    }
+  };
+  image.src = new URL('./art/arena-' + map + (hd ? '-hd' : '-mobile') + '.jpg', import.meta.url);
+}
+
 export function landscapeFrame({width, height, terrain, map, dark}) {
+  requestBackdrop(map, width);
   const key = [width, height, terrain, map, dark, backdrops.get(map), terrainAtlas];
   if (landscapeCache?.key.every((value, i) => value === key[i])) return landscapeCache.canvas;
 
@@ -230,17 +256,16 @@ export function landscapeFrame({width, height, terrain, map, dark}) {
 }
 
 export function loadLandscape(onReady) {
+  landscapeReady = onReady;
   const atlas = new Image();
   atlas.decoding = 'async';
   atlas.onload = () => { terrainAtlas = atlas; onReady(); };
-  atlas.src = new URL('./art/terrain.webp', import.meta.url);
-
-  for (const map of Object.keys(MAP_THEMES)) {
-    const image = new Image();
-    image.decoding = 'async';
-    image.onload = () => { backdrops.set(map, image); onReady(map); };
-    image.src = new URL('./art/arena-' + map + '.jpg', import.meta.url);
-  }
+  atlas.onerror = () => {
+    atlas.onerror = null;
+    atlas.src = new URL('./art/terrain.webp', import.meta.url);
+  };
+  const compact = matchMedia('(pointer: coarse), (max-width: 800px)').matches;
+  atlas.src = new URL(compact ? './art/terrain-mobile.jpg' : './art/terrain-hd.jpg', import.meta.url);
 }
 
 function drawLandscape(ctx, terrain, mapId, dark, visualHeight = HEIGHT) {
