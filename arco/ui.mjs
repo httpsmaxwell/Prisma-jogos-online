@@ -129,7 +129,7 @@ function playerName(seat) {
   return practice ? (seat ? 'Alvo' : 'Você') : local ? local.names[seat] : state.players[seat].name;
 }
 
-function drawArena(arena, dot = null, preview = null, ghost = null, aimPosition = preview) {
+function drawArena(arena, dot = null, guide = null, ghost = null) {
   const box = canvas.getBoundingClientRect();
   if (!box.width || !box.height) return;
   const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
@@ -174,17 +174,27 @@ function drawArena(arena, dot = null, preview = null, ghost = null, aimPosition 
     ctx.moveTo(x, y - 10); ctx.lineTo(x, y + 10);
     ctx.stroke();
   }
-  if (preview) {
-    ctx.fillStyle = '#533460';
-    for (let i = 3; i < Math.min(20, preview.points.length); i += 3) {
-      ctx.beginPath();
-      ctx.arc(...preview.points[i], 2.5, 0, Math.PI * 2);
-      ctx.fill();
-    }
+  if (guide) {
+    const radians = guide.angle * Math.PI / 180;
+    const dx = (arena.turn ? -1 : 1) * Math.cos(radians);
+    const dy = -Math.sin(radians);
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.setLineDash([1.5, 5]);
+    ctx.beginPath();
+    ctx.moveTo(guide.x + dx * 18, guide.y + dy * 18);
+    ctx.lineTo(guide.x + dx * guide.length, guide.y + dy * guide.length);
+    ctx.lineWidth = 4.5;
+    ctx.strokeStyle = '#fff3cc';
+    ctx.stroke();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = '#3e3056';
+    ctx.stroke();
+    ctx.restore();
   }
   const positions = arena.fighters.map((fighter, i) => {
     const active = i === arena.turn && arena.outcome === null;
-    const x = active && aimPosition ? aimPosition.x : fighter.x;
+    const x = active && guide ? guide.x : fighter.x;
     const y = arena.terrain[Math.round(x / 4)];
     return {active, x, y};
   });
@@ -363,11 +373,14 @@ function visibleArena(box) {
 
 function paintAim(arena) {
   const previous = previousShots[aimSeat];
-  const allowPreview = Boolean(practice || local?.difficulty === 'easy');
   const canAim = !$('fire').disabled && aimSeat === arena.turn;
-  const aimPosition = canAim ? aim(arena, shotOptions()) : null;
-  const preview = allowPreview ? aimPosition : null;
-  drawArena(arena, null, preview, previous?.landing ?? previous?.impact, aimPosition);
+  const options = shotOptions();
+  const position = canAim ? aim(arena, options) : null;
+  const guide = position && {
+    x: position.x, y: position.y, angle: options.angle,
+    length: practice || local?.difficulty === 'easy' ? 100 : 52,
+  };
+  drawArena(arena, null, guide, previous?.landing ?? previous?.impact);
 }
 
 function showAim(redraw = true) {

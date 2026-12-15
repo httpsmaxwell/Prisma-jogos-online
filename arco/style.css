@@ -154,8 +154,8 @@ main.playing {
 .arena-angle-controls { display: flex; align-items: center; gap: .32rem }
 .arena-angle-gauge {
   position: relative;
-  width: 46px;
-  height: 23px;
+  width: 52px;
+  height: 26px;
   border: 1px solid var(--arena-line);
   border-bottom: 2px solid var(--arena-line);
   border-radius: 46px 46px 0 0;
@@ -165,8 +165,9 @@ main.playing {
   position: absolute;
   bottom: 0;
   left: 50%;
-  width: 19px;
-  height: 2px;
+  width: 23px;
+  height: 3px;
+  border-radius: 2px;
   background: var(--arena-gold);
   transform-origin: left center;
 }
