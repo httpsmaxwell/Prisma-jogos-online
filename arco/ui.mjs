@@ -1,7 +1,7 @@
 import {connectCloudTable, clearCloudSession, readCloudSession} from '../blackjack/cloud-client.mjs';
 import {connectionStatusText, playerPresenceLabel} from '../prisma-connection.mjs';
 import {KITS, POWERS, WEAPONS, MAPS, WIDTH, HEIGHT, aim, chooseComputerShot, fire, shotFeedback, moveLimit, newArena,
-  passTurn, turnDuration, turnPresentation} from './game.mjs';
+  passTurn, turnDuration, turnPresentation, chargeWindow} from './game.mjs';
 import {drawCharacter, loadCharacters} from './characters.mjs';
 import {wireBattleControls} from './controls.mjs';
 import {landscapeFrame, drawFighterBadge, groundColor, loadLandscape} from './scene.mjs';
@@ -33,14 +33,37 @@ let aimFrame;
 let airborneArena, ambientFrame;
 let shieldFeedbackShot = '';
 let turnKey = '', turnReady = false, localUnlockAt = 0, turnTimer, turnBannerTimer;
-let serverTimeOffset = 0, lastClockSync = '', clockRevision = null;
-let localPausedAt;
+let serverTimeOffset = 0, lastClockSync = '';
+let localPausedAt, activeCharge, interruptedChargeId;
 
-function announceTurn(label) {
-  clearTimeout(turnBannerTimer);
+function startCharge() {
+  if (practice) return true;
+  const clock = clockFrame();
+  if (clock.paused || clock.preparing || (clock.timed && !clock.seconds) || pending) return false;
+  // Só os últimos instantes precisam de uma reserva no servidor.
+  const chargeId = !local && clock.remaining <= chargeWindow ? crypto.randomUUID() : null;
+  if (!local && state.chargeId) return false;
+  if (chargeId && !table.send({type: 'charge', round: state.matchId, chargeId})) return false;
+  activeCharge = {key: turnKey, chargeId};
+  $('pass-turn').disabled = true;
   note('turn-banner');
+  return true;
+}
+
+function discardCharge() {
+  const charge = activeCharge;
+  activeCharge = null;
+  if (!charge || charge.key !== turnKey) return;
+  if (!charge.chargeId || state.arena?.outcome !== null) return;
+  if (!connected || state.pause?.active) interruptedChargeId = charge.chargeId;
+  else send('cancelCharge', {chargeId: charge.chargeId, round: state.matchId});
+}
+
+function announceTurn(label, rival) {
+  clearTimeout(turnBannerTimer);
+  $('turn-banner').toggleAttribute('data-rival', rival);
   note('turn-banner', label);
-  turnBannerTimer = setTimeout(() => note('turn-banner'), 1100);
+  turnBannerTimer = setTimeout(() => note('turn-banner'), 1300);
 }
 
 function clockFrame() {
@@ -59,20 +82,19 @@ function clockFrame() {
   const unlockAt = local ? localUnlockAt : (state.unlockAt || 0);
   const deadline = local ? localUnlockAt + turnDuration : state.deadline;
   const time = local ? (localPausedAt ?? now) : now + serverTimeOffset;
-  const remaining = !local && paused && state.pause?.active ? state.pause.remainingMs : deadline - time;
-  return {paused, preparing: time < unlockAt, seconds: Math.max(0, Math.ceil(remaining / 1000)), timed: Number.isFinite(deadline)};
+  // O prazo reservado serve só para receber o disparo. O mostrador continua em 20 s.
+  const timed = Number.isFinite(deadline);
+  const remaining = timed ? unlockAt + turnDuration - time : Infinity;
+  return {paused, timed, remaining, preparing: time < unlockAt, expired: timed && time >= deadline,
+    seconds: Math.max(0, Math.ceil(remaining / 1000))};
 }
 
 function updateTurnClock(arena, match, animating) {
   clearTimeout(turnTimer);
-  if (practice || arena.outcome !== null) {
-    $('turn-clock').hidden = true;
-    $('pass-turn').hidden = true;
-    return true;
-  }
-  const key = `${match}:${arena.shot}`;
+  const key = match + ':' + arena.shot;
   if (key !== turnKey) {
     turnKey = key;
+    activeCharge = null;
     turnReady = false;
     clearTimeout(turnBannerTimer);
     note('turn-banner');
@@ -81,37 +103,87 @@ function updateTurnClock(arena, match, animating) {
       localUnlockAt = Date.now() + (arena.shot > 0 && !reduced.matches ? turnPresentation : 0);
     }
   }
-  const {paused, preparing, seconds, timed} = clockFrame();
-  $('turn-clock').hidden = !timed;
-  if (!animating && !paused && !preparing && !turnReady && (!timed || seconds > 0)) {
-    turnReady = true;
-    if (local) announceTurn(local.computer ? (arena.turn ? 'Vez do computador' : 'Sua vez') : `Vez de ${local.names[arena.turn]}`);
-    else if (arena.turn === state.seat) announceTurn('Sua vez');
+  const finished = arena.outcome !== null;
+  const clock = !practice && !finished ? clockFrame() : null;
+  const portrait = $('turn-portrait');
+  const actor = animating ? arena.last.seat : arena.turn;
+  const kit = arena.fighters[actor].kit;
+  if (portrait.dataset.kit !== kit) {
+    portrait.dataset.kit = kit;
+    portrait.src = './art/' + kit + '.png';
   }
+  portrait.hidden = finished && !animating;
+  const dial = $('turn-clock'), pass = $('pass-turn');
+  dial.hidden = !clock?.timed || animating;
+  if (!clock) {
+    pass.hidden = true;
+    note('turn-banner');
+    text('turn', animating ? 'Disparo em andamento' : finished ? 'Duelo encerrado' : 'Treino livre');
+    return true;
+  }
+
+  const {paused, preparing, timed, seconds, remaining} = clock;
   const ownTurn = local ? !local.computer || arena.turn === 0 : arena.turn === state.seat;
-  $('pass-turn').hidden = !ownTurn || !timed;
-  $('pass-turn').disabled = paused || animating || preparing || !seconds || Boolean(pending);
-  text('turn-time', paused ? 'Pausa' : animating || preparing ? `${turnDuration / 1000}s` : `${seconds}s`);
-  $('turn-clock').toggleAttribute('data-low', !paused && !animating && !preparing && seconds <= 5);
+  const label = local && !local.computer ? 'Vez de ' + playerName(arena.turn) :
+    ownTurn ? 'Sua vez' : local ? 'Vez do computador' : 'Vez de ' + playerName(arena.turn);
+  const holding = Boolean(activeCharge);
+  const reserved = !local && state.chargeId && !clock.expired;
+  const closing = !seconds && (holding || reserved);
+  const waiting = paused || animating || preparing || Boolean(pending) || (ownTurn && reserved && !holding);
+  const ready = !waiting && (!timed || seconds > 0);
+  if (!ready) note('turn-banner');
+  else if (!turnReady) {
+    turnReady = true;
+    announceTurn(label, !ownTurn);
+  }
+  const status = animating ? 'Disparo em andamento' :
+    paused ? local ? 'Pausa' : !connected ? 'Reconectando…' : 'Aguardando reconexão' :
+    preparing ? 'A seguir: ' + playerName(arena.turn) :
+    pending ? 'Confirmando…' : closing && holding ? 'Solte para disparar' :
+    reserved && !holding ? 'Finalizando carga' :
+    !seconds ? 'Tempo encerrado' : label;
+  text('turn', status);
+  pass.hidden = !ownTurn || !timed || animating || preparing || !seconds;
+  pass.disabled = !ready || holding;
+  if (!dial.hidden) {
+    const phase = paused ? 'pause' : preparing ? 'next' : closing ? 'charge' : 'active';
+    const countdown = preparing ? Math.ceil((remaining - turnDuration) / 1000) : seconds;
+    const value = paused ? 'Ⅱ' : closing ? '✓' : String(countdown);
+    const low = phase === 'active' && seconds <= 5 && seconds > 0;
+    const changed = $('turn-time').textContent !== value || dial.dataset.phase !== phase;
+    if (changed) {
+      dial.dataset.phase = phase;
+      dial.toggleAttribute('data-low', low);
+      text('turn-time', value);
+      $('turn-time').setAttribute('aria-label', paused ? 'Pausa' : closing ? status :
+        (preparing ? 'Próxima vez em ' : 'Tempo para jogar: ') + value + ' s');
+      const portion = preparing ? (remaining - turnDuration) / turnPresentation : seconds * 1000 / turnDuration;
+      $('turn-ring').style.strokeDashoffset = String(paused || closing ? 0 : 100 * (1 - portion));
+      if (low && !reduced.matches) $('turn-time').animate(
+        [{transform: 'scale(1.22)'}, {transform: 'scale(1)'}], {duration: 200, easing: 'ease-out'});
+    }
+  }
+
   turnTimer = setTimeout(() => {
     if (activeScreen !== 'game' || turnKey !== key) return;
-    const clock = clockFrame();
-    if (!flight && clock.timed && !clock.paused && !clock.seconds) {
+    const next = clockFrame();
+    if (!flight && next.expired && !next.paused && !activeCharge) {
       if (local) advanceLocalTurn('timeout');
-      else {
-        if (lastClockSync !== key) { lastClockSync = key; table?.resume(); }
+      else if (lastClockSync !== key && !pending) {
+        lastClockSync = key;
+        table?.resume();
         render();
       }
       return;
     }
-    if (!flight && (clock.paused !== paused || !clock.paused && !clock.preparing && !turnReady)) {
+    if (!flight && (next.paused !== paused || next.preparing !== preparing)) {
       render();
       if (local?.computer) scheduleComputer();
       return;
     }
     updateTurnClock(arena, match, Boolean(flight));
-  }, 200);
-  return !paused && !preparing && (!timed || seconds > 0);
+  }, remaining > 0 ? Math.min(200, (remaining % 1000 || 1000) + 1) : 200);
+  return ready || (!waiting && holding);
 }
 
 function advanceLocalTurn(reason) {
@@ -369,7 +441,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
     const {x, y, active, hp} = positions[i];
     const lift = labelsClose && i === Number(left.y > right.y) ? 32 : 0;
     const player = playerName(i);
-    const name = player === 'Computador' ? KITS[fighter.kit].name :
+    const name = local && !local.computer ? 'Jog. ' + (i + 1) : player === 'Computador' ? KITS[fighter.kit].name :
       player.length > 7 ? player.slice(0, 6) + '…' : player;
     ctx.save();
     ctx.transform(spriteX, 0, 0, spriteY, x * (1 - spriteX), y * (1 - spriteY));
@@ -431,7 +503,6 @@ function renderGame(arena, previous) {
   if (newShot) shieldFeedbackShot = shieldSpent ? shotKey : '';
   const animating = Boolean(animateShot || flight);
   const turnAvailable = updateTurnClock(arena, match, animating);
-  const clock = !practice && arena.outcome === null ? clockFrame() : null;
   const seat = practice ? 0 : local ? (local.computer ? 0 : arena.turn) : state.seat;
   const own = arena.fighters[seat];
   const canFire = !animating && turnAvailable && arena.outcome === null && (practice || (local
@@ -442,13 +513,7 @@ function renderGame(arena, previous) {
   $('reset').hidden = !practice;
   if (animateShot) airborneArena = previous;
   showShotReadout(airborneArena || arena, seat, !airborneArena && shieldFeedbackShot === shotKey);
-  text('turn', animating ? 'Disparo em andamento' : arena.outcome !== null ? 'Duelo encerrado' : practice ? 'Treino livre' :
-    clock?.preparing && !clock.paused ? 'Preparando turno…' :
-    clock?.timed && !clock.paused && clock.seconds === 0 ? 'Tempo encerrado' : local ?
-    (local.computer ? arena.turn === 0 ? 'Sua vez' : 'Vez do computador' : 'Vez de ' + local.names[arena.turn]) :
-    !connected ? 'Reconectando…' : state.pause?.active || state.players.some(p => !p.online) ?
-      'Aguardando reconexão' : arena.turn === seat ? 'Sua vez' : 'Vez de ' + state.players[arena.turn].name);
-  text('wind', 'Atual ' + windReading(arena.wind));
+  text('wind', 'Vento ' + windReading(arena.wind));
   $('wind').setAttribute('aria-label', 'Vento atual, ' + windDescription(arena.wind));
   const previousWind = arena.last?.turnWind ?? arena.last?.wind;
   note('wind-previous', Number.isFinite(previousWind) ? 'Anterior ' + windReading(previousWind) : '');
@@ -666,7 +731,11 @@ function visibleArena(box) {
   const hud = $('shot-form').closest('.arena-actions').getBoundingClientRect();
   const hudRatio = box.height ? Math.max(0, box.bottom - hud.top) / box.height : 0;
   const map = (practice || local?.arena || state?.arena)?.map;
-  return arenaViewport(hudRatio, {x: viewportOffset.x, y: viewportOffset.y - (map === 'ilhas' ? 40 : 0)}, map);
+  // Em telas baixas, os mirantes altos precisam de espaço abaixo do painel da vez.
+  const headroom = {ilhas: 40, canyon: 54, lagoa: 32, ponte: 18}[map] || 0;
+  const extra = box.height <= 340 ? 14 : 0;
+  const shift = map === 'ilhas' || box.height < 500 ? headroom + extra : 0;
+  return arenaViewport(hudRatio, {x: viewportOffset.x, y: viewportOffset.y - shift}, map);
 }
 
 function paintShotPreview(points) {
@@ -773,7 +842,7 @@ function closeSession(leave = false) {
   note('turn-banner');
   turnKey = lastClockSync = '';
   localPausedAt = undefined;
-  clockRevision = null;
+  activeCharge = interruptedChargeId = null;
   serverTimeOffset = 0;
   airborneArena = null;
   local = null;
@@ -817,15 +886,24 @@ function openTable(options) {
       if (pending) {
         const confirmedKit = value.kits[value.seat] === pending.kit && value.powers?.[value.seat] === pending.power
           && (!value.weapons || value.weapons[value.seat] === pending.weapon);
-        if (pending.type === 'kit' ? confirmedKit : value.revision !== pending.revision ||
+        const awaitingRelease = pending.chargeId && value.chargeId === pending.chargeId;
+        if (pending.type === 'kit' ? confirmedKit : !awaitingRelease && value.revision !== pending.revision ||
           pending.type === 'message' && value.ready?.includes(identity?.id)) pending = null;
       }
       if (!previous || value.arena?.shot !== previous.shot) $('skill').checked = false;
-      if (clockRevision !== value.revision && Number.isFinite(value.pause?.now ?? value.now)) {
-        clockRevision = value.revision;
+      if ((state?.matchId !== value.matchId || state?.unlockAt !== value.unlockAt || !state) &&
+          Number.isFinite(value.pause?.now ?? value.now)) {
         serverTimeOffset = (value.pause?.now ?? value.now) - Date.now();
       }
       state = value;
+      // A pausa cancela o gesto no aparelho. Libere a reserva ao retomar a mesma vez.
+      if (interruptedChargeId && connected && !value.pause?.active) {
+        const chargeId = interruptedChargeId;
+        interruptedChargeId = null;
+        if (value.chargeId === chargeId && !pending && !activeCharge) {
+          send('cancelCharge', {chargeId, round: value.matchId});
+        }
+      }
       render(previous);
     },
     onConnection(value) { if (generation === run) { connected = value; if (!value) pending = null; render(); } },
@@ -833,6 +911,10 @@ function openTable(options) {
     onError(value) {
       if (generation !== run) return;
       pending = null;
+      if (activeCharge?.chargeId && state?.chargeId !== activeCharge.chargeId) {
+        activeCharge = null;
+        cancelCharge();
+      }
       if (/sala.*(?:expirou|não encontrada|encerrada)|participação.*(?:não foi encontrada|foi encerrada)/i.test(value)) {
         const invite = code;
         clearCloudSession('arco', invite);
@@ -982,7 +1064,7 @@ function scheduleComputer() {
 $('pass-turn').onclick = () => {
   if ($('pass-turn').disabled || $('shot-form').inert || $('exit-dialog').open) return;
   const arena = local?.arena || state?.arena;
-  if (!arena || clockFrame().seconds === 0) return;
+  if (!arena || activeCharge || clockFrame().seconds === 0) return;
   cancelCharge();
   if (local) advanceLocalTurn('pass');
   else send('pass', {round: state.matchId});
@@ -1088,6 +1170,7 @@ const cancelCharge = wireBattleControls({
   moveLeft: $('move-left'), moveRight: $('move-right'), angleDown: $('angle-down'), angleUp: $('angle-up'),
   canPlay: () => activeScreen === 'game' && !$('shot-form').inert && !$('fire').disabled && $('fire').getClientRects().length > 0 &&
     !$('exit-dialog').open && !$('result-dialog').open && !$('help-dialog').open,
+  onChargeStart: startCharge, onChargeCancel: discardCharge,
   isAdjustable: () => Boolean($('adjustable-power')?.checked),
   refresh: refreshPowerPreview
 });
@@ -1116,10 +1199,17 @@ $('shot-form').onsubmit = event => {
   event.preventDefault();
   if ($('fire').disabled || $('shot-form').inert) return;
   const arena = local?.arena || state?.arena;
+  const releasing = 'releasing' in $('shot-form').dataset;
+  const charge = releasing && activeCharge?.key === turnKey ? activeCharge : null;
+  if (activeCharge && !charge) return;
   if (!practice && arena) {
     const clock = clockFrame();
-    if (clock.paused || clock.preparing || clock.timed && !clock.seconds) return;
+    if (clock.paused || clock.preparing || clock.timed && !clock.seconds && !charge) {
+      if (charge) discardCharge();
+      return;
+    }
   }
+  activeCharge = null;
   const shot = shotOptions();
   shot.power = Math.max(10, shot.power);
   rememberedAim[aimSeat] = {angle: shot.angle, power: shot.power};
@@ -1130,7 +1220,11 @@ $('shot-form').onsubmit = event => {
     scheduleComputer();
     return;
   }
-  if (!practice) { send('fire', {...shot, round: state.matchId}); return; }
+  if (!practice) {
+    if (charge?.chargeId) shot.chargeId = charge.chargeId;
+    send('fire', {...shot, round: state.matchId});
+    return;
+  }
   const previous = practice;
   practice = fire(practice, shot, practice.wind);
   if (practice.outcome === null) practice.turn = 0;

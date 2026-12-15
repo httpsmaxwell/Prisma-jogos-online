@@ -60,7 +60,10 @@ export function withDuelPause(original, {restore, saved, seen = {}, actor, actio
       }
       if (metadata.active && !['join','presence','leave','signal','message','tick'].includes(command.type))
         return {ok:false,error:'Partida pausada. Aguarde seu amigo voltar.'};
-      return engine.dispatch(id, command, effectiveTime(time));
+      // No Arco, aguardar a presença do rival pode adiar a passagem automática,
+      // mas nunca deve retroceder o instante de uma ação do jogador.
+      const arenaInput = state.data?.arena && ['charge', 'cancelCharge', 'fire', 'pass'].includes(command.type);
+      return engine.dispatch(id, command, arenaInput ? time : effectiveTime(time));
     },
     view(id, time = now) {
       const view = engine.view(id, effectiveTime(time));

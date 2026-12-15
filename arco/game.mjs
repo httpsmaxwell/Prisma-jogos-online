@@ -2,6 +2,9 @@ export const WIDTH = 640;
 export const HEIGHT = 360;
 export const turnDuration = 20_000;
 export const turnPresentation = 4_000;
+export const chargeDuration = 3800;
+export const chargeWindow = 4500;
+const chargeDeliveryMargin = 500;
 export const KITS = {
   brisa: {name: 'Brisa', skill: 'Calmaria', detail: 'Ignora o vento neste disparo.'},
   duna: {name: 'Duna', skill: 'Escavação', detail: 'Abre uma cratera maior, mas causa menos dano.'},
@@ -416,16 +419,28 @@ export function chooseComputerShot(arena, random = Math.random, difficulty = 'ea
 
 function startTurnClock(data, time, presentation = 0) {
   const finished = data.arena.outcome !== null;
+  delete data.chargeId;
   data.unlockAt = finished ? 0 : time + presentation;
   data.deadline = finished ? 0 : data.unlockAt + turnDuration;
+}
+
+function finishesCharge(data, command) {
+  return Boolean(data.chargeId) && data.chargeId === command.chargeId &&
+    (command.type === 'fire' || command.type === 'cancelCharge');
 }
 
 export const arcoAdapter = {
   game: 'arco',
   prefix: 'arco',
   maxPlayers: 2,
-  fields: {kit: ['kit', 'power', 'weapon'], start: [], fire: ['angle', 'power', 'move', 'skill', 'item', 'pow'], pass: [], rematch: []},
+  fields: {
+    kit: ['kit', 'power', 'weapon'], start: [], charge: ['chargeId'], cancelCharge: ['chargeId'],
+    fire: ['angle', 'power', 'move', 'skill', 'item', 'pow', 'chargeId'], pass: [], rematch: [],
+  },
   acceptPreviousRevision(state, seat, command) {
+    // Soltar ou cancelar pode entrar na fila antes da confirmação do início da carga.
+    if (state.phase === 'game' && command.revision === state.revision - 1)
+      return finishesCharge(state.data, command);
     return state.phase === 'lobby' && command.type === 'start' && command.revision < state.revision
       && state.players[seat].id === state.leaderId;
   },
@@ -492,9 +507,34 @@ export const arcoAdapter = {
       state.phase = 'game';
       return;
     }
-    if (!['fire', 'pass'].includes(command.type) || state.phase !== 'game' || data.arena.turn !== seat
+    if (!['charge', 'cancelCharge', 'fire', 'pass'].includes(command.type) || state.phase !== 'game' || data.arena.turn !== seat
       || command.round !== data.matchId || players.some(p => !p.online || p.left)) throw Error('Aguarde sua vez.');
     if (data.deadline && time < data.unlockAt) throw Error('Aguarde o início da sua vez.');
+    // A pausa desloca unlockAt e deadline juntos. Só a carga em curso pode usar o tempo adicional.
+    const normalDeadline = data.unlockAt + turnDuration;
+    if (command.type === 'charge') {
+      if (!data.deadline || data.chargeId || !Number.isFinite(time) || time < normalDeadline - chargeWindow ||
+        time >= normalDeadline || typeof command.chargeId !== 'string' ||
+        !/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(command.chargeId))
+        throw Error('Não foi possível iniciar a carga.');
+      data.chargeId = command.chargeId;
+      data.deadline = Math.max(normalDeadline, time + chargeDuration + chargeDeliveryMargin);
+      return;
+    }
+    if (command.type === 'cancelCharge') {
+      if (!finishesCharge(data, command)) throw Error('Esta carga não está mais ativa.');
+      if (time < normalDeadline) {
+        delete data.chargeId;
+        data.deadline = normalDeadline;
+      } else {
+        data.arena = passTurn(data.arena, 'timeout');
+        startTurnClock(data, time, turnPresentation);
+      }
+      return;
+    }
+    if (command.type === 'fire' && (data.chargeId || command.chargeId != null) && !finishesCharge(data, command))
+      throw Error('Esta carga não está mais ativa.');
+    if (command.type === 'pass' && data.deadline && time >= normalDeadline) throw Error('Tempo encerrado.');
     data.arena = command.type === 'fire' ? fire(data.arena, command) : passTurn(data.arena);
     startTurnClock(data, time, turnPresentation);
   },

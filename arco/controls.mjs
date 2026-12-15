@@ -1,7 +1,9 @@
-const chargeDuration = 3800;
+import {chargeDuration} from './game.mjs';
+
 const chargeReadoutInterval = 60;
 
-export function wireBattleControls({form, fire, angle, power, powerFill, moveLeft, moveRight, angleDown, angleUp, canPlay, isAdjustable, refresh}) {
+export function wireBattleControls({form, fire, angle, power, powerFill, moveLeft, moveRight, angleDown, angleUp,
+  canPlay, isAdjustable, refresh, onChargeStart, onChargeCancel}) {
   let charge = null;
   let pointerPlay = false;
   const updatePower = value => {
@@ -32,7 +34,7 @@ export function wireBattleControls({form, fire, angle, power, powerFill, moveLef
   }
 
   function start(source, bounds = null) {
-    if (charge || !canPlay() || isAdjustable()) return false;
+    if (charge || !canPlay() || isAdjustable() || onChargeStart?.() === false) return false;
     const start = performance.now();
     const animation = powerFill.animate?.(
       [{transform: 'scaleX(0)'}, {transform: 'scaleX(1)'}],
@@ -56,19 +58,25 @@ export function wireBattleControls({form, fire, angle, power, powerFill, moveLef
   }
 
   function cancel() {
-    const previous = stop();
-    if (previous) updatePower(0);
+    if (!stop()) return;
+    updatePower(0);
+    onChargeCancel?.();
   }
 
   function release(source, now = performance.now()) {
     if (charge?.source !== source) return;
+    if (!canPlay()) return cancel();
     const value = chargedPower(now);
     stop();
-    if (canPlay()) {
-      power.value = value;
+    power.value = value;
+    // requestSubmit dispatches synchronously. Manual shots never carry this flag.
+    form.dataset.releasing = '';
+    try {
       form.requestSubmit(fire);
+    } finally {
+      delete form.dataset.releasing;
+      updatePower(0);
     }
-    updatePower(0);
   }
 
   function adjustAngle(delta) {

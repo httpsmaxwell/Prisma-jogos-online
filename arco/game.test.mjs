@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {aim, bridgeBottom, fire, HEIGHT, islandSpans, KITS, POWERS, newArena, arcoAdapter, chooseComputerShot, passTurn, shotFeedback, turnDuration, turnPresentation} from './game.mjs';
+import {aim, bridgeBottom, fire, HEIGHT, islandSpans, KITS, POWERS, newArena, arcoAdapter, chooseComputerShot, passTurn, shotFeedback, turnDuration, turnPresentation, chargeDuration, chargeWindow} from './game.mjs';
 import {persistentEngine} from '../blackjack/server-common.mjs';
 import {withDuelPause} from '../supabase/functions/_shared/duel-pause.mjs';
 
@@ -252,6 +252,93 @@ test('cronômetro online passa uma vez no vencimento e preserva a proteção e o
     actor: 'b', action: 'sync', now: next.deadline + 6000});
   assert.equal(back.view('a').deadline, next.deadline + turnPresentation + turnDuration + 5000);
   assert.equal(back.view('a').unlockAt, next.deadline + turnPresentation + 5000);
+});
+
+function timedDuel() {
+  const factory = persistentEngine(arcoAdapter);
+  const room = factory.create({leader: {id: 'a', name: 'Ana'}, now: 100});
+  room.dispatch('b', {type: 'join', name: 'Bia'}, 100);
+  room.dispatch('b', {type: 'kit', kit: 'brisa', revision: room.view('b').revision}, 100);
+  room.dispatch('a', {type: 'start', revision: room.view('a').revision}, 100);
+  const {arena, deadline, revision, matchId: round} = room.view('a');
+  const [actor, rival] = arena.turn ? ['b', 'a'] : ['a', 'b'];
+  return {factory, room, actor, rival, deadline, charge: {type: 'charge', round, revision, chargeId: crypto.randomUUID()}};
+}
+
+test('a última carga online pode terminar após os 20 s sem liberar outro comando', () => {
+  const {room, actor, rival, deadline, charge} = timedDuel();
+  const start = deadline - 1;
+  assert.equal(room.dispatch(actor, charge, deadline - chargeWindow - 1).ok, false);
+  assert.equal(room.dispatch(rival, charge, start).ok, false);
+  assert.equal(room.dispatch(actor, {...charge, chargeId: 'inválido'}, start).ok, false);
+  assert.ok(room.dispatch(actor, charge, start).ok);
+  room.tick(deadline);
+  const {revision, deadline: extended} = room.view(actor);
+  assert.equal(extended, start + chargeDuration + 500);
+  assert.equal(room.view(rival).deadline, extended);
+  assert.equal(room.view(rival).chargeId, charge.chargeId);
+  const release = {...charge, ...shot, type: 'fire', power: 100};
+  for (const action of [
+    {...charge, revision, chargeId: crypto.randomUUID()},
+    {type: 'pass', round: charge.round, revision},
+    {...release, revision, chargeId: undefined},
+    {...release, revision, chargeId: crypto.randomUUID()},
+    {...release, revision: revision - 2},
+    {...release, round: 'outra partida'},
+  ]) assert.equal(room.dispatch(actor, action, deadline).ok, false);
+  assert.equal(room.dispatch(rival, release, deadline).ok, false);
+  assert.ok(room.dispatch(actor, release, start + chargeDuration).ok);
+  assert.equal(room.dispatch(actor, release, start + chargeDuration).ok, false);
+  const next = room.view(actor);
+  assert.equal(next.arena.shot, 1);
+  assert.equal(next.arena.last.power, 100);
+  assert.equal(next.chargeId, undefined);
+  assert.equal(next.deadline, start + chargeDuration + turnPresentation + turnDuration);
+});
+
+test('cancelar restaura o prazo original ou passa por tempo uma vez se já venceu', () => {
+  const {room, actor, deadline, charge} = timedDuel();
+  const cancel = {...charge, type: 'cancelCharge'};
+  assert.ok(room.dispatch(actor, charge, deadline - 1200).ok);
+  assert.ok(room.dispatch(actor, cancel, deadline - 500).ok);
+  assert.equal(room.view(actor).deadline, deadline);
+  assert.equal(room.view(actor).arena.shot, 0);
+  const retry = {...charge, chargeId: crypto.randomUUID(), revision: room.view(actor).revision};
+  assert.equal(room.dispatch(actor, {...charge, ...shot, type: 'fire', revision: retry.revision}, deadline - 400).ok, false);
+  assert.ok(room.dispatch(actor, retry, deadline - 200).ok);
+  assert.equal(room.dispatch(actor, {...cancel, revision: retry.revision}, deadline).ok, false);
+  assert.ok(room.dispatch(actor, {...retry, type: 'cancelCharge'}, deadline + 100).ok);
+  room.tick(deadline + 500);
+  assert.equal(room.view(actor).arena.shot, 1);
+  assert.equal(room.view(actor).arena.last.reason, 'timeout');
+  assert.equal(room.view(actor).chargeId, undefined);
+});
+
+test('a pausa preserva a reserva sem permitir que uma carga abandonada trave o duelo', () => {
+  const {factory, room, actor, rival, deadline, charge} = timedDuel();
+  assert.ok(room.dispatch(actor, charge, deadline - 500).ok);
+  const limit = room.view(actor).deadline;
+  const away = withDuelPause(room, {restore: factory.restore, actor: rival, action: 'away', now: deadline});
+  const paused = away.checkpoint();
+  const back = withDuelPause(factory.restore(paused), {restore: factory.restore, saved: paused.duelPause,
+    actor: rival, action: 'sync', now: deadline + 5000});
+  assert.equal(back.view(actor).deadline, limit + 5000);
+  assert.equal(back.view(actor).chargeId, charge.chargeId);
+  const restored = factory.restore(back.checkpoint());
+  restored.tick(limit + 4999);
+  assert.equal(restored.view(actor).arena.shot, 0);
+  assert.equal(restored.dispatch(actor, {...charge, ...shot, type: 'fire'}, limit + 5000).ok, false);
+  restored.tick(limit + 5000);
+  assert.equal(restored.view(actor).arena.shot, 1);
+  assert.equal(restored.view(actor).arena.last.reason, 'timeout');
+});
+
+test('a falta de confirmação do rival não permite iniciar uma carga aos 20 segundos', () => {
+  const {factory, room, actor, rival, deadline, charge} = timedDuel();
+  const online = withDuelPause(room, {restore: factory.restore, actor, action: 'command', now: deadline,
+    seen: {[rival]: deadline - 1000}});
+  assert.equal(online.dispatch(actor, charge, deadline).ok, false);
+  assert.equal(online.view(actor).chargeId, undefined);
 });
 
 test('a revanche restaura vida, terreno e habilidades e alterna quem começa', () => {

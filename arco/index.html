@@ -97,21 +97,30 @@
       <div class="arena-air" aria-hidden="true"></div>
       <canvas id="shot-preview" aria-hidden="true" hidden></canvas>
       <div class="arena-readout">
-        <p id="turn" role="status"></p>
+        <div class="arena-actor">
+          <img id="turn-portrait" alt="" width="40" height="40" hidden>
+          <span id="turn" role="status"></span>
+        </div>
         <div class="arena-turn-controls">
           <div class="arena-wind" role="group" aria-label="Vento no mapa">
             <span id="wind"></span>
             <span id="wind-previous" hidden></span>
           </div>
           <div class="arena-clock" id="turn-clock" hidden>
+            <svg viewBox="0 0 54 54" aria-hidden="true">
+              <circle cx="27" cy="27" r="24" stroke="#4c6058"/>
+              <circle id="turn-ring" cx="27" cy="27" r="24" pathLength="100" stroke="currentColor" stroke-dasharray="100" stroke-linecap="round"/>
+            </svg>
             <span id="turn-time" role="timer" aria-label="Tempo para atirar"></span>
-            <button id="pass-turn" type="button" class="sec" hidden>Passar</button>
           </div>
+          <button id="pass-turn" type="button" class="sec" hidden>Passar</button>
+          <p id="turn-banner" class="arena-turn-banner" aria-hidden="true" hidden></p>
         </div>
-        <p id="shot-count" class="arena-shot-count"></p>
+        <div class="arena-round">
+          <p id="shot-count" class="arena-shot-count"></p>
+          <p id="map-banner" class="arena-map-banner" hidden></p>
+        </div>
       </div>
-      <p id="turn-banner" class="arena-turn-banner" aria-hidden="true" hidden></p>
-      <p id="map-banner" class="arena-map-banner" hidden></p>
     </div>
     <div class="arena-actions">
       <form id="shot-form">
@@ -190,7 +199,8 @@
     <li>No computador, use ← e → ou A e D para mover. As setas ↑ e ↓ movem a guia de direção. Segure Espaço para ajustar a força do lançamento.</li>
     <li>Os pontos mostram o começo da trajetória, a mira é guardada para o próximo disparo e as crateras mudam o terreno.</li>
     <li>Cada pessoa começa com 100 de vida e tem a mesma força de disparo. Qualquer personagem pode equipar qualquer poder, com uma ativação por duelo. Vocês podem repetir personagem e poder.</li>
-    <li>Você tem 20 segundos na sua vez. Toque em Passar para ceder a vez antes do prazo. No Treino, você pode mirar sem relógio.</li>
+    <li>Você tem 20 segundos para começar a carregar. Se o tempo acabar durante a carga, solte para disparar ou espere chegar a 100%. Cancelar depois do prazo passa a vez.</li>
+    <li>No modo manual, dispare antes de zerar. Para ceder a vez, toque em Passar. No Treino, não há relógio.</li>
     <li>Ganha quem zerar a vida rival ou tiver mais vida depois de 30 turnos. Vidas iguais empatam.</li>
   </ul>
   <div class="prisma-dialog-actions"><button id="close-help" type="button">Entendi</button></div>

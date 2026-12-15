@@ -80,7 +80,8 @@ function withDuelPause(original, { restore, saved, seen = {}, actor, action, now
       }
       if (metadata.active && !["join", "presence", "leave", "signal", "message", "tick"].includes(command.type))
         return { ok: false, error: "Partida pausada. Aguarde seu amigo voltar." };
-      return engine.dispatch(id, command, effectiveTime(time));
+      const arenaInput = state.data?.arena && ["charge", "cancelCharge", "fire", "pass"].includes(command.type);
+      return engine.dispatch(id, command, arenaInput ? time : effectiveTime(time));
     },
     view(id, time = now) {
       const view = engine.view(id, effectiveTime(time));
@@ -307,6 +308,9 @@ var WIDTH = 640;
 var HEIGHT = 360;
 var turnDuration = 2e4;
 var turnPresentation = 4e3;
+var chargeDuration = 3800;
+var chargeWindow = 4500;
+var chargeDeliveryMargin = 500;
 var KITS = {
   brisa: { name: "Brisa", skill: "Calmaria", detail: "Ignora o vento neste disparo." },
   duna: { name: "Duna", skill: "Escavação", detail: "Abre uma cratera maior, mas causa menos dano." },
@@ -661,15 +665,29 @@ function finishTurn(next, nextWind) {
 }
 function startTurnClock(data, time, presentation = 0) {
   const finished = data.arena.outcome !== null;
+  delete data.chargeId;
   data.unlockAt = finished ? 0 : time + presentation;
   data.deadline = finished ? 0 : data.unlockAt + turnDuration;
+}
+function finishesCharge(data, command) {
+  return Boolean(data.chargeId) && data.chargeId === command.chargeId && (command.type === "fire" || command.type === "cancelCharge");
 }
 var arcoAdapter = {
   game: "arco",
   prefix: "arco",
   maxPlayers: 2,
-  fields: { kit: ["kit", "power", "weapon"], start: [], fire: ["angle", "power", "move", "skill", "item", "pow"], pass: [], rematch: [] },
+  fields: {
+    kit: ["kit", "power", "weapon"],
+    start: [],
+    charge: ["chargeId"],
+    cancelCharge: ["chargeId"],
+    fire: ["angle", "power", "move", "skill", "item", "pow", "chargeId"],
+    pass: [],
+    rematch: []
+  },
   acceptPreviousRevision(state, seat, command) {
+    if (state.phase === "game" && command.revision === state.revision - 1)
+      return finishesCharge(state.data, command);
     return state.phase === "lobby" && command.type === "start" && command.revision < state.revision && state.players[seat].id === state.leaderId;
   },
   create(config) {
@@ -739,8 +757,30 @@ var arcoAdapter = {
       state.phase = "game";
       return;
     }
-    if (!["fire", "pass"].includes(command.type) || state.phase !== "game" || data.arena.turn !== seat || command.round !== data.matchId || players.some((p) => !p.online || p.left)) throw Error("Aguarde sua vez.");
+    if (!["charge", "cancelCharge", "fire", "pass"].includes(command.type) || state.phase !== "game" || data.arena.turn !== seat || command.round !== data.matchId || players.some((p) => !p.online || p.left)) throw Error("Aguarde sua vez.");
     if (data.deadline && time < data.unlockAt) throw Error("Aguarde o início da sua vez.");
+    const normalDeadline = data.unlockAt + turnDuration;
+    if (command.type === "charge") {
+      if (!data.deadline || data.chargeId || !Number.isFinite(time) || time < normalDeadline - chargeWindow || time >= normalDeadline || typeof command.chargeId !== "string" || !/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(command.chargeId))
+        throw Error("Não foi possível iniciar a carga.");
+      data.chargeId = command.chargeId;
+      data.deadline = Math.max(normalDeadline, time + chargeDuration + chargeDeliveryMargin);
+      return;
+    }
+    if (command.type === "cancelCharge") {
+      if (!finishesCharge(data, command)) throw Error("Esta carga não está mais ativa.");
+      if (time < normalDeadline) {
+        delete data.chargeId;
+        data.deadline = normalDeadline;
+      } else {
+        data.arena = passTurn(data.arena, "timeout");
+        startTurnClock(data, time, turnPresentation);
+      }
+      return;
+    }
+    if (command.type === "fire" && (data.chargeId || command.chargeId != null) && !finishesCharge(data, command))
+      throw Error("Esta carga não está mais ativa.");
+    if (command.type === "pass" && data.deadline && time >= normalDeadline) throw Error("Tempo encerrado.");
     data.arena = command.type === "fire" ? fire(data.arena, command) : passTurn(data.arena);
     startTurnClock(data, time, turnPresentation);
   },
