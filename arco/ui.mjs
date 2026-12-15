@@ -4,7 +4,7 @@ import {KITS, POWERS, WEAPONS, MAPS, WIDTH, HEIGHT, aim, chooseComputerShot, fir
 import {drawCharacter} from './characters.mjs';
 import {wireBattleControls} from './controls.mjs';
 import {drawLandscape, drawFighterBadge} from './scene.mjs';
-import {cameraTarget, approachCamera} from './camera.mjs';
+import {arenaScale, arenaViewport} from './camera.mjs';
 
 const $ = id => document.getElementById(id);
 const text = (id, value) => { if ($(id).textContent !== value) $(id).textContent = value; };
@@ -21,14 +21,13 @@ let table, state, identity, code, attempt, pending, practice, connected, generat
 let local, cpuTimer;
 let activeScreen = 'menu', flight = 0, lastShot = '', resultId = '', mapBannerTimer;
 let fullscreenUnavailable = false, fullscreenPending = false, fullscreenSession = false;
-let view = cameraTarget(), cameraFrame = 0;
+let viewportOffset = {x: 0, y: 0}, mapDrag;
 
 function show(screen) {
   if (screen !== 'game' && activeScreen === 'game') {
     $('arena-options').open = false;
-    cancelAnimationFrame(cameraFrame);
-    cameraFrame = 0;
-    view = cameraTarget();
+    mapDrag = null;
+    canvas.removeAttribute('data-dragging');
     cancelCharge();
     adjBox.checked = false;
     syncPowerMode();
@@ -144,7 +143,8 @@ function drawArena(arena, dot = null, preview = null, ghost = null, aimPosition 
   ctx.setTransform(width / WIDTH, 0, 0, height / HEIGHT, 0, 0);
   ctx.fillStyle = '#263a30';
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
-  ctx.scale(view.zoom, view.zoom);
+  const view = visibleArena(box);
+  ctx.scale(arenaScale, arenaScale);
   ctx.translate(-view.x, -view.y);
   // Keep the sprites and badges proportional when the landscape stage is unusually wide.
   const characterScale = box.height < 520 ? Math.min(.78, box.height / HEIGHT) : box.height / HEIGHT;
@@ -300,10 +300,7 @@ function renderGame(arena, previous) {
 
   if (arena.last?.points?.length && shotKey !== lastShot && !reduced.matches) {
     cancelAnimationFrame(flight);
-    cancelAnimationFrame(cameraFrame);
-    cameraFrame = 0;
     const path = arena.last.points, start = performance.now();
-    let lastFrame = start;
     const animate = now => {
       const progress = Math.max(0, Math.min(1, (now - start) / 650));
       if (progress >= 1) {
@@ -315,8 +312,6 @@ function renderGame(arena, previous) {
       const point = path[Math.floor(index)];
       const next = path[Math.min(path.length - 1, Math.ceil(index))];
       const dot = point.map((coordinate, i) => coordinate + (next[i] - coordinate) * (index % 1));
-      view = approachCamera(view, targetCamera(dot, true), now - lastFrame);
-      lastFrame = now;
       drawArena(previous || arena, dot);
       flight = requestAnimationFrame(animate);
     };
@@ -358,40 +353,19 @@ function renderResult(arena, seat) {
   }
 }
 
-function targetCamera(point, flight = false) {
-  const box = canvas.getBoundingClientRect();
+function visibleArena(box) {
   const hud = $('shot-form').closest('.arena-actions').getBoundingClientRect();
   const hudRatio = box.height ? Math.max(0, box.bottom - hud.top) / box.height : 0;
-  if (!point) return {zoom: 1, x: 0, y: Math.max(0, hudRatio * HEIGHT - 36)};
-  const target = cameraTarget({point, flight, compact: box.height < 520, hudRatio});
-  if (!flight && box.height && hudRatio > .46) {
-    // Keep the fighter label clear of the top readout in short training layouts.
-    target.y -= Math.min(18, (hudRatio - .46) * 180);
-  }
-  return target;
+  return arenaViewport(hudRatio, viewportOffset);
 }
 
 function paintAim(arena) {
-  cancelAnimationFrame(cameraFrame);
   const previous = previousShots[aimSeat];
   const allowPreview = Boolean(practice || local?.difficulty === 'easy');
   const canAim = !$('fire').disabled && aimSeat === arena.turn;
   const aimPosition = canAim ? aim(arena, shotOptions()) : null;
   const preview = allowPreview ? aimPosition : null;
-  const fighter = arena.fighters[arena.turn];
-  const target = targetCamera(reduced.matches || arena.outcome !== null ? null :
-    [aimPosition?.x ?? fighter.x, arena.terrain[Math.round((aimPosition?.x ?? fighter.x) / 4)]]);
-  const draw = () => drawArena(arena, null, preview, previous?.landing ?? previous?.impact, aimPosition);
-  if (reduced.matches) view = target;
-  draw();
-  let lastFrame = performance.now();
-  const animate = now => {
-    view = approachCamera(view, target, now - lastFrame);
-    lastFrame = now;
-    draw();
-    cameraFrame = view.zoom === target.zoom && view.x === target.x && view.y === target.y ? 0 : requestAnimationFrame(animate);
-  };
-  cameraFrame = view.zoom === target.zoom && view.x === target.x && view.y === target.y ? 0 : requestAnimationFrame(animate);
+  drawArena(arena, null, preview, previous?.landing ?? previous?.impact, aimPosition);
 }
 
 function showAim(redraw = true) {
@@ -436,9 +410,7 @@ function closeSession(leave = false) {
   clearTimeout(mapBannerTimer);
   local = null;
   cancelAnimationFrame(flight);
-  cancelAnimationFrame(cameraFrame);
-  cameraFrame = 0;
-  view = cameraTarget();
+  viewportOffset = {x: 0, y: 0};
   flight = 0;
   if (leave) table?.leave(); else table?.close();
   table = state = identity = pending = practice = null;
@@ -752,6 +724,37 @@ $('shot-form').onsubmit = event => {
 };
 new MutationObserver(() => { if (activeScreen === 'game' && !flight) render(); })
   .observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
+canvas.addEventListener('pointerdown', event => {
+  if (event.button !== 0 || !event.isPrimary) return;
+  mapDrag = {id: event.pointerId, x: event.clientX, y: event.clientY};
+  canvas.setPointerCapture(event.pointerId);
+  canvas.setAttribute('data-dragging', '');
+});
+canvas.addEventListener('pointermove', event => {
+  if (mapDrag?.id !== event.pointerId) return;
+  const box = canvas.getBoundingClientRect();
+  if (!box.width || !box.height) return;
+  const before = visibleArena(box);
+  const dx = (mapDrag.x - event.clientX) * WIDTH / (box.width * arenaScale);
+  const dy = (mapDrag.y - event.clientY) * HEIGHT / (box.height * arenaScale);
+  viewportOffset.x += dx;
+  viewportOffset.y += dy;
+  const after = visibleArena(box);
+  // Discard movement beyond the map edge so dragging back responds immediately.
+  viewportOffset.x += after.x - before.x - dx;
+  viewportOffset.y += after.y - before.y - dy;
+  mapDrag.x = event.clientX;
+  mapDrag.y = event.clientY;
+  const arena = practice || local?.arena || state?.arena;
+  if (arena && !flight) paintAim(arena);
+});
+for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+  canvas.addEventListener(type, event => {
+    if (mapDrag?.id !== event.pointerId) return;
+    mapDrag = null;
+    canvas.removeAttribute('data-dragging');
+  });
+}
 new ResizeObserver(() => {
   const arena = practice || local?.arena || state?.arena;
   if (activeScreen === 'game' && arena && !flight) paintAim(arena);

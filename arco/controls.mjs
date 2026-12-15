@@ -2,6 +2,7 @@ const chargeDuration = 2750;
 
 export function wireBattleControls({form, fire, angle, power, moveLeft, moveRight, angleDown, angleUp, canPlay, isAdjustable, refresh}) {
   let charge = null;
+  let pointerPlay = false;
   const updatePower = value => {
     power.value = value;
     refresh();
@@ -82,12 +83,17 @@ export function wireBattleControls({form, fire, angle, power, moveLeft, moveRigh
     if (!isAdjustable() && event.detail > 0) event.preventDefault();
   });
   fire.addEventListener('contextmenu', event => { if (charge) event.preventDefault(); });
+  document.addEventListener('pointerdown', () => { pointerPlay = true; });
   document.addEventListener('keydown', event => {
+    // Return to native control activation when the player navigates with Tab.
+    if (event.key === 'Tab') pointerPlay = false;
     if (event.code === 'Escape') cancel();
+    const target = event.target;
     if (!canPlay() || event.altKey || event.ctrlKey || event.metaKey ||
-      event.target !== power && event.target.closest?.('input, select, textarea, a, summary, [contenteditable]')) return;
+      target.closest?.('select, textarea, [contenteditable], input:not([type="checkbox"], [type="range"])') ||
+      !pointerPlay && target !== power && target.closest?.('input, a, summary')) return;
     if (event.code === 'Space') {
-      if (event.target.closest?.('button') && event.target !== fire) return;
+      if (!pointerPlay && target.closest?.('button') && target !== fire) return;
       event.preventDefault();
       if (!event.repeat) {
         if (isAdjustable()) form.requestSubmit(fire);
@@ -102,7 +108,7 @@ export function wireBattleControls({form, fire, angle, power, moveLeft, moveRigh
     };
     const control = directions[event.key];
     if (!control) return;
-    if (event.target === power && !['ArrowLeft', 'ArrowRight', 'a', 'A', 'd', 'D'].includes(event.key)) return;
+    if (!pointerPlay && target === power && !['ArrowLeft', 'ArrowRight', 'a', 'A', 'd', 'D'].includes(event.key)) return;
     event.preventDefault();
     if (!control.disabled) control.click();
   });
