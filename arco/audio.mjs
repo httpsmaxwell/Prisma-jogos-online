@@ -5,12 +5,6 @@ const soundAccents = {
   prism: [1.5, 1.75, .045], bolt: [1.8, .55, .008], cross: [1.25, 1.65, .065],
   kite: [1.33, .86, .055], bell: [1.5, 1.48, .02],
 };
-const impactTextures = {
-  block: [390, .18], fruit: [1300, .075], cup: [550, .065],
-  prism: [2100, .11], bolt: [3300, .12], cross: [1050, .045],
-  kite: [1460, .07], bell: [2500, .04],
-};
-
 const distinctImpacts = {
   block: {
     tones: [
@@ -19,12 +13,47 @@ const distinctImpacts = {
     ],
     texture: ['lowpass', 1050, .075, .16],
   },
+  fruit: {
+    tones: [
+      ['sine', 480, 245, 0, .077, .44, .006],
+      ['sine', 710, 405, .055, .078, .29, .008],
+    ],
+    texture: ['bandpass', 1150, .09, .18],
+  },
   cup: {
     tones: [
       ['sine', 180, 350, 0, .095, .3, .013],
       ['triangle', 620, 220, .1, .092, .4, .004],
     ],
     texture: ['bandpass', 980, .038, .12, .097],
+  },
+  prism: {
+    tones: [
+      ['triangle', 1470, 1390, 0, .11, .32, .007],
+      ['sine', 1100, 1050, .032, .13, .29, .01],
+      ['sine', 820, 790, .064, .145, .24, .011],
+    ],
+  },
+  bolt: {
+    tones: [
+      ['sawtooth', 850, 230, 0, .075, .26, .004],
+      ['triangle', 570, 166, .038, .103, .37, .005],
+    ],
+    texture: ['bandpass', 2800, .098, .23],
+  },
+  cross: {
+    tones: [
+      ['sine', 520, 520, 0, .105, .33, .017],
+      ['sine', 660, 660, .07, .112, .29, .018],
+      ['sine', 880, 890, .14, .142, .28, .018],
+    ],
+  },
+  kite: {
+    tones: [
+      ['triangle', 970, 640, .014, .061, .24, .01],
+      ['triangle', 750, 510, .055, .075, .22, .01],
+    ],
+    texture: ['bandpass', 3400, .14, .33],
   },
   bell: {
     tones: [
@@ -116,15 +145,14 @@ export function wireArcoAudio(button) {
     if (!enabled || document.hidden || context?.state !== 'running') return;
     const profile = weaponProfile(weapon);
     const now = context.currentTime;
-    const impact = phase === 'impact';
     const peak = window.PrismaFeedback?.audio?.actionPeak ?? .05;
     const effect = specialProfile(special);
     if (phase === 'recovery') {
       if (effect) voice('sine', ...effect.notes, now, .2, peak * .65);
       return;
     }
-    const signature = impact ? distinctImpacts[profile.shape] : null;
-    if (signature) {
+    if (phase === 'impact') {
+      const signature = distinctImpacts[profile.shape];
       for (const [wave, start, end, delay, duration, level, attack] of signature.tones) {
         voice(wave, start, end, now + delay, duration, peak * level, attack);
       }
@@ -134,13 +162,8 @@ export function wireArcoAudio(button) {
       }
     } else {
       const [accentStart, accentEnd, delay] = soundAccents[profile.shape];
-      voice(profile.wave, impact ? profile.pitch : profile.pitch * 1.35,
-        impact ? profile.end : profile.pitch * .67, now, impact ? profile.length : .12, peak * .6);
+      voice(profile.wave, profile.pitch * 1.35, profile.pitch * .67, now, .12, peak * .6);
       voice('sine', profile.pitch * accentStart, profile.pitch * accentEnd, now + delay, .105, peak * .22);
-      if (impact) {
-        const [frequency, duration] = impactTextures[profile.shape];
-        texture('lowpass', frequency, duration, now, peak * .16);
-      }
     }
     if (effect) voice('triangle', ...effect.notes, now + .025, .21, peak * .18);
   };

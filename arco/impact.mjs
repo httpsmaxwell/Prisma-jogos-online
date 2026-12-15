@@ -5,21 +5,6 @@ export const impactDuration = 720;
 const progressAt = (elapsed, duration) => Math.max(0, Math.min(1, elapsed / duration));
 const lerp = (start, end, progress) => start + (end - start) * progress;
 
-function drawImpactRing(ctx, shape, spread) {
-  ctx.beginPath();
-  if (shape === 'bolt') {
-    ctx.moveTo(-spread, 2);
-    ctx.lineTo(-spread * .42, -8);
-    ctx.lineTo(-spread * .12, 1);
-    ctx.lineTo(spread * .45, -12);
-    ctx.lineTo(spread, 0);
-  } else {
-    const rise = shape === 'cross' ? -.28 * spread : 0;
-    ctx.ellipse(0, rise, spread, spread * .42, 0, 0, 2 * Math.PI);
-  }
-  ctx.stroke();
-}
-
 function drawBrickImpact(ctx, elapsed, profile, ground, compact) {
   const burst = progressAt(elapsed, 110);
   if (burst < 1) {
@@ -89,7 +74,10 @@ function drawCupImpact(ctx, elapsed, profile) {
     ctx.globalAlpha = .82 * (1 - ring);
     ctx.strokeStyle = profile.light;
     ctx.lineWidth = 2.6;
-    drawImpactRing(ctx, 'cup', 10 + ring * 23);
+    const spread = 10 + ring * 23;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, spread, spread * .42, 0, 0, 2 * Math.PI);
+    ctx.stroke();
   }
 }
 
@@ -109,6 +97,154 @@ function drawBellImpact(ctx, elapsed, profile) {
     ctx.lineWidth = 2.2;
     ctx.strokeStyle = delay ? '#ffe6a4' : profile.color;
     ctx.stroke();
+  }
+}
+
+function drawFruitImpact(ctx, elapsed, profile, compact) {
+  const pop = progressAt(elapsed, 135);
+  if (pop < 1) {
+    const width = lerp(7, 27, pop);
+    ctx.globalAlpha = 1 - pop;
+    ctx.fillStyle = profile.color;
+    ctx.strokeStyle = '#632937';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(0, -2, width, lerp(8, 3, pop), 0, 0, 2 * Math.PI);
+    ctx.fill();
+    ctx.stroke();
+  }
+  const splash = progressAt(elapsed - 35, 290);
+  if (elapsed < 35 || splash === 1) return;
+  const count = compact ? 4 : 7;
+  ctx.globalAlpha = .96 * (1 - splash);
+  ctx.strokeStyle = '#632937';
+  ctx.lineWidth = 1.3;
+  for (let i = 0; i < count; i++) {
+    const direction = i * 2 / (count - 1) - 1;
+    const x = direction * lerp(9, 42, splash);
+    const y = -6 - (17 + (i % 3) * 6) * 4 * splash * (1 - splash);
+    ctx.beginPath();
+    ctx.ellipse(x, y, 3.6, 5.2, direction * .9, 0, 2 * Math.PI);
+    ctx.fillStyle = i % 2 ? profile.light : profile.color;
+    ctx.fill();
+    ctx.stroke();
+  }
+}
+
+const prismBands = ['#f48491', '#ffcf64', '#75e0d1'];
+
+function drawPrismImpact(ctx, elapsed, compact) {
+  const travel = progressAt(elapsed, 370);
+  if (travel === 1) return;
+  const width = lerp(12, 45, travel);
+  ctx.globalAlpha = .92 * (1 - travel);
+  for (const [i, color] of prismBands.entries()) {
+    const radius = width - i * 4;
+    ctx.beginPath();
+    ctx.ellipse(0, 2, radius, radius * .63, 0, Math.PI, 2 * Math.PI);
+    ctx.strokeStyle = '#292348';
+    ctx.lineWidth = 5;
+    ctx.stroke();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.6;
+    ctx.stroke();
+  }
+  const count = compact ? 3 : 5;
+  ctx.strokeStyle = '#292348';
+  ctx.lineWidth = 1.3;
+  for (let i = 0; i < count; i++) {
+    const direction = i * 2 / (count - 1) - 1;
+    const x = direction * width * .83;
+    const y = -10 - (1 - Math.abs(direction)) * (16 + 11 * travel);
+    ctx.beginPath();
+    ctx.moveTo(x, y - 5); ctx.lineTo(x + 4, y);
+    ctx.lineTo(x, y + 5); ctx.lineTo(x - 4, y);
+    ctx.closePath();
+    ctx.fillStyle = prismBands[i % prismBands.length];
+    ctx.fill();
+    ctx.stroke();
+  }
+}
+
+function drawBoltImpact(ctx, elapsed, profile, compact) {
+  const fade = progressAt(elapsed, 210);
+  if (fade === 1) return;
+  const spread = lerp(14, 31, progressAt(elapsed, 85));
+  ctx.globalAlpha = .98 * (1 - fade);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-spread, 7); ctx.lineTo(-spread * .53, -9);
+  ctx.lineTo(-spread * .23, -2); ctx.lineTo(spread * .05, -20);
+  ctx.lineTo(spread * .33, -12); ctx.lineTo(spread * .76, -25);
+  ctx.moveTo(-spread * .53, -9); ctx.lineTo(-spread * .8, -20);
+  ctx.moveTo(spread * .05, -20); ctx.lineTo(-spread * .08, -31);
+  if (!compact) {
+    ctx.moveTo(-spread * .23, -2); ctx.lineTo(spread * .02, 9); ctx.lineTo(spread * .29, 5);
+    ctx.moveTo(spread * .33, -12); ctx.lineTo(spread * .65, -4);
+  }
+  ctx.strokeStyle = '#2f3e76';
+  ctx.lineWidth = 5;
+  ctx.stroke();
+  ctx.strokeStyle = profile.light;
+  ctx.lineWidth = 2.4;
+  ctx.stroke();
+}
+
+function drawMedicalImpact(ctx, elapsed, profile, compact) {
+  const rise = progressAt(elapsed, 350);
+  if (rise === 1) return;
+  ctx.globalAlpha = .9 * (1 - rise);
+  const spread = lerp(8, 30, rise);
+  ctx.beginPath();
+  ctx.ellipse(0, -4 - rise * 23, spread, spread * .36, 0, 0, 2 * Math.PI);
+  const count = compact ? 2 : 3;
+  for (let i = 0; i < count; i++) {
+    const x = (i * 2 / (count - 1) - 1) * spread * .75;
+    const y = -8 - rise * (28 + (i % 2) * 10);
+    ctx.moveTo(x - 4.5, y); ctx.lineTo(x + 4.5, y);
+    ctx.moveTo(x, y - 4.5); ctx.lineTo(x, y + 4.5);
+  }
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = '#144434';
+  ctx.lineWidth = 4.9;
+  ctx.stroke();
+  ctx.strokeStyle = profile.light;
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+}
+
+function drawPaperImpact(ctx, elapsed, profile, compact) {
+  const fold = progressAt(elapsed, 135);
+  ctx.strokeStyle = '#73334e';
+  ctx.lineWidth = 1.4;
+  if (fold < 1) {
+    const spread = lerp(5, 23, fold);
+    ctx.globalAlpha = 1 - fold;
+    ctx.fillStyle = profile.light;
+    ctx.beginPath();
+    ctx.moveTo(-spread, 2); ctx.lineTo(0, -10 + 8 * fold); ctx.lineTo(0, 6);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = profile.color;
+    ctx.beginPath();
+    ctx.moveTo(0, -10 + 8 * fold); ctx.lineTo(spread, 2); ctx.lineTo(0, 6);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+  }
+  if (elapsed < 65) return;
+  const flutter = progressAt(elapsed - 65, 300);
+  if (flutter === 1) return;
+  const count = compact ? 4 : 7;
+  ctx.globalAlpha = .95 * (1 - flutter);
+  for (let i = 0; i < count; i++) {
+    const direction = i * 2 / (count - 1) - 1;
+    const x = direction * lerp(6, 36, flutter);
+    const y = lerp(-8 - (i % 3) * 7, 5, flutter);
+    const slant = Math.sin(i + flutter * 7) * 3;
+    ctx.fillStyle = i % 2 ? profile.light : profile.color;
+    ctx.beginPath();
+    ctx.moveTo(x - 4, y - slant); ctx.lineTo(x + 3, y + slant);
+    ctx.lineTo(x + 4, y + 4 + slant); ctx.lineTo(x - 3, y + 4 - slant);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
   }
 }
 
@@ -170,8 +306,6 @@ export function drawPowerEffect(ctx, {special, x, y, elapsed, unitX, unitY}) {
 export function drawImpact(ctx, {point, elapsed, unitX = 1, unitY = 1, profile, special, damage = 0,
   ground = profile.color, compact = false}) {
   if (!point || elapsed < 0 || elapsed >= 380) return;
-  const flash = progressAt(elapsed, 150);
-  const dust = progressAt(elapsed, 380);
   const size = 1 + Math.min(.75, damage / 58) + (special === 'pow' ? .22 : 0);
   ctx.save();
   ctx.translate(...point);
@@ -180,74 +314,15 @@ export function drawImpact(ctx, {point, elapsed, unitX = 1, unitY = 1, profile, 
   if (profile.shape === 'block') drawBrickImpact(ctx, elapsed, profile, ground, compact);
   else if (profile.shape === 'cup') drawCupImpact(ctx, elapsed, profile);
   else if (profile.shape === 'bell') drawBellImpact(ctx, elapsed, profile);
-  else drawStandardImpact(ctx, profile, ground, flash, dust);
+  else if (profile.shape === 'fruit') drawFruitImpact(ctx, elapsed, profile, compact);
+  else if (profile.shape === 'prism') drawPrismImpact(ctx, elapsed, compact);
+  else if (profile.shape === 'bolt') drawBoltImpact(ctx, elapsed, profile, compact);
+  else if (profile.shape === 'cross') drawMedicalImpact(ctx, elapsed, profile, compact);
+  else if (profile.shape === 'kite') drawPaperImpact(ctx, elapsed, profile, compact);
   ctx.restore();
   if (special === 'duna' || special === 'pow' || special === 'lumo') {
     drawPowerEffect(ctx, {special, x: point[0], y: point[1], elapsed, unitX, unitY});
   }
-}
-
-function drawStandardImpact(ctx, profile, ground, flash, dust) {
-  if (flash < 1) {
-    // Just one burst fades from the impact point.
-    ctx.globalAlpha = (1 - flash) * .8;
-    ctx.fillStyle = profile.color;
-    ctx.beginPath();
-    ctx.arc(0, 0, lerp(11, 25, flash), 0, 2 * Math.PI);
-    ctx.fill();
-    ctx.fillStyle = profile.light;
-    ctx.beginPath();
-    ctx.arc(0, 0, lerp(6, 13, flash), 0, 2 * Math.PI);
-    ctx.fill();
-  }
-
-  ctx.globalAlpha = (1 - dust) * .62;
-  ctx.fillStyle = profile.color;
-  ctx.strokeStyle = profile.light;
-  ctx.lineWidth = 2;
-  drawImpactRing(ctx, profile.shape, lerp(8, 39, dust));
-  for (const [i, direction] of [-1, -.58, -.2, .26, .68, 1].entries()) {
-    const height = i % 2 ? 20 : 13;
-    const x = direction * lerp(6, 36, dust);
-    const y = -height * Math.sin(dust * Math.PI / 2);
-    const radius = lerp(2.4, 4.8, dust);
-    ctx.beginPath();
-    if (profile.shape === 'prism') {
-      ctx.fillStyle = [profile.color, '#ffce63', '#ed736f', '#80e2bd', profile.light, '#8bcafb'][i];
-      ctx.moveTo(x, y - radius); ctx.lineTo(x + radius, y);
-      ctx.lineTo(x, y + radius); ctx.lineTo(x - radius, y); ctx.closePath();
-    } else if (profile.shape === 'bolt') {
-      ctx.moveTo(x - radius, y + radius); ctx.lineTo(x, y);
-      ctx.lineTo(x - radius / 2, y - radius / 2); ctx.lineTo(x + radius, y - radius * 2);
-      ctx.stroke();
-      continue;
-    } else if (profile.shape === 'cross') {
-      ctx.moveTo(x - radius, y); ctx.lineTo(x + radius, y);
-      ctx.moveTo(x, y - radius); ctx.lineTo(x, y + radius);
-      ctx.stroke();
-      continue;
-    } else if (profile.shape === 'kite') {
-      ctx.moveTo(x - radius, y); ctx.lineTo(x, y - radius);
-      ctx.lineTo(x + radius, y + radius / 2); ctx.closePath();
-    } else {
-      ctx.fillStyle = i % 2 ? '#ffad54' : profile.color;
-      ctx.arc(x, y, radius, 0, 2 * Math.PI);
-    }
-    ctx.fill();
-  }
-  ctx.globalAlpha = (1 - dust) * .49;
-  ctx.fillStyle = ground;
-  ctx.beginPath();
-  for (let i = -2; i <= 2; i++) {
-    const x = i * (3 + dust * 15), y = -dust * (20 - Math.abs(i) * 5);
-    ctx.rect(x, y, 3, 3);
-  }
-  ctx.fill();
-  ctx.globalAlpha = (1 - dust) * .23;
-  ctx.fillStyle = '#ded9cd';
-  ctx.beginPath();
-  ctx.ellipse(0, -dust * 20, 8 + dust * 14, 6 + dust * 5, 0, 0, 2 * Math.PI);
-  ctx.fill();
 }
 
 export function drawDamage(ctx, {x, y, amount, elapsed, unitX = 1, unitY = 1}) {

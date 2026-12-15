@@ -1,12 +1,12 @@
 const profiles = {
-  tijolo: {shape: 'block', color: '#c96245', light: '#ffda9c', pitch: 185, end: 58, wave: 'triangle', length: .21},
-  cesto: {shape: 'fruit', color: '#d85969', light: '#ffedb0', pitch: 580, end: 235, wave: 'sine', length: .23},
-  ventosa: {shape: 'cup', color: '#aa62ae', light: '#f5bfee', pitch: 330, end: 92, wave: 'sine', length: .18},
-  arcoiris: {shape: 'prism', color: '#38b7cb', light: '#f6b9f7', pitch: 800, end: 380, wave: 'triangle', length: .27},
-  trovao: {shape: 'bolt', color: '#ffc552', light: '#fff8d0', pitch: 440, end: 70, wave: 'sawtooth', length: .16},
-  kitmedico: {shape: 'cross', color: '#51bd98', light: '#c7ffe1', pitch: 500, end: 730, wave: 'sine', length: .23},
-  cometa: {shape: 'kite', color: '#e8798a', light: '#fff2a9', pitch: 590, end: 316, wave: 'triangle', length: .21},
-  sino: {shape: 'bell', color: '#df9a53', light: '#fff0a0', pitch: 670, end: 330, wave: 'sine', length: .3},
+  tijolo: {shape: 'block', color: '#c96245', light: '#ffda9c', pitch: 185, wave: 'triangle'},
+  cesto: {shape: 'fruit', color: '#d85969', light: '#ffedb0', pitch: 580, wave: 'sine'},
+  ventosa: {shape: 'cup', color: '#aa62ae', light: '#f5bfee', pitch: 330, wave: 'sine'},
+  arcoiris: {shape: 'prism', color: '#38b7cb', light: '#f6b9f7', pitch: 800, wave: 'triangle'},
+  trovao: {shape: 'bolt', color: '#ffc552', light: '#fff8d0', pitch: 440, wave: 'sawtooth'},
+  kitmedico: {shape: 'cross', color: '#51bd98', light: '#c7ffe1', pitch: 500, wave: 'sine'},
+  cometa: {shape: 'kite', color: '#e8798a', light: '#fff2a9', pitch: 590, wave: 'triangle'},
+  sino: {shape: 'bell', color: '#df9a53', light: '#fff0a0', pitch: 670, wave: 'sine'},
 };
 
 export const weaponProfile = id => Object.hasOwn(profiles, id) ? profiles[id] : profiles.tijolo;
