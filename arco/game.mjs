@@ -1,0 +1,192 @@
+export const WIDTH = 640;
+export const HEIGHT = 360;
+export const KITS = {
+  brisa: {name: 'Brisa', skill: 'Calmaria', detail: 'Ignora o vento neste disparo.'},
+  duna: {name: 'Duna', skill: 'Escavação', detail: 'Abre uma cratera maior, mas causa menos dano.'},
+  casca: {name: 'Casca', skill: 'Casulo', detail: 'Absorve até 18 de dano do próximo disparo rival.'},
+  salto: {name: 'Salto', skill: 'Impulso', detail: 'Permite se deslocar até 54 m neste turno.'},
+};
+
+export const POWERS = Object.fromEntries(Object.entries(KITS).map(([id, kit]) =>
+  [id, {name: kit.skill, detail: kit.detail}]));
+
+const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+const wind = () => crypto.getRandomValues(new Uint32Array(1))[0] % 9 - 4;
+const groundAt = (terrain, x) => terrain[clamp(Math.round(x / 4), 0, terrain.length - 1)];
+const validKit = id => Object.hasOwn(KITS, id);
+const validPower = id => Object.hasOwn(POWERS, id);
+const powerOf = fighter => fighter.power ?? fighter.kit;
+export const moveLimit = (power, skill) => skill && power === 'salto' ? 54 : 18;
+
+export function newArena(kits, first = 0, breeze = wind(), powers = kits) {
+  const terrain = Array.from({length: WIDTH / 4 + 1}, (_, i) =>
+    Math.round(280 - 31 * Math.cos((i - 80) * Math.PI / 80) + 10 * Math.sin(i * Math.PI / 40) ** 2));
+  return {
+    terrain, wind: breeze, turn: first, shot: 0, last: null, outcome: null,
+    fighters: kits.map((kit, i) => ({
+      kit, power: validPower(powers[i]) ? powers[i] : kit,
+      x: i ? 550 : 90, hp: 100, shield: 0, used: false,
+    })),
+  };
+}
+
+export function aim(arena, {angle, power, move = 0, skill = false}) {
+  const actor = arena.fighters[arena.turn];
+  const rival = arena.fighters[1 - arena.turn];
+  const active = skill && !actor.used;
+  const x = clamp(actor.x + move, arena.turn ? Math.max(332, rival.x + 24) : 12,
+    arena.turn ? WIDTH - 12 : Math.min(308, rival.x - 24));
+  const y = groundAt(arena.terrain, x) - 16;
+  const radians = angle * Math.PI / 180;
+  const velocity = 2 + power * .115;
+  const vx = (arena.turn ? -1 : 1) * Math.cos(radians) * velocity;
+  const vy = -Math.sin(radians) * velocity;
+  const airflow = active && powerOf(actor) === 'brisa' ? 0 : arena.wind * .015;
+  const points = [[x, y]];
+  let impact = null;
+  for (let t = 1; t < 220; t++) {
+    const px = x + vx * t + airflow * t * t;
+    const py = y + vy * t + .115 * t * t;
+    points.push([Math.round(px), Math.round(py)]);
+    if (px < 0 || px > WIDTH) break;
+    if (Math.hypot(px - rival.x, py - groundAt(arena.terrain, rival.x) + 12) < 14
+      || py >= groundAt(arena.terrain, px)) {
+      impact = [Math.round(px), Math.round(py)];
+      break;
+    }
+  }
+  return {x, points, impact};
+}
+
+export function fire(arena, shot, nextWind = wind()) {
+  const {angle, power, move, skill} = shot;
+  const shooter = arena.fighters[arena.turn];
+  if (arena.outcome !== null) throw Error('O duelo terminou.');
+  if (!Number.isInteger(angle) || angle < 8 || angle > 85
+    || !Number.isInteger(power) || power < 10 || power > 100
+    || !Number.isInteger(move) || Math.abs(move) > moveLimit(powerOf(shooter), skill)
+    || typeof skill !== 'boolean' || skill && shooter.used) throw Error('Confira os ajustes do disparo.');
+
+  const next = structuredClone(arena);
+  const actor = next.fighters[arena.turn], rival = next.fighters[1 - arena.turn];
+  const {x, points, impact} = aim(arena, shot);
+  actor.x = x;
+  if (skill) {
+    actor.used = true;
+    if (powerOf(actor) === 'casca') actor.shield = 18;
+  }
+
+  let damage = 0;
+  if (impact) {
+    const [ix, iy] = impact;
+    const distance = Math.hypot(ix - rival.x, iy - groundAt(arena.terrain, rival.x) + 12);
+    const cap = skill && powerOf(actor) === 'duna' ? 24 : 37;
+    damage = Math.max(0, Math.round(cap * (1 - distance / 60)) - rival.shield);
+    rival.hp = Math.max(0, rival.hp - damage);
+    const radius = skill && powerOf(actor) === 'duna' ? 55 : 28;
+    const craterBase = Math.max(iy, groundAt(arena.terrain, ix));
+    next.terrain = next.terrain.map((height, i) => {
+      const offset = Math.abs(i * 4 - ix);
+      return offset < radius ? Math.min(HEIGHT - 20, Math.max(height, craterBase + Math.round((radius - offset) * .55))) : height;
+    });
+  }
+  rival.shield = 0;
+  next.shot++;
+  next.last = {points, impact, damage, seat: arena.turn};
+  if (!rival.hp) next.outcome = arena.turn;
+  else if (next.shot >= 30) {
+    const difference = next.fighters[0].hp - next.fighters[1].hp;
+    next.outcome = difference === 0 ? 'draw' : Number(difference < 0);
+  }
+  next.turn = 1 - arena.turn;
+  next.wind = nextWind;
+  return next;
+}
+
+export function chooseComputerShot(arena, random = Math.random) {
+  const actor = arena.fighters[arena.turn];
+  const rival = arena.fighters[1 - arena.turn];
+  const equipped = powerOf(actor);
+  const skill = !actor.used && (equipped === 'brisa' ? Math.abs(arena.wind) >= 3
+    : equipped === 'casca' ? actor.hp <= 65 : arena.shot >= 3);
+  const targetY = groundAt(arena.terrain, rival.x) - 12;
+  const distance = Math.abs(rival.x - actor.x);
+  const toward = arena.turn ? -1 : 1;
+  const move = distance > 340 ? moveLimit(equipped, skill) * toward : 0;
+  let choice = {angle: 45, power: 65, move, skill};
+  let best = Infinity;
+  for (let angle = 20; angle <= 80; angle += 5) {
+    for (let power = 30; power <= 100; power += 5) {
+      const candidate = {angle, power, move, skill};
+      const {impact, points} = aim(arena, candidate);
+      const [x, y] = impact ?? points.at(-1);
+      const score = Math.hypot(x - rival.x, y - targetY) + (impact ? 0 : 50);
+      if (score < best) {
+        best = score;
+        choice = candidate;
+      }
+    }
+  }
+  // A preparação é plausível, mas a mira varia em cada turno.
+  return {...choice,
+    angle: clamp(choice.angle + Math.floor(random() * 11) - 5, 8, 85),
+    power: clamp(choice.power + Math.floor(random() * 15) - 7, 10, 100),
+  };
+}
+
+export const arcoAdapter = {
+  game: 'arco',
+  prefix: 'arco',
+  maxPlayers: 2,
+  fields: {kit: ['kit', 'power'], start: [], fire: ['angle', 'power', 'move', 'skill'], rematch: []},
+  create(config) {
+    const kit = validKit(config?.kit) ? config.kit : 'brisa';
+    return {kits: [kit, null], powers: [validPower(config?.power) ? config.power : kit, null], arena: null, matchId: null};
+  },
+  join(state) {
+    state.data.powers ??= [...state.data.kits];
+    state.data.kits[1] = null;
+    state.data.powers[1] = null;
+  },
+  onLeave(state, seat) {
+    if (state.phase === 'lobby') {
+      // Encerrar se o criador sair evita deslocar a escolha do outro assento.
+      if (seat === 0) state.phase = 'closed';
+      else {
+        state.data.kits[1] = null;
+        if (state.data.powers) state.data.powers[1] = null;
+      }
+    } else if (state.data.arena && state.data.arena.outcome === null) {
+      state.data.arena.outcome = 'abandoned';
+    }
+  },
+  command(state, seat, command) {
+    const {data, players} = state;
+    if (command.type === 'kit' && state.phase === 'lobby') {
+      const power = command.power ?? command.kit;
+      if (!validKit(command.kit) || !validPower(power)) throw Error('Escolha um tanque e um poder disponíveis.');
+      data.powers ??= [...data.kits];
+      data.kits[seat] = command.kit;
+      data.powers[seat] = power;
+      return;
+    }
+    if (command.type === 'start' || command.type === 'rematch') {
+      if (command.type === 'start' && (state.phase !== 'lobby' || players[seat].id !== state.leaderId))
+        throw Error('Somente o líder pode iniciar no lobby.');
+      if (players.length !== 2 || players.some(p => !p.online || p.left) || !data.kits.every(validKit))
+        throw Error('Aguarde os dois jogadores escolherem um personagem.');
+      const first = command.type === 'rematch' ? 1 - data.first : crypto.getRandomValues(new Uint8Array(1))[0] % 2;
+      data.arena = newArena(data.kits, first, undefined, data.powers);
+      data.first = data.arena.turn;
+      data.matchId = crypto.randomUUID();
+      state.phase = 'game';
+      return;
+    }
+    if (command.type !== 'fire' || state.phase !== 'game' || data.arena.turn !== seat
+      || command.round !== data.matchId || players.some(p => !p.online || p.left)) throw Error('Aguarde sua vez.');
+    data.arena = fire(data.arena, command);
+  },
+  over: state => state.data.arena?.outcome != null && state.data.arena.outcome !== 'abandoned',
+  round: state => state.data.matchId,
+  view: ({data}) => structuredClone({...data, powers: data.powers ?? data.kits}),
+};

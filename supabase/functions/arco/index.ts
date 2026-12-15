@@ -1,0 +1,470 @@
+// @ts-nocheck
+// Gerado por node scripts/build-classic-functions.mjs. Não editar diretamente.
+
+// supabase/functions/_shared/heartbeat.mjs
+async function handleRoomHeartbeat({ action, code, actor, game, api, reply, responseView }) {
+  if (action !== "sync") return null;
+  const result = await api("/rest/v1/rpc/prisma_heartbeat_room", { method: "POST", body: { p_code: code, p_actor: actor, p_game: game } });
+  if (result === "touched") return responseView();
+  if (result === "refresh") return null;
+  if (result === "not-found") return reply({ error: "Sala não encontrada. Confira o código ou peça um novo convite." }, 404);
+  if (result === "expired") return reply({ error: "Esta sala expirou após ficar inativa. Crie outra sala." }, 410);
+  if (result === "forbidden") return reply({ error: "Você não participa desta partida. Entre pelo convite novamente." }, 403);
+  return reply({ error: "Não foi possível confirmar a presença. Tente reconectar." }, 503);
+}
+
+// supabase/functions/_shared/duel-pause.mjs
+var DUEL_SILENCE_MS = 3e4;
+var DUEL_WAIT_MS = 6e4;
+function withDuelPause(original, { restore, saved, seen = {}, actor, action, now, maxParticipants = 2 }) {
+  let engine = original;
+  const metadata = structuredClone(saved || {});
+  metadata.away = Array.isArray(metadata.away) ? metadata.away : [];
+  if (action === "away") {
+    if (!metadata.away.includes(actor)) metadata.away.push(actor);
+  } else if (action === "join" || action === "sync") metadata.away = metadata.away.filter((id) => id !== actor);
+  const contact = { ...seen };
+  if (action !== "leave" && action !== "away") contact[actor] = now;
+  let state = engine.checkpoint();
+  const participants = state.players.filter((player) => !player.left);
+  const active = participants.length >= 2 && participants.length <= maxParticipants && !["lobby", "result", "finished", "closed"].includes(state.phase) && !state.data?.over && !(maxParticipants > 2 && state.data?.outcome) && !state.data?.g?.over && !state.data?.match?.round?.done;
+  const missing = active ? participants.filter((player) => metadata.away.includes(player.id) || Number.isFinite(contact[player.id]) && now - contact[player.id] >= DUEL_SILENCE_MS) : [];
+  const clockKeys = ["deadline", "unlockAt"];
+  const clockDeadline = (value) => value.clock && Number.isFinite(value.clock.startedAt) ? value.clock.startedAt + value.clock.remaining[value.clock.turn] : value.data?.deadline;
+  if (missing.length) {
+    if (!metadata.active) {
+      let since = Math.min(...missing.map((player) => metadata.away.includes(player.id) ? now : contact[player.id] + DUEL_SILENCE_MS));
+      if (clockDeadline(state) > 0 && clockDeadline(state) <= since)
+        since = Math.min(since, ...missing.map((player) => contact[player.id] ?? since));
+      metadata.since = since;
+    }
+    metadata.active = true;
+    metadata.missingIds = missing.map((player) => player.id);
+  } else {
+    if (metadata.active && active) {
+      const delay = Math.max(0, now - metadata.since);
+      for (const key of clockKeys) if (state.data?.[key] > 0) state.data[key] += delay;
+      if (state.clock && Number.isFinite(state.clock.startedAt)) state.clock.startedAt += delay;
+      engine = restore(state);
+    }
+    metadata.active = false;
+    metadata.missingIds = [];
+  }
+  const effectiveTime = (time) => {
+    if (metadata.active) return Math.min(time, metadata.since);
+    const deadline = clockDeadline(engine.checkpoint());
+    if (active && deadline > 0 && deadline <= time && participants.some((player) => (contact[player.id] ?? 0) < deadline)) return deadline - 1;
+    return time;
+  };
+  return {
+    checkpoint: () => ({ ...engine.checkpoint(), duelPause: structuredClone(metadata) }),
+    migrateLeader: (...args) => engine.migrateLeader(...args),
+    tick(time) {
+      engine.tick?.(effectiveTime(time));
+    },
+    dispatch(id, command, time = now) {
+      if (command.type === "finish-wait") {
+        const self = engine.checkpoint().players.find((player) => player.id === id && !player.left);
+        if (!self || !metadata.active || metadata.missingIds.includes(id) || time < metadata.since + DUEL_WAIT_MS)
+          return { ok: false, error: "Aguarde o prazo de reconexão antes de encerrar a partida." };
+        const ended = engine.checkpoint();
+        ended.phase = "closed";
+        ended.players.forEach((player) => {
+          player.left = true;
+          player.online = false;
+        });
+        engine = restore(ended);
+        metadata.active = false;
+        metadata.finished = true;
+        return { ok: true };
+      }
+      if (metadata.active && !["join", "presence", "leave", "signal", "message", "tick"].includes(command.type))
+        return { ok: false, error: "Partida pausada. Aguarde seu amigo voltar." };
+      return engine.dispatch(id, command, effectiveTime(time));
+    },
+    view(id, time = now) {
+      const view = engine.view(id, effectiveTime(time));
+      return { ...view, pause: {
+        active: Boolean(metadata.active),
+        finished: Boolean(metadata.finished),
+        since: metadata.since || null,
+        waitUntil: metadata.active ? metadata.since + DUEL_WAIT_MS : null,
+        remainingMs: metadata.active ? Math.max(0, (engine.checkpoint().data?.deadline || 0) - metadata.since) : null,
+        missingIds: metadata.missingIds || [],
+        now: time
+      } };
+    }
+  };
+}
+
+// blackjack/server-common.mjs
+async function handlePersistentRequest(request, env2, adapter) {
+  const { create: createEngine, restore: restoreEngine } = persistentEngine(adapter);
+  const { url, serviceKey, fetch: fetcher = globalThis.fetch, now = Date.now } = env2;
+  const origin = request.headers.get("origin") || "";
+  const allowed = !origin || origin === "https://prisma-io.netlify.app" || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+  const cors = { "Access-Control-Allow-Origin": allowed ? origin || "*" : "https://prisma-io.netlify.app", "Access-Control-Allow-Headers": "authorization,apikey,content-type,x-client-info", "Access-Control-Allow-Methods": "POST, GET, OPTIONS", "Vary": "Origin", "Cache-Control": "no-store" };
+  const reply = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json; charset=utf-8" } });
+  if (!allowed) return reply({ error: "Origem não autorizada." }, 403);
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+  if (request.method === "GET") return reply({ service: adapter.game, version: 1, configured: Boolean(url && serviceKey) });
+  if (request.method !== "POST") return reply({ error: "Método não permitido." }, 405);
+  if (!url || !serviceKey) return reply({ error: "O servidor de salas ainda não foi configurado." }, 503);
+  const authorization = request.headers.get("authorization") || "";
+  if (!/^Bearer [A-Za-z0-9._-]+$/.test(authorization) || authorization.length > 6e3) return reply({ error: "Entre novamente para recuperar sua identificação." }, 401);
+  const serverHeaders = { apikey: serviceKey, "Content-Type": "application/json" };
+  if (!serviceKey.startsWith("sb_secret_")) serverHeaders.Authorization = "Bearer " + serviceKey;
+  async function api(route, { method = "GET", body, auth = false } = {}) {
+    const r = await fetcher(url + route, { method, headers: auth ? { apikey: serviceKey, Authorization: authorization } : serverHeaders, body: body === void 0 ? void 0 : JSON.stringify(body), signal: AbortSignal.timeout(1e4) });
+    const value = await r.json().catch(() => null);
+    if (!r.ok) {
+      if (["Limite de salas ativas atingido.", "Muitas ações. Aguarde um momento."].includes(value?.message)) throw { status: 429, message: value.message };
+      if (auth) throw { status: 401, message: "Sua identificação expirou. Tente reconectar." };
+      throw { status: 503, message: "Não foi possível acessar o banco de salas. Tente novamente." };
+    }
+    return value;
+  }
+  const validId = (value) => typeof value === "string" && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value);
+  try {
+    const user = await api("/auth/v1/user", { auth: true });
+    if (!validId(user?.id)) return reply({ error: "Identificação inválida." }, 401);
+    const text = await request.text();
+    if (text.length > 16e3) return reply({ error: "Ação muito grande." }, 413);
+    let input;
+    try {
+      input = JSON.parse(text);
+    } catch {
+      return reply({ error: "Ação inválida." }, 400);
+    }
+    if (!["create", "join", "sync", "command", "leave", "away"].includes(input?.action) || !new RegExp("^" + adapter.prefix + "-[a-z0-9]{7}$").test(input.code || "")) return reply({ error: "Confira o código da sala." }, 400);
+    if (input.action !== "sync" && !validId(input.requestId)) return reply({ error: "Identificador da ação inválido." }, 400);
+    const code = input.code, actor = user.id, name = String(input.name || "Jogador").trim().slice(0, 20) || "Jogador";
+    const roomRoute = "/rest/v1/prisma_rooms?code=eq." + code + "&select=*";
+    const responseView = async () => {
+      const rows = await api("/rest/v1/prisma_room_views?room_code=eq." + code + "&user_id=eq." + actor + "&select=version,view");
+      if (!rows?.[0]) throw { status: 403, message: "Sua participação nesta sala não foi encontrada." };
+      return reply({ code, ...rows[0] });
+    };
+    const heartbeat = await handleRoomHeartbeat({ action: input.action, code, actor, game: adapter.game, api, reply, responseView });
+    if (heartbeat) return heartbeat;
+    for (let retry = 0; retry < 5; retry++) {
+      const time = now(), rows = await api(roomRoute), row = rows?.[0];
+      if (row && new Date(row.expires_at).getTime() <= time) return reply({ error: "Esta sala expirou após ficar inativa. Crie outra sala." }, 410);
+      if (input.action === "create" && row) {
+        const receipts = await api("/rest/v1/prisma_room_requests?room_code=eq." + code + "&request_id=eq." + input.requestId + "&user_id=eq." + actor + "&select=request_id");
+        if (receipts?.length) return responseView();
+        return reply({ error: "Esse código já está em uso. Tente criar outra sala." }, 409);
+      }
+      if (input.action !== "create" && !row) return reply({ error: "Sala não encontrada. Confira o código ou peça um novo convite." }, 404);
+      if (row && input.action !== "sync" && input.action !== "create") {
+        const receipts = await api("/rest/v1/prisma_room_requests?room_code=eq." + code + "&request_id=eq." + input.requestId + "&user_id=eq." + actor + "&select=request_id");
+        if (receipts?.length) return responseView();
+      }
+      if (row && row.game !== adapter.game) return reply({ error: "Este convite pertence a outro jogo." }, 400);
+      let engine = input.action === "create" ? createEngine({ leader: { id: actor, name }, now: time, config: input.config }) : restoreEngine(row.state);
+      engine = withDuelPause(engine, { restore: restoreEngine, saved: row?.state?.duelPause, seen: row?.last_seen, actor, action: input.action, now: time, ...adapter.maxPlayers ? { maxParticipants: adapter.maxPlayers } : {} });
+      let state = engine.checkpoint(), self = state.players.find((p) => p.id === actor), seen = { ...row?.last_seen || {} };
+      if (!["create", "join"].includes(input.action) && (!self || self.left)) return reply({ error: "Você não participa desta partida. Entre pelo convite novamente." }, 403);
+      if (input.action === "join") {
+        const result = engine.dispatch(actor, { type: "join", name }, time);
+        if (!result.ok) return reply({ error: result.error }, 409);
+      }
+      if (input.action !== "leave") {
+        seen[actor] = time;
+        engine.dispatch(actor, { type: "presence", online: true }, time);
+      }
+      for (const p of engine.checkpoint().players) {
+        if (p.left || p.id === actor) continue;
+        const last = Number(seen[p.id]);
+        if (Number.isFinite(last) && time - last > 45e3) engine.dispatch(p.id, { type: "presence", online: false }, last + 45e3);
+      }
+      state = engine.checkpoint();
+      const owner = state.players.find((p) => p.id === state.leaderId);
+      if (!owner || owner.left || !owner.online) {
+        const next = state.players.find((p) => p.online && !p.left);
+        if (next) engine.migrateLeader(next.id, time);
+      }
+      if (input.action === "command") {
+        const source = input.command;
+        const fields = { "finish-wait": [], ...adapter.fields, message: ["message"] };
+        if (!source || !Object.hasOwn(fields, source.type)) return reply({ error: "Ação não permitida." }, 400);
+        const command = { type: source.type };
+        for (const key of ["revision", "round", ...fields[source.type]]) if (Object.hasOwn(source, key)) command[key] = source[key];
+        const result = engine.dispatch(actor, command, time);
+        if (!result.ok) return reply({ error: result.error }, 409);
+      } else if (input.action === "leave") {
+        engine.dispatch(actor, { type: "leave" }, time);
+        delete seen[actor];
+        const old = engine.checkpoint(), leader = old.players.find((p) => p.id === old.leaderId);
+        if (leader?.left) {
+          const next = old.players.find((p) => p.online && !p.left);
+          if (next) engine.migrateLeader(next.id, time);
+        }
+      }
+      engine.tick(time);
+      state = engine.checkpoint();
+      const viewPlayers = adapter.maxPlayers ? [...state.players, ...(row?.state?.players || []).filter((old) => !state.players.some((player) => player.id === old.id)).map((old) => ({ ...old, left: true }))] : state.players;
+      const views = viewPlayers.map((p) => ({ user_id: p.id, view: p.left ? { removed: true, players: [], phase: state.phase, version: state.version, now: time, pause: engine.view(p.id, time)?.pause } : engine.view(p.id, time) }));
+      const outcome = await api("/rest/v1/rpc/prisma_commit_room", { method: "POST", body: { p_code: code, p_expected: row?.version ?? -1, p_game: adapter.game, p_actor: actor, p_state: state, p_seen: seen, p_views: views, p_request: input.action === "sync" ? null : input.requestId } });
+      if (outcome === "conflict") continue;
+      if (outcome === "missing") return reply({ error: "A sala expirou ou foi encerrada." }, 410);
+      if (outcome === "duplicate") return responseView();
+      if (outcome !== "applied") throw Error("Falha ao gravar sala.");
+      return responseView();
+    }
+    return reply({ error: "A mesa recebeu ações ao mesmo tempo. Tente novamente." }, 409);
+  } catch (error) {
+    return reply({ error: error?.message && error?.status ? error.message : "Não foi possível sincronizar a sala. Tente reconectar." }, error?.status || 503);
+  }
+}
+function persistentEngine(adapter) {
+  const run = (initial) => {
+    let state = structuredClone(initial);
+    const self = (id) => state.players.find((p) => p.id === id);
+    const seat = (id) => state.players.findIndex((p) => p.id === id);
+    const tick = (time) => {
+      if (adapter.tick?.(state, time)) state.revision++;
+    };
+    return {
+      checkpoint: () => structuredClone(state),
+      tick,
+      migrateLeader(id) {
+        if (self(id) && !self(id).left) state.leaderId = id;
+      },
+      dispatch(actor, command, time) {
+        try {
+          const p = self(actor), index = seat(actor);
+          tick(time);
+          if (command.type === "join") {
+            if (p) {
+              if (p.left) throw Error("Sua participação foi encerrada. Peça uma nova sala.");
+              p.online = true;
+              p.name = String(command.name || p.name).slice(0, 20);
+              return { ok: true };
+            }
+            const maxPlayers = adapter.capacity?.(state) ?? adapter.maxPlayers ?? 2;
+            const seated = adapter.maxPlayers ? state.players.filter((player) => !player.left) : state.players;
+            if (seated.length >= maxPlayers || state.phase !== "lobby") throw Error(adapter.maxPlayers ? "A sala está cheia ou a partida já começou." : "Esta sala já tem dois jogadores.");
+            state.players = seated;
+            state.players.push({ id: actor, name: String(command.name || "Jogador").slice(0, 20), online: true, left: false });
+            adapter.join(state, time);
+            state.revision++;
+            return { ok: true };
+          }
+          if (!p || p.left) throw Error("Você não participa desta partida.");
+          if (command.type === "presence") {
+            p.online = Boolean(command.online);
+            return { ok: true };
+          }
+          if (command.type === "leave") {
+            p.left = true;
+            p.online = false;
+            if (!adapter.maxPlayers && state.phase === "lobby" || state.players.every((player) => player.left)) state.phase = "closed";
+            adapter.onLeave?.(state, index);
+            return { ok: true };
+          }
+          if (command.type === "message") {
+            const source = command.message;
+            if (!source || typeof source !== "object") throw Error("Mensagem inválida.");
+            const types = ["prisma-emoji", "prisma-rematch-ready", "prisma-party-offer", "prisma-party-cancel", "prisma-party-accept", "prisma-party-go", "prisma-party-ack", "prisma-party-start", "prisma-party-busy", "prisma-party-left"];
+            if (!types.includes(source.type) || JSON.stringify(source).length > 1200) throw Error("Mensagem não permitida.");
+            const message = { type: source.type };
+            for (const k of ["round", "emoji", "protocol", "id", "target", "code", "at"]) if (["string", "number"].includes(typeof source[k])) message[k] = source[k];
+            message.from = p.name;
+            if (source.type === "prisma-rematch-ready") {
+              if (!adapter.over(state) || String(source.round) !== String(adapter.round(state))) throw Error("A rodada ainda não terminou.");
+              state.ready ??= [];
+              if (!state.ready.includes(actor)) state.ready.push(actor);
+            }
+            state.events.push({ id: crypto.randomUUID(), actor, at: time, message });
+            state.events = state.events.slice(-12);
+            return { ok: true };
+          }
+          if (command.revision !== state.revision && !adapter.acceptPreviousRevision?.(state, index, command)) throw Error("A partida foi atualizada. Aguarde a sincronização e tente novamente.");
+          if (command.type === "rematch") {
+            if (!adapter.over(state) || !state.players.every((x) => !x.left && (state.ready || []).includes(x.id))) throw Error("Aguarde seu amigo aceitar a revanche.");
+            state.ready = [];
+          }
+          adapter.command(state, index, command, time);
+          state.revision++;
+          return { ok: true };
+        } catch (error) {
+          return { ok: false, error: error.message || "Jogada inválida." };
+        }
+      },
+      view(id, time) {
+        const index = seat(id);
+        if (index < 0) return null;
+        return { ...adapter.view(state, index, time), seat: index, revision: state.revision, phase: state.phase, leaderId: state.leaderId, players: state.players.map((p) => ({ ...p })), events: state.events, ready: state.ready || [] };
+      }
+    };
+  };
+  return { create: ({ leader, now, config }) => run({ players: [{ ...leader, online: true, left: false }], leaderId: leader.id, phase: "lobby", revision: 0, events: [], ready: [], data: adapter.create(config, now) }), restore: run };
+}
+
+// arco/game.mjs
+var WIDTH = 640;
+var HEIGHT = 360;
+var KITS = {
+  brisa: { name: "Brisa", skill: "Calmaria", detail: "Ignora o vento neste disparo." },
+  duna: { name: "Duna", skill: "Escavação", detail: "Abre uma cratera maior, mas causa menos dano." },
+  casca: { name: "Casca", skill: "Casulo", detail: "Absorve até 18 de dano do próximo disparo rival." },
+  salto: { name: "Salto", skill: "Impulso", detail: "Permite se deslocar até 54 m neste turno." }
+};
+var POWERS = Object.fromEntries(Object.entries(KITS).map(([id, kit]) => [id, { name: kit.skill, detail: kit.detail }]));
+var clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+var wind = () => crypto.getRandomValues(new Uint32Array(1))[0] % 9 - 4;
+var groundAt = (terrain, x) => terrain[clamp(Math.round(x / 4), 0, terrain.length - 1)];
+var validKit = (id) => Object.hasOwn(KITS, id);
+var validPower = (id) => Object.hasOwn(POWERS, id);
+var powerOf = (fighter) => fighter.power ?? fighter.kit;
+var moveLimit = (power, skill) => skill && power === "salto" ? 54 : 18;
+function newArena(kits, first = 0, breeze = wind(), powers = kits) {
+  const terrain = Array.from({ length: WIDTH / 4 + 1 }, (_, i) => Math.round(280 - 31 * Math.cos((i - 80) * Math.PI / 80) + 10 * Math.sin(i * Math.PI / 40) ** 2));
+  return {
+    terrain,
+    wind: breeze,
+    turn: first,
+    shot: 0,
+    last: null,
+    outcome: null,
+    fighters: kits.map((kit, i) => ({
+      kit,
+      power: validPower(powers[i]) ? powers[i] : kit,
+      x: i ? 550 : 90,
+      hp: 100,
+      shield: 0,
+      used: false
+    }))
+  };
+}
+function aim(arena, { angle, power, move = 0, skill = false }) {
+  const actor = arena.fighters[arena.turn];
+  const rival = arena.fighters[1 - arena.turn];
+  const active = skill && !actor.used;
+  const x = clamp(
+    actor.x + move,
+    arena.turn ? Math.max(332, rival.x + 24) : 12,
+    arena.turn ? WIDTH - 12 : Math.min(308, rival.x - 24)
+  );
+  const y = groundAt(arena.terrain, x) - 16;
+  const radians = angle * Math.PI / 180;
+  const velocity = 2 + power * 0.115;
+  const vx = (arena.turn ? -1 : 1) * Math.cos(radians) * velocity;
+  const vy = -Math.sin(radians) * velocity;
+  const airflow = active && powerOf(actor) === "brisa" ? 0 : arena.wind * 0.015;
+  const points = [[x, y]];
+  let impact = null;
+  for (let t = 1; t < 220; t++) {
+    const px = x + vx * t + airflow * t * t;
+    const py = y + vy * t + 0.115 * t * t;
+    points.push([Math.round(px), Math.round(py)]);
+    if (px < 0 || px > WIDTH) break;
+    if (Math.hypot(px - rival.x, py - groundAt(arena.terrain, rival.x) + 12) < 14 || py >= groundAt(arena.terrain, px)) {
+      impact = [Math.round(px), Math.round(py)];
+      break;
+    }
+  }
+  return { x, points, impact };
+}
+function fire(arena, shot, nextWind = wind()) {
+  const { angle, power, move, skill } = shot;
+  const shooter = arena.fighters[arena.turn];
+  if (arena.outcome !== null) throw Error("O duelo terminou.");
+  if (!Number.isInteger(angle) || angle < 8 || angle > 85 || !Number.isInteger(power) || power < 10 || power > 100 || !Number.isInteger(move) || Math.abs(move) > moveLimit(powerOf(shooter), skill) || typeof skill !== "boolean" || skill && shooter.used) throw Error("Confira os ajustes do disparo.");
+  const next = structuredClone(arena);
+  const actor = next.fighters[arena.turn], rival = next.fighters[1 - arena.turn];
+  const { x, points, impact } = aim(arena, shot);
+  actor.x = x;
+  if (skill) {
+    actor.used = true;
+    if (powerOf(actor) === "casca") actor.shield = 18;
+  }
+  let damage = 0;
+  if (impact) {
+    const [ix, iy] = impact;
+    const distance = Math.hypot(ix - rival.x, iy - groundAt(arena.terrain, rival.x) + 12);
+    const cap = skill && powerOf(actor) === "duna" ? 24 : 37;
+    damage = Math.max(0, Math.round(cap * (1 - distance / 60)) - rival.shield);
+    rival.hp = Math.max(0, rival.hp - damage);
+    const radius = skill && powerOf(actor) === "duna" ? 55 : 28;
+    const craterBase = Math.max(iy, groundAt(arena.terrain, ix));
+    next.terrain = next.terrain.map((height, i) => {
+      const offset = Math.abs(i * 4 - ix);
+      return offset < radius ? Math.min(HEIGHT - 20, Math.max(height, craterBase + Math.round((radius - offset) * 0.55))) : height;
+    });
+  }
+  rival.shield = 0;
+  next.shot++;
+  next.last = { points, impact, damage, seat: arena.turn };
+  if (!rival.hp) next.outcome = arena.turn;
+  else if (next.shot >= 30) {
+    const difference = next.fighters[0].hp - next.fighters[1].hp;
+    next.outcome = difference === 0 ? "draw" : Number(difference < 0);
+  }
+  next.turn = 1 - arena.turn;
+  next.wind = nextWind;
+  return next;
+}
+var arcoAdapter = {
+  game: "arco",
+  prefix: "arco",
+  maxPlayers: 2,
+  fields: { kit: ["kit", "power"], start: [], fire: ["angle", "power", "move", "skill"], rematch: [] },
+  create(config) {
+    const kit = validKit(config?.kit) ? config.kit : "brisa";
+    return { kits: [kit, null], powers: [validPower(config?.power) ? config.power : kit, null], arena: null, matchId: null };
+  },
+  join(state) {
+    state.data.powers ??= [...state.data.kits];
+    state.data.kits[1] = null;
+    state.data.powers[1] = null;
+  },
+  onLeave(state, seat) {
+    if (state.phase === "lobby") {
+      if (seat === 0) state.phase = "closed";
+      else {
+        state.data.kits[1] = null;
+        if (state.data.powers) state.data.powers[1] = null;
+      }
+    } else if (state.data.arena && state.data.arena.outcome === null) {
+      state.data.arena.outcome = "abandoned";
+    }
+  },
+  command(state, seat, command) {
+    const { data, players } = state;
+    if (command.type === "kit" && state.phase === "lobby") {
+      const power = command.power ?? command.kit;
+      if (!validKit(command.kit) || !validPower(power)) throw Error("Escolha um tanque e um poder disponíveis.");
+      data.powers ??= [...data.kits];
+      data.kits[seat] = command.kit;
+      data.powers[seat] = power;
+      return;
+    }
+    if (command.type === "start" || command.type === "rematch") {
+      if (command.type === "start" && (state.phase !== "lobby" || players[seat].id !== state.leaderId))
+        throw Error("Somente o líder pode iniciar no lobby.");
+      if (players.length !== 2 || players.some((p) => !p.online || p.left) || !data.kits.every(validKit))
+        throw Error("Aguarde os dois jogadores escolherem um personagem.");
+      const first = command.type === "rematch" ? 1 - data.first : crypto.getRandomValues(new Uint8Array(1))[0] % 2;
+      data.arena = newArena(data.kits, first, void 0, data.powers);
+      data.first = data.arena.turn;
+      data.matchId = crypto.randomUUID();
+      state.phase = "game";
+      return;
+    }
+    if (command.type !== "fire" || state.phase !== "game" || data.arena.turn !== seat || command.round !== data.matchId || players.some((p) => !p.online || p.left)) throw Error("Aguarde sua vez.");
+    data.arena = fire(data.arena, command);
+  },
+  over: (state) => state.data.arena?.outcome != null && state.data.arena.outcome !== "abandoned",
+  round: (state) => state.data.matchId,
+  view: ({ data }) => structuredClone({ ...data, powers: data.powers ?? data.kits })
+};
+
+// supabase/functions/arco/handler.mjs
+var handleArcoRequest = (request, env2) => handlePersistentRequest(request, env2, arcoAdapter);
+
+// arco-entry.mjs
+var keys = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") || "{}");
+var env = { url: Deno.env.get("SUPABASE_URL"), serviceKey: keys.default || Object.values(keys).find((k) => typeof k === "string" && k.startsWith("sb_secret_")) || Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") };
+Deno.serve((request) => handleArcoRequest(request, env));

@@ -1,0 +1,128 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {aim, fire, KITS, POWERS, newArena, arcoAdapter, chooseComputerShot} from './game.mjs';
+import {persistentEngine} from '../blackjack/server-common.mjs';
+
+const shot = {angle: 45, power: 78, move: 0, skill: false};
+
+function findHit(arena) {
+  for (let angle = 15; angle < 80; angle++) {
+    for (let power = 30; power <= 100; power++) {
+      const fields = {...shot, angle, power};
+      const arc = aim(arena, fields);
+      if (arc.impact && Math.abs(arc.impact[0] - arena.fighters[1 - arena.turn].x) <= 10) return fields;
+    }
+  }
+  assert.fail('A arena precisa permitir acertar o adversário.');
+}
+
+test('todos começam com a mesma vida e podem acertar o outro lado', () => {
+  for (const kit of Object.keys(KITS)) {
+    for (const seat of [0, 1]) {
+      const arena = newArena([kit, kit], seat, 0);
+      assert.deepEqual(arena.fighters.map(player => player.hp), [100, 100]);
+      const hit = findHit(arena);
+      const next = fire(arena, hit, 0);
+      assert.ok(next.fighters[1 - seat].hp < 100);
+      assert.ok(next.terrain.some((height, i) => height > arena.terrain[i]));
+      assert.equal(next.turn, 1 - seat);
+    }
+  }
+});
+
+test('cada habilidade altera só a sua mecânica e tem uso único', () => {
+  const calm = newArena(['brisa', 'casca'], 0, 4);
+  assert.deepEqual(aim(calm, {...shot, skill: true}), aim({...calm, wind: 0}, shot));
+  const terrain = newArena(['duna', 'brisa'], 0, 0);
+  const hit = findHit(terrain);
+  const normal = fire(terrain, hit, 0);
+  const excavation = fire(terrain, {...hit, skill: true}, 0);
+  assert.ok(excavation.last.damage < normal.last.damage);
+  assert.ok(excavation.terrain.reduce((a, b) => a + b) > normal.terrain.reduce((a, b) => a + b));
+  const defense = fire(newArena(['casca', 'brisa'], 0, 0), {...shot, skill: true}, 0);
+  assert.equal(defense.fighters[0].shield, 18);
+  const counter = findHit(defense);
+  const unshielded = structuredClone(defense);
+  unshielded.fighters[0].shield = 0;
+  assert.equal(fire(defense, counter, 0).last.damage, Math.max(0, fire(unshielded, counter, 0).last.damage - 18));
+  const movement = newArena(['salto', 'brisa'], 0, 0);
+  assert.throws(() => fire(movement, {...shot, move: 54}, 0), /ajustes/);
+  const moved = fire(movement, {...shot, move: 54, skill: true}, 0);
+  assert.equal(moved.fighters[0].x - movement.fighters[0].x, 54);
+  assert.equal(moved.fighters[0].used, true);
+  moved.turn = 0;
+  assert.throws(() => fire(moved, {...shot, skill: true}, 0), /ajustes/);
+});
+
+test('convite exige dois jogadores, valida o turno e restaura o duelo', () => {
+  const factory = persistentEngine(arcoAdapter);
+  const room = factory.create({leader: {id: 'a', name: 'Ana'}, now: 0});
+  const send = (id, type, fields = {}) => room.dispatch(id, {type, revision: room.view(id).revision, ...fields}, 0);
+  assert.equal(send('a', 'start').ok, false);
+  assert.equal(room.dispatch('b', {type: 'join', name: 'Bia'}, 0).ok, true);
+  assert.equal(room.dispatch('c', {type: 'join', name: 'Chegou tarde'}, 0).ok, false);
+  assert.equal(send('a', 'start').ok, false);
+  assert.equal(send('b', 'kit', {kit: 'duna', power: 'invalid'}).ok, false);
+  assert.equal(send('b', 'kit', {kit: 'duna', power: 'casca'}).ok, true);
+  assert.equal(send('b', 'start').ok, false);
+  assert.equal(send('a', 'start').ok, true);
+  const match = room.view('a'), first = match.arena.turn ? 'b' : 'a';
+  assert.equal(match.arena.fighters[1].kit, 'duna');
+  assert.equal(match.arena.fighters[1].power, 'casca');
+  const second = first === 'a' ? 'b' : 'a';
+  assert.equal(send(second, 'fire', {...shot, round: match.matchId}).ok, false);
+  assert.equal(send(first, 'fire', {...shot, round: 'atrasada'}).ok, false);
+  assert.equal(send(first, 'fire', {...shot, round: match.matchId}).ok, true);
+  assert.deepEqual(factory.restore(room.checkpoint()).view('b').arena, room.view('b').arena);
+  assert.equal(room.view('a').arena.shot, 1);
+});
+
+test('a revanche restaura vida, terreno e habilidades e alterna quem começa', () => {
+  const factory = persistentEngine(arcoAdapter);
+  const initial = factory.create({leader: {id: 'a', name: 'Ana'}, now: 0});
+  initial.dispatch('b', {type: 'join', name: 'Bia'}, 0);
+  const state = initial.checkpoint();
+  state.phase = 'game';
+  state.data.kits[1] = 'duna';
+  state.data.first = 0;
+  state.data.matchId = 'old';
+  state.data.arena = newArena(state.data.kits, 0, 0);
+  state.data.arena.fighters[0].hp = 20;
+  state.data.arena.fighters[1].used = true;
+  state.data.arena.outcome = 0;
+  state.data.arena.terrain[80] = 340;
+  const room = factory.restore(state);
+  assert.equal(room.dispatch('a', {type: 'rematch', revision: room.view('a').revision}, 0).ok, false);
+  for (const id of ['a', 'b']) assert.ok(room.dispatch(id, {type: 'message', message: {type: 'prisma-rematch-ready', round: 'old'}}, 0).ok);
+  assert.equal(room.dispatch('a', {type: 'rematch', revision: room.view('a').revision}, 0).ok, true);
+  assert.notEqual(room.view('a').matchId, 'old');
+  const fresh = room.view('a').arena;
+  assert.equal(fresh.turn, 1);
+  assert.equal(fresh.terrain[80], newArena(state.data.kits).terrain[80]);
+  assert.deepEqual(fresh.fighters.map(p => [p.hp, p.used]), [[100, false], [100, false]]);
+});
+
+test('cada tanque pode equipar qualquer poder, com a mesma vida e força base', () => {
+  for (const kit of Object.keys(KITS)) {
+    for (const power of Object.keys(POWERS)) {
+      const arena = newArena([kit, kit], 0, 4, [power, power]);
+      assert.deepEqual(arena.fighters.map(fighter => [fighter.kit, fighter.power, fighter.hp]), [
+        [kit, power, 100], [kit, power, 100],
+      ]);
+      const baseline = aim(newArena(['brisa', 'brisa'], 0, 4), shot);
+      assert.deepEqual(aim(arena, shot), baseline);
+    }
+  }
+});
+
+test('o computador usa um disparo permitido pelo mesmo motor', () => {
+  const arena = newArena(['brisa', 'duna'], 1, 4, ['casca', 'brisa']);
+  for (const jitter of [0, 0.5, 0.99]) {
+    const options = chooseComputerShot(arena, () => jitter);
+    assert.equal(options.skill, true);
+    const next = fire(arena, options, 0);
+    assert.equal(next.fighters[1].used, true);
+    assert.equal(next.turn, 0);
+    assert.equal(arena.shot, 0);
+  }
+});

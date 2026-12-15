@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+  <title>Arco · Prisma</title>
+  <meta name="description" content="Duelos por turnos com vento, terreno e habilidades.">
+  <link rel="icon" href="../img/favicon-32.png?v=4">
+  <link rel="stylesheet" href="../tabuleiro/prisma.css">
+  <link rel="stylesheet" href="../prisma-qr.css">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="../prisma-pregame.css">
+  <script src="../prisma-controls.js"></script>
+  <script src="../prisma-dialogs.js"></script>
+  <script src="../prisma-copy.js"></script>
+  <script src="../prisma-invite.js" data-room-prefix="arco"></script>
+  <script src="../prisma-qr.js" defer></script>
+  <script type="module" src="ui.mjs"></script>
+</head>
+<body>
+<main>
+  <section id="menu" class="card prisma-pregame prisma-menu">
+    <div class="nav-row"><a class="back" href="../index.html">← Página inicial</a><button class="sec theme-toggle" type="button" aria-label="Alternar tema">◐</button></div>
+    <h1>Arco</h1>
+    <p class="sub">Duelos de pontaria por turnos.</p>
+    <div class="prisma-mode-menu">
+      <button id="create-menu" class="mc" type="button"><span class="mc-txt"><strong>Online</strong><span class="d">Duele com um amigo por convite</span></span><span class="chev" aria-hidden="true">›</span></button>
+      <button id="computer-menu" class="mc" type="button"><span class="mc-txt"><strong>Contra o computador</strong><span class="d">Duele no navegador, sem criar sala</span></span><span class="chev" aria-hidden="true">›</span></button>
+      <button id="local-menu" class="mc" type="button"><span class="mc-txt"><strong>2 jogadores</strong><span class="d">Alterne os turnos no mesmo aparelho</span></span><span class="chev" aria-hidden="true">›</span></button>
+      <button id="practice" class="mc" type="button"><span class="mc-txt"><strong>Treino</strong><span class="d">Experimente a mira e os personagens</span></span><span class="chev" aria-hidden="true">›</span></button>
+    </div>
+    <button id="join-menu" class="lk" type="button">Entrar com código</button>
+    <button class="pt-trigger how-to" type="button">ⓘ Tutorial · Como jogar</button>
+  </section>
+  <section id="setup" class="card prisma-pregame prisma-step" hidden>
+    <div class="nav-row"><button class="ghost back-menu" type="button">← Voltar</button></div>
+    <h1 id="setup-title" class="setup-title">Partida online</h1>
+    <form id="room-form">
+      <div id="code-field" hidden><label class="fld" for="join-code">Código da sala</label><input id="join-code" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false"></div>
+      <div id="name-wrap"><label class="fld" for="name">Seu nome</label>
+      <input id="name" maxlength="20" autocomplete="nickname" autocorrect="off" spellcheck="false" required></div>
+      <p id="setup-balance" class="hint">Todos começam com a mesma vida e força. Escolha um poder para usar uma vez no duelo.</p>
+      <fieldset id="setup-kit-wrap" class="arena-loadout">
+        <legend id="setup-kit-title">Sua escolha</legend>
+        <label class="fld" for="setup-kit">Personagem</label><select id="setup-kit"></select>
+        <label class="fld" for="setup-power">Poder</label><select id="setup-power" aria-describedby="setup-power-detail"></select>
+        <p id="setup-power-detail" class="hint"></p>
+      </fieldset>
+      <fieldset id="setup-opponent-wrap" class="arena-loadout" hidden>
+        <legend id="setup-opponent-title">Jogador 2</legend>
+        <label class="fld" for="opponent-kit">Personagem</label><select id="opponent-kit"></select>
+        <label class="fld" for="opponent-power">Poder</label><select id="opponent-power" aria-describedby="opponent-power-detail"></select>
+        <p id="opponent-power-detail" class="hint"></p>
+      </fieldset>
+      <button id="room-submit" class="full" type="submit">Criar sala</button>
+    </form>
+    <button class="pt-trigger how-to" type="button">ⓘ Tutorial · Como jogar</button>
+  </section>
+  <section id="lobby" class="card prisma-pregame prisma-lobby" hidden>
+    <div class="nav-row"><button id="leave-lobby" class="ghost" type="button">← Sair da sala</button><span id="room-status" class="prisma-room-status" role="status"></span></div>
+    <h1>Aguardando amigo</h1>
+    <div class="prisma-invite-actions">
+      <button id="share-link" class="wa" type="button">Compartilhar convite</button>
+      <button id="copy-link" class="sec" type="button">Copiar link</button>
+    </div>
+    <button id="copy-code" class="room" type="button"><strong id="room-code"></strong><small>Copiar código da sala</small></button>
+    <p class="prisma-invite-feedback" role="status"></p>
+    <ul id="roster" class="prisma-lobby-roster" aria-label="Participantes"></ul>
+    <label class="fld" for="lobby-kit">Seu personagem</label>
+    <select id="lobby-kit"></select>
+    <label class="fld" for="lobby-power">Seu poder</label>
+    <select id="lobby-power" aria-describedby="lobby-power-detail"></select>
+    <p id="lobby-power-detail" class="hint"></p>
+    <button id="start" class="full" type="button">Iniciar partida</button>
+    <p id="start-hint" class="hint" role="status"></p>
+  </section>
+  <section id="game" class="card arena-table" hidden>
+    <div class="nav-row"><button id="leave-game" class="ghost" type="button">← Sair</button><h1>Arco</h1><button class="sec theme-toggle" type="button" aria-label="Alternar tema">◐</button></div>
+    <div class="arena-score"><p id="left-fighter"></p><p id="right-fighter"></p></div>
+    <canvas id="arena" width="640" height="360" role="img" aria-label="Terreno da arena"></canvas>
+    <div class="arena-score"><p id="turn" role="status"></p><p id="wind"></p></div>
+    <form id="shot-form">
+      <div id="practice-kit-wrap" hidden><label class="fld" for="practice-kit">Personagem</label><select id="practice-kit"></select><label class="fld" for="practice-power">Poder</label><select id="practice-power"></select></div>
+      <label for="angle">Ângulo <output id="angle-value" for="angle">45°</output></label>
+      <input id="angle" type="range" min="8" max="85" value="45">
+      <label for="power">Força <output id="power-value" for="power">78%</output></label>
+      <input id="power" type="range" min="10" max="100" value="78">
+      <label for="move">Deslocamento <output id="move-value" for="move">0</output></label>
+      <input id="move" type="range" min="-18" max="18" value="0">
+      <label class="arena-skill"><input id="skill" type="checkbox"><span><strong id="skill-name"></strong><small id="skill-detail"></small></span></label>
+      <button id="fire" class="full" type="submit">Disparar</button>
+    </form>
+    <p id="shot-status" class="hint" role="status"></p>
+    <button id="reset" class="sec full" type="button" hidden>Reiniciar treino</button>
+    <button id="show-result" class="sec full" type="button" hidden>Ver resultado</button>
+  </section>
+  <p id="connection-status" class="hint" role="status" hidden></p>
+  <p id="notice" class="hint" role="alert" hidden></p>
+  <button id="retry" class="sec full" type="button" hidden>Tentar reconectar</button>
+</main>
+<dialog id="help-dialog" class="prisma-dialog" aria-labelledby="help-title">
+  <h2 id="help-title">Como jogar</h2>
+  <ul>
+    <li>Ajuste ângulo e força. Quanto maior a força, mais longe o projétil pode chegar. A seta do vento mostra para onde ele desvia.</li>
+    <li>Você pode se mover no seu lado antes de disparar. As crateras mudam o terreno e a altura do próximo disparo.</li>
+    <li>Cada pessoa começa com 100 de vida e tem a mesma força de disparo. Qualquer personagem pode equipar qualquer poder, com uma ativação por duelo. Vocês podem repetir personagem e poder.</li>
+    <li>Ganha quem zerar a vida rival ou tiver mais vida depois de 30 disparos. Vidas iguais empatam.</li>
+  </ul>
+  <div class="prisma-dialog-actions"><button id="close-help" type="button">Entendi</button></div>
+</dialog>
+<dialog id="exit-dialog" class="prisma-dialog" aria-labelledby="exit-title">
+  <h2 id="exit-title">Sair do duelo?</h2><p id="exit-description">A partida será encerrada para os dois jogadores.</p>
+  <div class="prisma-dialog-actions"><button id="exit-cancel" class="full" type="button">Continuar jogando</button><button id="exit-confirm" class="sec full" type="button">Sair da partida</button></div>
+</dialog>
+<dialog id="result-dialog" class="prisma-dialog" aria-labelledby="result-title">
+  <h2 id="result-title"></h2><p id="result-hint" class="hint" role="status"></p>
+  <div class="prisma-dialog-actions"><button id="rematch" class="full" type="button">Jogar novamente</button><button id="result-back" class="sec full" type="button">Voltar ao menu</button></div>
+</dialog>
+<script src="../prisma-preferences.js" defer></script>
+</body>
+</html>

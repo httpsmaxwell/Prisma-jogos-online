@@ -3,7 +3,7 @@ import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const games = ['entre-pontos', 'connect-four', 'jogo-da-velha', 'batalha-naval', 'jogo-da-memoria', 'blackjack', 'damas', 'xadrez', 'the-mind'];
+const games = ['entre-pontos', 'connect-four', 'jogo-da-velha', 'batalha-naval', 'jogo-da-memoria', 'blackjack', 'damas', 'xadrez', 'the-mind', 'arco'];
 const requested = process.argv.slice(2);
 for (const game of requested) {
   if (!games.includes(game)) throw Error('Função desconhecida: ' + game);
