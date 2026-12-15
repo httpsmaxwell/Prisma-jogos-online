@@ -480,7 +480,7 @@ export function hitLabel(amount) {
   return amount >= 30 ? 'Crítico!' : amount >= 24 ? 'Dano alto!' : '';
 }
 
-export function drawDamage(ctx, {x, y, amount, elapsed, unitX = 1, unitY = 1}) {
+export function drawDamage(ctx, {x, y, amount, elapsed, unitX = 1, unitY = 1, special = null}) {
   if (!(amount > 0) || elapsed < 0 || elapsed >= impactDuration) return;
   const rise = progressAt(elapsed, impactDuration);
   ctx.save();
@@ -494,7 +494,7 @@ export function drawDamage(ctx, {x, y, amount, elapsed, unitX = 1, unitY = 1}) {
   ctx.lineWidth = 4;
   ctx.strokeStyle = '#42271e';
   ctx.fillStyle = amount >= 30 ? '#ffaf72' : hitLabel(amount) ? '#ffdc54' : '#fff0b3';
-  const label = '−' + amount;
+  const label = '−' + amount + (special === 'tiroForte' ? ' (+20%)' : '');
   const labelY = -rise * 15;
   ctx.strokeText(label, 0, labelY);
   ctx.fillText(label, 0, labelY);

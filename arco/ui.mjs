@@ -644,11 +644,11 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
     const badgeTop = victim.y - 81 * spriteY - lift;
     const aboveBadge = badgeTop - 14 * unitY;
     if (aboveBadge >= safeTop) {
-      drawDamage(ctx, {x, y: aboveBadge, amount: arena.last.damage, elapsed: impact.elapsed, unitX, unitY});
+      drawDamage(ctx, {x, y: aboveBadge, amount: arena.last.damage, elapsed: impact.elapsed, unitX, unitY, special: arena.last.special});
     } else {
       const side = victim.x < view.x + box.width * unitX / 2 ? 1 : -1;
       const labelX = Math.max(view.x + 25 * unitX, Math.min(view.x + (box.width - 25) * unitX, x + side * 45 * unitX));
-      drawDamage(ctx, {x: labelX, y: badgeTop + 34 * unitY, amount: arena.last.damage, elapsed: impact.elapsed, unitX, unitY});
+      drawDamage(ctx, {x: labelX, y: badgeTop + 34 * unitY, amount: arena.last.damage, elapsed: impact.elapsed, unitX, unitY, special: arena.last.special});
     }
   }
   return {width, height, view, scaleX, unitX, unitY};
