@@ -1,5 +1,7 @@
 export const WIDTH = 640;
 export const HEIGHT = 360;
+export const turnDuration = 20_000;
+export const turnPresentation = 4_000;
 export const KITS = {
   brisa: {name: 'Brisa', skill: 'Calmaria', detail: 'Ignora o vento neste disparo.'},
   duna: {name: 'Duna', skill: 'Escavação', detail: 'Abre uma cratera maior, mas causa menos dano.'},
@@ -194,7 +196,7 @@ export function aim(arena, {angle, power, move = 0, skill = false}) {
   const vy = -Math.sin(radians) * velocity;
   const equipped = active ? powerOf(actor) : null;
   const effectiveWind = equipped === 'brisa' ? 0 : equipped === 'nevoa' ? -arena.wind || 0 : arena.wind;
-  const airflow = effectiveWind * .015;
+  const airflow = effectiveWind * .009;
   const points = [[x, y]];
   let updraft = 0;
   let impact = null;
@@ -318,6 +320,29 @@ export function fire(arena, shot, nextWind = wind()) {
     }
   }
   rival.shield = 0;
+  const [endX, endY] = impact ?? points.at(-1);
+  const pastTarget = (endX - rival.x) * (arena.turn ? -1 : 1);
+  const feedback = damage > 0 ? 'damage' : pastTarget < -26 ? 'short' : pastTarget > 26 ? 'long' : impact ? 'terrain' : 'miss';
+  const landing = [clamp(endX, 0, WIDTH), clamp(endY, 0, HEIGHT)];
+  const outSide = !impact ? (endX <= 0 ? 'left' : endX >= WIDTH ? 'right' : null) : null;
+  next.last = {points, impact, damage, seat: arena.turn, angle, power, wind: effectiveWind,
+    turnWind: arena.wind, feedback, landing, outSide,
+    special: skill ? powerOf(actor) : pow ? 'pow' : item,
+    ...(hadShield ? {absorbedDamage} : {})};
+  next.lastBySeat = {...(arena.lastBySeat ?? {}), [arena.turn]: next.last};
+  return finishTurn(next, nextWind);
+}
+
+export function passTurn(arena, reason = 'pass', nextWind = wind()) {
+  if (arena.outcome !== null) throw Error('O duelo terminou.');
+  const next = structuredClone(arena);
+  const actor = next.fighters[next.turn];
+  actor.turns = (actor.turns || 0) + 1;
+  next.last = {seat: arena.turn, reason, turnWind: arena.wind};
+  return finishTurn(next, nextWind);
+}
+
+function finishTurn(next, nextWind) {
   next.shot++;
   if (next.shot === 8 && !next.chestUsed && next.fighters[0].hp >= 20 && next.fighters[1].hp >= 20) {
     const rewards = [
@@ -329,28 +354,20 @@ export function fire(arena, shot, nextWind = wind()) {
     next.chest = {x: 320, y: 155, ...pick};
     next.chestUsed = true;
   }
-  const [endX, endY] = impact ?? points.at(-1);
-  const pastTarget = (endX - rival.x) * (arena.turn ? -1 : 1);
-  const feedback = damage > 0 ? 'damage' : pastTarget < -26 ? 'short' : pastTarget > 26 ? 'long' : impact ? 'terrain' : 'miss';
-  const landing = [clamp(endX, 0, WIDTH), clamp(endY, 0, HEIGHT)];
-  const outSide = !impact ? (endX <= 0 ? 'left' : endX >= WIDTH ? 'right' : null) : null;
-  next.last = {points, impact, damage, seat: arena.turn, angle, power, wind: effectiveWind,
-    turnWind: arena.wind, feedback, landing, outSide,
-    special: skill ? powerOf(actor) : pow ? 'pow' : item,
-    ...(hadShield ? {absorbedDamage} : {})};
-  next.lastBySeat = {...(arena.lastBySeat ?? {}), [arena.turn]: next.last};
-  if (!rival.hp) next.outcome = arena.turn;
+  if (!next.fighters[1 - next.turn].hp) next.outcome = next.turn;
   else if (next.shot >= 30) {
     const difference = next.fighters[0].hp - next.fighters[1].hp;
     next.outcome = difference === 0 ? 'draw' : Number(difference < 0);
   }
-  next.turn = 1 - arena.turn;
-  next.wind = mapWind(arena.map, nextWind);
+  next.turn = 1 - next.turn;
+  next.wind = mapWind(next.map, nextWind);
   return next;
 }
 
 export function shotFeedback(arena, shot = arena.last, actorLabel = '') {
   if (!shot) return 'Ajuste sua mira e dispare.';
+  if (shot.reason === 'timeout') return 'O tempo acabou. A vez passou.';
+  if (shot.reason === 'pass') return 'A vez foi passada.';
   const prefix = actorLabel || 'O disparo';
   if (shot.damage > 0) return `${prefix} causou ${shot.damage} de dano.`;
   if (shot.feedback === 'short') return `${prefix} caiu curto.`;
@@ -397,11 +414,17 @@ export function chooseComputerShot(arena, random = Math.random, difficulty = 'ea
   };
 }
 
+function startTurnClock(data, time, presentation = 0) {
+  const finished = data.arena.outcome !== null;
+  data.unlockAt = finished ? 0 : time + presentation;
+  data.deadline = finished ? 0 : data.unlockAt + turnDuration;
+}
+
 export const arcoAdapter = {
   game: 'arco',
   prefix: 'arco',
   maxPlayers: 2,
-  fields: {kit: ['kit', 'power', 'weapon'], start: [], fire: ['angle', 'power', 'move', 'skill', 'item', 'pow'], rematch: []},
+  fields: {kit: ['kit', 'power', 'weapon'], start: [], fire: ['angle', 'power', 'move', 'skill', 'item', 'pow'], pass: [], rematch: []},
   acceptPreviousRevision(state, seat, command) {
     return state.phase === 'lobby' && command.type === 'start' && command.revision < state.revision
       && state.players[seat].id === state.leaderId;
@@ -430,9 +453,18 @@ export const arcoAdapter = {
       }
     } else if (state.data.arena && state.data.arena.outcome === null) {
       state.data.arena.outcome = 'abandoned';
+      startTurnClock(state.data, 0);
     }
   },
-  command(state, seat, command) {
+  tick(state, time) {
+    const {data, players} = state;
+    if (state.phase !== 'game' || data.arena?.outcome !== null || players.some(p => !p.online || p.left)
+      || !Number.isFinite(time) || !data.deadline || time < data.deadline) return false;
+    data.arena = passTurn(data.arena, 'timeout');
+    startTurnClock(data, time, turnPresentation);
+    return true;
+  },
+  command(state, seat, command, time) {
     const {data, players} = state;
     if (command.type === 'kit' && state.phase === 'lobby') {
       const power = command.power ?? command.kit;
@@ -456,14 +488,17 @@ export const arcoAdapter = {
       data.arena = newArena(data.kits, first, undefined, data.powers, data.map, data.weapons);
       data.first = data.arena.turn;
       data.matchId = crypto.randomUUID();
+      startTurnClock(data, time);
       state.phase = 'game';
       return;
     }
-    if (command.type !== 'fire' || state.phase !== 'game' || data.arena.turn !== seat
+    if (!['fire', 'pass'].includes(command.type) || state.phase !== 'game' || data.arena.turn !== seat
       || command.round !== data.matchId || players.some(p => !p.online || p.left)) throw Error('Aguarde sua vez.');
-    data.arena = fire(data.arena, command);
+    if (data.deadline && time < data.unlockAt) throw Error('Aguarde o início da sua vez.');
+    data.arena = command.type === 'fire' ? fire(data.arena, command) : passTurn(data.arena);
+    startTurnClock(data, time, turnPresentation);
   },
   over: state => state.data.arena?.outcome != null && state.data.arena.outcome !== 'abandoned',
   round: state => state.data.matchId,
-  view: ({data}) => structuredClone({...data, powers: data.powers ?? data.kits}),
+  view: ({data}, _seat, time) => structuredClone({...data, powers: data.powers ?? data.kits, now: time}),
 };

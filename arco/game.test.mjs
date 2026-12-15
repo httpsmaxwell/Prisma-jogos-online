@@ -1,9 +1,25 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {aim, bridgeBottom, fire, HEIGHT, islandSpans, KITS, POWERS, newArena, arcoAdapter, chooseComputerShot, shotFeedback} from './game.mjs';
+import {aim, bridgeBottom, fire, HEIGHT, islandSpans, KITS, POWERS, newArena, arcoAdapter, chooseComputerShot, passTurn, shotFeedback, turnDuration, turnPresentation} from './game.mjs';
 import {persistentEngine} from '../blackjack/server-common.mjs';
+import {withDuelPause} from '../supabase/functions/_shared/duel-pause.mjs';
 
 const shot = {angle: 45, power: 78, move: 0, skill: false};
+
+test('vento desloca mais o arco alto e a barra de força conserva o ângulo', () => {
+  const arena = newArena(['brisa', 'duna'], 0, 0);
+  arena.terrain.fill(330);
+  const flight = (angle, wind, power = 66) => aim({...arena, wind}, {...shot, angle, power});
+  const drift = angle => flight(angle, 4).impact[0] - flight(angle, 0).impact[0];
+  assert.ok(drift(35) > 0);
+  assert.ok(drift(65) > drift(35));
+  const direction = power => {
+    const [[x, y], [laterX, laterY]] = flight(45, 0, power).points;
+    return Math.atan2(y - laterY, laterX - x);
+  };
+  assert.ok(Math.abs(direction(42) - direction(85)) < .08);
+  assert.ok(flight(45, 0, 75).impact[0] > flight(45, 0, 45).impact[0]);
+});
 
 test('a ponte permite disparos sobre e sob o piso, com colisão e destruição das tábuas', () => {
   for (const seat of [0, 1]) {
@@ -183,6 +199,8 @@ test('convite exige dois jogadores, valida o turno e restaura o duelo', () => {
   const legacy = structuredClone(saved);
   delete legacy.data.arena.last.special;
   delete legacy.data.arena.lastBySeat[match.arena.turn].special;
+  delete legacy.data.deadline;
+  delete legacy.data.unlockAt;
   const oldRoom = factory.restore(legacy);
   const secondView = oldRoom.view(second);
   assert.equal(secondView.arena.last.special, undefined);
@@ -190,6 +208,50 @@ test('convite exige dois jogadores, valida o turno e restaura o duelo', () => {
     ...shot, type: 'fire', round: secondView.matchId, revision: secondView.revision,
   }, 0).ok, true);
   assert.equal(oldRoom.view(first).arena.last.special, null);
+});
+
+test('cronômetro online passa uma vez no vencimento e preserva a proteção e o último tiro', () => {
+  const factory = persistentEngine(arcoAdapter);
+  const room = factory.create({leader: {id: 'a', name: 'Ana'}, now: 100});
+  const send = (id, type, time, fields = {}) => room.dispatch(id, {type, revision: room.view(id).revision, ...fields}, time);
+  room.dispatch('b', {type: 'join', name: 'Bia'}, 100);
+  assert.equal(send('b', 'kit', 100, {kit: 'brisa', power: 'casca'}).ok, true);
+  assert.equal(send('a', 'start', 100).ok, true);
+  const started = room.view('a', 100), first = started.arena.turn ? 'b' : 'a';
+  const second = first === 'a' ? 'b' : 'a';
+  assert.equal(started.deadline, 100 + turnDuration);
+  const match = {round: started.matchId};
+  assert.equal(send(second, 'pass', 101, match).ok, false);
+  assert.equal(send(first, 'pass', 101, match).ok, true);
+  const next = room.view(second, 101);
+  assert.equal(next.now, 101);
+  assert.equal(next.unlockAt, 101 + turnPresentation);
+  assert.equal(next.deadline, next.unlockAt + turnDuration);
+  assert.equal(next.arena.last.reason, 'pass');
+  assert.equal(send(second, 'fire', next.unlockAt - 1, {...shot, ...match}).ok, false);
+  room.tick(next.deadline - 1);
+  assert.equal(room.view(second).arena.shot, 1);
+  assert.equal(send(second, 'fire', next.deadline, {...shot, ...match}).ok, false);
+  room.tick(next.deadline);
+  assert.equal(room.view(second).arena.shot, 2);
+  assert.equal(room.view(second).arena.last.reason, 'timeout');
+  assert.equal(room.view(second).arena.turn, started.arena.turn);
+  assert.equal(room.view(second).deadline, next.deadline + turnPresentation + turnDuration);
+
+  const played = fire(newArena(['casca', 'brisa'], 0, 0), {...shot, skill: true}, 0);
+  const skipped = passTurn(played, 'timeout', 0);
+  assert.equal(skipped.fighters[0].shield, 15);
+  assert.deepEqual(skipped.lastBySeat, played.lastBySeat);
+  assert.equal(skipped.last.impact, undefined);
+
+  const away = withDuelPause(room, {restore: factory.restore, actor: 'b', action: 'away', now: next.deadline + 1000});
+  const paused = away.checkpoint();
+  away.tick(next.deadline + 6000);
+  assert.equal(away.view('a').arena.shot, 2);
+  const back = withDuelPause(factory.restore(paused), {restore: factory.restore, saved: paused.duelPause,
+    actor: 'b', action: 'sync', now: next.deadline + 6000});
+  assert.equal(back.view('a').deadline, next.deadline + turnPresentation + turnDuration + 5000);
+  assert.equal(back.view('a').unlockAt, next.deadline + turnPresentation + 5000);
 });
 
 test('a revanche restaura vida, terreno e habilidades e alterna quem começa', () => {

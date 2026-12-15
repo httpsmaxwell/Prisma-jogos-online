@@ -1,4 +1,4 @@
-const chargeDuration = 2750;
+const chargeDuration = 3800;
 const chargeReadoutInterval = 60;
 
 export function wireBattleControls({form, fire, angle, power, powerFill, moveLeft, moveRight, angleDown, angleUp, canPlay, isAdjustable, refresh}) {

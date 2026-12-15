@@ -5,6 +5,30 @@ export const impactDuration = 720;
 const progressAt = (elapsed, duration) => Math.max(0, Math.min(1, elapsed / duration));
 const lerp = (start, end, progress) => start + (end - start) * progress;
 
+const contactFlashes = {
+  block: [21, 7],
+  fruit: [18, 11],
+  cup: [15, 6],
+  prism: [18, 13],
+  cross: [12, 12],
+  kite: [21, 8],
+  bell: [21, 6],
+};
+
+function drawContactFlash(ctx, elapsed, profile, compact) {
+  if (elapsed >= 85) return;
+  const progress = elapsed / 85;
+  const [width, height] = contactFlashes[profile.shape];
+  const radiusX = width * (1 + progress * .55) * (compact ? .82 : 1);
+  const radiusY = height * (1 + progress * .35);
+  ctx.fillStyle = profile.light;
+  ctx.globalAlpha = .48 * (1 - progress) ** 2;
+  ctx.beginPath();
+  ctx.ellipse(0, -2, radiusX, radiusY, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.globalAlpha = 1;
+}
+
 function drawBrickImpact(ctx, elapsed, profile, ground, compact) {
   const burst = progressAt(elapsed, 110);
   if (burst < 1) {
@@ -72,11 +96,14 @@ function drawCupImpact(ctx, elapsed, profile) {
   if (elapsed >= 100) {
     const ring = progressAt(elapsed - 100, 230);
     ctx.globalAlpha = .82 * (1 - ring);
-    ctx.strokeStyle = profile.light;
-    ctx.lineWidth = 2.6;
     const spread = 10 + ring * 23;
     ctx.beginPath();
     ctx.ellipse(0, 0, spread, spread * .42, 0, 0, 2 * Math.PI);
+    ctx.strokeStyle = '#43304f';
+    ctx.lineWidth = 4.4;
+    ctx.stroke();
+    ctx.strokeStyle = profile.light;
+    ctx.lineWidth = 2.1;
     ctx.stroke();
   }
 }
@@ -402,6 +429,7 @@ export function drawImpact(ctx, {point, elapsed, unitX = 1, unitY = 1, profile, 
   ctx.translate(...point);
   ctx.scale(unitX * size, unitY * size);
 
+  if (profile.shape !== 'bolt') drawContactFlash(ctx, elapsed, profile, compact);
   if (profile.shape === 'block') drawBrickImpact(ctx, elapsed, profile, ground, compact);
   else if (profile.shape === 'cup') drawCupImpact(ctx, elapsed, profile);
   else if (profile.shape === 'bell') drawBellImpact(ctx, elapsed, profile);

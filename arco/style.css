@@ -142,6 +142,41 @@ main.playing {
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
+.arena-turn-controls { display: grid; justify-items: center; gap: .25rem }
+.arena-clock {
+  display: flex;
+  align-items: center;
+  gap: .3rem;
+  padding: .15rem .25rem .15rem .5rem;
+  border-radius: .55rem;
+  background: #192822;
+  color: var(--arena-ink);
+  font-variant-numeric: tabular-nums;
+}
+#turn-time { min-width: 3ch; font-size: 1.125rem; font-weight: 800; text-align: center }
+.arena-clock[data-low] #turn-time { color: var(--arena-gold) }
+#pass-turn { min-height: 44px; padding-inline: .55rem; pointer-events: auto }
+.arena-turn-banner {
+  position: absolute;
+  inset: 28% 0 auto;
+  width: max-content;
+  max-width: 85%;
+  margin: 0 auto;
+  padding: .35rem .8rem;
+  border: 1px solid var(--arena-gold);
+  border-radius: .55rem;
+  background: #192822;
+  color: var(--arena-ink);
+  font-size: clamp(.95rem, 2.5vw, 1.4rem);
+  font-weight: 800;
+  text-align: center;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .arena-turn-banner:not([hidden]) { animation: arena-turn-in 170ms ease-out }
+  @keyframes arena-turn-in { from { transform: translateY(5px) } to { transform: translateY(0) } }
+}
 #wind-previous {
   padding-inline-start: .45rem;
   border-inline-start: 1px solid var(--arena-line);

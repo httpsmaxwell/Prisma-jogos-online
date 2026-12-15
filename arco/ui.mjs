@@ -1,6 +1,7 @@
 import {connectCloudTable, clearCloudSession, readCloudSession} from '../blackjack/cloud-client.mjs';
 import {connectionStatusText, playerPresenceLabel} from '../prisma-connection.mjs';
-import {KITS, POWERS, WEAPONS, MAPS, WIDTH, HEIGHT, aim, chooseComputerShot, fire, shotFeedback, moveLimit, newArena} from './game.mjs';
+import {KITS, POWERS, WEAPONS, MAPS, WIDTH, HEIGHT, aim, chooseComputerShot, fire, shotFeedback, moveLimit, newArena,
+  passTurn, turnDuration, turnPresentation} from './game.mjs';
 import {drawCharacter, loadCharacters} from './characters.mjs';
 import {wireBattleControls} from './controls.mjs';
 import {landscapeFrame, drawFighterBadge, groundColor, loadLandscape} from './scene.mjs';
@@ -31,6 +32,96 @@ let viewportOffset = {x: 0, y: 0}, mapDrag;
 let aimFrame;
 let airborneArena, ambientFrame;
 let shieldFeedbackShot = '';
+let turnKey = '', turnReady = false, localUnlockAt = 0, turnTimer, turnBannerTimer;
+let serverTimeOffset = 0, lastClockSync = '', clockRevision = null;
+let localPausedAt;
+
+function announceTurn(label) {
+  clearTimeout(turnBannerTimer);
+  note('turn-banner');
+  note('turn-banner', label);
+  turnBannerTimer = setTimeout(() => note('turn-banner'), 1100);
+}
+
+function clockFrame() {
+  const now = Date.now();
+  if (local) {
+    const unavailable = $('shot-form').inert || $('exit-dialog').open || document.hidden ||
+      $('arena-rotate').getClientRects().length > 0;
+    if (unavailable) localPausedAt ??= now;
+    else if (localPausedAt !== undefined) {
+      localUnlockAt += now - localPausedAt;
+      localPausedAt = undefined;
+    }
+  }
+  const paused = local ? localPausedAt !== undefined :
+    !connected || state.pause?.active || state.players.some(p => !p.online || p.left);
+  const unlockAt = local ? localUnlockAt : (state.unlockAt || 0);
+  const deadline = local ? localUnlockAt + turnDuration : state.deadline;
+  const time = local ? (localPausedAt ?? now) : now + serverTimeOffset;
+  const remaining = !local && paused && state.pause?.active ? state.pause.remainingMs : deadline - time;
+  return {paused, preparing: time < unlockAt, seconds: Math.max(0, Math.ceil(remaining / 1000)), timed: Number.isFinite(deadline)};
+}
+
+function updateTurnClock(arena, match, animating) {
+  clearTimeout(turnTimer);
+  if (practice || arena.outcome !== null) {
+    $('turn-clock').hidden = true;
+    $('pass-turn').hidden = true;
+    return true;
+  }
+  const key = `${match}:${arena.shot}`;
+  if (key !== turnKey) {
+    turnKey = key;
+    turnReady = false;
+    clearTimeout(turnBannerTimer);
+    note('turn-banner');
+    if (local) {
+      localPausedAt = undefined;
+      localUnlockAt = Date.now() + (arena.shot > 0 && !reduced.matches ? turnPresentation : 0);
+    }
+  }
+  const {paused, preparing, seconds, timed} = clockFrame();
+  $('turn-clock').hidden = !timed;
+  if (!animating && !paused && !preparing && !turnReady && (!timed || seconds > 0)) {
+    turnReady = true;
+    if (local) announceTurn(local.computer ? (arena.turn ? 'Vez do computador' : 'Sua vez') : `Vez de ${local.names[arena.turn]}`);
+    else if (arena.turn === state.seat) announceTurn('Sua vez');
+  }
+  const ownTurn = local ? !local.computer || arena.turn === 0 : arena.turn === state.seat;
+  $('pass-turn').hidden = !ownTurn || !timed;
+  $('pass-turn').disabled = paused || animating || preparing || !seconds || Boolean(pending);
+  text('turn-time', paused ? 'Pausa' : animating || preparing ? `${turnDuration / 1000}s` : `${seconds}s`);
+  $('turn-clock').toggleAttribute('data-low', !paused && !animating && !preparing && seconds <= 5);
+  turnTimer = setTimeout(() => {
+    if (activeScreen !== 'game' || turnKey !== key) return;
+    const clock = clockFrame();
+    if (!flight && clock.timed && !clock.paused && !clock.seconds) {
+      if (local) advanceLocalTurn('timeout');
+      else {
+        if (lastClockSync !== key) { lastClockSync = key; table?.resume(); }
+        render();
+      }
+      return;
+    }
+    if (!flight && (clock.paused !== paused || !clock.paused && !clock.preparing && !turnReady)) {
+      render();
+      if (local?.computer) scheduleComputer();
+      return;
+    }
+    updateTurnClock(arena, match, Boolean(flight));
+  }, 200);
+  return !paused && !preparing && (!timed || seconds > 0);
+}
+
+function advanceLocalTurn(reason) {
+  if (!local || local.arena.outcome !== null) return;
+  const previous = local.arena;
+  cancelCharge();
+  local.arena = passTurn(previous, reason);
+  render(previous);
+  scheduleComputer();
+}
 
 const powerReadyText = {
   brisa: 'Calmaria · tiro sem vento',
@@ -339,9 +430,11 @@ function renderGame(arena, previous) {
   const shieldSpent = newShot && previous.fighters[1 - arena.last.seat].shield > 0;
   if (newShot) shieldFeedbackShot = shieldSpent ? shotKey : '';
   const animating = Boolean(animateShot || flight);
+  const turnAvailable = updateTurnClock(arena, match, animating);
+  const clock = !practice && arena.outcome === null ? clockFrame() : null;
   const seat = practice ? 0 : local ? (local.computer ? 0 : arena.turn) : state.seat;
   const own = arena.fighters[seat];
-  const canFire = !animating && arena.outcome === null && (practice || (local
+  const canFire = !animating && turnAvailable && arena.outcome === null && (practice || (local
     ? arena.turn === seat && !$('exit-dialog').open
     : connected && !state.pause?.active && !pending &&
       state.players.every(p => p.online && !p.left) && arena.turn === seat));
@@ -349,7 +442,9 @@ function renderGame(arena, previous) {
   $('reset').hidden = !practice;
   if (animateShot) airborneArena = previous;
   showShotReadout(airborneArena || arena, seat, !airborneArena && shieldFeedbackShot === shotKey);
-  text('turn', animating ? 'Disparo em andamento' : arena.outcome !== null ? 'Duelo encerrado' : practice ? 'Treino livre' : local ?
+  text('turn', animating ? 'Disparo em andamento' : arena.outcome !== null ? 'Duelo encerrado' : practice ? 'Treino livre' :
+    clock?.preparing && !clock.paused ? 'Preparando turno…' :
+    clock?.timed && !clock.paused && clock.seconds === 0 ? 'Tempo encerrado' : local ?
     (local.computer ? arena.turn === 0 ? 'Sua vez' : 'Vez do computador' : 'Vez de ' + local.names[arena.turn]) :
     !connected ? 'Reconectando…' : state.pause?.active || state.players.some(p => !p.online) ?
       'Aguardando reconexão' : arena.turn === seat ? 'Sua vez' : 'Vez de ' + state.players[arena.turn].name);
@@ -400,7 +495,7 @@ function renderGame(arena, previous) {
   for (const playerSeat of [0, 1]) {
     if (arena.lastBySeat?.[playerSeat]) previousShots[playerSeat] = arena.lastBySeat[playerSeat];
   }
-  if (arena.last && (arena.last.seat === 0 || arena.last.seat === 1)) previousShots[arena.last.seat] = arena.last;
+  if (arena.last?.points?.length) previousShots[arena.last.seat] = arena.last;
   if (!canFire || aimSeat !== seat || shotKey !== lastShot) cancelCharge();
   if (aimSeat !== seat || shotKey !== lastShot) {
     movement = 0;
@@ -431,7 +526,6 @@ function renderGame(arena, previous) {
     const profile = weaponProfile(weaponId);
     let launchPlayed = false, impactPlayed = false;
     const path = arena.last.points, start = performance.now();
-    const thunder = profile.shape === 'bolt';
     let lastFrame = 0, slowFrames = 0, compact = false;
     const seat = arena.last.seat;
     const toX = arena.fighters[seat].x;
@@ -440,10 +534,10 @@ function renderGame(arena, previous) {
     const travel = flightDuration(path);
     const healed = Math.max(0, arena.fighters[seat].hp - previous.fighters[seat].hp);
     const showImpact = Boolean(arena.last.impact || healed || shieldBlocked);
-    const duration = travel + Math.max(0, (showImpact ? impactDuration : 0) - moveDuration);
+    const duration = travel + (showImpact ? Math.max(impactDuration, practice ? 0 : 1050) : 0);
     const animate = now => {
-      // Simplify the rest of this Trovão shot after sustained frame delays.
-      if (thunder && !compact) {
+      // Simplify the rest of this shot after sustained frame delays.
+      if (!compact) {
         slowFrames = lastFrame && now - lastFrame > 28 ? slowFrames + 1 : 0;
         compact = slowFrames >= 3;
         lastFrame = now;
@@ -503,7 +597,7 @@ function showShotReadout(arena, seat, shieldSpent = false) {
   });
   canvas.setAttribute('aria-label', 'Arena. ' + $('left-fighter').textContent + '. ' + $('right-fighter').textContent);
   const shotNumber = arena.outcome !== null ? arena.shot : Math.min(30, arena.shot + 1);
-  let count = practice ? `Disparos: ${arena.shot}` : `Disparo ${shotNumber} de 30`;
+  let count = practice ? `Disparos: ${arena.shot}` : `Turno ${shotNumber} de 30`;
   if (!practice && arena.outcome === null && arena.shot >= 25) {
     const diff = arena.fighters[0].hp - arena.fighters[1].hp;
     count += diff === 0 ? ' · Empate' : ` · ${playerName(diff > 0 ? 0 : 1)} vencendo`;
@@ -674,6 +768,13 @@ function closeSession(leave = false) {
   clearTimeout(cpuTimer);
   clearTimeout(mapBannerTimer);
   clearTimeout(ambientFrame);
+  clearTimeout(turnTimer);
+  clearTimeout(turnBannerTimer);
+  note('turn-banner');
+  turnKey = lastClockSync = '';
+  localPausedAt = undefined;
+  clockRevision = null;
+  serverTimeOffset = 0;
   airborneArena = null;
   local = null;
   cancelAnimationFrame(flight);
@@ -720,6 +821,10 @@ function openTable(options) {
           pending.type === 'message' && value.ready?.includes(identity?.id)) pending = null;
       }
       if (!previous || value.arena?.shot !== previous.shot) $('skill').checked = false;
+      if (clockRevision !== value.revision && Number.isFinite(value.pause?.now ?? value.now)) {
+        clockRevision = value.revision;
+        serverTimeOffset = (value.pause?.now ?? value.now) - Date.now();
+      }
       state = value;
       render(previous);
     },
@@ -864,15 +969,24 @@ function startLocal(replay = false) {
 function scheduleComputer() {
   clearTimeout(cpuTimer);
   if (!local?.computer || local.arena.turn !== 1 || local.arena.outcome !== null ||
-    $('exit-dialog').open || $('shot-form').inert || flight) return;
+    flight || clockFrame().paused || Date.now() < localUnlockAt) return;
   const match = local.id;
   cpuTimer = setTimeout(() => {
-    if (local?.id !== match || $('exit-dialog').open || $('shot-form').inert) return;
+    if (local?.id !== match || clockFrame().paused) return;
     const previous = local.arena;
     local.arena = fire(previous, chooseComputerShot(previous, Math.random, local.difficulty));
     render(previous);
-  }, reduced.matches ? 250 : 950);
+  }, reduced.matches ? 800 : 1800);
 }
+
+$('pass-turn').onclick = () => {
+  if ($('pass-turn').disabled || $('shot-form').inert || $('exit-dialog').open) return;
+  const arena = local?.arena || state?.arena;
+  if (!arena || clockFrame().seconds === 0) return;
+  cancelCharge();
+  if (local) advanceLocalTurn('pass');
+  else send('pass', {round: state.matchId});
+};
 
 function updateLobbyChoice() {
   const kit = $('lobby-kit').value;
@@ -925,7 +1039,15 @@ enterFullscreenButton.onclick = enterArenaFullscreen;
 document.addEventListener('fullscreenchange', () => {
   cancelCharge();
   syncFullscreen();
-  if (local?.computer) scheduleComputer();
+  if (local && activeScreen === 'game') {
+    render();
+    scheduleComputer();
+  }
+});
+document.addEventListener('visibilitychange', () => {
+  if (!local || activeScreen !== 'game') return;
+  render();
+  scheduleComputer();
 });
 $('leave-game').onclick = () => {
   cancelCharge();
@@ -993,6 +1115,11 @@ adjBox.onchange = () => {
 $('shot-form').onsubmit = event => {
   event.preventDefault();
   if ($('fire').disabled || $('shot-form').inert) return;
+  const arena = local?.arena || state?.arena;
+  if (!practice && arena) {
+    const clock = clockFrame();
+    if (clock.paused || clock.preparing || clock.timed && !clock.seconds) return;
+  }
   const shot = shotOptions();
   shot.power = Math.max(10, shot.power);
   rememberedAim[aimSeat] = {angle: shot.angle, power: shot.power};

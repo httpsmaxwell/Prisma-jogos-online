@@ -25,53 +25,6 @@ export const specialProfile = id => Object.hasOwn(specials, id) ? specials[id] :
 
 const spectrum = ['#ed736f', '#ffce63', '#80e2bd', '#8bcafb', '#e5a7ff'];
 
-function drawTrail(ctx, profile) {
-  ctx.globalAlpha = .76;
-  ctx.strokeStyle = profile.light;
-  ctx.fillStyle = profile.light;
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  switch (profile.shape) {
-    case 'block':
-      ctx.rect(-14, -2, 3, 3);
-      ctx.rect(-21, 2, 2, 2);
-      ctx.rect(-26, -3, 2, 2);
-      ctx.fill();
-      break;
-    case 'fruit':
-      ctx.moveTo(-14, -2); ctx.arc(-16, -2, 2, 0, Math.PI * 2);
-      ctx.moveTo(-21, 3); ctx.arc(-22.5, 3, 1.5, 0, Math.PI * 2);
-      ctx.fill();
-      break;
-    case 'cup':
-      ctx.moveTo(-27, -4); ctx.quadraticCurveTo(-19, 3, -12, 0);
-      ctx.stroke();
-      break;
-    case 'prism':
-      spectrum.forEach((color, i) => {
-        const y = (i - 2) * 2;
-        ctx.strokeStyle = color;
-        ctx.beginPath(); ctx.moveTo(-31, y); ctx.quadraticCurveTo(-18, y * 1.6, -5, 0); ctx.stroke();
-      });
-      break;
-    case 'bolt':
-      ctx.moveTo(-30, 2); ctx.lineTo(-21, -3); ctx.lineTo(-18, 2); ctx.lineTo(-7, -2);
-      ctx.stroke();
-      break;
-    case 'cross':
-      ctx.moveTo(-21, -5); ctx.lineTo(-21, 3); ctx.moveTo(-25, -1); ctx.lineTo(-17, -1);
-      ctx.stroke();
-      break;
-    case 'kite':
-      ctx.moveTo(-33, 3); ctx.bezierCurveTo(-22, -10, -19, 9, -8, 0); ctx.stroke();
-      break;
-    case 'bell':
-      ctx.moveTo(-21, -6); ctx.quadraticCurveTo(-27, 0, -21, 6);
-      ctx.moveTo(-14, -4); ctx.quadraticCurveTo(-18, 0, -14, 4); ctx.stroke();
-      break;
-  }
-  ctx.globalAlpha = 1;
-}
 const weaponArt = new Map();
 
 export function weaponArtUrl(id) {
@@ -119,7 +72,7 @@ export function drawEquippedWeapon(ctx, id, angle) {
 }
 
 export function flightDuration(points) {
-  return Math.max(620, Math.min(2000, 420 + points.length * 16));
+  return Math.max(780, Math.min(2380, 510 + points.length * 19));
 }
 
 function drawBoltWake(ctx, profile, path, end, point, unitX, unitY, special, compact) {
@@ -153,32 +106,84 @@ function drawBoltWake(ctx, profile, path, end, point, unitX, unitY, special, com
   ctx.restore();
 }
 
+function drawWakeMark(ctx, shape, x, y, size, dx, dy) {
+  if (shape === 'block') {
+    ctx.rect(x - size, y - size, size * 2, size * 2);
+  } else if (shape === 'fruit') {
+    ctx.moveTo(x + size, y);
+    ctx.ellipse(x, y, size, size * .62, 0, 0, Math.PI * 2);
+  } else if (shape === 'cross') {
+    ctx.moveTo(x - size, y); ctx.lineTo(x + size, y);
+    ctx.moveTo(x, y - size); ctx.lineTo(x, y + size);
+  } else {
+    // Suction cups trail narrow rings. Bells leave wider wavefronts.
+    const bell = shape === 'bell';
+    const radius = size * (bell ? 1.7 : 1.2);
+    const start = bell ? Math.PI * .25 : 0;
+    const angle = Math.atan2(dy, dx);
+    const along = radius * .52 * Math.cos(start), across = radius * Math.sin(start);
+    const cos = Math.cos(angle), sin = Math.sin(angle);
+    ctx.moveTo(x + along * cos - across * sin, y + along * sin + across * cos);
+    ctx.ellipse(x, y, radius * .52, radius, angle, start, bell ? Math.PI * 1.75 : Math.PI * 2);
+  }
+}
+
+function drawRibbon(ctx, path, start, end, point, unitX, unitY, compact, prism, profile) {
+  const bands = prism ? (compact ? 3 : 5) : 1;
+  for (let band = 0; band < bands; band++) {
+    const offset = (band - (bands - 1) / 2) * 2.7;
+    ctx.beginPath();
+    for (let i = start; i <= end + 1; i++) {
+      const [x, y] = i === end + 1 ? point : path[i];
+      const taper = (end + 1 - i) / (end + 1 - start);
+      const wave = prism ? offset : (i % 2 ? -1 : 1) * 4;
+      const px = x / unitX, py = y / unitY + taper * wave;
+      if (i === start) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.strokeStyle = '#293044';
+    ctx.lineWidth = prism ? 3.3 : 4.6;
+    ctx.stroke();
+    ctx.strokeStyle = prism ? spectrum[compact ? band * 2 : band] : profile.light;
+    ctx.lineWidth = prism ? 1.6 : 2.5;
+    ctx.stroke();
+  }
+}
+
 export function drawShotWake(ctx, profile, path, index, point, unitX, unitY, special, {compact = false} = {}) {
   const end = Math.floor(index);
   if (profile.shape === 'bolt') {
     drawBoltWake(ctx, profile, path, end, point, unitX, unitY, special, compact);
     return;
   }
-  const start = Math.max(0, end - 9);
+  const start = Math.max(0, end - (compact ? 3 : 6));
   if (start === end) return;
   ctx.save();
   ctx.scale(unitX, unitY);
   ctx.lineCap = 'round';
-  ctx.strokeStyle = specialProfile(special)?.color ?? profile.color;
-  ctx.fillStyle = ctx.strokeStyle;
-  for (let i = start; i < end; i++) {
-    const [x, y] = path[i];
-    const [nextX, nextY] = i === end - 1 ? point : path[i + 1];
-    const size = 1 + 3 * (i - start + 1) / (end - start);
-    ctx.globalAlpha = size / 8;
+  ctx.lineJoin = 'round';
+  ctx.globalAlpha = .85;
+  const {shape} = profile;
+  if (shape === 'prism' || shape === 'kite') {
+    drawRibbon(ctx, path, start, end, point, unitX, unitY, compact, shape === 'prism', profile);
+  } else {
+    const filled = shape === 'block' || shape === 'fruit';
     ctx.beginPath();
-    if (profile.shape === 'block' || profile.shape === 'fruit') {
-      ctx.arc(x / unitX, y / unitY, size, 0, 2 * Math.PI);
+    for (let i = start; i < end; i++) {
+      const [x, y] = path[i];
+      const [nextX, nextY] = path[i + 1];
+      const size = 1.5 + 2.3 * (i - start + 1) / (end - start);
+      drawWakeMark(ctx, shape, x / unitX, y / unitY, size, (nextX - x) / unitX, (nextY - y) / unitY);
+    }
+    ctx.strokeStyle = '#293044';
+    ctx.lineWidth = filled ? 1.6 : 4.1;
+    ctx.stroke();
+    if (filled) {
+      ctx.fillStyle = profile.light;
       ctx.fill();
     } else {
-      ctx.lineWidth = size + (special === 'pow' ? 2 : 0);
-      ctx.moveTo(x / unitX, y / unitY);
-      ctx.lineTo(nextX / unitX, nextY / unitY);
+      ctx.strokeStyle = profile.light;
+      ctx.lineWidth = 1.9;
       ctx.stroke();
     }
   }
@@ -217,7 +222,15 @@ export function drawProjectile(ctx, profile, point, tail, unitX, unitY, special,
   ctx.rotate(angle);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  drawTrail(ctx, profile);
+  if (profile.shape === 'bolt') {
+    ctx.globalAlpha = .76;
+    ctx.strokeStyle = profile.light;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-30, 2); ctx.lineTo(-21, -3); ctx.lineTo(-18, 2); ctx.lineTo(-7, -2);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
   ctx.scale(1.45, 1.45);
   const effect = specialProfile(special);
   if (effect) {
