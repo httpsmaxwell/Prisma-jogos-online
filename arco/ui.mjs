@@ -4,7 +4,7 @@ import {KITS, POWERS, WEAPONS, MAPS, WIDTH, HEIGHT, aim, chooseComputerShot, fir
   passTurn, turnDuration, turnPresentation, chargeWindow} from './game.mjs';
 import {drawCharacter, loadCharacters} from './characters.mjs';
 import {wireBattleControls} from './controls.mjs';
-import {landscapeFrame, drawFighterBadge, groundColor, loadLandscape} from './scene.mjs';
+import {landscapeFrame, drawFighterBadge, groundColor, loadLandscape, previewMap, drawShadow} from './scene.mjs';
 import {arenaScale, arenaScaleX, arenaViewport} from './camera.mjs';
 import {impactDuration, impactFrame, drawImpact, drawDamage, drawHitResponse, drawPowerEffect, drawFighterPower} from './impact.mjs';
 import {drawMuzzle, drawProjectile, drawShotWake, flightDuration, loadWeaponArt, specialProfile, weaponArtUrl, weaponProfile} from './arsenal.mjs';
@@ -228,6 +228,7 @@ function show(screen) {
     if (document.fullscreenElement === arenaMain) document.exitFullscreen().catch(() => {});
   }
   activeScreen = screen;
+  if (screen === 'setup') updateMapPreview();
   for (const id of screens) $(id).hidden = id !== screen;
   document.querySelector('main').classList.toggle('playing', screen === 'game');
   syncFullscreen();
@@ -466,6 +467,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
     const y = impact?.fighters[i].y ?? arena.terrain[Math.round(x / 4)];
     return {active, x, y, hp: impact?.fighters[i].hp ?? fighter.hp};
   });
+  for (const {x} of positions) drawShadow(ctx, arena.terrain, x, spriteX, spriteY);
   if (impact) {
     const compact = powerView.compact || impact.compact;
     if (impact.hit) drawDebris(ctx, {...impact.hit, elapsed: impact.elapsed, unitX, unitY, compact});
@@ -1445,7 +1447,12 @@ addEventListener('hashchange', openLocationInvite);
 function refreshArt() { if (activeScreen === 'game' && !flight) render(); }
 loadCharacters(refreshArt);
 loadWeaponArt(refreshArt);
+function updateMapPreview() {
+  if (!$('setup-kit-wrap').hidden) previewMap($('map-preview'), $('setup-map').value);
+}
+$('setup-map').addEventListener('change', updateMapPreview);
 loadLandscape(map => {
+  if (activeScreen === 'setup' && (!map || $('setup-map').value === map || $('setup-map').value === 'random')) updateMapPreview();
   if (!map || (practice || local?.arena || state?.arena)?.map === map) refreshArt();
 });
 

@@ -1,5 +1,6 @@
 import {HEIGHT, WIDTH, bridgeBottom, bridgeSpans} from './game.mjs';
-import {paintTerrain} from './terrain.mjs';
+import {originalSurface, paintTerrain} from './terrain.mjs';
+import {drawPennant} from './ambience.mjs';
 
 function oval(ctx, x, y, width, height, rotation = 0) {
   ctx.beginPath();
@@ -68,6 +69,39 @@ const MAP_THEMES = {
   ponte: {skyTop: '#afd5d9', skyBottom: '#6a9e9d', ground: '#996847', edge: '#503529', band: '#e0b77d'},
 };
 export const groundColor = map => (MAP_THEMES[map] || MAP_THEMES.colinas).ground;
+
+export function previewMap(canvas, map) {
+  const pen = canvas.getContext('2d');
+  const maps = map === 'random' ? ['colinas', 'dunas', 'caverna'] : [map];
+  pen.setTransform(canvas.width / WIDTH, 0, 0, canvas.height / HEIGHT, 0, 0);
+  const slice = WIDTH / maps.length;
+  maps.forEach((id, i) => {
+    pen.save();
+    pen.beginPath();
+    pen.rect(i * slice, 0, slice, HEIGHT);
+    pen.clip();
+    pen.translate((i + .5) * slice - WIDTH / 2, 0);
+    drawLandscape(pen, originalSurface(id), id, 0, false);
+    if (id === 'conves') drawPennant(pen, 2, 0);
+    pen.restore();
+  });
+}
+
+export function drawShadow(ctx, terrain, x, scaleX, scaleY) {
+  const column = Math.round(x / 4);
+  const ground = terrain[column];
+  const radius = 16 * scaleX;
+  ctx.save();
+  ctx.fillStyle = '#160f25';
+  for (let i = Math.floor((x - radius) / 4); i <= Math.ceil((x + radius) / 4); i++) {
+    const y = terrain[i];
+    const weight = 1 - ((i * 4 - x) / radius) ** 2;
+    if (weight <= 0 || Math.abs(y - ground) > 6 || !(y < HEIGHT)) continue;
+    ctx.globalAlpha = .38 * weight;
+    ctx.fillRect(i * 4 - 2, y - scaleY, 4, 4 * scaleY * Math.sqrt(weight));
+  }
+  ctx.restore();
+}
 
 function drawSkyIslands(ctx) {
   ctx.save();

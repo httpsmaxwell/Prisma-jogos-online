@@ -47,7 +47,11 @@
         <select id="setup-power" aria-label="Poder" hidden></select>
         <select id="setup-weapon" aria-label="Arma" hidden></select>
         <div id="setup-choices" class="setup-choices"></div>
-        <label class="fld" for="setup-map">Mapa</label><select id="setup-map"><option value="random">Aleatório</option></select>
+        <label class="fld" for="setup-map">Mapa</label>
+        <div class="map-choice">
+          <select id="setup-map"><option value="random">Aleatório</option></select>
+          <canvas id="map-preview" width="256" height="144" aria-hidden="true"></canvas>
+        </div>
       </fieldset>
       <div id="difficulty-wrap" hidden><label class="fld" for="difficulty">Dificuldade</label><select id="difficulty"><option value="easy">Fácil</option><option value="normal">Normal</option></select></div>
       <fieldset id="setup-opponent-wrap" class="arena-loadout" hidden>
