@@ -76,23 +76,32 @@
   </section>
   <section id="game" class="card arena-table" hidden>
     <div class="nav-row"><button id="leave-game" class="ghost" type="button">← Sair</button><h1>Arco</h1><button class="sec theme-toggle" type="button" aria-label="Alternar tema">◐</button></div>
-    <div class="arena-score"><p id="left-fighter"></p><p id="right-fighter"></p></div>
-    <canvas id="arena" width="640" height="360" role="img" aria-label="Terreno da arena"></canvas>
-    <div class="arena-score"><p id="turn" role="status"></p><p id="wind"></p></div>
-    <form id="shot-form">
-      <div id="practice-kit-wrap" hidden><label class="fld" for="practice-kit">Personagem</label><select id="practice-kit"></select><label class="fld" for="practice-power">Poder</label><select id="practice-power"></select></div>
-      <label for="angle">Ângulo <output id="angle-value" for="angle">45°</output></label>
-      <input id="angle" type="range" min="8" max="85" value="45">
-      <label for="power">Força <output id="power-value" for="power">78%</output></label>
-      <input id="power" type="range" min="10" max="100" value="78">
-      <label for="move">Deslocamento <output id="move-value" for="move">0</output></label>
-      <input id="move" type="range" min="-18" max="18" value="0">
-      <label class="arena-skill"><input id="skill" type="checkbox"><span><strong id="skill-name"></strong><small id="skill-detail"></small></span></label>
-      <button id="fire" class="full" type="submit">Disparar</button>
-    </form>
-    <p id="shot-status" class="hint" role="status"></p>
-    <button id="reset" class="sec full" type="button" hidden>Reiniciar treino</button>
-    <button id="show-result" class="sec full" type="button" hidden>Ver resultado</button>
+    <div class="arena-rotate" role="status">
+      <span class="arena-rotate-icon" aria-hidden="true">▯</span>
+      <h2>Vire a tela</h2>
+      <p>Segure o celular na horizontal para jogar.</p>
+    </div>
+    <div class="arena-stage">
+      <div class="arena-score"><p id="left-fighter"></p><p id="right-fighter"></p></div>
+      <canvas id="arena" width="640" height="360" role="img" aria-label="Terreno da arena"></canvas>
+      <div class="arena-score"><p id="turn" role="status"></p><p id="wind"></p></div>
+    </div>
+    <div class="arena-actions">
+      <form id="shot-form">
+        <div id="practice-kit-wrap" hidden><label class="fld" for="practice-kit">Personagem</label><select id="practice-kit"></select><label class="fld" for="practice-power">Poder</label><select id="practice-power"></select></div>
+        <label for="angle">Ângulo <output id="angle-value" for="angle">45°</output></label>
+        <input id="angle" type="range" min="8" max="85" value="45">
+        <label for="power">Força <output id="power-value" for="power">78%</output></label>
+        <input id="power" type="range" min="10" max="100" value="78">
+        <label for="move">Deslocamento <output id="move-value" for="move">0</output></label>
+        <input id="move" type="range" min="-18" max="18" value="0">
+        <label class="arena-skill"><input id="skill" type="checkbox"><span><strong id="skill-name"></strong><small id="skill-detail"></small></span></label>
+        <button id="fire" class="full" type="submit">Disparar</button>
+      </form>
+      <p id="shot-status" class="hint" role="status"></p>
+      <button id="reset" class="sec full" type="button" hidden>Reiniciar treino</button>
+      <button id="show-result" class="sec full" type="button" hidden>Ver resultado</button>
+    </div>
   </section>
   <p id="connection-status" class="hint" role="status" hidden></p>
   <p id="notice" class="hint" role="alert" hidden></p>
