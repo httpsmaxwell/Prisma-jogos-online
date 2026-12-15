@@ -5,6 +5,7 @@ import {drawCharacter} from './characters.mjs';
 import {wireBattleControls} from './controls.mjs';
 import {drawLandscape, drawFighterBadge} from './scene.mjs';
 import {arenaScale, arenaViewport} from './camera.mjs';
+import {impactDuration, impactFrame, drawImpact, drawDamage} from './impact.mjs';
 
 const $ = id => document.getElementById(id);
 const text = (id, value) => { if ($(id).textContent !== value) $(id).textContent = value; };
@@ -129,7 +130,7 @@ function playerName(seat) {
   return practice ? (seat ? 'Alvo' : 'Você') : local ? local.names[seat] : state.players[seat].name;
 }
 
-function drawArena(arena, dot = null, guide = null, ghost = null) {
+function drawArena(arena, dot = null, guide = null, ghost = null, impact = null) {
   const box = canvas.getBoundingClientRect();
   if (!box.width || !box.height) return;
   const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
@@ -195,9 +196,12 @@ function drawArena(arena, dot = null, guide = null, ghost = null) {
   const positions = arena.fighters.map((fighter, i) => {
     const active = i === arena.turn && arena.outcome === null;
     const x = active && guide ? guide.x : fighter.x;
-    const y = arena.terrain[Math.round(x / 4)];
-    return {active, x, y};
+    const y = impact?.fighters[i].y ?? arena.terrain[Math.round(x / 4)];
+    return {active, x, y, hp: impact?.fighters[i].hp ?? fighter.hp};
   });
+  const unitX = WIDTH / (box.width * arenaScale);
+  const unitY = HEIGHT / (box.height * arenaScale);
+  if (impact) drawImpact(ctx, {point: arena.last.impact, elapsed: impact.elapsed, unitX, unitY});
   const [left, right] = positions;
   const labelsClose = Math.abs(left.x - right.x) < 150 * spriteX && Math.abs(left.y - right.y) < 30 * spriteY;
   arena.fighters.forEach((fighter, i) => {
@@ -208,12 +212,12 @@ function drawArena(arena, dot = null, guide = null, ghost = null) {
     ctx.restore();
   });
   arena.fighters.forEach((fighter, i) => {
-    const {x, y, active} = positions[i];
+    const {x, y, active, hp} = positions[i];
     const lift = labelsClose && i === Number(left.y > right.y) ? 32 : 0;
     const name = KITS[fighter.kit].name + ' · ' + playerName(i);
     ctx.save();
     ctx.transform(spriteX, 0, 0, spriteY, x * (1 - spriteX), y * (1 - spriteY));
-    drawFighterBadge(ctx, {x, y: y - lift, name, life: fighter.hp, active, seat: i});
+    drawFighterBadge(ctx, {x, y: y - lift, name, life: hp, active, seat: i});
     ctx.restore();
   });
   if (dot) {
@@ -225,13 +229,35 @@ function drawArena(arena, dot = null, guide = null, ghost = null) {
     ctx.lineWidth = 1.5;
     ctx.stroke();
   }
+  if (impact && arena.last.damage > 0) {
+    const victimSeat = 1 - arena.last.seat;
+    const victim = positions[victimSeat];
+    const lift = labelsClose && victimSeat === Number(left.y > right.y) ? 32 : 0;
+    const readoutBottom = canvas.parentElement.querySelector('.arena-readout').getBoundingClientRect().bottom;
+    const safeTop = view.y + (readoutBottom - box.top + 25) * unitY;
+    const x = Math.max(view.x + 22 * unitX, Math.min(view.x + (box.width - 22) * unitX, victim.x));
+    const badgeTop = victim.y - (82 + lift) * spriteY;
+    const aboveBadge = badgeTop - 14 * unitY;
+    if (aboveBadge >= safeTop) {
+      drawDamage(ctx, {x, y: aboveBadge, amount: arena.last.damage, elapsed: impact.elapsed, unitX, unitY});
+    } else {
+      const side = victim.x < view.x + box.width * unitX / 2 ? 1 : -1;
+      const labelX = Math.max(view.x + 25 * unitX, Math.min(view.x + (box.width - 25) * unitX, x + side * 45 * unitX));
+      drawDamage(ctx, {x: labelX, y: badgeTop + 34 * unitY, amount: arena.last.damage, elapsed: impact.elapsed, unitX, unitY});
+    }
+  }
 }
 
 function renderGame(arena, previous) {
   show('game');
+  const match = practice ? 'practice' : local?.id || state.matchId;
+  const shotKey = match + ':' + arena.shot;
+  const animateShot = !reduced.matches && aimMatch === match && shotKey !== lastShot &&
+    previous?.shot === arena.shot - 1 && arena.last?.points?.length;
+  const animating = Boolean(animateShot || flight);
   const seat = practice ? 0 : local ? (local.computer ? 0 : arena.turn) : state.seat;
   const own = arena.fighters[seat];
-  const canFire = arena.outcome === null && (practice || (local
+  const canFire = !animating && arena.outcome === null && (practice || (local
     ? arena.turn === seat && !$('exit-dialog').open
     : connected && !state.pause?.active && !pending &&
       state.players.every(p => p.online && !p.left) && arena.turn === seat));
@@ -282,7 +308,6 @@ function renderGame(arena, previous) {
     $('pow-slot').title = $('pow-label').textContent;
   }
   for (const id of [...sliders, 'fire', 'angle-down', 'angle-up']) $(id).disabled = !canFire;
-  const match = practice ? 'practice' : local?.id || state.matchId;
   if (aimMatch !== match) {
     previousShots.fill(null);
     aimMatch = match;
@@ -291,7 +316,6 @@ function renderGame(arena, previous) {
     mapBannerTimer = setTimeout(() => note('map-banner'), 1800);
   }
   if (arena.last && (arena.last.seat === 0 || arena.last.seat === 1)) previousShots[arena.last.seat] = arena.last;
-  const shotKey = match + ':' + arena.shot;
   if (!canFire || aimSeat !== seat || shotKey !== lastShot) cancelCharge();
   if (aimSeat !== seat || shotKey !== lastShot) {
     movement = 0;
@@ -310,27 +334,35 @@ function renderGame(arena, previous) {
   const lastActor = arena.last ? (arena.last.seat === seat ? 'Seu disparo' : `O disparo de ${playerName(arena.last.seat)}`) : '';
   text('shot-status', arena.last ? shotFeedback(arena, arena.last, lastActor) : 'Ajuste sua mira e dispare.');
 
-  if (arena.last?.points?.length && shotKey !== lastShot && !reduced.matches) {
+  lastShot = shotKey;
+  if (animateShot) {
     cancelAnimationFrame(flight);
     const path = arena.last.points, start = performance.now();
+    const travel = 460;
+    const duration = travel + (arena.last.impact ? impactDuration : 0);
     const animate = now => {
-      const progress = Math.max(0, Math.min(1, (now - start) / 650));
-      if (progress >= 1) {
+      const elapsed = Math.max(0, now - start);
+      if (elapsed >= duration || reduced.matches) {
         flight = 0;
-        paintAim(arena);
+        render();
+        if (local?.computer) scheduleComputer();
         return;
       }
-      const index = progress * (path.length - 1);
-      const point = path[Math.floor(index)];
-      const next = path[Math.min(path.length - 1, Math.ceil(index))];
-      const dot = point.map((coordinate, i) => coordinate + (next[i] - coordinate) * (index % 1));
-      drawArena(previous || arena, dot);
+      if (elapsed >= travel) {
+        const impactElapsed = elapsed - travel;
+        drawArena(arena, null, null, null, {...impactFrame(arena, previous, impactElapsed), elapsed: impactElapsed});
+      } else {
+        const index = elapsed / travel * (path.length - 1);
+        const point = path[Math.floor(index)];
+        const next = path[Math.ceil(index)];
+        const dot = point.map((coordinate, i) => coordinate + (next[i] - coordinate) * (index % 1));
+        drawArena(previous, dot);
+      }
       flight = requestAnimationFrame(animate);
     };
     flight = requestAnimationFrame(animate);
   } else if (!flight) paintAim(arena);
-  lastShot = shotKey;
-  if (!practice) renderResult(arena, seat);
+  if (!practice && !flight) renderResult(arena, seat);
 }
 
 function renderResult(arena, seat) {
@@ -603,7 +635,7 @@ function startLocal(replay = false) {
 function scheduleComputer() {
   clearTimeout(cpuTimer);
   if (!local?.computer || local.arena.turn !== 1 || local.arena.outcome !== null ||
-    $('exit-dialog').open || $('shot-form').inert) return;
+    $('exit-dialog').open || $('shot-form').inert || flight) return;
   const match = local.id;
   cpuTimer = setTimeout(() => {
     if (local?.id !== match || $('exit-dialog').open || $('shot-form').inert) return;
