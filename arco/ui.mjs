@@ -80,10 +80,10 @@ function soundShotLanding(arena, previous, weapon, hit, shieldBlocked, healed = 
     if (drop > (fallen?.drop ?? 10)) fallen = {drop, x: fighter.x};
   }
   const chestCollected = Boolean(previous.chest && !arena.chest);
-  if (chestCollected) announceSupply({
-    hp: 'Bônus de vida coletado', pow: 'Bônus de POW coletado', kit: 'Reparo recarregado',
-    salto: 'Salto de Vento recarregado', forte: 'Tiro forte recarregado',
-  }[previous.chest.reward] || 'Bônus coletado');
+  if (chestCollected) announceSupply(combatName(arena, last.seat) + ' ' + ({
+    hp: 'coletou um bônus de vida', pow: 'coletou um bônus de POW', kit: 'recarregou Reparo',
+    salto: 'recarregou Salto de Vento', forte: 'recarregou Tiro forte',
+  }[previous.chest.reward] || 'coletou um bônus'));
   playWeaponSound.landing({
     weapon,
     special: last.special,
@@ -332,7 +332,8 @@ function windDescription(value) {
 }
 
 function showWind(arena) {
-  text('wind', 'Vento ' + windReading(arena.wind));
+  text('wind-direction', arena.wind === 0 ? '' : arena.wind > 0 ? '→' : '←');
+  text('wind-intensity', (arena.wind === 0 ? '' : ' ') + Math.abs(arena.wind));
   $('wind').setAttribute('aria-label', 'Vento atual, ' + windDescription(arena.wind));
   // turnWind registra o vento ambiente, antes de Calmaria ou Contravento.
   const previous = arena.last?.turnWind;
@@ -455,6 +456,12 @@ function shotOptions() {
 
 function playerName(seat) {
   return practice ? (seat ? 'Alvo' : 'Você') : local ? local.names[seat] : state.players[seat].name;
+}
+
+function combatName(arena, seat) {
+  const kit = arena.fighters[seat].kit;
+  const name = KITS[kit].name;
+  return kit === arena.fighters[1 - seat].kit ? name + ' ' + (seat + 1) : name;
 }
 
 // Durante a mira, cada gesto atualiza só a pequena camada do personagem.
@@ -681,9 +688,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   arena.fighters.forEach((fighter, i) => {
     const {x, y, active, hp} = positions[i];
     const lift = labelsClose && i === Number(left.y > right.y) ? 28 : 0;
-    const player = playerName(i);
-    const name = local && !local.computer ? 'Jog. ' + (i + 1) : player === 'Computador' ? KITS[fighter.kit].name :
-      player.length > 7 ? player.slice(0, 6) + '…' : player;
+    const name = combatName(arena, i);
     ctx.save();
     ctx.scale(unitX, unitY);
     const bounds = [view.x / unitX + 6, view.x / unitX + box.width - 6];
@@ -1081,28 +1086,33 @@ function showShotReadout(arena, seat, shieldSpent = false, healed) {
   playWeaponSound.setTension(arena.outcome === null ? Math.max(0, Math.min(1, (42 - lowestLife) / 42)) : 0);
   arena.fighters.forEach((fighter, i) => {
     const wIcon = WEAPONS[fighter.weapon]?.icon || '🧱';
-    text(i ? 'right-fighter' : 'left-fighter', `${wIcon} ${playerName(i)} · ${KITS[fighter.kit].name} · ${fighter.hp} de vida`);
+    text(i ? 'right-fighter' : 'left-fighter', `${wIcon} ${combatName(arena, i)} · ${fighter.hp} de vida`);
   });
   canvas.setAttribute('aria-label', 'Arena. ' + $('left-fighter').textContent + '. ' + $('right-fighter').textContent);
   const shotNumber = arena.outcome !== null ? arena.shot : Math.min(30, arena.shot + 1);
   let count = practice ? `Disparos: ${arena.shot}` : `Turno ${shotNumber} de 30`;
   if (!practice && arena.outcome === null && arena.shot >= 25) {
     const diff = arena.fighters[0].hp - arena.fighters[1].hp;
-    count += diff === 0 ? ' · Empate' : ` · ${playerName(diff > 0 ? 0 : 1)} vencendo`;
+    count += diff === 0 ? ' · Empate' : ` · ${combatName(arena, diff > 0 ? 0 : 1)} vencendo`;
   }
   text('shot-count', count);
   const last = arena.last;
-  const actor = last && (last.seat === seat ? 'Seu disparo' : `O disparo de ${playerName(last.seat)}`);
+  const actor = last && combatName(arena, last.seat);
+  const target = last && (1 - last.seat === seat && (!local || local.computer || practice)
+    ? 'você' : combatName(arena, 1 - last.seat));
   const special = specialProfile(last?.special);
-  const feedback = last?.teleport ? last.teleport.moved ? 'Salto de Vento pousou.' : 'Salto de Vento sem pouso válido.'
-    : last ? shotFeedback(arena, last, actor) : '';
+  const feedback = last?.teleport
+    ? `${actor} ${last.teleport.moved ? 'pousou com Salto de Vento.' : 'não encontrou pouso para o Salto de Vento.'}`
+    : last?.damage > 0 ? `${actor} causou ${last.damage} de dano a ${target}.`
+      : last ? shotFeedback(arena, last, `O disparo de ${actor}`) : '';
   const shieldActive = arena.outcome === null && arena.fighters.some(fighter => fighter.shield > 0);
   const absorbed = last?.absorbedDamage;
-  const shieldFeedback = absorbed > 0 ? `Casulo absorveu ${absorbed} de dano.` : absorbed === 0
-    ? 'Casulo terminou sem absorver dano.' : shieldSpent
-      ? last.damage > 0 ? 'Casulo reduziu o dano.' : 'Casulo terminou.' : '';
+  const shieldOwner = last && combatName(arena, 1 - last.seat);
+  const shieldFeedback = absorbed > 0 ? `O Casulo de ${shieldOwner} absorveu ${absorbed} de dano.` : absorbed === 0
+    ? `O Casulo de ${shieldOwner} terminou sem absorver dano.` : shieldSpent
+      ? last.damage > 0 ? `O Casulo de ${shieldOwner} reduziu o dano.` : `O Casulo de ${shieldOwner} terminou.` : '';
   const activePower = shieldActive ? 'Casulo ativo até o próximo tiro rival.' : '';
-  const usedPower = activePower && last?.special === 'casca' ? '' : special?.label;
+  const usedPower = special && !(activePower && last.special === 'casca') ? `${actor} usou ${special.label}` : '';
   const highlight = hitLabel(last?.damage);
   $('shot-status').toggleAttribute('data-strong', Boolean(highlight));
   const status = $('shot-status');
@@ -1110,7 +1120,7 @@ function showShotReadout(arena, seat, shieldSpent = false, healed) {
     status.dataset.healed = healed || 0;
     status.dataset.shot = arena.shot;
   }
-  const healing = Number(status.dataset.healed) > 0 ? '+' + status.dataset.healed + ' de vida' : '';
+  const healing = actor && Number(status.dataset.healed) > 0 ? `${actor} recuperou ${status.dataset.healed} de vida` : '';
   text('shot-status', [usedPower, highlight, feedback, healing, shieldFeedback, activePower].filter(Boolean).join(' · '));
 }
 
@@ -1192,12 +1202,12 @@ function renderResult(arena, seat) {
       ambientFrame = setTimeout(cheer, 80);
     }
   }
-  const names = local?.names || state.players.map(player => player.name);
+  const names = arena.fighters.map((_, i) => combatName(arena, i));
   $('result-stats').replaceChildren(...arena.fighters.map((fighter, i) => {
     const section = document.createElement('section');
     section.className = 'result-player-stats';
     const heading = document.createElement('h3');
-    heading.textContent = names[i] || `Jogador ${i + 1}`;
+    heading.textContent = names[i];
     const data = fighter.stats || {};
     const hits = data.hits || 0;
     const shots = data.shots || 0;
@@ -1224,7 +1234,7 @@ function renderResult(arena, seat) {
   }));
   text('result-score', arena.fighters.map((fighter, i) => names[i] + ' ' + fighter.hp).join(' × '));
   if (local) {
-    text('result-title', arena.outcome === 'draw' ? 'Empate' : local.computer && arena.outcome === 0 ? 'Você venceu!' : names[arena.outcome] + ' venceu!');
+    text('result-title', arena.outcome === 'draw' ? 'Empate' : names[arena.outcome] + ' venceu!');
     text('result-hint', '');
     text('rematch', 'Jogar novamente');
     $('rematch').hidden = $('rematch').disabled = false;
@@ -1237,7 +1247,7 @@ function renderResult(arena, seat) {
     return;
   }
   text('result-title', arena.outcome === 'draw' ? 'Empate' : arena.outcome === 'abandoned' ? 'Duelo encerrado'
-    : arena.outcome === seat ? 'Você venceu!' : state.players[1 - seat].name + ' venceu!');
+    : names[arena.outcome] + ' venceu!');
   const accepted = state.ready?.includes(identity?.id);
   const both = state.ready?.length === 2;
   text('rematch', both ? 'Começar revanche' : 'Jogar novamente');

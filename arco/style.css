@@ -185,6 +185,7 @@ main.playing {
   padding: .4rem .55rem;
 }
 #wind { font-size: clamp(.875rem, 2.2dvh, 1.125rem); font-weight: 750 }
+#wind-direction { font-size: 1.4em; line-height: .8; vertical-align: -.07em }
 #wind-previous { font-size: .75rem; color: var(--arena-muted); font-weight: 500 }
 #supply-notice {
   position: absolute;
