@@ -743,13 +743,19 @@ main.playing {
 #shot-modifiers {
   --tile: 44px;
   position: absolute;
-  right: max(.5rem, env(safe-area-inset-right));
-  bottom: calc(100% + .4rem);
+  inset-inline-start: 0;
+  bottom: calc(100% + .35rem);
   display: grid;
-  grid-template-columns: var(--tile);
+  grid-template-columns: repeat(4, var(--tile));
   gap: 4px;
+  padding: .35rem;
+  border: 1px solid var(--arena-line);
+  border-radius: .65rem;
+  background: #162722eb;
   z-index: 2;
 }
+#shot-modifiers-toggle { min-height: 44px; padding-inline: .6rem }
+#game #shot-modifiers-toggle[data-selected] { border-color: var(--arena-gold); color: var(--arena-gold) }
 #shot-modifiers .arena-slot {
   width: var(--tile);
   min-width: var(--tile);
@@ -763,21 +769,8 @@ main.playing {
 #shot-form:has(#shot-modifiers :focus-within) .arena-special-hint {
   z-index: 8;
 }
-@media (max-height: 700px), (pointer: coarse) {
-  #shot-modifiers {
-    right: auto;
-    left: max(.5rem, env(safe-area-inset-left));
-    grid-template-columns: repeat(8, var(--tile));
-  }
-  #shot-form:has(#shot-modifiers :is(:hover, :focus-within)) .arena-special-hint {
-    bottom: calc(100% + 52px);
-  }
-}
-@media (max-width: 410px) {
-  #shot-modifiers { grid-template-columns: repeat(4, var(--tile)) }
-  #shot-form:has(#shot-modifiers :is(:hover, :focus-within)) .arena-special-hint {
-    bottom: calc(100% + 100px);
-  }
+#shot-form:has(#shot-modifiers:not([hidden])) .arena-special-hint {
+  bottom: calc(100% + 116px);
 }
 .arena-special-hint {
   position: absolute;

@@ -18,6 +18,7 @@ import {paintWeaponArt, paintPowerArt} from './battle-art.mjs';
 const $ = id => document.getElementById(id);
 const text = (id, value) => { if ($(id).textContent !== value) $(id).textContent = value; };
 const canvas = $('arena'), ctx = canvas.getContext('2d');
+const battleHud = $('shot-form').closest('.arena-actions');
 const airCanvas = $('arena-air'), airCtx = airCanvas.getContext('2d');
 const air = {time: 0, drift: 0, last: 0, nextSound: 0};
 const previewCanvas = $('shot-preview'), previewCtx = previewCanvas.getContext('2d');
@@ -509,8 +510,16 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   ctx.drawImage(landscape, 0, 0, WIDTH, HEIGHT);
   const lowerEdge = view.y + HEIGHT / scaleY;
   if (lowerEdge > HEIGHT) {
-    ctx.drawImage(landscape, 0, landscape.height - 1, landscape.width, 1,
-      0, HEIGHT, WIDTH, lowerEdge - HEIGHT + 1);
+    // Continue the cached scenery with real texture below the world edge.
+    // Stretching a single row produced vertical stripes behind the mobile HUD.
+    const depth = Math.min(HEIGHT, Math.ceil(lowerEdge - HEIGHT) + 2);
+    const sourceDepth = landscape.height * depth / HEIGHT;
+    ctx.save();
+    ctx.translate(0, HEIGHT);
+    ctx.scale(1, -1);
+    ctx.drawImage(landscape, 0, landscape.height - sourceDepth, landscape.width, sourceDepth,
+      0, -depth, WIDTH, depth);
+    ctx.restore();
   }
   // A camada de ambiente acompanha o mapa por CSS, sem recalcular as partículas.
   if (air.scale !== scaleX || air.scaleY !== scaleY || air.x !== view.x || air.y !== view.y) {
@@ -761,6 +770,11 @@ function renderGame(arena, previous) {
     ? arena.turn === seat && !$('exit-dialog').open
     : connected && !state.pause?.active && !pending &&
       state.players.every(p => p.online && !p.left) && arena.turn === seat));
+  battleHud.hidden = !canFire;
+  if (!canFire) {
+    setModifierPanel(false);
+    hideSpecialHint();
+  }
   $('practice-kit-wrap').hidden = !practice;
   $('reset').hidden = !practice;
   if ($('repeat-shot')) {
@@ -805,6 +819,8 @@ function renderGame(arena, previous) {
   setSlotState('skill-slot', {checked: $('skill').checked, used: own.used, locked: false});
   const turns = (own.turns || 0) + 1;
   const reparoEl = $('item-reparo'), saltoVentoEl = $('item-salto-vento'), powEl = $('use-pow');
+  $('shot-modifiers-toggle').hidden = Boolean(own.supportItems &&
+    !SHOT_MODIFIERS.some(modifier => own.supportItems.includes(modifier.id)));
   for (const modifier of SHOT_MODIFIERS) {
     const input = modifierControls.get(modifier.id);
     input.parentElement.hidden = Boolean(own.supportItems && !own.supportItems.includes(modifier.id));
@@ -862,6 +878,7 @@ function renderGame(arena, previous) {
     $('angle').value = aim.angle;
     $('power').value = adjBox.checked ? aim.power : 0;
   }
+  syncSpecialSelectionVisuals();
   showAim(false);
   const mark = $('power-mark');
   const prevPower = previousShots[seat]?.power;
@@ -1208,8 +1225,8 @@ function renderResult(arena, seat) {
 }
 
 function visibleArena(box, tracking = null) {
-  const hud = $('shot-form').closest('.arena-actions').getBoundingClientRect();
-  const hudRatio = box.height ? Math.min(1, Math.max(0, box.bottom - hud.top) / box.height) : 0;
+  const hudRatio = !battleHud.hidden && box.height
+    ? Math.min(1, Math.max(0, box.bottom - battleHud.getBoundingClientRect().top) / box.height) : 0;
   const map = (practice || local?.arena || state?.arena)?.map;
   // Em telas baixas, os mirantes altos precisam de espaço abaixo do painel da vez.
   const headroom = {ilhas: 40, canyon: 54, lagoa: 32, ponte: 18, conves: 24}[map] || 0;
@@ -2025,6 +2042,12 @@ for (const [index, modifier] of SHOT_MODIFIERS.entries()) {
   modifierControls.set(modifier.id, input);
 }
 const specialBoxes = ['skill', 'item-reparo', 'item-salto-vento', 'use-pow', ...Array.from(modifierControls.values(), input => input.id)];
+function setModifierPanel(open) {
+  $('shot-modifiers').hidden = !open;
+  $('shot-modifiers-toggle').setAttribute('aria-expanded', String(open));
+  if (!open) hideSpecialHint();
+}
+$('shot-modifiers-toggle').onclick = () => setModifierPanel($('shot-modifiers').hidden);
 const specialSlotMap = {
   'skill-slot': () => {
     const name = $('skill-name')?.textContent || 'Poder';
@@ -2079,6 +2102,10 @@ function syncSpecialSelectionVisuals() {
       if (slot.id !== 'pow-slot') delete slot.dataset.badge;
     }
   }
+  const selected = SHOT_MODIFIERS.find(modifier => modifierControls.get(modifier.id).checked);
+  text('shot-modifiers-toggle', selected ? selected.icon + ' · Tiros' : 'Tiros');
+  $('shot-modifiers-toggle').setAttribute('aria-label', selected ? 'Tiros. Selecionado: ' + selected.name : 'Tiros');
+  $('shot-modifiers-toggle').toggleAttribute('data-selected', Boolean(selected));
 }
 for (const slotId of Object.keys(specialSlotMap)) {
   const slot = $(slotId);
@@ -2101,11 +2128,20 @@ for (const id of specialBoxes) {
     syncSpecialSelectionVisuals();
     const slot = $(id).closest('.arena-slot');
     if (slot) showSpecialHint(slot.id, true);
+    if (slot?.parentElement.id === 'shot-modifiers' && $(id).checked) {
+      if (slot.contains(document.activeElement)) $('shot-modifiers-toggle').focus();
+      setModifierPanel(false);
+    }
     showAim();
   });
 }
 document.addEventListener('keydown', event => {
   if (activeScreen !== 'game' || event.ctrlKey || event.altKey || event.metaKey) return;
+  if (event.key === 'Escape' && !$('shot-modifiers').hidden) {
+    setModifierPanel(false);
+    $('shot-modifiers-toggle').focus();
+    return;
+  }
   if (event.target?.closest?.('input:not([type="checkbox"]), select, textarea')) return;
   if (!/^[1-8]$/.test(event.key) || event.repeat || $('shot-form').inert ||
       $('help-dialog').open || $('exit-dialog').open || $('result-dialog').open) return;
