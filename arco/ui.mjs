@@ -262,6 +262,7 @@ function renderGame(arena, previous) {
   if (aimSeat !== seat || shotKey !== lastShot) {
     movement = 0;
     $('skill').checked = false;
+    for (const control of [duploEl, reparoEl, powEl]) if (control) control.checked = false;
     aimSeat = seat;
     const aim = rememberedAim[seat] || defaults;
     $('angle').value = aim.angle;
@@ -536,7 +537,7 @@ function startLocal(replay = false) {
   const mapChoice = $('setup-map')?.value;
   const mapId = mapChoice && mapChoice !== 'random' ? mapChoice : randomKey(MAPS);
   const weaponChoice = $('setup-weapon')?.value || 'tijolo';
-  const weapons = [weaponChoice, computer ? randomKey(WEAPONS) : weaponChoice];
+  const weapons = [weaponChoice, local.computer ? randomKey(WEAPONS) : weaponChoice];
   local.arena = newArena(local.kits, local.first, undefined, local.powers, mapId, weapons);
   const banner = $('map-banner');
   if (banner) {
@@ -616,16 +617,17 @@ const cancelCharge = wireBattleControls({
   refresh: () => showAim()
 });
 const adjBox = $('adjustable-power');
-if (adjBox) {
-  adjBox.checked = localStorage.getItem('arco_adjustable_power') === '1';
-  const syncAdj = () => {
-    $('shot-form').toggleAttribute('data-adjustable', adjBox.checked);
-    localStorage.setItem('arco_adjustable_power', adjBox.checked ? '1' : '0');
-    $('fire').textContent = adjBox.checked ? 'Disparar' : 'Segure para carregar · solte para disparar';
-  };
-  syncAdj();
-  adjBox.addEventListener('change', syncAdj);
+try { adjBox.checked = localStorage.getItem('arco_adjustable_power') === '1'; } catch {}
+function syncPowerMode() {
+  cancelCharge();
+  $('shot-form').toggleAttribute('data-adjustable', adjBox.checked);
+  $('power').tabIndex = adjBox.checked ? 0 : -1;
 }
+syncPowerMode();
+adjBox.onchange = () => {
+  syncPowerMode();
+  try { localStorage.setItem('arco_adjustable_power', adjBox.checked ? '1' : '0'); } catch {}
+};
 $('shot-form').onsubmit = event => {
   event.preventDefault();
   if ($('fire').disabled) return;

@@ -122,12 +122,15 @@ export function fire(arena, shot, nextWind = wind()) {
     || !Number.isInteger(move) || Math.abs(move) > moveLimit(powerOf(shooter), skill, shooter.kit)
     || typeof skill !== 'boolean' || skill && shooter.used) throw Error('Confira os ajustes do disparo.');
   if ((skill ? 1 : 0) + (item ? 1 : 0) + (pow ? 1 : 0) > 1) throw Error('Apenas um especial por turno.');
+  const minItemTurn = {duplo: 3, reparo: 5};
+  if (item !== null && (!Object.hasOwn(minItemTurn, item) || shooter.items?.[item]
+    || (shooter.turns || 0) + 1 < minItemTurn[item])) throw Error('Este item ainda não está disponível.');
   if (pow && (shooter.pow || 0) < 60) throw Error('POW ainda não está pronto.');
 
   const next = structuredClone(arena);
   const actor = next.fighters[arena.turn], rival = next.fighters[1 - arena.turn];
   actor.turns = (actor.turns || 0) + 1;
-  if (item && actor.items) actor.items[item] = true;
+  if (item) (actor.items ??= {})[item] = true;
   if (item === 'reparo') actor.hp = Math.min(100, actor.hp + 15);
   if (pow) actor.pow = 0;
   const {x, points, impact} = aim(arena, shot);
@@ -180,7 +183,7 @@ export function fire(arena, shot, nextWind = wind()) {
     if (hitChest) {
       if (arena.chest.reward === 'hp') actor.hp = Math.min(100, actor.hp + 10);
       else if (arena.chest.reward === 'pow') actor.pow = Math.min(60, (actor.pow || 0) + 30);
-      else if (actor.chest.reward === 'kit' && actor.items) actor.items.reparo = false;
+      else if (arena.chest.reward === 'kit' && actor.items) actor.items.reparo = false;
       next.chest = null;
     }
   }
@@ -265,7 +268,7 @@ export const arcoAdapter = {
   game: 'arco',
   prefix: 'arco',
   maxPlayers: 2,
-  fields: {kit: ['kit', 'power'], start: [], fire: ['angle', 'power', 'move', 'skill'], rematch: []},
+  fields: {kit: ['kit', 'power'], start: [], fire: ['angle', 'power', 'move', 'skill', 'item', 'pow'], rematch: []},
   create(config) {
     const kit = validKit(config?.kit) ? config.kit : 'brisa';
     return {kits: [kit, null], powers: [validPower(config?.power) ? config.power : kit, null], arena: null, matchId: null};

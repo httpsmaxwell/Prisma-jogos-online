@@ -318,10 +318,61 @@ var groundAt = (terrain, x) => terrain[clamp(Math.round(x / 4), 0, terrain.lengt
 var validKit = (id) => Object.hasOwn(KITS, id);
 var validPower = (id) => Object.hasOwn(POWERS, id);
 var powerOf = (fighter) => fighter.power ?? fighter.kit;
-var moveLimit = (power, skill) => skill && power === "salto" ? 54 : 18;
-function newArena(kits, first = 0, breeze = wind(), powers = kits) {
-  const terrain = Array.from({ length: WIDTH / 4 + 1 }, (_, i) => Math.round(280 - 31 * Math.cos((i - 80) * Math.PI / 80) + 10 * Math.sin(i * Math.PI / 40) ** 2));
+var moveLimit = (power, skill, kit) => {
+  const base = kit === "casca" ? 15 : kit === "salto" ? 21 : 18;
+  return skill && power === "salto" ? 36 : base;
+};
+var WEAPONS = {
+  tijolo: { name: "Tijolo", icon: "🧱", detail: "Equilibrado: dano e cratera médios.", damageScale: 1, craterScale: 1 },
+  cesto: { name: "Cesto de Frutas", icon: "🧺", detail: "Abre em 3 frutas; escava muito.", damageScale: 0.9, craterScale: 1.35 },
+  ventosa: { name: "Ventosa", icon: "🪠", detail: "Cratera mínima e marcador duradouro.", damageScale: 0.9, craterScale: 0.35 },
+  arcoiris: { name: "Canhão Arco-Íris", icon: "🌈", detail: "Cratera bem maior, dano direto menor.", damageScale: 0.88, craterScale: 1.45 },
+  trovao: { name: "Trovão", icon: "⚡", detail: "Cratera estreita e funda, bom dano próximo.", damageScale: 1.05, craterScale: 0.85 },
+  kitmedico: { name: "Kit Médico", icon: "🩺", detail: "Cura +5 de vida ao acertar (até 2x).", damageScale: 0.88, craterScale: 0.9 }
+};
+var MAPS = {
+  colinas: { name: "Colinas da Brisa", detail: "Duas colinas suaves com vale raso no centro." },
+  dunas: { name: "Dunas da Duna", detail: "Areia ondulada com crista alta no centro." },
+  ilhas: { name: "Ilhas do Céu", detail: "Três ilhas flutuantes sobre as nuvens." },
+  conves: { name: "Convés do Salto", detail: "Convés de madeira com mastro central." },
+  praia: { name: "Praia da Casca", detail: "Areia plana com concha gigante no centro." },
+  caverna: { name: "Caverna de Cristal", detail: "Chão rochoso com cristais brilhantes." }
+};
+function buildTerrain(mapId) {
+  const len = WIDTH / 4 + 1;
+  return Array.from({ length: len }, (_, i) => {
+    const x = i * 4;
+    const d = Math.abs(x - 320);
+    if (mapId === "dunas") {
+      return Math.round(285 - 58 * Math.exp(-(d * d) / 3600) + 12 * Math.sin(i * Math.PI / 22));
+    }
+    if (mapId === "ilhas") {
+      if (d <= 48) return 215;
+      if (x >= 32 && x <= 168) return 268;
+      if (x >= 472 && x <= 608) return 268;
+      return HEIGHT;
+    }
+    if (mapId === "conves") {
+      if (d <= 28) return 220;
+      if (x < 24 || x > WIDTH - 24) return 310;
+      return 276;
+    }
+    if (mapId === "praia") {
+      if (d <= 44) return 230;
+      if (x < 36 || x > WIDTH - 36) return 304;
+      return 282;
+    }
+    if (mapId === "caverna") {
+      return Math.round(286 - 24 * Math.cos(d * Math.PI / 160) + 8 * Math.sin(i * Math.PI / 14));
+    }
+    return Math.round(280 - 31 * Math.cos((i - 80) * Math.PI / 80) + 10 * Math.sin(i * Math.PI / 40) ** 2);
+  });
+}
+function newArena(kits, first = 0, breeze = wind(), powers = kits, mapId = "colinas", weapons = ["tijolo", "tijolo"]) {
+  const resolvedMap = Object.hasOwn(MAPS, mapId) ? mapId : "colinas";
+  const terrain = buildTerrain(resolvedMap);
   return {
+    map: resolvedMap,
     terrain,
     wind: breeze,
     turn: first,
@@ -331,6 +382,11 @@ function newArena(kits, first = 0, breeze = wind(), powers = kits) {
     fighters: kits.map((kit, i) => ({
       kit,
       power: validPower(powers[i]) ? powers[i] : kit,
+      weapon: Object.hasOwn(WEAPONS, weapons[i]) ? weapons[i] : "tijolo",
+      heals: 0,
+      pow: 0,
+      turns: 0,
+      items: { duplo: false, aviao: false, reparo: false },
       x: i ? 550 : 90,
       hp: 100,
       shield: 0,
@@ -368,26 +424,51 @@ function aim(arena, { angle, power, move = 0, skill = false }) {
   return { x, y, points, impact };
 }
 function fire(arena, shot, nextWind = wind()) {
-  const { angle, power, move, skill } = shot;
+  const { angle, power, move, skill, item = null, pow = false } = shot;
   const shooter = arena.fighters[arena.turn];
   if (arena.outcome !== null) throw Error("O duelo terminou.");
-  if (!Number.isInteger(angle) || angle < 8 || angle > 85 || !Number.isInteger(power) || power < 10 || power > 100 || !Number.isInteger(move) || Math.abs(move) > moveLimit(powerOf(shooter), skill) || typeof skill !== "boolean" || skill && shooter.used) throw Error("Confira os ajustes do disparo.");
+  if (!Number.isInteger(angle) || angle < 8 || angle > 85 || !Number.isInteger(power) || power < 10 || power > 100 || !Number.isInteger(move) || Math.abs(move) > moveLimit(powerOf(shooter), skill, shooter.kit) || typeof skill !== "boolean" || skill && shooter.used) throw Error("Confira os ajustes do disparo.");
+  if ((skill ? 1 : 0) + (item ? 1 : 0) + (pow ? 1 : 0) > 1) throw Error("Apenas um especial por turno.");
+  const minItemTurn = { duplo: 3, reparo: 5 };
+  if (item !== null && (!Object.hasOwn(minItemTurn, item) || shooter.items?.[item] || (shooter.turns || 0) + 1 < minItemTurn[item])) throw Error("Este item ainda não está disponível.");
+  if (pow && (shooter.pow || 0) < 60) throw Error("POW ainda não está pronto.");
   const next = structuredClone(arena);
   const actor = next.fighters[arena.turn], rival = next.fighters[1 - arena.turn];
+  actor.turns = (actor.turns || 0) + 1;
+  if (item) (actor.items ??= {})[item] = true;
+  if (item === "reparo") actor.hp = Math.min(100, actor.hp + 15);
+  if (pow) actor.pow = 0;
   const { x, points, impact } = aim(arena, shot);
   actor.x = x;
   if (skill) {
     actor.used = true;
-    if (powerOf(actor) === "casca") actor.shield = 18;
+    if (powerOf(actor) === "casca") actor.shield = 15;
   }
   let damage = 0;
   if (impact) {
     const [ix, iy] = impact;
+    const weapon = WEAPONS[actor.weapon] || WEAPONS.tijolo;
+    const damageScale = weapon.damageScale * (actor.kit === "duna" ? 0.92 : 1) * (item === "duplo" ? 1.2 : 1) * (pow ? 1.5 : 1);
+    const craterScale = weapon.craterScale * (actor.kit === "brisa" || actor.kit === "salto" ? 0.9 : actor.kit === "duna" ? 1.1 : 1) * (pow ? 1.2 : 1);
     const distance = Math.hypot(ix - rival.x, iy - groundAt(arena.terrain, rival.x) + 12);
-    const cap = skill && powerOf(actor) === "duna" ? 24 : 37;
-    damage = Math.max(0, Math.round(cap * (1 - distance / 60)) - rival.shield);
+    const cap = Math.round((skill && powerOf(actor) === "duna" ? 24 : 37) * damageScale);
+    let rawDamage = Math.max(0, Math.round(cap * (1 - distance / 60)));
+    if (skill && powerOf(actor) === "duna" && rawDamage > 0) rawDamage += 5;
+    if (rival.shield > 0 && rawDamage > 0) {
+      const reduced = Math.min(rival.shield, Math.round(rawDamage * 0.5));
+      rawDamage = Math.max(0, rawDamage - reduced);
+    }
+    damage = rawDamage;
     rival.hp = Math.max(0, rival.hp - damage);
-    const radius = skill && powerOf(actor) === "duna" ? 55 : 28;
+    if (damage > 0) {
+      if (!pow) actor.pow = Math.min(60, (actor.pow || 0) + damage);
+      rival.pow = Math.min(60, (rival.pow || 0) + damage);
+    }
+    if (actor.weapon === "kitmedico" && damage > 0 && (actor.heals || 0) < 2) {
+      actor.hp = Math.min(100, actor.hp + 5);
+      actor.heals = (actor.heals || 0) + 1;
+    }
+    const radius = Math.round((skill && powerOf(actor) === "duna" ? 55 : 28) * craterScale);
     const craterBase = Math.max(iy, groundAt(arena.terrain, ix));
     next.terrain = next.terrain.map((height, i) => {
       const offset = Math.abs(i * 4 - ix);
@@ -396,13 +477,34 @@ function fire(arena, shot, nextWind = wind()) {
       return Math.max(height, carved);
     });
   }
+  if (arena.chest) {
+    const hitChest = points.some(([px, py]) => Math.hypot(px - arena.chest.x, py - arena.chest.y) < 22);
+    if (hitChest) {
+      if (arena.chest.reward === "hp") actor.hp = Math.min(100, actor.hp + 10);
+      else if (arena.chest.reward === "pow") actor.pow = Math.min(60, (actor.pow || 0) + 30);
+      else if (arena.chest.reward === "kit" && actor.items) actor.items.reparo = false;
+      next.chest = null;
+    }
+  }
   rival.shield = 0;
   next.shot++;
+  if (next.shot === 8 && !next.chestUsed && next.fighters[0].hp >= 20 && next.fighters[1].hp >= 20) {
+    const rewards = [
+      { reward: "hp", label: "+10 vida" },
+      { reward: "pow", label: "+30 POW" },
+      { reward: "kit", label: "Recarrega Kit" }
+    ];
+    const pick = rewards[next.shot % rewards.length];
+    next.chest = { x: 320, y: 155, ...pick };
+    next.chestUsed = true;
+  }
   const [endX, endY] = impact ?? points.at(-1);
   const pastTarget = (endX - rival.x) * (arena.turn ? -1 : 1);
   const feedback = damage > 0 ? "damage" : pastTarget < -26 ? "short" : pastTarget > 26 ? "long" : impact ? "terrain" : "miss";
   const landing = [clamp(endX, 0, WIDTH), clamp(endY, 0, HEIGHT)];
-  next.last = { points, impact, damage, seat: arena.turn, angle, power, feedback, landing };
+  const outSide = !impact ? endX <= 0 ? "left" : endX >= WIDTH ? "right" : null : null;
+  next.last = { points, impact, damage, seat: arena.turn, angle, power, feedback, landing, outSide };
+  next.lastBySeat = { ...arena.lastBySeat ?? {}, [arena.turn]: next.last };
   if (!rival.hp) next.outcome = arena.turn;
   else if (next.shot >= 30) {
     const difference = next.fighters[0].hp - next.fighters[1].hp;
@@ -416,7 +518,7 @@ var arcoAdapter = {
   game: "arco",
   prefix: "arco",
   maxPlayers: 2,
-  fields: { kit: ["kit", "power"], start: [], fire: ["angle", "power", "move", "skill"], rematch: [] },
+  fields: { kit: ["kit", "power"], start: [], fire: ["angle", "power", "move", "skill", "item", "pow"], rematch: [] },
   create(config) {
     const kit = validKit(config?.kit) ? config.kit : "brisa";
     return { kits: [kit, null], powers: [validPower(config?.power) ? config.power : kit, null], arena: null, matchId: null };

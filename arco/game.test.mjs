@@ -181,3 +181,27 @@ test('o Fácil usa variação de mira maior que o Normal', () => {
   assert.ok(deviation(easy) > deviation(normal));
   assert.doesNotThrow(() => fire(arena, easy, 0));
 });
+
+test('acertar o baú de reparo devolve o item ao jogador e fecha o baú', () => {
+  const arena = newArena(['brisa', 'casca'], 0, 0);
+  arena.fighters[0].items.reparo = true;
+  const [x, y] = aim(arena, shot).points[4];
+  arena.chest = {x, y, reward: 'kit'};
+  const next = fire(arena, shot, 0);
+  assert.equal(next.fighters[0].items.reparo, false);
+  assert.equal(next.chest, null);
+  assert.equal(next.shot, 1);
+});
+
+test('itens especiais só podem ser usados quando liberados', () => {
+  const arena = newArena(['brisa', 'casca'], 0, 0);
+  const shotWithRepair = {...shot, item: 'reparo'};
+  assert.throws(() => fire(arena, shotWithRepair, 0), /ainda não está disponível/);
+  arena.fighters[0].turns = 4;
+  arena.fighters[0].hp = 70;
+  const next = fire(arena, shotWithRepair, 0);
+  assert.equal(next.fighters[0].hp, 85);
+  assert.equal(next.fighters[0].items.reparo, true);
+  next.turn = 0;
+  assert.throws(() => fire(next, shotWithRepair, 0), /ainda não está disponível/);
+});
