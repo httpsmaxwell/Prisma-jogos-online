@@ -1,12 +1,12 @@
 const profiles = {
-  tijolo: {shape: 'block', color: '#c96245', light: '#ffda9c', pitch: 185, wave: 'triangle'},
-  cesto: {shape: 'fruit', color: '#d85969', light: '#ffedb0', pitch: 580, wave: 'sine'},
-  ventosa: {shape: 'cup', color: '#aa62ae', light: '#f5bfee', pitch: 330, wave: 'sine'},
-  arcoiris: {shape: 'prism', color: '#38b7cb', light: '#f6b9f7', pitch: 800, wave: 'triangle'},
-  trovao: {shape: 'bolt', color: '#ffc552', light: '#fff8d0', pitch: 440, wave: 'sawtooth'},
-  kitmedico: {shape: 'cross', color: '#51bd98', light: '#c7ffe1', pitch: 500, wave: 'sine'},
-  cometa: {shape: 'kite', color: '#e8798a', light: '#fff2a9', pitch: 590, wave: 'triangle'},
-  sino: {shape: 'bell', color: '#df9a53', light: '#fff0a0', pitch: 670, wave: 'sine'},
+  tijolo: {id: 'tijolo', shape: 'block', color: '#c96245', light: '#ffda9c', pitch: 185, wave: 'triangle'},
+  cesto: {id: 'cesto', shape: 'fruit', color: '#d85969', light: '#ffedb0', pitch: 580, wave: 'sine'},
+  ventosa: {id: 'ventosa', shape: 'cup', color: '#aa62ae', light: '#f5bfee', pitch: 330, wave: 'sine'},
+  arcoiris: {id: 'arcoiris', shape: 'prism', color: '#38b7cb', light: '#f6b9f7', pitch: 800, wave: 'triangle'},
+  trovao: {id: 'trovao', shape: 'bolt', color: '#ffc552', light: '#fff8d0', pitch: 440, wave: 'sawtooth'},
+  kitmedico: {id: 'kitmedico', shape: 'cross', color: '#51bd98', light: '#c7ffe1', pitch: 500, wave: 'sine'},
+  cometa: {id: 'cometa', shape: 'kite', color: '#e8798a', light: '#fff2a9', pitch: 590, wave: 'triangle'},
+  sino: {id: 'sino', shape: 'bell', color: '#df9a53', light: '#fff0a0', pitch: 670, wave: 'sine'},
 };
 
 export const weaponProfile = id => Object.hasOwn(profiles, id) ? profiles[id] : profiles.tijolo;
@@ -26,6 +26,7 @@ export const specialProfile = id => Object.hasOwn(specials, id) ? specials[id] :
 const spectrum = ['#ed736f', '#ffce63', '#80e2bd', '#8bcafb', '#e5a7ff'];
 
 const weaponArt = new Map();
+const projectileArt = new Map();
 
 export function weaponArtUrl(id) {
   return new URL('./art/weapon-' + (Object.hasOwn(profiles, id) ? id : 'tijolo') + '.png', import.meta.url).href;
@@ -36,6 +37,9 @@ export function loadWeaponArt(onReady) {
     const image = new Image();
     image.onload = () => { weaponArt.set(id, image); onReady(); };
     image.src = weaponArtUrl(id);
+    const proj = new Image();
+    proj.onload = () => { projectileArt.set(id, proj); onReady(); };
+    proj.src = new URL('./art/proj-' + id + '.png', import.meta.url).href;
   }
 }
 
@@ -230,6 +234,14 @@ export function drawProjectile(ctx, profile, point, tail, unitX, unitY, special,
     ctx.moveTo(-30, 2); ctx.lineTo(-21, -3); ctx.lineTo(-18, 2); ctx.lineTo(-7, -2);
     ctx.stroke();
     ctx.globalAlpha = 1;
+  }
+  const sprite = projectileArt.get(profile.id);
+  if (sprite) {
+    const size = special === 'pow' ? 26 : 22;
+    if (profile.id === 'tijolo') ctx.rotate((elapsed || 0) * .008);
+    ctx.drawImage(sprite, -size / 2, -size / 2, size, size);
+    ctx.restore();
+    return;
   }
   ctx.scale(1.45, 1.45);
   const effect = specialProfile(special);

@@ -452,16 +452,29 @@ function buildTerrain(mapId) {
     return Math.round(280 - 31 * Math.cos((i - 80) * Math.PI / 80) + 10 * Math.sin(i * Math.PI / 40) ** 2);
   });
 }
-function mapWind(map, breeze) {
-  return map === "canyon" ? Math.sign(breeze) * Math.ceil(Math.abs(breeze) * 1.5) : breeze;
+function mapWind(map, breeze, rule = "padrao") {
+  const scaled = map === "canyon" ? Math.sign(breeze) * Math.ceil(Math.abs(breeze) * 1.5) : breeze;
+  return rule === "ventoForte" ? scaled * 2 : scaled;
 }
-function newArena(kits, first = 0, breeze = wind(), powers = kits, mapId = "colinas", weapons = ["tijolo", "tijolo"]) {
+var WEAPON_POW = {
+  tijolo: { damageScale: 1.55, directBonus: 8, splashScale: 0.9, craterScale: 1.1, craterDepth: 1, speedScale: 1, healOnHit: 0, summary: "Impacto concentrado com +8 de dano no acerto direto." },
+  cesto: { damageScale: 1.25, directBonus: 0, splashScale: 1.45, craterScale: 1.15, craterDepth: 1, speedScale: 1, healOnHit: 0, summary: "Respingo amplo (+45% de área), com dano menor no centro." },
+  ventosa: { damageScale: 1.35, directBonus: 0, splashScale: 1, craterScale: 0.72, craterDepth: 1.75, speedScale: 1, healOnHit: 0, summary: "Cratera estreita e funda para derrubar o alvo." },
+  arcoiris: { damageScale: 1.35, directBonus: 0, splashScale: 1.05, craterScale: 1.65, craterDepth: 0.6, speedScale: 1, healOnHit: 0, summary: "Cratera larga e rasa para tirar apoio em área maior." },
+  trovao: { damageScale: 1.85, directBonus: 0, splashScale: 0.75, craterScale: 1, craterDepth: 1, speedScale: 1, healOnHit: 0, summary: "Descarga concentrada: dano alto no centro, queda rápida fora." },
+  kitmedico: { damageScale: 1.15, directBonus: 0, splashScale: 1, craterScale: 1, craterDepth: 1, speedScale: 1, healOnHit: 18, summary: "Recupera até 18 de vida ao acertar (teto 100), com dano menor." },
+  cometa: { damageScale: 1.4, directBonus: 0, splashScale: 1, craterScale: 1.1, craterDepth: 1, speedScale: 1.18, healOnHit: 0, summary: "Alcance +18% com o mesmo ângulo e força." },
+  sino: { damageScale: 1.35, directBonus: 0, splashScale: 1.55, craterScale: 0.45, craterDepth: 0.7, speedScale: 1, healOnHit: 0, summary: "Onda ampla (+55% de alcance) com pouca escavação." }
+};
+function newArena(kits, first = 0, breeze = wind(), powers = kits, mapId = "colinas", weapons = ["tijolo", "tijolo"], rule = "padrao") {
   const resolvedMap = Object.hasOwn(MAPS, mapId) ? mapId : "colinas";
   const terrain = buildTerrain(resolvedMap);
+  const resolvedRule = rule === "demolicao" || rule === "ventoForte" ? rule : "padrao";
   return {
     map: resolvedMap,
+    rule: resolvedRule,
     terrain,
-    wind: mapWind(resolvedMap, breeze),
+    wind: mapWind(resolvedMap, breeze, resolvedRule),
     turn: first,
     shot: 0,
     last: null,
@@ -482,7 +495,7 @@ function newArena(kits, first = 0, breeze = wind(), powers = kits, mapId = "coli
     }))
   };
 }
-function aim(arena, { angle, power, move = 0, skill = false }) {
+function aim(arena, { angle, power, move = 0, skill = false, pow = false }) {
   const actor = arena.fighters[arena.turn];
   const rival = arena.fighters[1 - arena.turn];
   const active = skill && !actor.used;
@@ -498,7 +511,8 @@ function aim(arena, { angle, power, move = 0, skill = false }) {
   const x = support ? clamp(intendedX, support[0] * 4, support[1] * 4) : intendedX;
   const y = groundAt(arena.terrain, x) - 16;
   const radians = angle * Math.PI / 180;
-  const velocity = (2 + power * 0.115) * (WEAPONS[actor.weapon]?.speedScale ?? 1);
+  const powSpec = pow ? WEAPON_POW[actor.weapon] ?? WEAPON_POW.tijolo : null;
+  const velocity = (2 + power * 0.115) * (WEAPONS[actor.weapon]?.speedScale ?? 1) * (powSpec?.speedScale ?? 1);
   const vx = (arena.turn ? -1 : 1) * Math.cos(radians) * velocity;
   const vy = -Math.sin(radians) * velocity;
   const equipped = active ? powerOf(actor) : null;
@@ -590,7 +604,8 @@ function fire(arena, shot, nextWind = wind()) {
     if (powerOf(actor) === "casca") actor.shield = 15;
   }
   const first = applyProjectile(next, shot, trajectory);
-  if (item === "duplo") {
+  const firstEndsDemolition = next.rule === "demolicao" && (first.falls?.some((f) => f.voidFall) || !next.fighters[0].hp || !next.fighters[1].hp);
+  if (item === "duplo" && !firstEndsDemolition) {
     first.after = {
       fighters: next.fighters.map(({ x, hp, pow: pow2, shield }) => ({ x, hp, pow: pow2, shield })),
       terrainPatch: next.terrain.flatMap((height, index) => height === arena.terrain[index] ? [] : [[index, height]]),
@@ -610,6 +625,53 @@ function fire(arena, shot, nextWind = wind()) {
   }
   return finishTurn(next, nextWind);
 }
+var VOID_FALL_DAMAGE = 15;
+function hasSolidColumn(map, terrain, col) {
+  if (col < 0 || col >= terrain.length) return false;
+  if (map === "ilhas") return terrain[col] < HEIGHT;
+  if (map === "ponte") {
+    const [start, end] = bridgeSpans[1];
+    if (col >= start && col <= end) return terrain[col] < bridgeBottom(col);
+    return col <= bridgeSpans[0][1] || col >= bridgeSpans[2][0];
+  }
+  return true;
+}
+function findNearestSolidX(map, terrain, targetX, avoidX) {
+  const startCol = Math.round(clamp(targetX, 12, WIDTH - 12) / 4);
+  for (let dist = 0; dist < terrain.length; dist++) {
+    for (const dir of dist === 0 ? [0] : [-1, 1]) {
+      const col = startCol + dir * dist;
+      const x = col * 4;
+      if (x < 12 || x > WIDTH - 12) continue;
+      if (!hasSolidColumn(map, terrain, col)) continue;
+      if (avoidX !== void 0 && Math.abs(x - avoidX) < 24) continue;
+      return x;
+    }
+  }
+  return clamp(targetX, 12, WIDTH - 12);
+}
+function settleFighter(next, seat) {
+  const fighter = next.fighters[seat];
+  const rival = next.fighters[1 - seat];
+  const col = Math.round(clamp(fighter.x, 0, WIDTH) / 4);
+  const fromX = fighter.x;
+  const fromY = fighter.y ?? groundAt(next.terrain, fromX);
+  if (hasSolidColumn(next.map, next.terrain, col)) {
+    const toY2 = groundAt(next.terrain, fromX);
+    fighter.y = toY2;
+    if (toY2 > fromY + 2) {
+      return { seat, fromX, fromY, toX: fromX, toY: toY2, voidFall: false, damage: 0 };
+    }
+    return null;
+  }
+  const damage = Math.min(fighter.hp, VOID_FALL_DAMAGE);
+  fighter.hp = Math.max(0, fighter.hp - VOID_FALL_DAMAGE);
+  const toX = findNearestSolidX(next.map, next.terrain, fromX, rival?.x);
+  const toY = groundAt(next.terrain, toX);
+  fighter.x = toX;
+  fighter.y = toY;
+  return { seat, fromX, fromY, toX, toY, voidFall: true, damage };
+}
 function applyProjectile(next, shot, { x, points, impact, wind: effectiveWind }) {
   const { angle, power, skill, item = null, pow = false } = shot;
   const actor = next.fighters[next.turn], rival = next.fighters[1 - next.turn];
@@ -622,14 +684,16 @@ function applyProjectile(next, shot, { x, points, impact, wind: effectiveWind })
   if (impact) {
     const [ix, iy] = impact;
     const weapon = WEAPONS[actor.weapon] || WEAPONS.tijolo;
+    const powSpec = pow ? WEAPON_POW[actor.weapon] ?? WEAPON_POW.tijolo : null;
     const pulse = skill && powerOf(actor) === "lumo";
-    const damageScale = weapon.damageScale * (actor.kit === "duna" ? 0.92 : 1) * (item === "duplo" ? 0.65 : 1) * (item === "tiroForte" ? 1.2 : 1) * (pow ? 1.5 : 1) * (pulse ? 0.78 : 1);
-    const craterScale = weapon.craterScale * (actor.kit === "brisa" || actor.kit === "salto" ? 0.9 : actor.kit === "duna" ? 1.1 : 1) * (pow ? 1.2 : 1);
+    const damageScale = weapon.damageScale * (actor.kit === "duna" ? 0.92 : 1) * (item === "duplo" ? 0.65 : 1) * (item === "tiroForte" ? 1.2 : 1) * (powSpec ? powSpec.damageScale : 1) * (pulse ? 0.78 : 1);
+    const craterScale = weapon.craterScale * (actor.kit === "brisa" || actor.kit === "salto" ? 0.9 : actor.kit === "duna" ? 1.1 : 1) * (powSpec ? powSpec.craterScale : 1);
     const distance = Math.hypot(ix - rival.x, iy - groundAt(terrain, rival.x) + 12);
     const cap = Math.round((skill && powerOf(actor) === "duna" ? 24 : 37) * damageScale);
-    const damageRadius = (next.practiceAssist && next.turn === 0 ? 96 : 60) * (weapon.splashScale ?? 1) * (pulse ? 1.28 : 1);
+    const damageRadius = (next.practiceAssist && next.turn === 0 ? 96 : 60) * (weapon.splashScale ?? 1) * (pulse ? 1.28 : 1) * (powSpec ? powSpec.splashScale : 1);
     let rawDamage = Math.max(0, Math.round(cap * (1 - distance / damageRadius)));
     if (skill && powerOf(actor) === "duna" && rawDamage > 0) rawDamage += 5;
+    if (powSpec?.directBonus && distance < 14 && rawDamage > 0) rawDamage += powSpec.directBonus;
     if (hadShield && rawDamage > 0) {
       absorbedDamage = Math.min(rival.shield, Math.round(rawDamage * 0.5));
       rawDamage -= absorbedDamage;
@@ -647,13 +711,16 @@ function applyProjectile(next, shot, { x, points, impact, wind: effectiveWind })
       actor.hp = Math.min(100, actor.hp + 5);
       actor.heals = (actor.heals || 0) + 1;
     }
+    if (powSpec?.healOnHit && damage > 0) {
+      actor.hp = Math.min(100, actor.hp + powSpec.healOnHit);
+    }
     const radius = Math.round((skill && powerOf(actor) === "duna" ? 55 : 28) * craterScale);
     const craterBase = Math.max(iy, groundAt(terrain, ix));
     next.terrain = terrain.map((height, i) => {
       if (next.map === "ponte" && height >= bridgeBottom(i)) return height;
       const offset = Math.abs(i * 4 - ix);
       if (offset >= radius) return height;
-      const carved = Math.min(HEIGHT - 20, craterBase + Math.round((radius - offset) * 0.55));
+      const carved = Math.min(HEIGHT - 20, craterBase + Math.round((radius - offset) * 0.55 * (powSpec?.craterDepth ?? 1)));
       return Math.max(height, next.map === "ponte" ? Math.min(carved, bridgeBottom(i)) : carved);
     });
   }
@@ -667,6 +734,7 @@ function applyProjectile(next, shot, { x, points, impact, wind: effectiveWind })
     }
   }
   rival.shield = 0;
+  const falls = [settleFighter(next, 0), settleFighter(next, 1)].filter(Boolean);
   const [endX, endY] = impact ?? points.at(-1);
   const pastTarget = (endX - rival.x) * (next.turn ? -1 : 1);
   const feedback = damage > 0 ? "damage" : pastTarget < -26 ? "short" : pastTarget > 26 ? "long" : impact ? "terrain" : "miss";
@@ -685,6 +753,7 @@ function applyProjectile(next, shot, { x, points, impact, wind: effectiveWind })
     landing,
     outSide,
     special: skill ? powerOf(actor) : pow ? "pow" : item,
+    ...falls.length ? { falls } : {},
     ...hadShield ? { absorbedDamage } : {}
   };
 }
@@ -708,13 +777,26 @@ function finishTurn(next, nextWind) {
     next.chest = { x: 320, y: 155, ...pick };
     next.chestUsed = true;
   }
-  if (!next.fighters[1 - next.turn].hp) next.outcome = next.turn;
-  else if (next.shot >= 30) {
+  if (next.rule === "demolicao") {
+    const falls = next.last?.falls ?? [];
+    const out0 = falls.some((f) => f.seat === 0 && f.voidFall);
+    const out1 = falls.some((f) => f.seat === 1 && f.voidFall);
+    if (out0 && out1) {
+      next.outcome = "draw";
+      next.outcomeReason = "Os dois caíram da arena.";
+    } else if (out0 || out1) {
+      next.outcome = out0 ? 1 : 0;
+      next.outcomeReason = "Queda para fora da arena.";
+    }
+  }
+  if (next.outcome === null && !next.fighters[1 - next.turn].hp) next.outcome = next.turn;
+  else if (next.outcome === null && !next.fighters[next.turn].hp) next.outcome = 1 - next.turn;
+  else if (next.outcome === null && next.shot >= 30) {
     const difference = next.fighters[0].hp - next.fighters[1].hp;
     next.outcome = difference === 0 ? "draw" : Number(difference < 0);
   }
   next.turn = 1 - next.turn;
-  next.wind = mapWind(next.map, nextWind);
+  next.wind = mapWind(next.map, nextWind, next.rule);
   return next;
 }
 function startTurnClock(data, time, presentation = 0) {
@@ -748,11 +830,13 @@ var arcoAdapter = {
     const kit = validKit(config?.kit) ? config.kit : "brisa";
     const map = Object.hasOwn(MAPS, config?.map) ? config.map : "colinas";
     const weapon = Object.hasOwn(WEAPONS, config?.weapon) ? config.weapon : "tijolo";
+    const rule = config?.rule === "demolicao" || config?.rule === "ventoForte" ? config.rule : "padrao";
     return {
       kits: [kit, null],
       powers: [validPower(config?.power) ? config.power : kit, null],
       weapons: [weapon, "tijolo"],
       map,
+      rule,
       arena: null,
       matchId: null
     };
@@ -804,7 +888,7 @@ var arcoAdapter = {
       if (players.length !== 2 || players.some((p) => !p.online || p.left) || !data.kits.every(validKit))
         throw Error("Aguarde os dois jogadores escolherem um personagem.");
       const first = command.type === "rematch" ? 1 - data.first : crypto.getRandomValues(new Uint8Array(1))[0] % 2;
-      data.arena = newArena(data.kits, first, void 0, data.powers, data.map, data.weapons);
+      data.arena = newArena(data.kits, first, void 0, data.powers, data.map, data.weapons, data.rule ?? "padrao");
       data.first = data.arena.turn;
       data.matchId = crypto.randomUUID();
       startTurnClock(data, time);

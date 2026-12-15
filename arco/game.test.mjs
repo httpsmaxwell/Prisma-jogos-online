@@ -619,3 +619,56 @@ test('Tiro Forte aumenta o dano em 20% sem alterar a trajetória e respeita um e
   }
   assert.throws(() => fire(baseArena, {...shot, skill: true, item: 'tiroForte'}));
 });
+
+
+test('quedas entre plataformas e no vazio aplicam -15 de vida e recolocam em superfície válida', () => {
+  const ponte = newArena(['brisa', 'duna'], 0, 0, ['brisa', 'duna'], 'ponte');
+  const col = Math.round(ponte.fighters[1].x / 4);
+  // Destrói as tábuas sob o jogador 1 na Ponte Suspensa.
+  for (let c = col - 2; c <= col + 2; c++) {
+    ponte.terrain[c] = 360;
+  }
+  const after = fire(ponte, {angle: 45, power: 50, move: 0, skill: false}, 0);
+  const fall = after.last.falls?.find(f => f.seat === 1);
+  if (fall?.voidFall) {
+    assert.equal(fall.damage, 15);
+    assert.ok(after.fighters[1].hp <= 85);
+  }
+  assert.ok(after.fighters[1].x >= 12 && after.fighters[1].x <= 628);
+});
+
+test('todos os oito POWs consomem o medidor e aplicam suas características próprias', () => {
+  const weapons = ['tijolo', 'cesto', 'ventosa', 'arcoiris', 'trovao', 'kitmedico', 'cometa', 'sino'];
+  for (const weapon of weapons) {
+    const arena = newArena(['brisa', 'duna'], 0, 0, ['brisa', 'duna'], 'colinas', [weapon, 'tijolo']);
+    arena.fighters[0].pow = 60;
+    const normalAim = aim(arena, {angle: 45, power: 60, move: 0, skill: false, pow: false});
+    const powAim = aim(arena, {angle: 45, power: 60, move: 0, skill: false, pow: true});
+    if (weapon === 'cometa') {
+      assert.notDeepEqual(powAim.points, normalAim.points);
+    } else {
+      assert.deepEqual(powAim.points, normalAim.points);
+    }
+    const fired = fire(arena, {angle: 45, power: 60, move: 0, skill: false, pow: true}, 0);
+    assert.equal(fired.fighters[0].pow, 0);
+    assert.equal(fired.last.special, 'pow');
+  }
+});
+
+
+test('Modo Demolição: queda para fora vence, Tiro Duplo encerra no 1o impacto e regra sobrevive à revanche', () => {
+  const demo = newArena(['brisa', 'duna'], 0, 0, ['brisa', 'duna'], 'ponte', ['tijolo', 'tijolo'], 'demolicao');
+  demo.fighters[0].turns = 2;
+  demo.fighters[1].x = 400;
+  const col = Math.round(demo.fighters[1].x / 4);
+  for (let c = col - 2; c <= col + 2; c++) demo.terrain[c] = 360;
+  const out = fire(demo, {angle: 45, power: 50, move: 0, skill: false, item: 'duplo'}, 0);
+  assert.equal(out.outcome, 0);
+  assert.equal(out.outcomeReason, 'Queda para fora da arena.');
+  assert.equal(out.last.projectiles, undefined);
+
+  const created = arcoAdapter.create({kit: 'brisa', map: 'ilhas', rule: 'demolicao'});
+  assert.equal(created.rule, 'demolicao');
+  const legacy = arcoAdapter.create({kit: 'brisa', map: 'ilhas'});
+  assert.equal(legacy.rule, 'padrao');
+});

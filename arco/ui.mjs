@@ -1,6 +1,6 @@
 import {connectCloudTable, clearCloudSession, readCloudSession} from '../blackjack/cloud-client.mjs';
 import {connectionStatusText, playerPresenceLabel} from '../prisma-connection.mjs';
-import {KITS, POWERS, WEAPONS, MAPS, WIDTH, HEIGHT, aim, chooseComputerShot, fire, shotFeedback, moveLimit, newArena,
+import {KITS, POWERS, WEAPONS, WEAPON_POW, MAPS, WIDTH, HEIGHT, aim, chooseComputerShot, fire, shotFeedback, moveLimit, newArena,
   passTurn, turnDuration, turnPresentation, chargeWindow} from './game.mjs';
 import {drawCharacter, loadCharacters} from './characters.mjs';
 import {wireBattleControls} from './controls.mjs';
@@ -36,7 +36,8 @@ let performanceCompact = false, performanceMatch = '';
 let fullscreenUnavailable = false, fullscreenPending = false, fullscreenSession = false;
 let viewportOffset = {x: 0, y: 0}, mapDrag;
 let aimFrame;
-let airborneArena, ambientFrame;
+const aimByWeapon = new Map();
+let airborneArena, ambientFrame, practiceSnapshot = null;
 const actorLayers = Array.from(document.querySelectorAll('.fighter-layer'), node => ({
   node, pen: node.getContext('2d'), step: null,
 }));
@@ -681,6 +682,15 @@ function renderGame(arena, previous) {
       state.players.every(p => p.online && !p.left) && arena.turn === seat));
   $('practice-kit-wrap').hidden = !practice;
   $('reset').hidden = !practice;
+  if ($('repeat-shot')) {
+    $('repeat-shot').hidden = !practice || !practiceSnapshot;
+    $('repeat-shot').disabled = Boolean(animateShot || flight);
+  }
+  if ($('practice-last-ref')) {
+    const showRef = practice && arena.last && arena.last.angle !== undefined;
+    $('practice-last-ref').hidden = !showRef;
+    if (showRef) text('practice-last-ref', `${arena.last.angle}° · ${arena.last.power}% · ${shotFeedback(arena.last)}`);
+  }
   if (animateShot) airborneArena = previous;
   showShotReadout(airborneArena || arena, seat, !airborneArena && shieldFeedbackShot === shotKey);
   text('wind', 'Vento ' + windReading(arena.wind));
@@ -1337,6 +1347,7 @@ function openSetup(create, invite = '') {
     try { localStorage.setItem('prisma_player_name', name); } catch {}
     if (create) saveQuickChoice();
     const map = $('setup-map').value || 'colinas';
+    const rule = ['demolicao', 'ventoForte'].includes($('setup-rule')?.value) ? $('setup-rule').value : 'padrao';
     openTable({create, roomCode, name,
       config: {kit: $('setup-kit').value, power: $('setup-power').value, weapon: $('setup-weapon').value,
         map: create && map === 'random' ? randomKey(MAPS) : map},
@@ -1470,7 +1481,17 @@ $('create-menu').onclick = () => openSetup(true);
 $('join-menu').onclick = () => openSetup(false);
 $('practice').onclick = () => { closeSession(); setRoomHash(); resetPractice(); enterArenaFullscreen(); };
 $('practice-kit').onchange = $('practice-power').onchange = $('practice-map').onchange =
-  $('practice-weapon').onchange = $('reset').onclick = resetPractice;
+  $('practice-weapon').onchange = $('reset').onclick = () => { practiceSnapshot = null; resetPractice(); };
+  if ($('repeat-shot')) {
+    $('repeat-shot').onclick = () => {
+      if (!practice || !practiceSnapshot || flight) return;
+      practice = structuredClone(practiceSnapshot.arena);
+      $('angle').value = String(practiceSnapshot.angle);
+      $('power').value = String(practiceSnapshot.power);
+      $('repeat-shot').blur();
+      render();
+    };
+  }
 $('lobby-kit').onchange = updateLobbyChoice;
 $('lobby-power').onchange = () => { powerDetail('lobby'); updateLobbyChoice(); };
 $('lobby-weapon').onchange = updateLobbyChoice;
@@ -1638,6 +1659,7 @@ $('shot-form').onsubmit = event => {
     return;
   }
   const previous = practice;
+  practiceSnapshot = {arena: structuredClone(practice), angle: shot.angle, power: shot.power};
   practice = fire(practice, shot, practice.wind);
   if (practice.outcome === null) practice.turn = 0;
   renderGame(practice, previous);
@@ -1712,6 +1734,19 @@ function updateMapPreview() {
   if (!$('setup-kit-wrap').hidden) previewMap($('map-preview'), $('setup-map').value);
 }
 $('setup-map').addEventListener('change', updateMapPreview);
+$('setup-rule')?.addEventListener('change', () => {
+  const val = $('setup-rule').value;
+  const isDemo = val === 'demolicao';
+  text('setup-rule-detail', isDemo
+    ? 'Demolição: derrubar o rival para fora da arena vence a rodada (Ilhas do Céu ou Ponte Suspensa).'
+    : val === 'ventoForte'
+      ? 'Vento Forte: rajadas dobradas a cada turno em qualquer mapa.'
+      : 'Duelo padrão: vence quem zerar a vida do rival.');
+  if (isDemo && !['ilhas', 'ponte'].includes($('setup-map').value)) {
+    $('setup-map').value = 'ilhas';
+    updateMapPreview();
+  }
+});
 loadLandscape(map => {
   if (activeScreen === 'setup' && (!map || $('setup-map').value === map || $('setup-map').value === 'random')) updateMapPreview();
   if (!map || (practice || local?.arena || state?.arena)?.map === map) refreshArt();
@@ -1846,7 +1881,12 @@ const specialSlotMap = {
   'reparo-slot': () => `Reparo +15: ${$('item-reparo-note')?.textContent || ''}${$('item-reparo')?.checked ? ' Toque/clique de novo para desmarcar.' : ''}`,
   'salto-vento-slot': () => `Salto de Vento: ${$('item-salto-vento-note')?.textContent || ''}${$('item-salto-vento')?.checked ? ' Toque/clique de novo para desmarcar.' : ''}`,
   'tiro-forte-slot': () => `Tiro Forte: ${$('item-tiro-forte-note')?.textContent || ''}${$('item-tiro-forte')?.checked ? ' Toque/clique de novo para desmarcar.' : ''}`,
-  'pow-slot': () => `${$('pow-label')?.textContent || 'Tiro POW'}. Ao disparar, causa +50% de dano.${$('use-pow')?.checked ? ' Toque/clique de novo para desmarcar.' : ''}`,
+  'pow-slot': () => {
+    const label = $('pow-label')?.textContent || 'Tiro POW';
+    const weapon = currentArena()?.fighters?.[ownSeat()]?.weapon || 'tijolo';
+    const summary = WEAPON_POW[weapon]?.summary || 'Disparo especial com bônus da arma.';
+    return `${label}. ${summary}${$('use-pow')?.checked ? ' Toque/clique de novo para desmarcar.' : ''}`;
+  },
   'manual-slot': () => 'Força manual: ajuste a barra de força antes de disparar. Toque/clique de novo para voltar à carga.',
 };
 let specialHintTimer = null;

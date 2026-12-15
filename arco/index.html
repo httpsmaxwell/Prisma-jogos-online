@@ -103,6 +103,13 @@
         <label class="fld" for="setup-map">Mapa</label>
         <div class="map-choice">
           <select id="setup-map"><option value="random">Aleatório</option></select>
+        <label class="fld" for="setup-rule">Regra</label>
+        <select id="setup-rule" aria-describedby="setup-rule-detail">
+          <option value="padrao" selected>Duelo padrão</option>
+          <option value="demolicao">Demolição</option>
+          <option value="ventoForte">Vento Forte</option>
+        </select>
+        <p id="setup-rule-detail" class="hint">Duelo padrão: vence quem zerar a vida do rival.</p>
           <canvas id="map-preview" width="256" height="144" aria-hidden="true"></canvas>
         </div>
       </fieldset>
@@ -190,6 +197,8 @@
           <label class="fld" for="practice-power">Poder</label><select id="practice-power"></select>
           <label class="fld" for="practice-weapon">Arma</label><select id="practice-weapon"></select>
           <button id="reset" class="sec" type="button" hidden>Reiniciar treino</button>
+          <button id="repeat-shot" class="sec" type="button" hidden>Repetir tiro</button>
+          <span id="practice-last-ref" class="hint" hidden></span>
         </div>
         <div class="arena-specials" role="group" aria-label="Poder, itens e força manual">
           <p id="special-hint" class="arena-special-hint" role="status" aria-live="polite" hidden></p>
@@ -266,6 +275,7 @@
     <li>Cada pessoa começa com 100 de vida e tem a mesma força de disparo. Qualquer personagem pode equipar qualquer poder, com uma ativação por duelo. Vocês podem repetir personagem e poder.</li>
     <li>Você tem 20 segundos para começar a carregar. Se o tempo acabar durante a carga, solte para disparar ou espere chegar a 100%. Cancelar depois do prazo passa a vez.</li>
     <li>No modo manual, dispare antes de zerar. Para ceder a vez, toque em Passar. No Treino, não há relógio.</li>
+    <li>Se o chão sob um personagem for destruído, ele cai até a superfície abaixo; cair no vazio aplica 15 de dano e o recoloca em área segura.</li>
     <li>Ganha quem zerar a vida rival ou tiver mais vida depois de 30 turnos. Vidas iguais empatam.</li>
   </ul>
   <div class="prisma-dialog-actions"><button id="close-help" type="button">Entendi</button></div>
