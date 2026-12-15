@@ -19,6 +19,12 @@ const specials = {
   nevoa: {color: '#b5adff', label: 'Contravento', notes: [520, 340]},
   pow: {color: '#ffe080', label: 'POW', notes: [110, 240]},
   duplo: {color: '#b7ddff', label: 'Tiro Duplo', notes: [350, 350]},
+  triplo: {color: '#9ed3ff', label: 'Rajada Tripla', notes: [260, 350, 440]},
+  leque: {color: '#a6eee1', label: 'Tiro em Leque', notes: [410, 490, 580]},
+  tiroForte: {color: '#ffc173', label: 'Dano +20%'},
+  ...Object.fromEntries([10, 30, 40, 50].map(bonus => ['dano' + bonus, {
+    color: '#ffc173', label: 'Dano +' + bonus + '%',
+  }])),
   reparo: {color: '#a0f4cc', label: 'Reparo', notes: [420, 630]},
 };
 export const specialProfile = id => Object.hasOwn(specials, id) ? specials[id] : null;
@@ -156,11 +162,12 @@ function drawRibbon(ctx, path, start, end, point, unitX, unitY, compact, prism, 
 
 export function drawShotWake(ctx, profile, path, index, point, unitX, unitY, special, {compact = false} = {}) {
   const end = Math.floor(index);
+  const powered = special === 'pow';
   if (profile.shape === 'bolt') {
     drawBoltWake(ctx, profile, path, end, point, unitX, unitY, special, compact);
     return;
   }
-  const start = Math.max(0, end - (compact ? 3 : 6));
+  const start = Math.max(0, end - (compact ? 3 : powered ? 8 : 6));
   if (start === end) return;
   ctx.save();
   ctx.scale(unitX, unitY);
@@ -168,6 +175,21 @@ export function drawShotWake(ctx, profile, path, index, point, unitX, unitY, spe
   ctx.lineJoin = 'round';
   ctx.globalAlpha = .85;
   const {shape} = profile;
+  if (powered) {
+    // Keep a fine warm streak behind the weapon's own trail, including on small screens.
+    ctx.beginPath();
+    ctx.moveTo(path[start][0] / unitX, path[start][1] / unitY);
+    for (let i = start + 1; i <= end; i++) ctx.lineTo(path[i][0] / unitX, path[i][1] / unitY);
+    ctx.lineTo(point[0] / unitX, point[1] / unitY);
+    ctx.strokeStyle = '#684934';
+    ctx.lineWidth = compact ? 4 : 7;
+    ctx.globalAlpha = .54;
+    ctx.stroke();
+    ctx.strokeStyle = '#ffe6a4';
+    ctx.lineWidth = compact ? 1.5 : 2.5;
+    ctx.globalAlpha = .85;
+    ctx.stroke();
+  }
   if (shape === 'prism' || shape === 'kite') {
     drawRibbon(ctx, path, start, end, point, unitX, unitY, compact, shape === 'prism', profile);
   } else {
@@ -176,7 +198,7 @@ export function drawShotWake(ctx, profile, path, index, point, unitX, unitY, spe
     for (let i = start; i < end; i++) {
       const [x, y] = path[i];
       const [nextX, nextY] = path[i + 1];
-      const size = 1.5 + 2.3 * (i - start + 1) / (end - start);
+      const size = 1.5 + (powered ? 3.2 : 2.3) * (i - start + 1) / (end - start);
       drawWakeMark(ctx, shape, x / unitX, y / unitY, size, (nextX - x) / unitX, (nextY - y) / unitY);
     }
     ctx.strokeStyle = '#293044';
@@ -194,29 +216,71 @@ export function drawShotWake(ctx, profile, path, index, point, unitX, unitY, spe
   ctx.restore();
 }
 
-export function drawMuzzle(ctx, {origin, direction, angle, elapsed, profile, special, unitX, unitY}) {
-  if (elapsed < 0 || elapsed >= 210) return;
-  const progress = elapsed / 210;
+export function drawMuzzle(ctx, {origin, direction, angle, elapsed, profile, special, unitX, unitY,
+  compact = false}) {
+  const powered = special === 'pow';
+  const duration = powered ? 270 : 190;
+  if (elapsed < 0 || elapsed >= duration) return;
+  const progress = elapsed / duration;
+  const fade = 1 - progress;
   ctx.save();
   ctx.translate(...origin);
   ctx.scale(unitX, unitY);
   const radians = angle * Math.PI / 180;
   ctx.rotate(Math.atan2(-Math.sin(radians) / unitY, direction * Math.cos(radians) / unitX));
-  ctx.fillStyle = specialProfile(special)?.color ?? profile.light;
-  ctx.globalAlpha = .85 * (1 - progress);
+  const radius = (powered ? 11 : 7) + progress * (powered ? 20 : 11);
   ctx.beginPath();
-  for (let i = -2; i <= 2; i++) {
-    const x = 7 + progress * (20 - Math.abs(i) * 4);
-    const y = i * (3 + progress * 6);
-    const r = 3 - progress * 1.7;
-    ctx.moveTo(x + r, y);
-    ctx.arc(x, y, r, 0, 2 * Math.PI);
+  ctx.ellipse(4, 0, radius * .4, radius, 0, -Math.PI * .78, Math.PI * .78);
+  ctx.lineWidth = powered ? 3 : 1.75;
+  ctx.strokeStyle = powered ? '#ffe6a4' : profile.color;
+  ctx.globalAlpha = fade * .75;
+  ctx.stroke();
+
+  if (special === 'leque') {
+    ctx.beginPath();
+    for (const side of [-1, 1]) {
+      ctx.moveTo(2, 0);
+      ctx.lineTo(15 + progress * 12, side * (7 + progress * 12));
+    }
+    ctx.strokeStyle = '#a6eee1';
+    ctx.stroke();
+  } else if (special === 'triplo' || special === 'duplo') {
+    ctx.beginPath();
+    ctx.ellipse(8, 0, radius * .46, radius * .7, 0, -Math.PI * .65, Math.PI * .65);
+    ctx.strokeStyle = specialProfile(special).color;
+    ctx.stroke();
   }
+
+  const tip = (powered ? 30 : 18) * fade;
+  ctx.fillStyle = profile.light;
+  ctx.globalAlpha = fade * .86;
+  ctx.beginPath();
+  ctx.moveTo(-3, 0);
+  ctx.lineTo(4, -radius * .28 * fade);
+  ctx.lineTo(tip, 0);
+  ctx.lineTo(4, radius * .28 * fade);
+  ctx.closePath();
   ctx.fill();
+
+  if (compact) {
+    ctx.restore();
+    return;
+  }
+  const count = powered ? 3 : 2;
+  ctx.beginPath();
+  for (let i = -count; i <= count; i++) {
+    const x = 8 + progress * (powered ? 28 : 18) - Math.abs(i) * 2.5;
+    const y = i * (3 + progress * 6);
+    const size = 1.5 + fade;
+    drawWakeMark(ctx, profile.shape, x, y, size, 1, 0);
+  }
+  ctx.strokeStyle = profile.light;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
   ctx.restore();
 }
 
-export function drawProjectile(ctx, profile, point, tail, unitX, unitY, special, elapsed) {
+export function drawProjectile(ctx, profile, point, tail, unitX, unitY, special, elapsed, {compact = false} = {}) {
   const [x, y] = point;
   const [tx, ty] = tail;
   ctx.save();
@@ -226,6 +290,21 @@ export function drawProjectile(ctx, profile, point, tail, unitX, unitY, special,
   ctx.rotate(angle);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
+  if (special === 'pow') {
+    // Draw separated shoulders so the tinted shell never covers the sprite.
+    ctx.beginPath();
+    ctx.ellipse(-2, 0, 23, 18, 0, .7, 2.55);
+    ctx.moveTo(-2 + 23 * Math.cos(3.73), 18 * Math.sin(3.73));
+    ctx.ellipse(-2, 0, 23, 18, 0, 3.73, 5.58);
+    ctx.strokeStyle = profile.color;
+    ctx.globalAlpha = .84;
+    ctx.lineWidth = compact ? 3 : 5;
+    ctx.stroke();
+    ctx.strokeStyle = profile.light;
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
   if (profile.shape === 'bolt') {
     ctx.globalAlpha = .76;
     ctx.strokeStyle = profile.light;
@@ -237,7 +316,7 @@ export function drawProjectile(ctx, profile, point, tail, unitX, unitY, special,
   }
   const sprite = projectileArt.get(profile.id);
   if (sprite) {
-    const size = special === 'pow' ? 48 : 42;
+    const size = special === 'pow' && !compact ? 48 : 42;
     if (profile.id === 'tijolo') ctx.rotate((elapsed || 0) * .008);
     ctx.drawImage(sprite, -size / 2, -size / 2, size, size);
     ctx.restore();

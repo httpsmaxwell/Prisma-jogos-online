@@ -695,6 +695,35 @@ main.playing {
   flex-wrap: wrap;
   gap: .32rem;
 }
+#shot-modifiers {
+  --tile: 44px;
+  position: absolute;
+  right: max(.5rem, env(safe-area-inset-right));
+  bottom: calc(100% + .4rem);
+  display: grid;
+  grid-template-columns: var(--tile);
+  gap: 4px;
+  z-index: 2;
+}
+#shot-modifiers .arena-slot {
+  width: var(--tile);
+  min-width: var(--tile);
+  min-height: var(--tile);
+  padding: 0;
+  font-size: .79rem;
+}
+#shot-modifiers .arena-slot:nth-child(-n+3) { border-bottom-color: #84c9f4 }
+#shot-modifiers .arena-slot:nth-child(n+4) { border-bottom-color: #f2bf6d }
+#shot-form:has(#shot-modifiers :hover) .arena-special-hint,
+#shot-form:has(#shot-modifiers :focus-within) .arena-special-hint {
+  z-index: 8;
+}
+@media (max-height: 700px) {
+  #shot-modifiers { grid-template-columns: repeat(2, var(--tile)) }
+}
+@media (max-height: 430px) {
+  #shot-modifiers { grid-template-columns: repeat(4, var(--tile)) }
+}
 .arena-special-hint {
   position: absolute;
   left: 0;

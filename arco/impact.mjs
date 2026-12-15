@@ -18,7 +18,7 @@ const contactFlashes = {
 function drawContactFlash(ctx, elapsed, profile, compact) {
   if (elapsed >= 85) return;
   const progress = elapsed / 85;
-  const [width, height] = contactFlashes[profile.shape];
+  const [width, height] = contactFlashes[profile.shape] ?? contactFlashes.block;
   const radiusX = width * (1 + progress * .55) * (compact ? .82 : 1);
   const radiusY = height * (1 + progress * .35);
   ctx.fillStyle = profile.light;
@@ -27,6 +27,51 @@ function drawContactFlash(ctx, elapsed, profile, compact) {
   ctx.ellipse(0, -2, radiusX, radiusY, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.globalAlpha = 1;
+}
+
+function drawPowImpact(ctx, elapsed, profile, compact) {
+  const travel = progressAt(elapsed, 380);
+  const spread = 1 - (1 - travel) ** 2;
+  const radius = lerp(13, compact ? 42 : 53, spread);
+  ctx.save();
+  ctx.globalAlpha = .92 * (1 - travel);
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.ellipse(0, -2, radius, radius * .37, 0, 0, Math.PI * 2);
+  ctx.strokeStyle = '#48334e';
+  ctx.lineWidth = 5;
+  ctx.stroke();
+  ctx.strokeStyle = '#ffe29c';
+  ctx.lineWidth = 2.4;
+  ctx.stroke();
+
+  // The same small set of sparks follows a fixed arc on every device.
+  const count = compact ? 3 : 6;
+  ctx.beginPath();
+  for (let i = 0; i < count; i++) {
+    const angle = Math.PI + (i + .5) * Math.PI / count;
+    const distance = radius * (.69 + .14 * (i % 2));
+    const x = Math.cos(angle) * distance;
+    const y = Math.sin(angle) * distance - 4;
+    const size = lerp(4, 1.5, travel);
+    ctx.moveTo(x - size, y);
+    ctx.lineTo(x, y - size * 2);
+    ctx.lineTo(x + size, y);
+    ctx.lineTo(x, y + size);
+    ctx.closePath();
+  }
+  ctx.fillStyle = profile.light;
+  ctx.fill();
+
+  const flash = progressAt(elapsed, 105);
+  if (flash < 1) {
+    ctx.globalAlpha = .62 * (1 - flash) ** 2;
+    ctx.beginPath();
+    ctx.ellipse(0, -3, 15 + flash * 12, 7 + flash * 4, 0, 0, Math.PI * 2);
+    ctx.fillStyle = '#fff4cb';
+    ctx.fill();
+  }
+  ctx.restore();
 }
 
 function drawBrickImpact(ctx, elapsed, profile, ground, compact) {
@@ -422,13 +467,29 @@ export function drawPowerEffect(ctx, {special, x, y, elapsed, unitX = 1, unitY =
 }
 
 export function drawImpact(ctx, {point, elapsed, unitX = 1, unitY = 1, profile, special, damage = 0,
-  ground = profile.color, compact = false}) {
+  ground = profile.color, compact = false, reducedMotion = false}) {
   if (!point || elapsed < 0 || elapsed >= 380) return;
+  if (reducedMotion) return;
   const size = 1 + Math.min(.75, damage / 58) + (special === 'pow' ? .22 : 0);
   ctx.save();
   ctx.translate(...point);
   ctx.scale(unitX * size, unitY * size);
 
+  if (special === 'pow') drawPowImpact(ctx, elapsed, profile, compact);
+  else if (special === 'tiroForte' || special?.startsWith('dano')) {
+    const strength = (special === 'tiroForte' ? 20 : Number(special.slice(4))) / 50;
+    const progress = elapsed / 280;
+    if (progress < 1) {
+      ctx.save();
+      ctx.globalAlpha = (1 - progress) * (.48 + strength * .45);
+      ctx.strokeStyle = '#ffc173';
+      ctx.lineWidth = 2 + strength * 2;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 8 + progress * (22 + strength * 12), 6 + progress * 19, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
   if (profile.shape !== 'bolt') drawContactFlash(ctx, elapsed, profile, compact);
   if (profile.shape === 'block') drawBrickImpact(ctx, elapsed, profile, ground, compact);
   else if (profile.shape === 'cup') drawCupImpact(ctx, elapsed, profile);
@@ -439,7 +500,7 @@ export function drawImpact(ctx, {point, elapsed, unitX = 1, unitY = 1, profile, 
   else if (profile.shape === 'cross') drawMedicalImpact(ctx, elapsed, profile, compact);
   else if (profile.shape === 'kite') drawPaperImpact(ctx, elapsed, profile, compact);
   ctx.restore();
-  if (special === 'duna' || special === 'pow' || special === 'lumo') {
+  if (special === 'duna' || special === 'lumo') {
     drawPowerEffect(ctx, {special, x: point[0], y: point[1], elapsed, unitX, unitY, phase: 'impact'});
   }
 }
@@ -480,9 +541,9 @@ export function hitLabel(amount) {
   return amount >= 30 ? 'Crítico!' : amount >= 24 ? 'Dano alto!' : '';
 }
 
-export function drawDamage(ctx, {x, y, amount, elapsed, unitX = 1, unitY = 1, special = null}) {
+export function drawDamage(ctx, {x, y, amount, elapsed, unitX = 1, unitY = 1, special = null, reducedMotion = false}) {
   if (!(amount > 0) || elapsed < 0 || elapsed >= impactDuration) return;
-  const rise = progressAt(elapsed, impactDuration);
+  const rise = reducedMotion ? 0 : 1 - (1 - progressAt(elapsed, impactDuration)) ** 2;
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(unitX, unitY);
@@ -491,13 +552,22 @@ export function drawDamage(ctx, {x, y, amount, elapsed, unitX = 1, unitY = 1, sp
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
-  ctx.lineWidth = 4;
-  ctx.strokeStyle = '#42271e';
+  ctx.lineWidth = 4.5;
+  ctx.strokeStyle = '#281c24';
   ctx.fillStyle = amount >= 30 ? '#ffaf72' : hitLabel(amount) ? '#ffdc54' : '#fff0b3';
-  const label = '−' + amount + (special === 'tiroForte' ? ' (+20%)' : '');
+  const label = '−' + amount;
   const labelY = -rise * 15;
   ctx.strokeText(label, 0, labelY);
   ctx.fillText(label, 0, labelY);
+  const modifier = special === 'pow' ? 'POW' : special === 'tiroForte' ? '+20%'
+    : special?.startsWith('dano') ? '+' + special.slice(4) + '%' : hitLabel(amount);
+  if (modifier) {
+    ctx.font = '800 11px system-ui, sans-serif';
+    ctx.lineWidth = 3;
+    ctx.fillStyle = '#fff2bc';
+    ctx.strokeText(modifier, 0, labelY + 15);
+    ctx.fillText(modifier, 0, labelY + 15);
+  }
   ctx.restore();
 }
 

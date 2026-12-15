@@ -257,6 +257,23 @@ export function aim(arena, {angle, power, move = 0, skill = false, pow = false})
   return {x, y, points, impact, wind: effectiveWind};
 }
 
+export const SHOT_MODIFIERS = [
+  {id: 'triplo', icon: '+2', name: 'Rajada Tripla', turn: 5, detail: 'Três tiros em sequência, com 45% do dano base por tiro.'},
+  {id: 'leque', icon: '↗', name: 'Tiro em Leque', turn: 4, detail: 'Três projéteis juntos em ângulos diferentes, com 45% do dano base por projétil.'},
+  {id: 'duplo', icon: '+1', name: 'Tiro Duplo', turn: 3, detail: 'Dois tiros em sequência, com 65% do dano base por tiro.'},
+  ...[50, 40, 30, 20, 10].map(bonus => ({
+    id: bonus === 20 ? 'tiroForte' : 'dano' + bonus, icon: '+' + bonus + '%',
+    name: 'Dano +' + bonus + '%', bonus, turn: bonus >= 30 ? 3 + (bonus - 30) / 10 : 1,
+    detail: 'Aumenta o dano do próximo tiro sem mudar a trajetória.',
+  })),
+];
+
+const damageBonus = item => SHOT_MODIFIERS.find(entry => entry.id === item)?.bonus || 0;
+export function modifierUsed(fighter, modifier) {
+  return Boolean(fighter.items?.[modifier.id] || modifier.bonus &&
+    SHOT_MODIFIERS.some(entry => entry.bonus && fighter.items?.[entry.id]));
+}
+
 export function fire(arena, shot, nextWind = wind()) {
   const {angle, power, move, skill, item = null, pow = false} = shot;
   const shooter = arena.fighters[arena.turn];
@@ -266,9 +283,10 @@ export function fire(arena, shot, nextWind = wind()) {
     || !Number.isInteger(move) || Math.abs(move) > moveLimit(powerOf(shooter), skill, shooter.kit)
     || typeof skill !== 'boolean' || skill && shooter.used) throw Error('Confira os ajustes do disparo.');
   if ((skill ? 1 : 0) + (item ? 1 : 0) + (pow ? 1 : 0) > 1) throw Error('Apenas um especial por turno.');
-  const minItemTurn = {duplo: 3, reparo: 5, saltoVento: 1, tiroForte: 1};
-  if (item !== null && (!Object.hasOwn(minItemTurn, item) || shooter.items?.[item]
-    || (shooter.turns || 0) + 1 < minItemTurn[item])) throw Error('Este item ainda não está disponível.');
+  const modifier = SHOT_MODIFIERS.find(entry => entry.id === item);
+  const minItemTurn = modifier?.turn ?? (item === 'reparo' ? 5 : item === 'saltoVento' ? 1 : Infinity);
+  if (item !== null && ((modifier ? modifierUsed(shooter, modifier) : shooter.items?.[item])
+    || (shooter.turns || 0) + 1 < minItemTurn)) throw Error('Este item ainda não está disponível.');
   if (pow && (shooter.pow || 0) < 60) throw Error('POW ainda não está pronto.');
 
   const next = structuredClone(arena);
@@ -308,29 +326,35 @@ export function fire(arena, shot, nextWind = wind()) {
     if (powerOf(actor) === 'casca') actor.shield = 15;
   }
 
-  const first = applyProjectile(next, shot, trajectory);
-  const firstEndsDemolition = next.rule === 'demolicao'
-    && (first.falls?.some(f => f.voidFall) || !next.fighters[0].hp || !next.fighters[1].hp);
-  if (item === 'duplo' && !firstEndsDemolition) {
-    // Store only the changed ground columns for replay between the two impacts.
-    first.after = {
+  const fan = item === 'leque' ? [-7, 7].map(delta => aim(arena, {...shot, angle: clamp(angle + delta, 8, 85)})) : [];
+  const count = item === 'duplo' ? 2 : item === 'triplo' || item === 'leque' ? 3 : 1;
+  const shots = [];
+  let beforeTerrain = arena.terrain;
+  for (let index = 0; index < count; index++) {
+    const path = index === 0 ? trajectory : fan[index - 1]
+      ? {...fan[index - 1], x: actor.x} : aim(next, {...shot, move: 0});
+    const projectile = applyProjectile(next, shot, path);
+    shots.push(projectile);
+    if (index === count - 1 || item !== 'leque' && next.rule === 'demolicao' &&
+        (projectile.falls?.some(f => f.voidFall) || !next.fighters[0].hp || !next.fighters[1].hp)) break;
+    projectile.after = {
       fighters: next.fighters.map(({x, hp, pow, shield}) => ({x, hp, pow, shield})),
-      terrainPatch: next.terrain.flatMap((height, index) => height === arena.terrain[index] ? [] : [[index, height]]),
+      terrainPatch: next.terrain.flatMap((height, column) => height === beforeTerrain[column] ? [] : [[column, height]]),
       chest: next.chest ?? null,
     };
-    // The first crater may change both the launch height and the next collision.
-    const second = applyProjectile(next, shot, aim(next, {...shot, move: 0}));
-    const damage = first.damage + second.damage;
-    const summary = {...second, damage, feedback: damage > 0 ? 'damage' : second.feedback};
-    if (first.absorbedDamage !== undefined || second.absorbedDamage !== undefined) {
-      summary.absorbedDamage = (first.absorbedDamage ?? 0) + (second.absorbedDamage ?? 0);
-    }
-    next.last = {...summary, projectiles: [first, second]};
-    next.lastBySeat = {...(arena.lastBySeat ?? {}), [arena.turn]: summary};
-  } else {
-    next.last = first;
-    next.lastBySeat = {...(arena.lastBySeat ?? {}), [arena.turn]: first};
+    beforeTerrain = next.terrain;
   }
+  const last = shots.at(-1);
+  const {after, ...summary} = last;
+  summary.damage = shots.reduce((total, entry) => total + entry.damage, 0);
+  if (summary.damage) summary.feedback = 'damage';
+  const falls = shots.flatMap(entry => entry.falls ?? []);
+  if (falls.length) summary.falls = falls;
+  if (shots.some(entry => entry.absorbedDamage !== undefined)) {
+    summary.absorbedDamage = shots.reduce((total, entry) => total + (entry.absorbedDamage ?? 0), 0);
+  }
+  next.last = shots.length > 1 ? {...summary, projectiles: shots} : summary;
+  next.lastBySeat = {...(arena.lastBySeat ?? {}), [arena.turn]: summary};
   return finishTurn(next, nextWind);
 }
 
@@ -401,8 +425,8 @@ function applyProjectile(next, shot, {x, points, impact, wind: effectiveWind}) {
     const pulse = skill && powerOf(actor) === 'lumo';
     const damageScale = weapon.damageScale
       * (actor.kit === 'duna' ? 0.92 : 1)
-      * (item === 'duplo' ? .65 : 1)
-      * (item === 'tiroForte' ? 1.2 : 1)
+      * (item === 'duplo' ? .65 : item === 'triplo' || item === 'leque' ? .45 : 1)
+      * (1 + damageBonus(item) / 100)
       * (powSpec ? powSpec.damageScale : 1)
       * (pulse ? .78 : 1);
     const craterScale = weapon.craterScale
@@ -420,7 +444,7 @@ function applyProjectile(next, shot, {x, points, impact, wind: effectiveWind}) {
       rawDamage -= absorbedDamage;
     }
     const previousHp = rival.hp;
-    damage = item === 'duplo' ? Math.min(previousHp, rawDamage) : rawDamage;
+    damage = ['duplo', 'triplo', 'leque'].includes(item) ? Math.min(previousHp, rawDamage) : rawDamage;
     rival.hp = Math.max(0, rival.hp - damage);
     if (damage + absorbedDamage > 0) actor.stats.hits = (actor.stats.hits || 0) + 1;
     actor.stats.damageDealt = (actor.stats.damageDealt || 0) + previousHp - rival.hp;
@@ -452,7 +476,9 @@ function applyProjectile(next, shot, {x, points, impact, wind: effectiveWind}) {
       else if (next.chest.reward === 'pow') actor.pow = Math.min(60, (actor.pow || 0) + 30);
       else if (next.chest.reward === 'kit' && actor.items) actor.items.reparo = false;
       else if (next.chest.reward === 'salto' && actor.items) actor.items.saltoVento = false;
-      else if (next.chest.reward === 'forte' && actor.items) actor.items.tiroForte = false;
+      else if (next.chest.reward === 'forte' && actor.items) {
+        for (const modifier of SHOT_MODIFIERS) if (modifier.bonus) actor.items[modifier.id] = false;
+      }
       next.chest = null;
     }
   }
@@ -476,7 +502,7 @@ export function passTurn(arena, reason = 'pass', nextWind = wind()) {
   const actor = next.fighters[next.turn];
   actor.turns = (actor.turns || 0) + 1;
   if (next.rule === 'delay') {
-    actor.delay = (actor.delay || 0) + 100 + Math.abs(move) + (item ? 45 : 0) + (skill ? 40 : 0) + (pow ? 60 : 0);
+    actor.delay = (actor.delay || 0) + 100;
   }
   next.last = {seat: arena.turn, reason, turnWind: arena.wind};
   return finishTurn(next, nextWind);

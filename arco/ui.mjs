@@ -1,11 +1,11 @@
 import {connectCloudTable, clearCloudSession, readCloudSession} from '../blackjack/cloud-client.mjs';
 import {connectionStatusText, playerPresenceLabel} from '../prisma-connection.mjs';
 import {KITS, POWERS, WEAPONS, WEAPON_POW, MAPS, WIDTH, HEIGHT, aim, chooseComputerShot, fire, shotFeedback, moveLimit, newArena,
-  passTurn, turnDuration, turnPresentation, chargeWindow} from './game.mjs';
+  passTurn, turnDuration, turnPresentation, chargeWindow, SHOT_MODIFIERS, modifierUsed} from './game.mjs';
 import {drawCharacter, loadCharacters} from './characters.mjs';
 import {wireBattleControls} from './controls.mjs';
 import {landscapeFrame, drawFighterBadge, groundColor, loadLandscape, previewMap, drawShadow, drawMiniMap} from './scene.mjs';
-import {arenaScale, arenaScaleX, arenaViewport} from './camera.mjs';
+import {arenaScale, arenaScaleX, arenaViewport, followProjectile} from './camera.mjs';
 import {impactDuration, impactFrame, drawImpact, drawDamage, drawFinalBurst, drawHitResponse, drawPowerEffect, drawFighterPower, hitLabel} from './impact.mjs';
 import {drawMuzzle, drawProjectile, drawShotWake, flightDuration, loadWeaponArt, specialProfile, weaponArtUrl, weaponProfile} from './arsenal.mjs';
 import {wireArcoAudio} from './audio.mjs';
@@ -19,6 +19,8 @@ const canvas = $('arena'), ctx = canvas.getContext('2d');
 const airCanvas = $('arena-air'), airCtx = airCanvas.getContext('2d');
 const air = {time: 0, drift: 0, last: 0, nextSound: 0};
 const previewCanvas = $('shot-preview'), previewCtx = previewCanvas.getContext('2d');
+const powBurst = new Image();
+powBurst.src = new URL('./art/pow-burst.png', import.meta.url).href;
 const touchScreen = matchMedia('(pointer: coarse)');
 const playWeaponSound = wireArcoAudio($('sound-btn'));
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -35,6 +37,7 @@ let activeScreen = 'menu', flight = 0, lastShot = '', resultId = '', mapBannerTi
 let performanceCompact = false, performanceMatch = '';
 let fullscreenUnavailable = false, fullscreenPending = false, fullscreenSession = false;
 let viewportOffset = {x: 0, y: 0}, mapDrag;
+let cameraDragVersion = 0;
 let aimFrame;
 const aimByWeapon = new Map();
 let airborneArena, ambientFrame, practiceSnapshot = null;
@@ -395,11 +398,10 @@ function renderLobby() {
 }
 
 function shotOptions() {
-  const item = $('item-duplo')?.checked ? 'duplo'
-    : $('item-reparo')?.checked ? 'reparo'
+  const item = SHOT_MODIFIERS.find(modifier => modifierControls.get(modifier.id).checked)?.id
+    ?? ($('item-reparo')?.checked ? 'reparo'
     : $('item-salto-vento')?.checked ? 'saltoVento'
-    : $('item-tiro-forte')?.checked ? 'tiroForte'
-    : null;
+    : null);
   const pow = Boolean($('use-pow')?.checked);
   return {angle: Number($('angle').value), power: Number($('power').value),
     move: movement, skill: $('skill').checked && !$('skill').disabled, item, pow};
@@ -448,7 +450,7 @@ function paintActor(layer, now) {
   pen.restore();
 }
 
-function drawArena(arena, projectile = null, guide = null, ghost = null, impact = null) {
+function drawArena(arena, projectile = null, guide = null, ghost = null, impact = null, tracking = null) {
   const box = canvas.getBoundingClientRect();
   if (!box.width || !box.height) return;
   const pixelRatio = Math.min(window.devicePixelRatio || 1, touchScreen.matches ? 1.5 : 2);
@@ -458,30 +460,33 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
     canvas.width = width;
     canvas.height = height;
   }
-  const view = visibleArena(box);
-  const scaleX = arenaScaleX(arena.map);
+  const view = visibleArena(box, tracking);
+  const zoom = tracking?.zoom ?? 1;
+  const scaleX = arenaScaleX(arena.map) * zoom;
+  const scaleY = arenaScale * zoom;
   const theme = document.documentElement.dataset.theme;
   const dark = theme === 'dark' || !theme && matchMedia('(prefers-color-scheme: dark)').matches;
   const landscape = landscapeFrame({width, height, terrain: arena.terrain, map: arena.map, dark});
   ctx.setTransform(width / WIDTH, 0, 0, height / HEIGHT, 0, 0);
   ctx.fillStyle = '#263a30';
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
-  ctx.scale(scaleX, arenaScale);
+  ctx.scale(scaleX, scaleY);
   ctx.translate(-view.x, -view.y);
   if (impact && !reduced.matches && (arena.last.damage >= 24 || arena.last.special === 'pow')) {
     const shake = Math.max(0, 1 - impact.elapsed / 140) * 2;
     ctx.translate(Math.sin(impact.elapsed / 12) * shake, Math.cos(impact.elapsed / 14) * shake * .45);
   }
   ctx.drawImage(landscape, 0, 0, WIDTH, HEIGHT);
-  const lowerEdge = view.y + HEIGHT / arenaScale;
+  const lowerEdge = view.y + HEIGHT / scaleY;
   if (lowerEdge > HEIGHT) {
     ctx.drawImage(landscape, 0, landscape.height - 1, landscape.width, 1,
       0, HEIGHT, WIDTH, lowerEdge - HEIGHT + 1);
   }
   // A camada de ambiente acompanha o mapa por CSS, sem recalcular as partículas.
-  if (air.scale !== scaleX || air.x !== view.x || air.y !== view.y) {
-    airCanvas.style.transform = `scale(${scaleX},${arenaScale}) translate(${-view.x / WIDTH * 100}%,${-view.y / HEIGHT * 100}%)`;
+  if (air.scale !== scaleX || air.scaleY !== scaleY || air.x !== view.x || air.y !== view.y) {
+    airCanvas.style.transform = `scale(${scaleX},${scaleY}) translate(${-view.x / WIDTH * 100}%,${-view.y / HEIGHT * 100}%)`;
     air.scale = scaleX;
+    air.scaleY = scaleY;
     air.x = view.x;
     air.y = view.y;
   }
@@ -493,7 +498,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   const spriteX = characterScale * WIDTH / box.width;
   const spriteY = characterScale * HEIGHT / box.height;
   const unitX = WIDTH / (box.width * scaleX);
-  const unitY = HEIGHT / (box.height * arenaScale);
+  const unitY = HEIGHT / (box.height * scaleY);
   const powerView = {unitX, unitY, compact: touchScreen.matches || box.height < 460 || performanceCompact, reducedMotion: reduced.matches};
   if (arena.chest) {
     const {x: cx, y: cy, label} = arena.chest;
@@ -551,11 +556,27 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   });
   for (const {x} of positions) drawShadow(ctx, arena.terrain, x, spriteX, spriteY);
   if (impact) {
+    const point = arena.last.impact;
+    if (arena.last.special === 'pow' && point && powBurst.naturalWidth &&
+        !reduced.matches && !performanceCompact && impact.elapsed < 220) {
+      const progress = impact.elapsed / 220;
+      const size = (powerView.compact ? 104 : 148) * (.75 + .45 * progress);
+      ctx.save();
+      ctx.globalAlpha = .8 * (1 - progress);
+      ctx.drawImage(powBurst, point[0] - size * unitX / 2, point[1] - size * unitY / 3,
+        size * unitX, size * unitY * 2 / 3);
+      ctx.restore();
+    }
     const compact = powerView.compact || impact.compact;
     if (impact.hit) drawDebris(ctx, {...impact.hit, elapsed: impact.elapsed, unitX, unitY, compact});
     drawImpact(ctx, {point: arena.last.impact, elapsed: impact.elapsed, unitX, unitY,
-      profile: impact.profile, special: arena.last.special, damage: arena.last.damage,
+      profile: impact.profile, special: arena.last.special, damage: arena.last.damage, reducedMotion: reduced.matches,
       ground: groundColor(arena.map), compact});
+    for (const shot of impact.extraShots ?? []) {
+      drawImpact(ctx, {point: shot.impact, elapsed: impact.elapsed, unitX, unitY,
+        profile: impact.profile, special: shot.special, damage: shot.damage,
+        ground: groundColor(arena.map), compact: true});
+    }
   }
   const [left, right] = positions;
   const labelsClose = Math.abs(left.x - right.x) < 110 * unitX && Math.abs(left.y - right.y) < 26 * unitY;
@@ -612,11 +633,17 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
     const actor = positions[arena.turn];
     if (projectile.elapsed >= 0) {
       drawMuzzle(ctx, {origin: projectile.path[0], direction: arena.turn ? -1 : 1, angle: projectile.angle,
-        elapsed: projectile.elapsed, profile: projectile.profile, special: projectile.special, unitX, unitY});
+        elapsed: projectile.elapsed, profile: projectile.profile, special: projectile.special, unitX, unitY,
+        compact: powerView.compact || projectile.compact});
       drawShotWake(ctx, projectile.profile, projectile.path, projectile.index, projectile.point, unitX, unitY, projectile.special,
         {compact: powerView.compact || projectile.compact});
       drawProjectile(ctx, projectile.profile, projectile.point, projectile.tail, unitX, unitY,
-        projectile.special, projectile.elapsed);
+        projectile.special, projectile.elapsed, {compact: powerView.compact || projectile.compact});
+      for (const ray of projectile.rays ?? []) {
+        drawShotWake(ctx, projectile.profile, ray.path, ray.index, ray.point, unitX, unitY, 'leque', {compact: true});
+        drawProjectile(ctx, projectile.profile, ray.point, ray.tail, unitX, unitY,
+          'leque', projectile.elapsed, {compact: true});
+      }
     }
     if (projectile.elapsed >= 0 && projectile.special !== 'casca' && projectile.special !== 'salto') {
       drawPowerEffect(ctx, {special: projectile.special, x: actor.x,
@@ -644,11 +671,13 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
     const badgeTop = victim.y - 81 * spriteY - lift;
     const aboveBadge = badgeTop - 14 * unitY;
     if (aboveBadge >= safeTop) {
-      drawDamage(ctx, {x, y: aboveBadge, amount: arena.last.damage, elapsed: impact.elapsed, unitX, unitY, special: arena.last.special});
+      drawDamage(ctx, {x, y: aboveBadge, amount: arena.last.damage, elapsed: impact.elapsed, unitX, unitY,
+        special: arena.last.special, reducedMotion: reduced.matches});
     } else {
       const side = victim.x < view.x + box.width * unitX / 2 ? 1 : -1;
       const labelX = Math.max(view.x + 25 * unitX, Math.min(view.x + (box.width - 25) * unitX, x + side * 45 * unitX));
-      drawDamage(ctx, {x: labelX, y: badgeTop + 34 * unitY, amount: arena.last.damage, elapsed: impact.elapsed, unitX, unitY, special: arena.last.special});
+      drawDamage(ctx, {x: labelX, y: badgeTop + 34 * unitY, amount: arena.last.damage, elapsed: impact.elapsed,
+        unitX, unitY, special: arena.last.special, reducedMotion: reduced.matches});
     }
   }
   return {width, height, view, scaleX, unitX, unitY};
@@ -723,13 +752,13 @@ function renderGame(arena, previous) {
   if (own.used) $('skill').checked = false;
   setSlotState('skill-slot', {checked: $('skill').checked, used: own.used, locked: false});
   const turns = (own.turns || 0) + 1;
-  const duploEl = $('item-duplo'), reparoEl = $('item-reparo'), saltoVentoEl = $('item-salto-vento'), tiroForteEl = $('item-tiro-forte'), powEl = $('use-pow');
-  if (duploEl) {
-    const used = Boolean(own.items?.duplo), locked = !used && turns < 3;
-    duploEl.disabled = !canFire || locked || used;
-    if (duploEl.disabled) duploEl.checked = false;
-    setSlotState('duplo-slot', {checked: duploEl.checked, used, locked, lockedBadge: 'T3'});
-    text('item-duplo-note', used ? 'Já usado.' : 'A partir do turno 3. Dois tiros em sequência, com dano menor por impacto.');
+  const reparoEl = $('item-reparo'), saltoVentoEl = $('item-salto-vento'), powEl = $('use-pow');
+  for (const modifier of SHOT_MODIFIERS) {
+    const input = modifierControls.get(modifier.id);
+    const used = modifierUsed(own, modifier), locked = !used && turns < modifier.turn;
+    input.disabled = !canFire || used || locked;
+    if (input.disabled || aimSeat !== seat || shotKey !== lastShot) input.checked = false;
+    setSlotState('modifier-' + modifier.id, {checked: input.checked, used, locked, lockedBadge: 'T' + modifier.turn});
   }
   if (reparoEl) {
     const used = Boolean(own.items?.reparo), locked = !used && turns < 5;
@@ -744,13 +773,6 @@ function renderGame(arena, previous) {
     if (saltoVentoEl.disabled) saltoVentoEl.checked = false;
     setSlotState('salto-vento-slot', {checked: saltoVentoEl.checked, used, locked: false});
     text('item-salto-vento-note', used ? 'Já usado.' : 'Lança um marcador para se reposicionar sem causar dano.');
-  }
-  if (tiroForteEl) {
-    const used = Boolean(own.items?.tiroForte);
-    tiroForteEl.disabled = !canFire || used;
-    if (tiroForteEl.disabled) tiroForteEl.checked = false;
-    setSlotState('tiro-forte-slot', {checked: tiroForteEl.checked, used, locked: false});
-    text('item-tiro-forte-note', used ? 'Já usado.' : '+20% de dano no próximo disparo confirmado, sem mudar a trajetória.');
   }
   if (powEl) {
     const displayArena = airborneArena || arena;
@@ -779,7 +801,7 @@ function renderGame(arena, previous) {
   if (aimSeat !== seat || shotKey !== lastShot) {
     movement = 0;
     $('skill').checked = false;
-    for (const control of [duploEl, reparoEl, powEl]) if (control) control.checked = false;
+    for (const control of [reparoEl, saltoVentoEl, powEl]) control.checked = false;
     aimSeat = seat;
     const aim = rememberedAim[seat] || defaults;
     $('angle').value = aim.angle;
@@ -811,12 +833,14 @@ function renderGame(arena, previous) {
     cancelAnimationFrame(flight);
     const profile = weaponProfile(arena.last?.special === 'saltoVento' ? 'cometa' : weaponId);
     const start = performance.now();
+    const dragVersion = cameraDragVersion;
     let lastFrame = 0, slowFrames = 0, compact = false;
     const seat = arena.last.seat;
     const toX = arena.fighters[seat].x;
     const fromX = seat === visibleAim?.seat ? visibleAim.x : previous.fighters[seat].x;
     const moveDuration = fromX === toX ? 0 : 145;
-    const shots = arena.last.projectiles || [arena.last];
+    const fanShots = arena.last.special === 'leque' ? arena.last.projectiles : null;
+    const shots = fanShots ? [arena.last] : arena.last.projectiles || [arena.last];
     let snapshot = previous;
     const clips = shots.map((shot, index) => {
       const final = index === shots.length - 1;
@@ -831,8 +855,8 @@ function renderGame(arena, previous) {
       const landed = {...after, last: shot};
       const healed = Math.max(0, landed.fighters[seat].hp - before.fighters[seat].hp);
       const blocked = shots.length === 1 ? shieldBlocked : shot.absorbedDamage > 0;
-      const travel = flightDuration(shot.points) * (shots.length > 1 ? .5 : 1);
-      const hasImpact = Boolean(shot.impact || healed || blocked);
+      const travel = flightDuration(shot.points) * (shots.length === 3 ? .34 : shots.length === 2 ? .5 : 1);
+      const hasImpact = Boolean(shot.impact || fanShots?.some(ray => ray.impact) || healed || blocked);
       const finalImpact = shots.length > 1 || practice ? impactDuration : 1050;
       const linger = final ? (hasImpact ? finalImpact : 0) : hasImpact ? 385 : 160;
       snapshot = landed;
@@ -863,6 +887,13 @@ function renderGame(arena, previous) {
       const clip = clips[clipIndex];
       const {shot, before, landed, travel, duration, healed, hit} = clip;
       const path = shot.points;
+      const tracking = point => {
+        if (mapDrag || cameraDragVersion !== dragVersion || performanceCompact || reduced.matches) return null;
+        const blend = Math.max(0, Math.min(1, elapsed / 180, (duration - elapsed) / 240));
+        const weight = blend * blend * (3 - 2 * blend);
+        const zoom = shot.special === 'pow' ? 1 + weight * (touchScreen.matches ? .035 : .07) : 1;
+        return {point, weight, zoom};
+      };
       if (!clip.launchPlayed) {
         clip.launchPlayed = true;
         playWeaponSound(weaponId, 'launch', clipIndex ? null : shot.special, null,
@@ -897,16 +928,25 @@ function renderGame(arena, previous) {
       if (elapsed >= travel) {
         const impactElapsed = elapsed - travel;
         drawArena(landed, null, null, null, {...impactFrame(landed, before, impactElapsed),
-          elapsed: impactElapsed, profile, healed, compact, hit, shieldSpent: clip.blocked});
+          elapsed: impactElapsed, profile, healed, compact, hit, shieldSpent: clip.blocked,
+          extraShots: fanShots?.slice(0, -1)},
+          tracking(shot.impact ?? path.at(-1)));
       } else {
         const index = elapsed / travel * (path.length - 1);
         const point = path[Math.floor(index)];
         const next = path[Math.ceil(index)];
         const dot = point.map((coordinate, i) => coordinate + (next[i] - coordinate) * (index % 1));
+        const rays = fanShots?.slice(0, -1).map(ray => {
+          const index = elapsed / travel * (ray.points.length - 1);
+          const from = ray.points[Math.floor(index)], to = ray.points[Math.ceil(index)];
+          return {path: ray.points, index, tail: ray.points[Math.max(0, Math.floor(index) - 1)],
+            point: from.map((coordinate, axis) => coordinate + (to[axis] - coordinate) * (index % 1))};
+        });
         playWeaponSound.flightProgress(Math.hypot(next[0] - point[0], next[1] - point[1]),
           1 - dot[1] / HEIGHT, {x: dot[0] / WIDTH});
         drawArena(before, {point: dot, tail: path[Math.max(0, Math.floor(index) - 1)],
-          profile, path, index, special: shot.special, muzzleX: toX, angle: shot.angle, elapsed, compact});
+          profile, path, index, special: shot.special, muzzleX: toX, angle: shot.angle, elapsed, compact, rays},
+          null, null, null, tracking(dot));
       }
       flight = requestAnimationFrame(animate);
     };
@@ -1112,15 +1152,16 @@ function renderResult(arena, seat) {
   }
 }
 
-function visibleArena(box) {
+function visibleArena(box, tracking = null) {
   const hud = $('shot-form').closest('.arena-actions').getBoundingClientRect();
-  const hudRatio = box.height ? Math.max(0, box.bottom - hud.top) / box.height : 0;
+  const hudRatio = box.height ? Math.min(1, Math.max(0, box.bottom - hud.top) / box.height) : 0;
   const map = (practice || local?.arena || state?.arena)?.map;
   // Em telas baixas, os mirantes altos precisam de espaço abaixo do painel da vez.
   const headroom = {ilhas: 40, canyon: 54, lagoa: 32, ponte: 18, conves: 24}[map] || 0;
   const extra = box.height <= 340 ? 14 : 0;
   const shift = map === 'ilhas' || box.height < 500 ? headroom + extra : 0;
-  return arenaViewport(hudRatio, {x: viewportOffset.x, y: viewportOffset.y - shift}, map);
+  const base = arenaViewport(hudRatio, {x: viewportOffset.x, y: viewportOffset.y - shift}, map);
+  return tracking ? followProjectile(base, tracking.point, hudRatio, map, tracking.weight, tracking.zoom) : base;
 }
 
 function paintShotPreview(points) {
@@ -1668,6 +1709,7 @@ new MutationObserver(() => { if (activeScreen === 'game' && !flight) render(); }
   .observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
 canvas.addEventListener('pointerdown', event => {
   if (event.button !== 0 || !event.isPrimary) return;
+  cameraDragVersion++;
   mapDrag = {id: event.pointerId, x: event.clientX, y: event.clientY, dx: 0, dy: 0, frame: 0};
   canvas.setPointerCapture(event.pointerId);
   canvas.setAttribute('data-dragging', '');
@@ -1871,7 +1913,25 @@ for (const [key, item] of Object.entries(WEAPONS)) {
 }
 initSetupChoices();
 
-const specialBoxes = ['skill', 'item-duplo', 'item-reparo', 'item-salto-vento', 'item-tiro-forte', 'use-pow'];
+const modifierControls = new Map();
+for (const [index, modifier] of SHOT_MODIFIERS.entries()) {
+  const slot = document.createElement('label');
+  slot.className = 'arena-slot';
+  slot.id = 'modifier-' + modifier.id;
+  const input = document.createElement('input');
+  input.id = slot.id + '-input';
+  input.type = 'checkbox';
+  input.className = 'arena-visually-hidden';
+  input.setAttribute('aria-label', modifier.name);
+  input.setAttribute('aria-keyshortcuts', String(index + 1));
+  const icon = document.createElement('span');
+  icon.textContent = modifier.icon;
+  icon.setAttribute('aria-hidden', 'true');
+  slot.append(input, icon);
+  $('shot-modifiers').append(slot);
+  modifierControls.set(modifier.id, input);
+}
+const specialBoxes = ['skill', 'item-reparo', 'item-salto-vento', 'use-pow', ...Array.from(modifierControls.values(), input => input.id)];
 const specialSlotMap = {
   'skill-slot': () => {
     const name = $('skill-name')?.textContent || 'Poder';
@@ -1879,10 +1939,8 @@ const specialSlotMap = {
     const checked = $('skill')?.checked;
     return `${name}: ${detail}${checked ? ' Toque/clique de novo para desmarcar.' : ''}`;
   },
-  'duplo-slot': () => `Tiro Duplo: ${$('item-duplo-note')?.textContent || ''}${$('item-duplo')?.checked ? ' Toque/clique de novo para desmarcar.' : ''}`,
   'reparo-slot': () => `Reparo +15: ${$('item-reparo-note')?.textContent || ''}${$('item-reparo')?.checked ? ' Toque/clique de novo para desmarcar.' : ''}`,
   'salto-vento-slot': () => `Salto de Vento: ${$('item-salto-vento-note')?.textContent || ''}${$('item-salto-vento')?.checked ? ' Toque/clique de novo para desmarcar.' : ''}`,
-  'tiro-forte-slot': () => `Tiro Forte: ${$('item-tiro-forte-note')?.textContent || ''}${$('item-tiro-forte')?.checked ? ' Toque/clique de novo para desmarcar.' : ''}`,
   'pow-slot': () => {
     const label = $('pow-label')?.textContent || 'Tiro POW';
     const weapon = currentArena()?.fighters?.[ownSeat()]?.weapon || 'tijolo';
@@ -1891,6 +1949,15 @@ const specialSlotMap = {
   },
   'manual-slot': () => 'Força manual: ajuste a barra de força antes de disparar. Toque/clique de novo para voltar à carga.',
 };
+for (const modifier of SHOT_MODIFIERS) {
+  specialSlotMap['modifier-' + modifier.id] = () => {
+    const input = modifierControls.get(modifier.id);
+    const state = input.parentElement.dataset.state;
+    return [modifier.name + '.', modifier.detail,
+      state === 'used' ? 'Já usado.' : state === 'locked' ? 'Disponível no turno ' + modifier.turn + '.'
+        : input.checked ? 'Toque de novo para desmarcar.' : modifier.bonus ? 'Escolha um bônus por duelo.' : 'Um uso por duelo.'].join(' ');
+  };
+}
 let specialHintTimer = null;
 function showSpecialHint(slotId, autoHide = false) {
   const hint = $('special-hint');
@@ -1947,9 +2014,11 @@ for (const id of specialBoxes) {
 document.addEventListener('keydown', event => {
   if (activeScreen !== 'game' || event.ctrlKey || event.altKey || event.metaKey) return;
   if (event.target?.closest?.('input:not([type="checkbox"]), select, textarea')) return;
-  const map = {'1': 'skill', '2': 'item-duplo', '3': 'item-reparo', '4': 'item-salto-vento', '5': 'item-tiro-forte'};
-  const target = $(map[event.key]);
+  if (!/^[1-8]$/.test(event.key) || event.repeat || $('shot-form').inert ||
+      $('help-dialog').open || $('exit-dialog').open || $('result-dialog').open) return;
+  const target = modifierControls.get(SHOT_MODIFIERS[Number(event.key) - 1].id);
   if (!target || target.disabled) return;
+  event.preventDefault();
   target.checked = !target.checked;
   target.dispatchEvent(new Event('change'));
 });
