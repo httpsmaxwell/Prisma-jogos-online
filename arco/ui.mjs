@@ -19,12 +19,13 @@ const previousShots = [null, null];
 let movement = 0, aimSeat = null, aimMatch = null;
 let table, state, identity, code, attempt, pending, practice, connected, generation = 0;
 let local, cpuTimer;
-let activeScreen = 'menu', flight = 0, lastShot = '', resultId = '';
+let activeScreen = 'menu', flight = 0, lastShot = '', resultId = '', mapBannerTimer;
 let fullscreenUnavailable = false, fullscreenPending = false, fullscreenSession = false;
 let view = cameraTarget(), cameraFrame = 0;
 
 function show(screen) {
   if (screen !== 'game' && activeScreen === 'game') {
+    $('arena-options').open = false;
     cancelAnimationFrame(cameraFrame);
     cameraFrame = 0;
     view = cameraTarget();
@@ -273,6 +274,9 @@ function renderGame(arena, previous) {
   if (aimMatch !== match) {
     previousShots.fill(null);
     aimMatch = match;
+    clearTimeout(mapBannerTimer);
+    note('map-banner', MAPS[arena.map]?.name || '');
+    mapBannerTimer = setTimeout(() => note('map-banner'), 1800);
   }
   if (arena.last && (arena.last.seat === 0 || arena.last.seat === 1)) previousShots[arena.last.seat] = arena.last;
   const shotKey = match + ':' + arena.shot;
@@ -429,6 +433,7 @@ function send(type, fields = {}) {
 function closeSession(leave = false) {
   generation++;
   clearTimeout(cpuTimer);
+  clearTimeout(mapBannerTimer);
   local = null;
   cancelAnimationFrame(flight);
   cancelAnimationFrame(cameraFrame);
@@ -524,7 +529,10 @@ function openSetup(create, invite = '') {
     if (!name) { $('name').focus(); return; }
     try { localStorage.setItem('prisma_player_name', name); } catch {}
     if (create) saveQuickChoice();
-    openTable({create, roomCode, name, config: {kit: $('setup-kit').value, power: $('setup-power').value}, saved: create ? null : readCloudSession('arco', roomCode)});
+    const map = $('setup-map').value || 'colinas';
+    openTable({create, roomCode, name,
+      config: {kit: $('setup-kit').value, power: $('setup-power').value, map: create && map === 'random' ? randomKey(MAPS) : map},
+      saved: create ? null : readCloudSession('arco', roomCode)});
     if (!create) enterArenaFullscreen();
   };
   show('setup');
@@ -540,7 +548,9 @@ function resetPractice() {
   cancelAnimationFrame(flight);
   flight = 0;
   lastShot = '';
-  practice = newArena([$('practice-kit').value, 'casca'], 0, 2, [$('practice-power').value, 'casca']);
+  aimMatch = null;
+  practice = newArena([$('practice-kit').value, 'casca'], 0, 2,
+    [$('practice-power').value, 'casca'], $('practice-map').value);
   $('skill').checked = false;
   render();
 }
@@ -599,12 +609,6 @@ function startLocal(replay = false) {
   const weaponChoice = $('setup-weapon')?.value || 'tijolo';
   const weapons = [weaponChoice, local.computer ? randomKey(WEAPONS) : weaponChoice];
   local.arena = newArena(local.kits, local.first, undefined, local.powers, mapId, weapons);
-  const banner = $('map-banner');
-  if (banner) {
-    banner.textContent = MAPS[local.arena.map]?.name || '';
-    banner.hidden = !banner.textContent;
-    setTimeout(() => { banner.hidden = true; }, 2000);
-  }
   render();
   scheduleComputer();
 }
@@ -634,7 +638,7 @@ $('local-menu').onclick = () => openLocalSetup(false);
 $('create-menu').onclick = () => openSetup(true);
 $('join-menu').onclick = () => openSetup(false);
 $('practice').onclick = () => { closeSession(); setRoomHash(); resetPractice(); enterArenaFullscreen(); };
-$('practice-kit').onchange = $('practice-power').onchange = $('reset').onclick = resetPractice;
+$('practice-kit').onchange = $('practice-power').onchange = $('practice-map').onchange = $('reset').onclick = resetPractice;
 $('lobby-kit').onchange = updateLobbyChoice;
 $('lobby-power').onchange = () => { powerDetail('lobby'); updateLobbyChoice(); };
 $('start').onclick = () => { send('start'); enterArenaFullscreen(); };
@@ -719,7 +723,6 @@ function syncPowerMode() {
   $('shot-form').toggleAttribute('data-adjustable', adjBox.checked);
   $('power').hidden = !adjBox.checked;
   $('power').value = adjBox.checked ? (rememberedAim[aimSeat] || defaults).power : 0;
-  text('fire', adjBox.checked ? 'Disparar' : 'Carregar e disparar');
   text('fire-help', adjBox.checked ? 'Ajuste a força na barra' : 'Segure e solte para disparar');
 }
 syncPowerMode();
@@ -731,6 +734,7 @@ $('shot-form').onsubmit = event => {
   event.preventDefault();
   if ($('fire').disabled || $('shot-form').inert) return;
   const shot = shotOptions();
+  $('arena-options').open = false;
   shot.power = Math.max(10, shot.power);
   rememberedAim[aimSeat] = {angle: shot.angle, power: shot.power};
   if (local) {
@@ -811,7 +815,8 @@ for (const [key, item] of Object.entries(MAPS)) {
   const opt = document.createElement('option');
   opt.value = key;
   opt.textContent = item.name;
-  $('setup-map')?.appendChild(opt);
+  $('setup-map').appendChild(opt);
+  $('practice-map').appendChild(opt.cloneNode(true));
 }
 
 for (const [key, item] of Object.entries(WEAPONS)) {

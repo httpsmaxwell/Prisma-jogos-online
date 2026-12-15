@@ -85,7 +85,7 @@ export function wireBattleControls({form, fire, angle, power, moveLeft, moveRigh
   document.addEventListener('keydown', event => {
     if (event.code === 'Escape') cancel();
     if (!canPlay() || event.altKey || event.ctrlKey || event.metaKey ||
-      event.target !== power && event.target.closest?.('input, select, textarea, a, [contenteditable]')) return;
+      event.target !== power && event.target.closest?.('input, select, textarea, a, summary, [contenteditable]')) return;
     if (event.code === 'Space') {
       if (event.target.closest?.('button') && event.target !== fire) return;
       event.preventDefault();

@@ -13,6 +13,7 @@ export const POWERS = Object.fromEntries(Object.entries(KITS).map(([id, kit]) =>
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const wind = () => crypto.getRandomValues(new Uint32Array(1))[0] % 9 - 4;
 const groundAt = (terrain, x) => terrain[clamp(Math.round(x / 4), 0, terrain.length - 1)];
+const terrainBetween = (left, right, phase) => left + (right - left) * phase;
 const validKit = id => Object.hasOwn(KITS, id);
 const validPower = id => Object.hasOwn(POWERS, id);
 const powerOf = fighter => fighter.power ?? fighter.kit;
@@ -33,11 +34,38 @@ export const WEAPONS = {
 export const MAPS = {
   colinas: {name: 'Colinas da Brisa', detail: 'Duas colinas suaves com vale raso no centro.'},
   dunas: {name: 'Dunas da Duna', detail: 'Areia ondulada com crista alta no centro.'},
-  ilhas: {name: 'Ilhas do Céu', detail: 'Três ilhas flutuantes sobre as nuvens.'},
+  ilhas: {name: 'Ilhas do Céu', detail: 'Cinco plataformas flutuantes em alturas diferentes.'},
   conves: {name: 'Convés do Salto', detail: 'Convés de madeira com mastro central.'},
   praia: {name: 'Praia da Casca', detail: 'Areia plana com concha gigante no centro.'},
   caverna: {name: 'Caverna de Cristal', detail: 'Chão rochoso com cristais brilhantes.'},
 };
+
+const skyIslands = [
+  [16, 172, 250, 8],
+  [196, 236, 209, 4],
+  [264, 376, 170, 10],
+  [404, 444, 226, 5],
+  [468, 624, 250, 8],
+];
+
+export function islandSpans(terrain) {
+  const spans = [];
+  let first = null;
+  for (let i = 0; i <= terrain.length; i++) {
+    if (terrain[i] < HEIGHT) first ??= i;
+    else if (first !== null) {
+      spans.push([first, i - 1]);
+      first = null;
+    }
+  }
+  return spans;
+}
+
+export function islandDepth(terrain, first, last, column) {
+  const along = (column - first) / Math.max(1, last - first);
+  const depth = 9 + Math.min(89, (last - first) * 2.6) * Math.sin(Math.PI * along) ** .65;
+  return Math.min(HEIGHT, terrain[column] + depth);
+}
 
 function buildTerrain(mapId) {
   const len = WIDTH / 4 + 1;
@@ -48,10 +76,11 @@ function buildTerrain(mapId) {
       return Math.round(285 - 58 * Math.exp(-(d * d) / 3600) + 12 * Math.sin(i * Math.PI / 22));
     }
     if (mapId === 'ilhas') {
-      if (d <= 48) return 215;
-      if (x >= 32 && x <= 168) return 268;
-      if (x >= 472 && x <= 608) return 268;
-      return HEIGHT;
+      const platform = skyIslands.find(([first, last]) => x >= first && x <= last);
+      if (!platform) return HEIGHT;
+      const [first, last, height, ridge] = platform;
+      const along = (x - first) / (last - first);
+      return Math.round(height - ridge * Math.sin(Math.PI * along) + 3 * Math.sin(Math.PI * 4 * along));
     }
     if (mapId === 'conves') {
       if (d <= 28) return 220;
@@ -89,8 +118,11 @@ export function aim(arena, {angle, power, move = 0, skill = false}) {
   const actor = arena.fighters[arena.turn];
   const rival = arena.fighters[1 - arena.turn];
   const active = skill && !actor.used;
-  const x = clamp(actor.x + move, arena.turn ? Math.max(332, rival.x + 24) : 12,
+  const intendedX = clamp(actor.x + move, arena.turn ? Math.max(332, rival.x + 24) : 12,
     arena.turn ? WIDTH - 12 : Math.min(308, rival.x - 24));
+  const islands = arena.map === 'ilhas' ? islandSpans(arena.terrain) : [];
+  const support = islands.find(([first, last]) => actor.x >= first * 4 - 2 && actor.x <= last * 4 + 2);
+  const x = support ? clamp(intendedX, support[0] * 4, support[1] * 4) : intendedX;
   const y = groundAt(arena.terrain, x) - 16;
   const radians = angle * Math.PI / 180;
   const velocity = 2 + power * .115;
@@ -103,9 +135,22 @@ export function aim(arena, {angle, power, move = 0, skill = false}) {
     const px = x + vx * t + airflow * t * t;
     const py = y + vy * t + .115 * t * t;
     points.push([Math.round(px), Math.round(py)]);
-    if (px < 0 || px > WIDTH) break;
+    if (px < 0 || px > WIDTH || arena.map === 'ilhas' && py > HEIGHT) break;
+    const column = px / 4;
+    const island = islands.find(([first, last]) => column >= first && column <= last);
+    let groundHit = py >= groundAt(arena.terrain, px);
+    if (arena.map === 'ilhas') {
+      groundHit = false;
+      if (island) {
+        const left = Math.floor(column), right = Math.ceil(column);
+        const phase = column - left;
+        const top = terrainBetween(arena.terrain[left], arena.terrain[right], phase);
+        const bottom = terrainBetween(islandDepth(arena.terrain, ...island, left), islandDepth(arena.terrain, ...island, right), phase);
+        groundHit = py >= top && py <= bottom;
+      }
+    }
     if (Math.hypot(px - rival.x, py - groundAt(arena.terrain, rival.x) + 12) < 14
-      || py >= groundAt(arena.terrain, px)) {
+      || groundHit) {
       impact = [Math.round(px), Math.round(py)];
       break;
     }
@@ -271,7 +316,8 @@ export const arcoAdapter = {
   fields: {kit: ['kit', 'power'], start: [], fire: ['angle', 'power', 'move', 'skill', 'item', 'pow'], rematch: []},
   create(config) {
     const kit = validKit(config?.kit) ? config.kit : 'brisa';
-    return {kits: [kit, null], powers: [validPower(config?.power) ? config.power : kit, null], arena: null, matchId: null};
+    const map = Object.hasOwn(MAPS, config?.map) ? config.map : 'colinas';
+    return {kits: [kit, null], powers: [validPower(config?.power) ? config.power : kit, null], map, arena: null, matchId: null};
   },
   join(state) {
     state.data.powers ??= [...state.data.kits];
@@ -306,7 +352,7 @@ export const arcoAdapter = {
       if (players.length !== 2 || players.some(p => !p.online || p.left) || !data.kits.every(validKit))
         throw Error('Aguarde os dois jogadores escolherem um personagem.');
       const first = command.type === 'rematch' ? 1 - data.first : crypto.getRandomValues(new Uint8Array(1))[0] % 2;
-      data.arena = newArena(data.kits, first, undefined, data.powers);
+      data.arena = newArena(data.kits, first, undefined, data.powers, data.map);
       data.first = data.arena.turn;
       data.matchId = crypto.randomUUID();
       state.phase = 'game';

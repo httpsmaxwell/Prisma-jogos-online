@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {aim, fire, KITS, POWERS, newArena, arcoAdapter, chooseComputerShot, shotFeedback} from './game.mjs';
+import {aim, fire, HEIGHT, islandSpans, KITS, POWERS, newArena, arcoAdapter, chooseComputerShot, shotFeedback} from './game.mjs';
 import {persistentEngine} from '../blackjack/server-common.mjs';
 
 const shot = {angle: 45, power: 78, move: 0, skill: false};
@@ -204,4 +204,41 @@ test('itens especiais só podem ser usados quando liberados', () => {
   assert.equal(next.fighters[0].items.reparo, true);
   next.turn = 0;
   assert.throws(() => fire(next, shotWithRepair, 0), /ainda não está disponível/);
+});
+
+test('ilhas têm plataformas em alturas diferentes e permitem acertar dos dois lados', () => {
+  for (const turn of [0, 1]) {
+    const arena = newArena(['brisa', 'casca'], turn, 0, undefined, 'ilhas');
+    const spans = islandSpans(arena.terrain);
+    assert.equal(spans.length, 5);
+    const heights = spans.map(([first, last]) => arena.terrain[Math.floor((first + last) / 2)]);
+    assert.ok(heights[2] < heights[1] && heights[1] < heights[0]);
+    assert.ok(heights[2] < heights[3] && heights[3] < heights[4]);
+    const shot = chooseComputerShot(arena, () => .5, 'normal');
+    assert.ok(fire(arena, shot, 0).last.damage > 0);
+    const edge = spans[turn ? spans.length - 1 : 0][turn ? 0 : 1] * 4;
+    arena.fighters[turn].x = edge;
+    assert.equal(aim(arena, {...shot, move: turn ? -15 : 15}).x, edge);
+    if (turn) continue;
+    const falling = aim(arena, {...shot, angle: 8, power: 10, move: 0});
+    assert.equal(falling.impact, null);
+    assert.ok(falling.points.at(-1)[1] >= HEIGHT);
+  }
+});
+
+test('sala das Ilhas do Céu conserva o mapa na revanche e salas antigas usam Colinas', () => {
+  const factory = persistentEngine(arcoAdapter);
+  const room = factory.create({leader: {id: 'a', name: 'Ana'}, now: 0, config: {map: 'ilhas'}});
+  assert.ok(room.dispatch('b', {type: 'join', name: 'Bia'}, 0).ok);
+  assert.ok(room.dispatch('b', {type: 'kit', kit: 'duna', revision: room.view('b').revision}, 0).ok);
+  assert.ok(room.dispatch('a', {type: 'start', revision: room.view('a').revision}, 0).ok);
+  assert.equal(room.view('a').arena.map, 'ilhas');
+  const state = room.checkpoint();
+  state.data.arena.outcome = 0;
+  const restored = factory.restore(state);
+  for (const id of ['a', 'b']) assert.ok(restored.dispatch(id, {type: 'message', message: {type: 'prisma-rematch-ready', round: state.data.matchId}}, 0).ok);
+  assert.ok(restored.dispatch('a', {type: 'rematch', revision: restored.view('a').revision}, 0).ok);
+  assert.equal(restored.view('a').arena.map, 'ilhas');
+  assert.equal(arcoAdapter.create({map: 'inexistente'}).map, 'colinas');
+  assert.equal(newArena(['brisa', 'casca']).map, 'colinas');
 });

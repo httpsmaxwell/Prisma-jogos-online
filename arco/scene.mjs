@@ -1,4 +1,4 @@
-import {HEIGHT, WIDTH} from './game.mjs';
+import {HEIGHT, WIDTH, islandDepth, islandSpans} from './game.mjs';
 
 function oval(ctx, x, y, width, height, rotation = 0) {
   ctx.beginPath();
@@ -64,7 +64,7 @@ function traceGround(ctx, terrain) {
 const MAP_THEMES = {
   colinas: {skyTop: '#f6dfa1', skyBottom: '#fff0c9', ground: '#996849', edge: '#4e653e', band: '#abb65d'},
   dunas: {skyTop: '#f9d4a7', skyBottom: '#fdebd0', ground: '#c9975b', edge: '#8b5e2b', band: '#e2b679'},
-  ilhas: {skyTop: '#cfe8ff', skyBottom: '#eef7ff', ground: '#8c6e54', edge: '#4a7c59', band: '#90b878'},
+  ilhas: {skyTop: '#79a5cb', skyBottom: '#deebe7', ground: '#746755', edge: '#355944', band: '#a9b86f'},
   conves: {skyTop: '#d7ecfa', skyBottom: '#f2f9ff', ground: '#8d5b3a', edge: '#4e311d', band: '#b37a52'},
   praia: {skyTop: '#d4f1f9', skyBottom: '#f4fcff', ground: '#dec089', edge: '#a6844c', band: '#edd4a4'},
   caverna: {skyTop: '#262b40', skyBottom: '#3a415c', ground: '#4f556e', edge: '#89a7d6', band: '#64748b'},
@@ -104,6 +104,80 @@ function drawGround(ctx, terrain, theme = MAP_THEMES.colinas) {
   ctx.stroke();
 }
 
+function drawIslandSurface(ctx, terrain, first, last, offset = 0) {
+  ctx.beginPath();
+  ctx.moveTo(first * 4, terrain[first] + offset);
+  for (let column = first + 1; column <= last; column++) {
+    ctx.lineTo(column * 4, terrain[column] + offset);
+  }
+}
+
+function drawIsland(ctx, terrain, first, last, theme) {
+  ctx.save();
+  drawIslandSurface(ctx, terrain, first, last);
+  for (let column = last; column >= first; column--) {
+    ctx.lineTo(column * 4, islandDepth(terrain, first, last, column));
+  }
+  ctx.closePath();
+  ctx.fillStyle = theme.ground;
+  ctx.fill();
+  ctx.clip();
+
+  // Alternating facets give the hanging rock volume without obscuring the ground line.
+  for (let column = first; column < last; column += 6) {
+    const right = Math.min(last, column + 6);
+    const tip = Math.min(last, Math.max(first, column + (column % 2 ? 2 : 6)));
+    ctx.beginPath();
+    ctx.moveTo(column * 4, terrain[column]);
+    ctx.lineTo(right * 4, terrain[right]);
+    ctx.lineTo(tip * 4, islandDepth(terrain, first, last, tip));
+    ctx.closePath();
+    ctx.fillStyle = column % 4 < 2 ? '#998773' : '#514d49';
+    ctx.fill();
+  }
+  drawIslandSurface(ctx, terrain, first, last, 4);
+  ctx.strokeStyle = theme.band;
+  ctx.lineWidth = 15;
+  ctx.lineJoin = 'round';
+  ctx.stroke();
+  ctx.restore();
+
+  drawIslandSurface(ctx, terrain, first, last);
+  ctx.strokeStyle = theme.edge;
+  ctx.lineWidth = 3;
+  ctx.lineJoin = 'round';
+  ctx.stroke();
+  for (let column = first + 3; column < last - 1; column += 5) {
+    ctx.fillStyle = '#c4d687';
+    oval(ctx, column * 4, terrain[column] + 5, 2.2, 1.2, -.45);
+  }
+}
+
+function drawSkyIslands(ctx, terrain, theme) {
+  ctx.save();
+  ctx.globalAlpha = .45;
+  drawCloud(ctx, 45, 210, .82);
+  drawCloud(ctx, 226, 248, .95);
+  drawCloud(ctx, 414, 261, 1.12);
+  drawCloud(ctx, 635, 196, .65);
+  ctx.restore();
+  ctx.fillStyle = '#8daab2';
+  for (const [x, y, width] of [[38, 180, 45], [242, 173, 30], [438, 157, 41], [581, 176, 51]]) {
+    ctx.beginPath();
+    ctx.moveTo(x - width / 2, y);
+    ctx.quadraticCurveTo(x, y - 13, x + width / 2, y);
+    ctx.quadraticCurveTo(x + width / 5, y + 14, x - 5, y + 26);
+    ctx.quadraticCurveTo(x - width / 3, y + 15, x - width / 2, y);
+    ctx.fill();
+  }
+  for (const [first, last] of islandSpans(terrain)) drawIsland(ctx, terrain, first, last, theme);
+  ctx.save();
+  ctx.globalAlpha = .66;
+  drawCloud(ctx, 206, 338, .72);
+  drawCloud(ctx, 421, 343, .82);
+  ctx.restore();
+}
+
 export function drawLandscape(ctx, terrain, mapId = 'colinas', wind = 0) {
   const theme = MAP_THEMES[mapId] || MAP_THEMES.colinas;
   ctx.save();
@@ -134,10 +208,7 @@ export function drawLandscape(ctx, terrain, mapId = 'colinas', wind = 0) {
     drawSun(ctx);
     drawCloud(ctx, 102, 92, .95);
     drawCloud(ctx, 502, 77, .82);
-    if (mapId === 'ilhas') {
-      drawCloud(ctx, 190, 332, .85);
-      drawCloud(ctx, 450, 332, .85);
-    } else {
+    if (mapId !== 'ilhas') {
       drawCloud(ctx, 423, 148, .42);
       drawCloud(ctx, 216, 154, .48);
     }
@@ -166,7 +237,8 @@ export function drawLandscape(ctx, terrain, mapId = 'colinas', wind = 0) {
       ctx.fillRect(WIDTH - 36, 304, 36, HEIGHT - 304);
     }
   }
-  drawGround(ctx, terrain, theme);
+  if (mapId === 'ilhas') drawSkyIslands(ctx, terrain, theme);
+  else drawGround(ctx, terrain, theme);
   ctx.restore();
 }
 

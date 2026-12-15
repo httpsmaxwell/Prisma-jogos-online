@@ -104,11 +104,6 @@
     </div>
     <div class="arena-actions">
       <form id="shot-form">
-        <div id="practice-kit-wrap" hidden>
-          <label class="fld" for="practice-kit">Personagem</label><select id="practice-kit"></select>
-          <label class="fld" for="practice-power">Poder</label><select id="practice-power"></select>
-          <button id="reset" class="sec" type="button" hidden>Reiniciar treino</button>
-        </div>
         <div class="arena-movement">
           <span>Mover <output id="move-value" aria-live="polite">0</output></span>
           <div>
@@ -133,17 +128,28 @@
             <input id="power" type="range" min="0" max="100" value="0" aria-describedby="aim-history" hidden>
           </div>
           <div class="arena-power-ruler" aria-hidden="true"><span>0</span><span>10</span><span>20</span><span>30</span><span>40</span><span>50</span><span>60</span><span>70</span><span>80</span><span>90</span><span>100</span></div>
-          <label class="arena-assist"><input id="adjustable-power" type="checkbox"> Ajustar força manualmente</label>
         </div>
-        <label class="arena-skill"><input id="skill" type="checkbox" aria-describedby="skill-detail"><strong id="skill-name"></strong><span id="skill-detail" class="arena-visually-hidden"></span></label>
+        <details id="arena-options">
+          <summary>Opções</summary>
+          <div class="arena-options-panel">
+            <label class="arena-assist"><input id="adjustable-power" type="checkbox"> Ajustar força manualmente</label>
+            <div class="arena-specials" role="group" aria-label="Poder, itens e POW">
+              <label class="arena-skill"><input id="skill" type="checkbox" aria-describedby="skill-detail"><strong id="skill-name"></strong><span id="skill-detail" class="arena-visually-hidden"></span></label>
+              <label class="arena-item"><input id="item-duplo" type="checkbox"><span>Tiro Duplo</span><small id="item-duplo-note">turno 3</small></label>
+              <label class="arena-item"><input id="item-reparo" type="checkbox"><span>Reparo +15</span><small id="item-reparo-note">turno 5</small></label>
+              <label class="arena-pow"><input id="use-pow" type="checkbox"><span id="pow-label">🔥 Tiro POW (0/60)</span></label>
+            </div>
+            <div id="practice-kit-wrap" hidden>
+              <label class="fld" for="practice-map">Mapa</label><select id="practice-map"></select>
+              <label class="fld" for="practice-kit">Personagem</label><select id="practice-kit"></select>
+              <label class="fld" for="practice-power">Poder</label><select id="practice-power"></select>
+              <button id="reset" class="sec" type="button" hidden>Reiniciar treino</button>
+            </div>
+          </div>
+        </details>
         <div class="arena-fire">
           <p id="fire-help">Segure para carregar</p>
           <button id="fire" type="submit" aria-describedby="fire-help">Disparar</button>
-        </div>
-        <div class="arena-specials" role="group" aria-label="Itens e POW">
-          <label class="arena-item"><input id="item-duplo" type="checkbox"><span>Tiro Duplo</span><small id="item-duplo-note">turno 3</small></label>
-          <label class="arena-item"><input id="item-reparo" type="checkbox"><span>Reparo +15</span><small id="item-reparo-note">turno 5</small></label>
-          <label class="arena-pow"><input id="use-pow" type="checkbox"><span id="pow-label">🔥 Tiro POW (0/60)</span></label>
         </div>
         <div class="arena-feedback">
           <p id="aim-history" class="hint" hidden></p>
@@ -159,7 +165,7 @@
 <dialog id="help-dialog" class="prisma-dialog" aria-labelledby="help-title">
   <h2 id="help-title">Como jogar</h2>
   <ul>
-    <li>Segure o botão de disparo e solte sobre ele na força desejada. Solte fora ou pressione Esc para cancelar. A marca vermelha mostra a força do seu último disparo. Para escolher a força diretamente, ative o ajuste manual.</li>
+    <li>Segure Disparar e solte sobre o botão na força desejada. Solte fora ou pressione Esc para cancelar. A marca vermelha mostra a força do último disparo. Em Opções, você pode ativar o ajuste manual e escolher um poder ou item liberado.</li>
     <li>No computador, use ← e → ou A e D para mover, ↑ e ↓ para ajustar o ângulo e segure Espaço para carregar.</li>
     <li>Os pontos mostram o começo da trajetória, a mira é guardada para o próximo disparo e as crateras mudam o terreno.</li>
     <li>Cada pessoa começa com 100 de vida e tem a mesma força de disparo. Qualquer personagem pode equipar qualquer poder, com uma ativação por duelo. Vocês podem repetir personagem e poder.</li>
