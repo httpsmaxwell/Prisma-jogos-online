@@ -3,6 +3,7 @@ import {drawEquippedWeapon} from './arsenal.mjs';
 
 const ink = '#243343';
 const cream = '#fff3d5';
+const rivalOrange = '#ffad79';
 
 function oval(ctx, x, y, rx, ry, color) {
   ctx.beginPath();
@@ -105,24 +106,34 @@ function drawIdle(ctx, image, kit, pose, height) {
   ctx.translate(-w * .55, -h);
   // A ponta do tecido ou das orelhas oscila em torno da costura.
   const split = scarf ? Math.round(w * scarf) : 0;
-  const ears = kit === 'salto' ? 34 : 0;
-  if (split || ears) {
-    // Fixe a borda do recorte para que o tecido e as orelhas nunca se soltem.
-    const drift = pose.accent * (ears ? .16 : .1);
+  const top = kit === 'salto' ? 34 : kit === 'duna' ? 34 : 0;
+  if (top) {
+    // A costura fica fixa enquanto a ponta do chapéu ou das orelhas oscila.
+    const drift = pose.accent * (kit === 'salto' ? .16 : .085);
     ctx.save();
-    if (ears) ctx.transform(1, 0, drift, 1, -ears * drift, 0);
-    else ctx.transform(1, drift, 0, 1, 0, -split * drift);
-    ctx.drawImage(image, 0, 0, split || w, ears || h, 0, 0, split || w, ears || h);
+    ctx.transform(1, 0, drift, 1, -top * drift, 0);
+    ctx.drawImage(image, 0, 0, w, top, 0, 0, w, top);
     ctx.restore();
   }
-  ctx.drawImage(image, split, ears, w - split, h - ears, split, ears, w - split, h - ears);
+  if (split) {
+    const drift = pose.accent * .1;
+    ctx.save();
+    ctx.translate(0, top);
+    ctx.transform(1, drift, 0, 1, 0, -split * drift);
+    ctx.drawImage(image, 0, top, split, h - top, 0, 0, split, h - top);
+    ctx.restore();
+  }
+  ctx.drawImage(image, split, top, w - split, h - top, split, top, w - split, h - top);
   const [x, y, tint] = eye;
-  if (pose.blink && kit !== 'lumo') {
+  if ((pose.blink || pose.dizzy) && kit !== 'lumo') {
     const size = kit === 'casca' ? 10 : 6;
     ctx.fillStyle = tint;
     ctx.beginPath();
     ctx.arc(x, y, size, 0, Math.PI * 2);
     ctx.fill();
+  }
+  if (pose.blink && !pose.dizzy && kit !== 'lumo') {
+    const size = kit === 'casca' ? 10 : 6;
     ctx.strokeStyle = ink;
     ctx.lineWidth = 3.5;
     ctx.beginPath();
@@ -130,12 +141,13 @@ function drawIdle(ctx, image, kit, pose, height) {
     ctx.quadraticCurveTo(x, y + size * .7, x + size, y);
     ctx.stroke();
   }
-  if (kit === 'lumo') {
+  if (kit === 'lumo' && !pose.dizzy) {
     ctx.fillStyle = '#fff8ad';
     ctx.beginPath();
     ctx.arc(x, y, pose.blink ? 1 : 5 + pose.accent * 4, 0, Math.PI * 2);
     ctx.fill();
   }
+  if (pose.dizzy) drawSpiral(ctx, x, y, kit === 'casca' ? 8 : 6);
   ctx.restore();
 }
 
@@ -150,6 +162,39 @@ function drawPose(ctx, fighter, pose, row) {
   } else if (portraits.has(kit)) {
     drawIdle(ctx, portraits.get(kit), kit, pose, height);
   } else (artists[kit] ?? artists.brisa)(ctx);
+}
+
+function drawSpiral(ctx, x, y, radius) {
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = Math.max(1, radius * .27);
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  for (let i = 1; i <= 16; i++) {
+    const t = i * .72, r = i * radius / 16;
+    ctx.lineTo(x + Math.cos(t) * r, y + Math.sin(t) * r);
+  }
+  ctx.stroke();
+}
+
+function drawRivalRibbon(ctx, kit, accent) {
+  // A fita acompanha a pose sem precisar recolorir o sprite ou carregar outro atlas.
+  const y = kit === 'casca' ? -24 : -30;
+  ctx.lineWidth = 1.3;
+  ctx.strokeStyle = ink;
+  shape(ctx, rivalOrange, [[-5, y - 2], [-13, y - 4], [-24, y + accent * 3],
+    [-22, y + 4 + accent * 3], [-13, y + 1], [-5, y + 3]]);
+  oval(ctx, -5, y, 3, 3, cream);
+}
+
+function drawSurprise(ctx, intensity) {
+  ctx.save();
+  ctx.globalAlpha *= Math.min(1, intensity * 2.5);
+  ctx.translate(-11 - 4 * (1 - intensity), -52 - 3 * (1 - intensity));
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 1.1;
+  shape(ctx, cream, [[-1.3, -8], [1.5, -8], [1, -2], [-.7, -2]]);
+  oval(ctx, .1, .6, 1.2, 1.2, cream);
+  ctx.restore();
 }
 
 function drawCharge(ctx, charge, now, color) {
@@ -197,11 +242,14 @@ function drawCharge(ctx, charge, now, color) {
 
 export function drawCharacter(ctx, fighter, y, options = {}) {
   const {seat = 0, angle = 45, active, now = 0, stride, direction, charge = 0,
-    recoil = 0, reaction = 0, dizzy, result = 0, showWeapon = true, reduced} = options;
+    recoil = 0, reaction = 0, dizzy, result = 0, showWeapon = true, reduced, variant = false} = options;
+  const surprise = reduced || result ? 0 : options.surprise || 0;
+  const burial = reduced || result ? 0 : options.burial || 0;
   const pose = characterPose(fighter.kit, fighter.weapon, options);
+  pose.dizzy = Boolean(dizzy && !reduced && !result);
   const walking = !reduced && stride > 0 && stride < 1;
-  const row = result > 0 ? 2 : result < 0 ? 3 : walking ? 0 :
-    charge > .08 || recoil > .2 || reaction > .45 ? 1 : -1;
+  const row = result > 0 ? 2 : result < 0 ? 3 : reduced ? -1 : walking ? 0 :
+    charge > .08 || recoil > .2 || reaction > .45 && !pose.dizzy ? 1 : -1;
   ctx.save();
   ctx.translate(fighter.x, y);
   ctx.lineWidth = 1.5;
@@ -218,31 +266,35 @@ export function drawCharacter(ctx, fighter, y, options = {}) {
     ctx.globalAlpha = 1;
   }
   ctx.scale(seat ? -1 : 1, 1);
-  ctx.translate(-pose.kick, -pose.lift);
+  if (burial) {
+    ctx.save();
+    ctx.fillStyle = options.dust || ink;
+    ctx.globalAlpha *= burial * .7;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 13 + burial * 5, 2.5 + burial, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    ctx.beginPath();
+    ctx.rect(-78, -95, 156, 96);
+    ctx.clip();
+  }
+  ctx.translate(-pose.kick - surprise * 1.7, burial * 11 - pose.lift - surprise * 3.5);
   ctx.save();
-  ctx.rotate(pose.lean);
-  ctx.scale(1 + pose.squash * .35, 1 - pose.squash);
+  ctx.rotate(pose.lean - surprise * .17);
+  ctx.scale(1 + pose.squash * .35, 1 - pose.squash + surprise * .065);
   drawPose(ctx, fighter, pose, row);
+  if (variant) drawRivalRibbon(ctx, fighter.kit, pose.accent);
+  if (surprise) drawSurprise(ctx, surprise);
   if (charge && !reduced) drawCharge(ctx, charge, now, details[fighter.kit].color);
   ctx.restore();
 
   // O corpo acompanha a mira, mas o ângulo absoluto continua sendo o da guia.
   if (showWeapon && !result) {
-    const equipped = drawEquippedWeapon(ctx, fighter.weapon, active ? angle + recoil * 9 : 12);
+    const equipped = drawEquippedWeapon(ctx, fighter.weapon, active ? angle + (reduced ? 0 : recoil * 9) : 12);
     if (active && !equipped) {
       const radians = angle * Math.PI / 180;
       oval(ctx, 11 + Math.cos(radians) * 8, -15 - Math.sin(radians) * 8, 3.5, 3.5, '#f4c56b');
     }
-  }
-  if (dizzy && !result) {
-    ctx.strokeStyle = '#fff1ae';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    for (let i = 0; i < 20; i++) {
-      const t = i * .56, r = i * .28;
-      ctx.lineTo(7 + Math.cos(t) * r, -33 + Math.sin(t) * r);
-    }
-    ctx.stroke();
   }
   ctx.restore();
 }

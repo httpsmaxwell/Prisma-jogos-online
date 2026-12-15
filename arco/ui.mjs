@@ -248,8 +248,6 @@ function updateTurnClock(arena, match, animating) {
         (preparing ? 'Próxima vez em ' : 'Tempo para jogar: ') + value + ' s');
       const portion = preparing ? (remaining - turnDuration) / turnPresentation : seconds * 1000 / turnDuration;
       $('turn-ring').style.strokeDashoffset = String(paused || closing ? 0 : 100 * (1 - portion));
-      if (low && !reduced.matches) $('turn-time').animate(
-        [{transform: 'scale(1.22)'}, {transform: 'scale(1)'}], {duration: 200, easing: 'ease-out'});
     }
   }
 
@@ -530,8 +528,9 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
   ctx.scale(scaleX, scaleY);
   ctx.translate(-view.x, -view.y);
-  if (impact && !reduced.matches && (arena.last.damage >= 24 || arena.last.special === 'pow')) {
-    const shake = Math.max(0, 1 - impact.elapsed / 140) * 2;
+  if (impact && !mapDrag && !reduced.matches && !performanceCompact &&
+      (arena.last.damage >= 24 || arena.last.special === 'pow')) {
+    const shake = Math.max(0, 1 - impact.elapsed / 140) * (touchScreen.matches ? 1 : 2);
     ctx.translate(Math.sin(impact.elapsed / 12) * shake, Math.cos(impact.elapsed / 14) * shake * .45);
   }
   ctx.drawImage(landscape, 0, 0, WIDTH, arenaVisualHeight);
@@ -573,26 +572,14 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   }
   if (ghost) {
     const [x, y] = ghost;
-    ctx.fillStyle = '#533460';
-    ctx.beginPath();
-    ctx.ellipse(x, y, 3 * unitX, 3 * unitY, 0, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  if (guide) {
-    const radians = guide.angle * Math.PI / 180;
-    const dx = (arena.turn ? -1 : 1) * Math.cos(radians);
-    const dy = -Math.sin(radians);
     ctx.save();
-    ctx.lineCap = 'round';
-    ctx.setLineDash([1.5, 5]);
+    ctx.globalAlpha = .8;
     ctx.beginPath();
-    ctx.moveTo(guide.x + dx * 18, guide.y + dy * 18);
-    ctx.lineTo(guide.x + dx * guide.length, guide.y + dy * guide.length);
-    ctx.lineWidth = 4.5;
-    ctx.strokeStyle = '#fff3cc';
-    ctx.stroke();
-    ctx.lineWidth = 2.5;
-    ctx.strokeStyle = '#3e3056';
+    ctx.ellipse(x, y, 3.5 * unitX, 2 * unitY, 0, 0, Math.PI * 2);
+    ctx.fillStyle = '#263532';
+    ctx.fill();
+    ctx.strokeStyle = '#ffe3aa';
+    ctx.lineWidth = unitY;
     ctx.stroke();
     ctx.restore();
   }
@@ -653,7 +640,8 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
     const {active, x, y} = positions[i];
     const layer = actorLayers[i];
     const angle = active ? (projectile?.angle ?? Number($('angle').value)) : 45;
-    const options = {seat: i, angle, active, reduced: reduced.matches, dust: groundColor(arena.map)};
+    const options = {seat: i, angle, active, reduced: reduced.matches, dust: groundColor(arena.map),
+      variant: i === 1 && fighter.kit === arena.fighters[0].kit};
     if (separate) {
       placeActor(layer, (x - view.x) / unitX, (y - view.y) / unitY,
         characterScale * arenaScale, Math.max(1.5, pixelRatio));
@@ -666,12 +654,17 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
       ctx.save();
       ctx.transform(spriteX, 0, 0, spriteY, x * (1 - spriteX), y * (1 - spriteY));
       const hit = impact && i !== arena.last.seat && arena.last.damage > 0;
+      const surprised = impact && i === arena.last.seat && isWideMiss(arena.last);
+      const drop = impact?.fighters[i].drop || 0;
       const result = typeof arena.outcome === 'number' && (!impact || impact.elapsed > 400) ? (arena.outcome === i ? 1 : -1) : 0;
       drawCharacter(ctx, {...fighter, x}, y, {...options, now: performance.now(),
         stride: active ? projectile?.stride : null, direction: projectile?.direction,
         recoil: active && projectile?.elapsed >= 0 ? Math.max(0, 1 - projectile.elapsed / 175) : 0,
         reaction: hit ? Math.max(0, 1 - impact.elapsed / 310) * Math.min(1, .4 + arena.last.damage / 32) : 0,
-        dizzy: hit && arena.last.damage >= 20 && impact.elapsed < 550, result});
+        dizzy: hit && arena.last.damage >= 20 && impact.elapsed < 550,
+        surprise: surprised ? Math.max(0, 1 - impact.elapsed / 270) : 0,
+        burial: drop > 10 ? Math.min(1, (drop - 10) / 22) * Math.sin(Math.PI * Math.min(1, impact.elapsed / 530)) : 0,
+        result});
       ctx.restore();
     }
     if (fighter.shield > 0 || (active && projectile?.special === 'casca' && projectile.elapsed >= 0)) {
@@ -692,7 +685,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
     ctx.save();
     ctx.scale(unitX, unitY);
     const bounds = [view.x / unitX + 6, view.x / unitX + box.width - 6];
-    const badgeBottom = Math.max(view.y / unitY + 30, (y - 58 * spriteY) / unitY - lift);
+    const badgeBottom = Math.max(view.y / unitY + 30, (y - 68 * spriteY) / unitY - lift);
     drawFighterBadge(ctx, {x: x / unitX, y: badgeBottom, name, life: hp, value: fighter.hp, active, seat: i, bounds});
     ctx.restore();
   });
@@ -758,6 +751,15 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
     }
   }
   return {width, height, view, scaleX, unitX, unitY};
+}
+
+function isWideMiss(shot) {
+  return shot.damage === 0 && ['short', 'long', 'miss'].includes(shot.feedback);
+}
+
+function turnsUntilReady(remaining) {
+  if (remaining < 1) return '';
+  return remaining === 1 ? 'Falta 1 turno' : `Faltam ${remaining} turnos`;
 }
 
 function renderGame(arena, previous) {
@@ -841,15 +843,15 @@ function renderGame(arena, previous) {
     const used = modifierUsed(own, modifier), locked = !used && turns < modifier.turn;
     input.disabled = input.parentElement.hidden || !canFire || used || locked;
     if (input.disabled || aimSeat !== seat || shotKey !== lastShot) input.checked = false;
-    setSlotState('modifier-' + modifier.id, {checked: input.checked, used, locked, lockedBadge: 'T' + modifier.turn});
+    setSlotState('modifier-' + modifier.id, {checked: input.checked, used, locked, lockedBadge: turnsUntilReady(modifier.turn - turns)});
   }
   if (reparoEl) {
     reparoEl.parentElement.hidden = Boolean(own.supportItems && !own.supportItems.includes('reparo'));
     const used = Boolean(own.items?.reparo), locked = !used && turns < 5;
     reparoEl.disabled = reparoEl.parentElement.hidden || !canFire || locked || used;
     if (reparoEl.disabled) reparoEl.checked = false;
-    setSlotState('reparo-slot', {checked: reparoEl.checked, used, locked, lockedBadge: 'T5'});
-    text('item-reparo-note', used ? 'Usado.' : 'A partir do turno 5. Recupera 15 de vida ao disparar.');
+    setSlotState('reparo-slot', {checked: reparoEl.checked, used, locked, lockedBadge: turnsUntilReady(5 - turns)});
+    text('item-reparo-note', used ? 'Usado.' : (locked ? turnsUntilReady(5 - turns) + '. ' : '') + 'Recupera 15 de vida ao disparar.');
   }
   if (saltoVentoEl) {
     saltoVentoEl.parentElement.hidden = Boolean(own.supportItems && !own.supportItems.includes('saltoVento'));
@@ -902,7 +904,10 @@ function renderGame(arena, previous) {
   const mark = $('power-mark');
   const prevPower = previousShots[seat]?.power;
   mark.hidden = !prevPower;
-  if (prevPower) mark.style.left = prevPower + '%';
+  if (prevPower) {
+    mark.style.left = prevPower + '%';
+    mark.toggleAttribute('data-end', prevPower >= 85);
+  }
 
   lastShot = shotKey;
   const weaponId = newShot ? arena.fighters[arena.last.seat]?.weapon : null;
@@ -945,14 +950,18 @@ function renderGame(arena, previous) {
           fighters: before.fighters.map((fighter, i) => ({...fighter, ...shot.after.fighters[i]}))};
       }
       const landed = {...after, last: shot};
+      const drops = landed.fighters.map(fighter => {
+        const column = Math.round(fighter.x / 4);
+        return landed.terrain[column] - before.terrain[column];
+      });
       const healed = shotHealing(landed, before);
       const blocked = shots.length === 1 ? shieldBlocked : shot.absorbedDamage > 0;
       const travel = flightDuration(shot.points) * (shots.length === 3 ? .34 : shots.length === 2 ? .5 : 1);
       const hasImpact = Boolean(shot.impact || fanShots?.some(ray => ray.impact) || healed || blocked);
       const finalImpact = shots.length > 1 || practice ? impactDuration : 1050;
-      const linger = final ? (hasImpact ? finalImpact : 0) : hasImpact ? 385 : 160;
+      const linger = final ? (hasImpact ? finalImpact : isWideMiss(shot) ? 240 : 0) : hasImpact ? 385 : 160;
       snapshot = landed;
-      return {before, landed, shot, healed, blocked, travel, duration: travel + linger,
+      return {before, landed, shot, drops, healed, blocked, travel, duration: travel + linger,
         hit: shots.length === 1 ? hit : terrainHit(before, landed), launchPlayed: false, impactPlayed: false, final};
     });
     let clipIndex = 0, clipOffset = 0;
@@ -1014,7 +1023,9 @@ function renderGame(arena, previous) {
       }
       if (elapsed >= travel) {
         const impactElapsed = elapsed - travel;
-        drawArena(landed, null, null, null, {...impactFrame(landed, before, impactElapsed),
+        const frame = impactFrame(landed, before, impactElapsed);
+        frame.fighters.forEach((fighter, i) => { fighter.drop = clip.drops[i]; });
+        drawArena(landed, null, null, null, {...frame,
           elapsed: impactElapsed, profile, healed, compact, hit, shieldSpent: clip.blocked,
           extraShots: fanShots?.slice(0, -1)}, wideView());
       } else {
@@ -1141,13 +1152,14 @@ function scheduleAmbient() {
   if (reduced.matches || activeScreen !== 'game' || flight || document.hidden ||
       (practice || local?.arena || state?.arena)?.outcome !== null) return;
   const stepping = actorLayers.some(layer => layer.step);
+  const mobile = touchScreen.matches;
   ambientFrame = setTimeout(() => {
     const arena = practice || local?.arena || state?.arena;
     if (arena && canAnimateScene()) {
       const now = performance.now();
-      if (now - air.last >= 95) {
+      if (now - air.last >= (mobile ? 132 : 95)) {
         advanceAir(air, now, arena.wind);
-        paintAir(airCtx, arena, air, touchScreen.matches);
+        paintAir(airCtx, arena, air, mobile);
         if (air.time >= air.nextSound && !$('turn-clock').hasAttribute('data-low')) {
           playWeaponSound(null, 'ambience', null, arena.map);
           air.nextSound = air.time + 9 + Math.random() * 5;
@@ -1159,7 +1171,7 @@ function scheduleAmbient() {
       }
     }
     scheduleAmbient();
-  }, stepping ? 38 : 100);
+  }, stepping ? 38 : mobile ? 134 : 100);
 }
 
 document.addEventListener('visibilitychange', scheduleAmbient);
@@ -1177,6 +1189,7 @@ function drawResultPoses(arena, now = 240) {
   pen.scale(2, 2);
   arena.fighters.forEach((fighter, i) => {
     drawCharacter(pen, {...fighter, x: i ? 114 : 46}, 69, {seat: i, now,
+      variant: i === 1 && fighter.kit === arena.fighters[0].kit,
       result: i === arena.outcome ? 1 : -1, reduced: reduced.matches, showWeapon: false});
   });
   pen.restore();
@@ -1284,21 +1297,28 @@ function paintShotPreview(points) {
   previewCtx.clearRect(0, 0, width, height);
   previewCtx.setTransform(width / WIDTH * scaleX, 0, 0, height / HEIGHT * arenaScale,
     -view.x * width / WIDTH * scaleX, -view.y * height / HEIGHT * arenaScale);
-  previewCtx.fillStyle = '#fff3cc';
-  previewCtx.strokeStyle = '#483b50';
-  previewCtx.lineWidth = 1.5 * unitY;
+  previewCtx.lineCap = 'round';
+  previewCtx.lineJoin = 'round';
+  previewCtx.strokeStyle = '#172b2d';
+  previewCtx.globalAlpha = .65;
+  previewCtx.lineWidth = 3 * unitY;
+  const [x, y] = points[0];
   previewCtx.beginPath();
-  for (let i = 5; i < points.length; i += 5) {
-    const [x, y] = points[i];
-    previewCtx.moveTo(x + 2 * unitX, y);
-    previewCtx.ellipse(x, y, 2 * unitX, 2 * unitY, 0, 0, 2 * Math.PI);
+  previewCtx.moveTo(x, y);
+  for (let i = 1; i < points.length; i++) {
+    const [px, py] = points[i];
+    if (Math.hypot(px - x, py - y) > Math.min(66, 110 * unitX)) break;
+    previewCtx.lineTo(px, py);
   }
-  previewCtx.fill();
   previewCtx.stroke();
+  previewCtx.strokeStyle = '#fff0c5';
+  previewCtx.lineWidth = 1.35 * unitY;
+  previewCtx.stroke();
+  previewCtx.globalAlpha = 1;
 }
 
 function hasShotPreview(arena) {
-  return arena?.practiceAssist && !$('fire').disabled && aimSeat === arena.turn &&
+  return (practice || arena?.practiceAssist) && !$('fire').disabled && aimSeat === arena.turn &&
     ($('shot-form').hasAttribute('data-charging') || adjBox.checked);
 }
 
@@ -1311,7 +1331,6 @@ function paintAim(arena) {
     x: position.x, y: position.y, angle: options.angle,
     impulse: options.skill && (arena.fighters[arena.turn].power || arena.fighters[arena.turn].kit) === 'salto',
     direction: Math.sign(position.x - arena.fighters[arena.turn].x),
-    length: practice || local?.difficulty === 'easy' ? 100 : 52,
   };
   aimFrame = drawArena(arena, null, guide, previous?.impact);
   if (!mapDrag) drawMiniMap($('mini-map'), arena, guide?.x);
@@ -2176,7 +2195,7 @@ for (const modifier of SHOT_MODIFIERS) {
     const input = modifierControls.get(modifier.id);
     const state = input.parentElement.dataset.state;
     return [modifier.name + '.', modifier.detail,
-      state === 'used' ? 'Já usado.' : state === 'locked' ? 'Disponível no turno ' + modifier.turn + '.'
+      state === 'used' ? 'Já usado.' : state === 'locked' ? input.parentElement.dataset.badge + ' seus.'
         : input.checked ? 'Toque de novo para desmarcar.' : modifier.bonus ? 'Escolha um bônus por duelo.' : 'Um uso por duelo.'].join(' ');
   };
 }
@@ -2209,7 +2228,7 @@ function syncSpecialSelectionVisuals() {
     }
   }
   const selected = SHOT_MODIFIERS.find(modifier => modifierControls.get(modifier.id).checked);
-  text('shot-modifiers-toggle', selected ? selected.icon + ' · Tiros' : 'Tiros');
+  text('shot-modifiers-icon', selected?.icon || '✦');
   $('shot-modifiers-toggle').setAttribute('aria-label', selected ? 'Tiros. Selecionado: ' + selected.name : 'Tiros');
   $('shot-modifiers-toggle').toggleAttribute('data-selected', Boolean(selected));
 }

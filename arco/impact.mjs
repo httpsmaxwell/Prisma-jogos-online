@@ -29,6 +29,50 @@ function drawContactFlash(ctx, elapsed, profile, compact) {
   ctx.globalAlpha = 1;
 }
 
+function drawImpactSmoke(ctx, elapsed, ground, compact, strong) {
+  const age = progressAt(elapsed - 48, 365);
+  if (age <= 0 || age >= 1) return;
+  const lift = 1 - (1 - age) ** 2;
+  const count = compact ? 3 : strong ? 7 : 5;
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, age * 7) * (1 - age) * .58;
+  ctx.fillStyle = ground;
+  ctx.beginPath();
+  for (let i = 0; i < count; i++) {
+    const side = i * 2 / (count - 1) - 1;
+    const radius = (4 + i % 3 * 2) * (.62 + lift);
+    const x = side * (8 + (strong ? 30 : 22) * lift);
+    const y = -(4 + (1 - Math.abs(side) * .55) * lift * 22) + (i % 2) * 3;
+    ctx.moveTo(x + radius, y);
+    ctx.ellipse(x, y, radius, radius * .64, side * .4, 0, Math.PI * 2);
+  }
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawImpactBurst(ctx, elapsed, profile, compact, strong) {
+  const phase = progressAt(elapsed, 145);
+  if (phase >= 1) return;
+  const reach = (strong ? 23 : 16) * (.48 + .52 * Math.sin(phase * Math.PI * .8));
+  const peaks = compact ? 5 : 7;
+  ctx.save();
+  ctx.globalAlpha = (1 - phase) ** 1.4 * .84;
+  ctx.fillStyle = profile.color;
+  ctx.beginPath();
+  for (let i = 0; i <= peaks * 2; i++) {
+    const angle = Math.PI + i * Math.PI / (peaks * 2);
+    const radius = reach * (i % 2 ? 1 : .38);
+    ctx.lineTo(Math.cos(angle) * radius, Math.sin(angle) * radius * .8);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = profile.light;
+  ctx.beginPath();
+  ctx.ellipse(0, -3, reach * .58, reach * .26, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
 function drawPowImpact(ctx, elapsed, profile, compact) {
   const travel = progressAt(elapsed, 380);
   const spread = 1 - (1 - travel) ** 2;
@@ -468,14 +512,18 @@ export function drawPowerEffect(ctx, {special, x, y, elapsed, unitX = 1, unitY =
 
 export function drawImpact(ctx, {point, elapsed, unitX = 1, unitY = 1, profile, special, damage = 0,
   ground = profile.color, compact = false, reducedMotion = false}) {
-  if (!point || elapsed < 0 || elapsed >= 380) return;
+  if (!point || elapsed < 0 || elapsed >= 415) return;
   if (reducedMotion) return;
-  const size = 1 + Math.min(.75, damage / 58) + (special === 'pow' ? .22 : 0);
+  const powered = special === 'pow';
+  const strong = powered || damage >= 24;
+  const size = 1 + Math.min(.75, damage / 58) + (powered ? .22 : 0);
   ctx.save();
   ctx.translate(...point);
   ctx.scale(unitX * size, unitY * size);
 
-  if (special === 'pow') drawPowImpact(ctx, elapsed, profile, compact);
+  drawImpactSmoke(ctx, elapsed, ground, compact, strong);
+  if (profile.shape !== 'bolt') drawImpactBurst(ctx, elapsed, profile, compact, strong);
+  if (powered) drawPowImpact(ctx, elapsed, profile, compact);
   else if (special === 'tiroForte' || special?.startsWith('dano')) {
     const strength = (special === 'tiroForte' ? 20 : Number(special.slice(4))) / 50;
     const progress = elapsed / 280;
@@ -490,7 +538,7 @@ export function drawImpact(ctx, {point, elapsed, unitX = 1, unitY = 1, profile, 
       ctx.restore();
     }
   }
-  if (profile.shape !== 'bolt') drawContactFlash(ctx, elapsed, profile, compact);
+  if (profile.shape !== 'bolt' && !compact) drawContactFlash(ctx, elapsed, profile, compact);
   if (profile.shape === 'block') drawBrickImpact(ctx, elapsed, profile, ground, compact);
   else if (profile.shape === 'cup') drawCupImpact(ctx, elapsed, profile);
   else if (profile.shape === 'bell') drawBellImpact(ctx, elapsed, profile);

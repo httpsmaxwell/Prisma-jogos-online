@@ -160,6 +160,29 @@ function drawRibbon(ctx, path, start, end, point, unitX, unitY, compact, prism, 
   }
 }
 
+const trailWidths = {block: 3, fruit: 2.4, cup: 2, cross: 2.6, bell: 1.8};
+
+function drawTrailBody(ctx, path, start, end, point, unitX, unitY, profile, compact, powered) {
+  const width = trailWidths[profile.shape];
+  ctx.beginPath();
+  ctx.moveTo(path[start][0] / unitX, path[start][1] / unitY);
+  for (let i = start + 1; i <= end; i++) ctx.lineTo(path[i][0] / unitX, path[i][1] / unitY);
+  ctx.lineTo(point[0] / unitX, point[1] / unitY);
+  ctx.strokeStyle = '#293044';
+  ctx.lineWidth = width + (powered ? 3 : 2);
+  ctx.globalAlpha = .56;
+  ctx.stroke();
+  ctx.strokeStyle = powered ? '#ffe6a4' : profile.color;
+  ctx.lineWidth = width + (powered ? 1.1 : 0);
+  ctx.globalAlpha = .86;
+  ctx.stroke();
+  if (compact) return;
+  ctx.strokeStyle = profile.light;
+  ctx.lineWidth = .9;
+  ctx.globalAlpha = .8;
+  ctx.stroke();
+}
+
 export function drawShotWake(ctx, profile, path, index, point, unitX, unitY, special, {compact = false} = {}) {
   const end = Math.floor(index);
   const powered = special === 'pow';
@@ -167,15 +190,15 @@ export function drawShotWake(ctx, profile, path, index, point, unitX, unitY, spe
     drawBoltWake(ctx, profile, path, end, point, unitX, unitY, special, compact);
     return;
   }
-  const start = Math.max(0, end - (compact ? 3 : powered ? 8 : 6));
-  if (start === end) return;
+  const start = Math.max(0, end - (compact ? 5 : powered ? 9 : 7));
+  if (start === end && point[0] === path[end][0] && point[1] === path[end][1]) return;
   ctx.save();
   ctx.scale(unitX, unitY);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   ctx.globalAlpha = .85;
   const {shape} = profile;
-  if (powered) {
+  if (powered && (shape === 'prism' || shape === 'kite')) {
     // Keep a fine warm streak behind the weapon's own trail, including on small screens.
     ctx.beginPath();
     ctx.moveTo(path[start][0] / unitX, path[start][1] / unitY);
@@ -193,12 +216,15 @@ export function drawShotWake(ctx, profile, path, index, point, unitX, unitY, spe
   if (shape === 'prism' || shape === 'kite') {
     drawRibbon(ctx, path, start, end, point, unitX, unitY, compact, shape === 'prism', profile);
   } else {
+    drawTrailBody(ctx, path, start, end, point, unitX, unitY, profile, compact, powered);
     const filled = shape === 'block' || shape === 'fruit';
+    ctx.globalAlpha = .86;
     ctx.beginPath();
-    for (let i = start; i < end; i++) {
+    const spacing = compact ? 3 : 2;
+    for (let i = start + 1; i < end; i += spacing) {
       const [x, y] = path[i];
       const [nextX, nextY] = path[i + 1];
-      const size = 1.5 + (powered ? 3.2 : 2.3) * (i - start + 1) / (end - start);
+      const size = 1.3 + (powered ? 3.2 : 2.3) * (i - start) / (end - start);
       drawWakeMark(ctx, shape, x / unitX, y / unitY, size, (nextX - x) / unitX, (nextY - y) / unitY);
     }
     ctx.strokeStyle = '#293044';

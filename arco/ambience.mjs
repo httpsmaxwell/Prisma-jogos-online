@@ -97,7 +97,7 @@ function dust(ctx, terrain, time, drift, wind, count, canyon) {
 
 // Uma única mancha suave em memória evita filtros por quadro.
 let mist;
-function vapor(ctx, time, drift, bridge) {
+function mistSprite() {
   if (!mist) {
     mist = document.createElement('canvas');
     mist.width = 160;
@@ -110,12 +110,29 @@ function vapor(ctx, time, drift, bridge) {
     pen.fillStyle = glow;
     pen.fillRect(0, 0, 64, 64);
   }
+  return mist;
+}
+
+function driftingClouds(ctx, time, drift, offsetX, compact, haze) {
+  const sprite = mistSprite();
+  const count = compact ? 2 : 3;
+  for (let i = 0; i < count; i++) {
+    const width = 155 + i * 36;
+    const x = wrap(100 + i * 270 + time * (3 + i) + drift * .12, WIDTH + width) - width;
+    const y = (haze ? 121 : 38) + 23 * i + 3 * Math.sin(time * .48 + i);
+    ctx.globalAlpha = haze ? .105 : .18;
+    ctx.drawImage(sprite, x + offsetX * .45, y, width, haze ? 18 : 30);
+  }
+}
+
+function vapor(ctx, time, drift, bridge) {
+  const sprite = mistSprite();
   for (let i = 0; i < 3; i++) {
     const x = wrap(i * 292 + drift * .56 + time * 1.8 + 210, 880) - 120;
     const y = (bridge ? 222 : 132) + i * 26 + Math.sin(i + time * .65) * 5;
     ctx.globalAlpha = bridge ? .27 : .38;
-    ctx.drawImage(mist, x - 110, y, 220, 37);
-    if (!bridge) ctx.drawImage(mist, x - 60, y - 14, 115, 49);
+    ctx.drawImage(sprite, x - 110, y, 220, 37);
+    if (!bridge) ctx.drawImage(sprite, x - 60, y - 14, 115, 49);
   }
 }
 
@@ -217,12 +234,33 @@ function lights(ctx, terrain, time, drift, count, cave) {
   }
 }
 
-export function paintAir(ctx, {map, terrain, wind}, {time, drift}, compact) {
+function caveDrips(ctx, terrain, time) {
+  ctx.fillStyle = '#b1efff';
+  ctx.beginPath();
+  for (let i = 0; i < 3; i++) {
+    const x = 110 + i * 175;
+    const height = surface(terrain, x) - 38;
+    const t = wrap(time / (1.2 + i * .35) + i * .3, 1);
+    if (t > .62 || height <= 0) continue;
+    const fall = t / .62;
+    const y = 35 + height * fall ** 2;
+    ctx.moveTo(x + 1.1, y);
+    ctx.ellipse(x, y, 1.1, 2.1, 0, 0, Math.PI * 2);
+  }
+  ctx.globalAlpha = .58;
+  ctx.fill();
+}
+
+export function paintAir(ctx, {map, terrain, wind}, {time, drift, x = 0}, compact) {
   ctx.clearRect(0, 0, WIDTH, HEIGHT);
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineWidth = 1.4;
   const count = compact ? 5 : 8;
+  if (map !== 'caverna') {
+    driftingClouds(ctx, time, drift, x, compact, map === 'dunas' || map === 'canyon');
+    ctx.globalAlpha = 1;
+  }
   switch (map) {
     case 'colinas':
       grass(ctx, terrain, time, wind, compact);
@@ -251,6 +289,7 @@ export function paintAir(ctx, {map, terrain, wind}, {time, drift}, compact) {
       break;
     case 'caverna':
       lights(ctx, terrain, time, drift, count, true);
+      caveDrips(ctx, terrain, time);
       break;
     case 'lagoa':
       waves(ctx, time, drift, terrain, false, count);

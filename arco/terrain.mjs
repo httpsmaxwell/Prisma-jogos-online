@@ -73,6 +73,22 @@ function pathThrough(points) {
   return path;
 }
 
+function roundedRim(points) {
+  const path = new Path2D();
+  path.moveTo(...points[0]);
+  for (let i = 1; i < points.length - 1; i++) {
+    const [x, y] = points[i];
+    const [fromX, fromY] = points[i - 1];
+    const [toX, toY] = points[i + 1];
+    const before = Math.min(1.6, Math.hypot(x - fromX, y - fromY) / 2);
+    const after = Math.min(1.6, Math.hypot(toX - x, toY - y) / 2);
+    path.lineTo(x + Math.sign(fromX - x) * before, y + Math.sign(fromY - y) * before);
+    path.quadraticCurveTo(x, y, x + Math.sign(toX - x) * after, y + Math.sign(toY - y) * after);
+  }
+  path.lineTo(...points.at(-1));
+  return path;
+}
+
 // Só a ilustração interna acompanha a inclinação média de uma encosta.
 // Degraus altos, como os do convés, interrompem a camada.
 function layerHeight(base, i, neighbor) {
@@ -209,8 +225,10 @@ export function paintTerrain(ctx, terrain, map, theme, atlas, dark, visualHeight
   const material = materials[map] || materials.colinas;
   for (const section of terrainSections(map, terrain)) {
     const {top, bottom, deck} = section;
-    const edge = pathThrough(top);
-    const solid = new Path2D(edge);
+    const edge = section.linear ? pathThrough(top) : roundedRim(top);
+    // The surface mask follows the collision samples exactly. The inner
+    // highlight rounds small corners without painting over air or the gaps.
+    const solid = new Path2D(pathThrough(top));
     const extendsDown = map !== 'ilhas' && !deck;
     for (let j = bottom.length - 1; j >= 0; j--) {
       const [x, y] = bottom[j];
@@ -240,7 +258,7 @@ export function paintTerrain(ctx, terrain, map, theme, atlas, dark, visualHeight
       stroke(ctx, seams, '#482317', 1.4);
     }
     stroke(ctx, solid, '#28191b91', 3);
-    stroke(ctx, edge, '#fff2be96', 4);
+    stroke(ctx, edge, '#fff2be78', 2.8);
     exposedEdges(ctx, section, terrain, base, material);
     stroke(ctx, edge, deck ? '#482317' : theme.edge, 2);
     ctx.restore();
