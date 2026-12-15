@@ -475,6 +475,11 @@ export function drawFinalBurst(ctx, {x, y, elapsed, unitX, unitY, compact}) {
   ctx.restore();
 }
 
+// Destaque visual do dano efetivo, já descontado o escudo.
+export function hitLabel(amount) {
+  return amount >= 30 ? 'Crítico!' : amount >= 24 ? 'Dano alto!' : '';
+}
+
 export function drawDamage(ctx, {x, y, amount, elapsed, unitX = 1, unitY = 1}) {
   if (!(amount > 0) || elapsed < 0 || elapsed >= impactDuration) return;
   const rise = progressAt(elapsed, impactDuration);
@@ -488,7 +493,7 @@ export function drawDamage(ctx, {x, y, amount, elapsed, unitX = 1, unitY = 1}) {
   ctx.lineJoin = 'round';
   ctx.lineWidth = 4;
   ctx.strokeStyle = '#42271e';
-  ctx.fillStyle = '#fff0b3';
+  ctx.fillStyle = amount >= 30 ? '#ffaf72' : hitLabel(amount) ? '#ffdc54' : '#fff0b3';
   const label = '−' + amount;
   const labelY = -rise * 15;
   ctx.strokeText(label, 0, labelY);

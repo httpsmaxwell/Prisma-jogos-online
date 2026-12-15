@@ -402,6 +402,7 @@ main.playing {
 #power-ready, #shot-status { margin: 0; min-width: 0; font-size: .8125rem }
 #power-ready { color: var(--arena-gold); font-weight: 650 }
 #shot-status { margin-inline-start: auto; text-align: end; color: var(--arena-ink); max-width: 100% }
+#shot-status[data-strong] { color: var(--arena-gold); font-weight: 700 }
 #shot-form[data-impulse] .arena-movement button:enabled { border-color: var(--arena-gold) }
 .arena-actions .full { margin-top: 0 }
 #help-dialog ul { display: grid; gap: .5rem; padding-inline-start: 1.25rem }
@@ -593,6 +594,27 @@ main.playing {
 .arena-slot:has(:disabled) { color: var(--arena-muted); background: #162722d9; cursor: default }
 .arena-slot:has(:disabled) > span[aria-hidden] { opacity: .7 }
 .arena-manual-slot { font-size: 1.25rem }
+#pow-slot::before, #pow-slot::after {
+  content: "";
+  position: absolute;
+  inset: auto 5px 5px;
+  height: 4px;
+  border-radius: 2px;
+  background: #71857b;
+}
+#pow-slot::after {
+  background: var(--arena-gold);
+  transform-origin: left;
+  transform: scaleX(var(--charge, 0));
+}
+#pow-slot[data-full] { color: var(--arena-gold); border-color: currentColor }
+#pow-slot[data-full]:has(:checked) { background: var(--arena-gold); color: var(--arena-field) }
+#pow-slot:has(:checked)::after { background: currentColor }
+@media (prefers-reduced-motion: no-preference) {
+  #pow-slot::after { transition: transform .35s ease-out }
+  #pow-slot[data-full] { animation: pow-ready .48s ease-out }
+  @keyframes pow-ready { 45% { box-shadow: 0 0 0 3px #ffd37480 } }
+}
 
 .arena-power-ruler {
   display: flex;

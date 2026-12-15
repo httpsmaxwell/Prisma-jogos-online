@@ -6,7 +6,7 @@ import {drawCharacter, loadCharacters} from './characters.mjs';
 import {wireBattleControls} from './controls.mjs';
 import {landscapeFrame, drawFighterBadge, groundColor, loadLandscape, previewMap, drawShadow} from './scene.mjs';
 import {arenaScale, arenaScaleX, arenaViewport} from './camera.mjs';
-import {impactDuration, impactFrame, drawImpact, drawDamage, drawFinalBurst, drawHitResponse, drawPowerEffect, drawFighterPower} from './impact.mjs';
+import {impactDuration, impactFrame, drawImpact, drawDamage, drawFinalBurst, drawHitResponse, drawPowerEffect, drawFighterPower, hitLabel} from './impact.mjs';
 import {drawMuzzle, drawProjectile, drawShotWake, flightDuration, loadWeaponArt, specialProfile, weaponArtUrl, weaponProfile} from './arsenal.mjs';
 import {wireArcoAudio} from './audio.mjs';
 import {terrainHit} from './terrain.mjs';
@@ -629,11 +629,10 @@ function renderGame(arena, previous) {
     text('item-reparo-note', own.items?.reparo ? 'Usado.' : 'A partir do turno 5. Recupera 15 de vida ao disparar.');
   }
   if (powEl) {
-    const powVal = own.pow || 0;
+    const powVal = (airborneArena || arena).fighters[seat].pow || 0;
     powEl.disabled = !canFire || powVal < 60;
     if (powEl.disabled) powEl.checked = false;
-    text('pow-label', `🔥 Tiro POW (${powVal}/60)`);
-    $('pow-slot').title = $('pow-label').textContent;
+    showPow(powVal);
   }
   for (const id of [...sliders, 'fire', 'angle-down', 'angle-up']) $(id).disabled = !canFire;
   if (aimMatch !== match) {
@@ -714,6 +713,7 @@ function renderGame(arena, previous) {
         airborneArena = null;
         if (hit && !reduced.matches) paintAir(airCtx, arena, air, touchScreen.matches);
         showShotReadout(arena, aimSeat, shieldSpent);
+        showPow(arena.fighters[aimSeat].pow || 0);
         if (showImpact) playWeaponSound(weaponId, arena.last.impact ? 'impact' : 'recovery',
           shieldBlocked ? 'casca' : healed ? 'reparo' : arena.last.special, hit?.material);
       }
@@ -749,6 +749,14 @@ function renderGame(arena, previous) {
   if (!practice && !flight) renderResult(arena, seat);
 }
 
+function showPow(value) {
+  const slot = $('pow-slot');
+  slot.style.setProperty('--charge', value / 60);
+  slot.toggleAttribute('data-full', value >= 60);
+  text('pow-label', value >= 60 ? 'Tiro POW pronto' : `Tiro POW (${value}/60)`);
+  slot.title = $('pow-label').textContent;
+}
+
 function showShotReadout(arena, seat, shieldSpent = false) {
   arena.fighters.forEach((fighter, i) => {
     const wIcon = WEAPONS[fighter.weapon]?.icon || '🧱';
@@ -773,7 +781,9 @@ function showShotReadout(arena, seat, shieldSpent = false) {
       ? last.damage > 0 ? 'Casulo reduziu o dano.' : 'Casulo terminou.' : '';
   const activePower = shieldActive ? 'Casulo ativo até o próximo tiro rival.' : '';
   const usedPower = activePower && last?.special === 'casca' ? '' : special?.label;
-  text('shot-status', [usedPower, feedback, shieldFeedback, activePower].filter(Boolean).join(' · '));
+  const highlight = hitLabel(last?.damage);
+  $('shot-status').toggleAttribute('data-strong', Boolean(highlight));
+  text('shot-status', [usedPower, highlight, feedback, shieldFeedback, activePower].filter(Boolean).join(' · '));
 }
 
 function canAnimateScene() {
