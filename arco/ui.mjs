@@ -92,10 +92,8 @@ try {
 function powerDetail(scope) {
   text(scope + '-power-detail', POWERS[$(scope + '-power').value]?.detail || '');
 }
-for (const scope of ['setup', 'opponent']) {
-  $(scope + '-power').onchange = () => powerDetail(scope);
-  powerDetail(scope);
-}
+$('opponent-power').onchange = () => powerDetail('opponent');
+powerDetail('opponent');
 
 function renderLobby() {
   show('lobby');
@@ -701,7 +699,6 @@ function openSetup(create, invite = '') {
   $('name').required = true;
   $('setup-opponent-wrap').hidden = true;
   $('difficulty-wrap').hidden = true;
-  $('setup-balance').hidden = !create;
   text('setup-kit-title', 'Sua escolha');
   $('code-field').hidden = create || Boolean(invite);
   $('join-code').required = !create;
@@ -754,7 +751,7 @@ function openLocalSetup(computer) {
   note('notice');
   $('name-wrap').hidden = $('code-field').hidden = true;
   $('name').required = $('join-code').required = false;
-  $('setup-kit-wrap').hidden = $('setup-balance').hidden = false;
+  $('setup-kit-wrap').hidden = false;
   $('setup-opponent-wrap').hidden = computer;
   $('difficulty-wrap').hidden = !computer;
   text('setup-title', computer ? 'Contra o computador' : '2 jogadores');
@@ -1047,72 +1044,88 @@ const CARD_NOTES = {
   lumo: 'Explorador com capacete de lanterna.',
   nevoa: 'Viajante com capa e capuz lilás.',
 };
-function syncSetupCards(selectId, containerId) {
-  const select = $(selectId);
-  const box = $(containerId);
-  if (!select || !box) return;
-  for (const btn of box.querySelectorAll('.setup-card')) {
-    btn.setAttribute('aria-pressed', String(btn.dataset.value === select.value));
-  }
+function setupArt(category, key, item) {
+  const art = document.createElement('span');
+  art.className = 'setup-card-art';
+  art.setAttribute('aria-hidden', 'true');
+  art.textContent = (category === 'power' ? POWER_CARD_ICONS[key] : item.icon || CARD_ICONS[key]) || '🎯';
+  const portrait = document.createElement('img');
+  portrait.className = 'setup-card-portrait';
+  portrait.alt = '';
+  portrait.decoding = 'async';
+  portrait.addEventListener('load', () => art.replaceChildren(portrait), {once: true});
+  const sprite = (category === 'power' ? 'power-' : '') + key;
+  portrait.src = category === 'weapon' ? weaponArtUrl(key) : new URL('./art/' + sprite + '.png', import.meta.url);
+  return art;
 }
-function initSetupCards(selectId, containerId, items) {
-  const select = $(selectId);
-  const box = $(containerId);
-  if (!select || !box) return;
-  box.innerHTML = '';
-  for (const [key, item] of Object.entries(items)) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'setup-card';
-    btn.dataset.value = key;
-    btn.setAttribute('aria-pressed', String(select.value === key));
-    const desc = item.detail || CARD_NOTES[key] || '';
-    const isPower = selectId === 'setup-power';
-    const isWeapon = selectId === 'setup-weapon';
-    const icon = isPower ? POWER_CARD_ICONS[key] : isWeapon ? item.icon : CARD_ICONS[key];
-    const art = document.createElement('span');
-    art.className = 'setup-card-art';
-    art.setAttribute('aria-hidden', 'true');
-    art.textContent = icon || '🎯';
 
-    if (['lumo', 'nevoa', 'cometa', 'sino'].includes(key)) {
-      if (!isPower) {
-        const thumbnail = document.createElement('canvas');
-        thumbnail.className = 'setup-card-portrait';
-        thumbnail.width = thumbnail.height = 64;
-        const context = thumbnail.getContext('2d');
-        if (isWeapon) drawProjectile(context, weaponProfile(key), [33, 32], [20, 32], 1.65, 1.65, null, 0);
-        else drawCharacter(context, {kit: key, x: 33, weapon: null}, 58, {showWeapon: false});
-        art.replaceChildren(thumbnail);
-      }
-    } else {
-      const portrait = document.createElement('img');
-      portrait.className = 'setup-card-portrait';
-      portrait.alt = '';
-      portrait.decoding = 'async';
-      portrait.addEventListener('load', () => art.replaceChildren(portrait), {once: true});
-      const sprite = (isPower ? 'power-' : '') + key;
-      portrait.src = isWeapon ? weaponArtUrl(key) : new URL('./art/' + sprite + '.png', import.meta.url);
+function initSetupChoices() {
+  const dialog = $('setup-picker');
+  const list = $('setup-picker-cards');
+  let trigger;
+  $('setup-picker-close').onclick = () => dialog.close();
+  dialog.addEventListener('close', () => trigger?.focus());
+  const categories = [
+    {id: 'kit', label: 'Personagem', items: KITS},
+    {id: 'power', label: 'Poder', items: POWERS},
+    {id: 'weapon', label: 'Arma', items: WEAPONS},
+  ];
+  for (const {id, label, items} of categories) {
+    const select = $('setup-' + id);
+    const row = document.createElement('div');
+    row.className = 'setup-choice';
+    const summary = document.createElement('span');
+    summary.className = 'setup-choice-text';
+    const caption = document.createElement('small');
+    caption.textContent = label;
+    const name = document.createElement('strong');
+    summary.append(caption, name);
+    const change = document.createElement('button');
+    change.type = 'button';
+    change.className = 'sec';
+    change.setAttribute('aria-haspopup', 'dialog');
+    change.textContent = 'Trocar';
+    row.append(summary, change);
+
+    function sync() {
+      const item = items[select.value];
+      if (!item) return;
+      row.querySelector('.setup-card-art')?.remove();
+      row.prepend(setupArt(id, select.value, item));
+      name.textContent = item.name;
+      change.setAttribute('aria-label', 'Trocar ' + label.toLowerCase() + ' · ' + item.name);
     }
-
-    const name = document.createElement('span');
-    name.className = 'setup-card-head';
-    name.textContent = item.name;
-    const detail = document.createElement('span');
-    detail.className = 'setup-card-desc';
-    detail.textContent = desc;
-    btn.append(art, name, detail);
-    btn.onclick = () => {
-      select.value = key;
-      select.dispatchEvent(new Event('change', {bubbles: true}));
-      syncSetupCards(selectId, containerId);
+    change.onclick = () => {
+      trigger = change;
+      text('setup-picker-title', 'Escolher ' + label.toLowerCase());
+      list.replaceChildren();
+      for (const [key, item] of Object.entries(items)) {
+        const option = document.createElement('button');
+        option.type = 'button';
+        option.className = 'setup-card';
+        option.setAttribute('aria-pressed', String(select.value === key));
+        const title = document.createElement('span');
+        title.className = 'setup-card-head';
+        title.textContent = item.name;
+        const description = document.createElement('span');
+        description.className = 'setup-card-desc';
+        description.textContent = id === 'kit' ? CARD_NOTES[key] : item.detail;
+        option.append(setupArt(id, key, item), title, description);
+        option.onclick = () => {
+          select.value = key;
+          select.dispatchEvent(new Event('change', {bubbles: true}));
+          dialog.close();
+        };
+        list.append(option);
+      }
+      dialog.showModal();
+      list.querySelector('[aria-pressed="true"]')?.focus();
     };
-    box.appendChild(btn);
+    select.addEventListener('change', sync);
+    $('setup-choices').append(row);
+    sync();
   }
-  select.addEventListener('change', () => syncSetupCards(selectId, containerId));
 }
-initSetupCards('setup-kit', 'setup-kit-cards', KITS);
-initSetupCards('setup-power', 'setup-power-cards', POWERS);
 
 for (const [key, item] of Object.entries(MAPS)) {
   const opt = document.createElement('option');
@@ -1131,7 +1144,7 @@ for (const [key, item] of Object.entries(WEAPONS)) {
   $('opponent-weapon').appendChild(opt.cloneNode(true));
   $('practice-weapon').appendChild(opt.cloneNode(true));
 }
-initSetupCards('setup-weapon', 'setup-weapon-cards', WEAPONS);
+initSetupChoices();
 
 const specialBoxes = ['skill', 'item-duplo', 'item-reparo', 'use-pow'];
 for (const id of specialBoxes) {

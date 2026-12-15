@@ -135,7 +135,7 @@ export function drawCharacter(ctx, fighter, y, {seat = 0, angle = 45, active = f
 const portraits = new Map();
 
 export function loadCharacters(onReady) {
-  for (const kit of ['brisa', 'duna', 'casca', 'salto']) {
+  for (const kit of ['brisa', 'duna', 'casca', 'salto', 'lumo', 'nevoa']) {
     const image = new Image();
     image.onload = () => { portraits.set(kit, image); onReady(); };
     image.src = new URL('./art/' + kit + '.png', import.meta.url);

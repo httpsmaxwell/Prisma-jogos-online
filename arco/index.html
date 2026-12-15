@@ -41,16 +41,12 @@
       <div id="code-field" hidden><label class="fld" for="join-code">Código da sala</label><input id="join-code" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false"></div>
       <div id="name-wrap"><label class="fld" for="name">Seu nome</label>
       <input id="name" maxlength="20" autocomplete="nickname" autocorrect="off" spellcheck="false" required></div>
-      <p id="setup-balance" class="hint">Todos começam com a mesma vida e força. Escolha um poder para usar uma vez no duelo.</p>
       <fieldset id="setup-kit-wrap" class="arena-loadout">
         <legend id="setup-kit-title">Sua escolha</legend>
-        <label class="fld" for="setup-kit">Personagem</label><select id="setup-kit" hidden></select>
-        <div id="setup-kit-cards" class="setup-cards" role="group" aria-label="Escolha seu personagem"></div>
-        <label class="fld" for="setup-power">Poder</label><select id="setup-power" aria-describedby="setup-power-detail" hidden></select>
-        <div id="setup-power-cards" class="setup-cards" role="group" aria-label="Escolha seu poder"></div>
-        <p id="setup-power-detail" class="hint"></p>
-        <label class="fld" for="setup-weapon">Arma</label><select id="setup-weapon" hidden></select>
-        <div id="setup-weapon-cards" class="setup-cards" role="group" aria-label="Escolha sua arma"></div>
+        <select id="setup-kit" aria-label="Personagem" hidden></select>
+        <select id="setup-power" aria-label="Poder" hidden></select>
+        <select id="setup-weapon" aria-label="Arma" hidden></select>
+        <div id="setup-choices" class="setup-choices"></div>
         <label class="fld" for="setup-map">Mapa</label><select id="setup-map"><option value="random">Aleatório</option></select>
       </fieldset>
       <div id="difficulty-wrap" hidden><label class="fld" for="difficulty">Dificuldade</label><select id="difficulty"><option value="easy">Fácil</option><option value="normal">Normal</option></select></div>
@@ -61,7 +57,7 @@
         <p id="opponent-power-detail" class="hint"></p>
         <label class="fld" for="opponent-weapon">Arma</label><select id="opponent-weapon"></select>
       </fieldset>
-      <button id="room-submit" class="full" type="submit">Criar sala</button>
+      <div class="setup-submit"><button id="room-submit" class="full" type="submit">Criar sala</button></div>
     </form>
     <button class="pt-trigger how-to" type="button">ⓘ Tutorial · Como jogar</button>
   </section>
@@ -174,6 +170,11 @@
   <p id="notice" class="hint" role="alert" hidden></p>
   <button id="retry" class="sec full" type="button" hidden>Tentar reconectar</button>
 </main>
+<dialog id="setup-picker" class="prisma-dialog" aria-labelledby="setup-picker-title">
+  <h2 id="setup-picker-title"></h2>
+  <div id="setup-picker-cards" class="setup-cards" role="group" aria-labelledby="setup-picker-title"></div>
+  <div class="prisma-dialog-actions"><button id="setup-picker-close" class="sec" type="button">Voltar</button></div>
+</dialog>
 <dialog id="help-dialog" class="prisma-dialog" aria-labelledby="help-title">
   <h2 id="help-title">Como jogar</h2>
   <ul>

@@ -80,7 +80,6 @@ export function weaponArtUrl(id) {
 
 export function loadWeaponArt(onReady) {
   for (const id of Object.keys(profiles)) {
-    if (id === 'cometa' || id === 'sino') continue;
     const image = new Image();
     image.onload = () => { weaponArt.set(id, image); onReady(); };
     image.src = weaponArtUrl(id);
@@ -88,7 +87,7 @@ export function loadWeaponArt(onReady) {
 }
 
 export function drawEquippedWeapon(ctx, id, angle) {
-  if (id === 'cometa' || id === 'sino') {
+  if ((id === 'cometa' || id === 'sino') && !weaponArt.has(id)) {
     const profile = weaponProfile(id);
     ctx.save();
     ctx.translate(15, -17);
