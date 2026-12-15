@@ -377,7 +377,11 @@ main.playing {
 #game :is(.arena-movement, .arena-angle) button { background: #162722cc }
 #game #move-stick {
   display: none;
-  position: relative;
+  position: absolute;
+  inset-inline-start: max(.5rem, env(safe-area-inset-left));
+  bottom: max(3px, env(safe-area-inset-bottom));
+  z-index: 3;
+  padding: 0;
   place-items: center;
   width: 56px;
   height: 56px;
@@ -401,6 +405,8 @@ main.playing {
 #move-stick[data-dragging] span { background: #ffe6a5aa }
 @media (pointer: coarse) {
   #game #move-stick { display: grid }
+  #game:has(#arena-fullscreen-prompt:not([hidden])) #move-stick { display: none }
+  .arena-movement { min-width: 56px; padding-bottom: 56px }
   #game .arena-move-buttons { display: none }
 }
 .arena-power-track { position: relative; height: 30px; margin-inline: 6px; isolation: isolate }
@@ -577,7 +583,7 @@ main.playing {
 .arena-rotate { display: none }
 
 @media (orientation: portrait) and (pointer: coarse) and (hover: none) and (max-width: 600px) {
-  .arena-table > :is(.arena-stage, .arena-actions), #arena-fullscreen-prompt { display: none }
+  .arena-table > :is(.arena-stage, .arena-actions), #game #move-stick, #arena-fullscreen-prompt { display: none }
   .arena-rotate {
     grid-area: 1 / 1;
     display: grid;

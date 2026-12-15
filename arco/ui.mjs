@@ -758,8 +758,12 @@ function renderGame(arena, previous) {
     : connected && !state.pause?.active && !pending &&
       state.players.every(p => p.online && !p.left) && arena.turn === seat));
   battleHud.hidden = !canFire;
+  moveStick.hidden = arena.outcome !== null && !animating;
+  moveStick.setAttribute('aria-label', canFire
+    ? 'Joystick. Arraste para os lados para mover ou na vertical para olhar o mapa.'
+    : 'Câmera. Arraste para cima ou para baixo para olhar o mapa.');
   if (!canFire) {
-    resetStick();
+    if (stick?.axis === 'x') resetStick();
     setModifierPanel(false);
     hideSpecialHint();
   }
@@ -1744,13 +1748,14 @@ function resetStick() {
   moveStick.removeAttribute('data-dragging');
 }
 function applyStick() {
-  if (!stick || battleHud.hidden || $('shot-form').inert || $('fire').disabled ||
+  if (!stick || activeScreen !== 'game' || moveStick.hidden || $('shot-form').inert ||
       $('shot-form').hasAttribute('data-charging') || $('exit-dialog').open ||
       $('help-dialog').open || $('result-dialog').open || document.hidden) {
     resetStick();
     return;
   }
   if (stick.axis === 'x') {
+    if (battleHud.hidden || $('fire').disabled) return;
     if (Math.abs(stick.dx) < 8) return;
     const button = $(stick.dx > 0 ? 'move-right' : 'move-left');
     if (!button.disabled) button.click();
@@ -1768,7 +1773,7 @@ function applyStick() {
   if (after.y !== before.y) paintAim(arena);
 }
 moveStick.addEventListener('pointerdown', event => {
-  if (!event.isPrimary || event.button !== 0 || stick || battleHud.hidden || $('shot-form').inert) return;
+  if (!event.isPrimary || event.button !== 0 || stick || $('shot-form').inert) return;
   moveStick.setPointerCapture(event.pointerId);
   moveStick.setAttribute('data-dragging', '');
   stick = {id: event.pointerId, x: event.clientX, y: event.clientY, dx: 0, dy: 0, axis: null,
@@ -1779,7 +1784,8 @@ moveStick.addEventListener('pointermove', event => {
   stick.dx = event.clientX - stick.x;
   stick.dy = event.clientY - stick.y;
   if (!stick.axis && Math.max(Math.abs(stick.dx), Math.abs(stick.dy)) >= 8) {
-    stick.axis = Math.abs(stick.dx) >= Math.abs(stick.dy) ? 'x' : 'y';
+    stick.axis = !battleHud.hidden && Math.abs(stick.dx) >= Math.abs(stick.dy) ? 'x' : 'y';
+    if (stick.axis === 'y') cameraDragVersion++;
     applyStick();
     if (!stick) return;
   }
