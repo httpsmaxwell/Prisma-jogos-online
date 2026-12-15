@@ -184,7 +184,21 @@ main.playing {
   white-space: nowrap;
   padding: .4rem .55rem;
 }
-#wind-previous { font-size: .8125rem; color: var(--arena-muted); font-weight: 500 }
+#wind { font-size: clamp(.875rem, 2.2dvh, 1.125rem); font-weight: 750 }
+#wind-previous { font-size: .75rem; color: var(--arena-muted); font-weight: 500 }
+#supply-notice {
+  position: absolute;
+  z-index: 3;
+  top: 50%;
+  inset-inline-start: max(.5rem, env(safe-area-inset-left));
+  max-inline-size: 40%;
+  padding: .3rem .55rem;
+  border-radius: .5rem;
+  background: var(--arena-field);
+  color: var(--arena-ink);
+  font-size: .8125rem;
+  pointer-events: none;
+}
 .arena-clock {
   width: clamp(3.2rem, 9dvh, 4.2rem);
   aspect-ratio: 1;
@@ -505,6 +519,13 @@ main.playing {
   background: #112322bc;
 }
 #shot-status[data-strong] { border-inline-start-color: var(--arena-gold) }
+.arena-stage > #shot-status:not(:empty) {
+  position: absolute;
+  z-index: 2;
+  inset: auto max(.55rem, env(safe-area-inset-right)) max(.55rem, env(safe-area-inset-bottom)) auto;
+  max-inline-size: min(29rem, 70%);
+  pointer-events: none;
+}
 @media (max-height: 480px) {
   .arena-feedback {
     grid-column: 1 / 3;

@@ -123,6 +123,13 @@ export function wireBattleControls({form, fire, angle, power, powerFill, moveLef
     if (!canPlay() || event.altKey || event.ctrlKey || event.metaKey ||
       target.closest?.('select, textarea, [contenteditable], input:not([type="checkbox"], [type="range"])') ||
       !pointerPlay && target !== power && target.closest?.('input, a, summary')) return;
+    if (target === power && isAdjustable() && (event.key === 'PageUp' || event.key === 'PageDown')) {
+      event.preventDefault();
+      const delta = event.key === 'PageUp' ? 10 : -10;
+      power.value = Math.min(Number(power.max), Math.max(Number(power.min), Number(power.value) + delta));
+      power.dispatchEvent(new Event('input', {bubbles: true}));
+      return;
+    }
     if (event.code === 'Space') {
       if (!pointerPlay && target.closest?.('button') && target !== fire) return;
       event.preventDefault();
@@ -139,7 +146,6 @@ export function wireBattleControls({form, fire, angle, power, powerFill, moveLef
     };
     const control = directions[event.key];
     if (!control) return;
-    if (!pointerPlay && target === power && !['ArrowLeft', 'ArrowRight', 'a', 'A', 'd', 'D'].includes(event.key)) return;
     event.preventDefault();
     if (!control.disabled) control.click();
   });

@@ -173,6 +173,8 @@
       <canvas class="fighter-layer" aria-hidden="true" hidden></canvas>
       <canvas class="fighter-layer" aria-hidden="true" hidden></canvas>
       <canvas id="shot-preview" aria-hidden="true" hidden></canvas>
+      <p id="supply-notice" role="status" hidden></p>
+      <p id="impact-announcement" class="arena-visually-hidden" role="status"></p>
       <div class="arena-readout">
         <div class="arena-actor">
           <img id="turn-portrait" alt="" width="40" height="40" hidden>
@@ -251,7 +253,9 @@
           <div class="arena-power-track">
             <span class="arena-power-scale" aria-hidden="true"><span id="power-fill"></span></span>
             <span id="power-mark" class="arena-power-mark" aria-hidden="true" hidden></span>
-            <input id="power" type="range" min="0" max="100" value="0" aria-describedby="aim-history" hidden>
+            <input id="power" type="range" min="0" max="100" value="0" aria-label="Força manual"
+              aria-describedby="manual-power-keys aim-history" hidden>
+            <span id="manual-power-keys" class="arena-visually-hidden">Use Page Up e Page Down para ajustar a força. As setas movem e miram.</span>
           </div>
           <div class="arena-power-ruler" aria-hidden="true"><span>0</span><span>10</span><span>20</span><span>30</span><span>40</span><span>50</span><span>60</span><span>70</span><span>80</span><span>90</span><span>100</span></div>
         </div>
@@ -261,7 +265,7 @@
         </div>
         <div class="arena-feedback">
           <p id="power-ready" class="hint" role="status" hidden></p>
-          <p id="shot-status" class="hint" role="status"></p>
+          <p id="shot-status" class="hint" aria-hidden="true"></p>
         </div>
         <p id="performance-note" class="hint" role="status" hidden>Efeitos simplificados para manter o jogo fluido.</p>
       </form>

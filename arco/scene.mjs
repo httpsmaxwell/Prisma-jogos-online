@@ -369,14 +369,14 @@ function drawLandscape(ctx, terrain, mapId, dark, visualHeight = HEIGHT) {
   ctx.restore();
 }
 
-export function drawFighterBadge(ctx, {x, y, name, life, active, seat, bounds}) {
+export function drawFighterBadge(ctx, {x, y, name, life, value = life, active, seat, bounds}) {
   ctx.save();
   ctx.font = '700 12px system-ui, sans-serif';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   const health = Math.min(100, Math.max(0, life));
-  const value = String(Math.ceil(health));
-  const valueWidth = ctx.measureText(value).width;
+  const label = String(Math.ceil(Math.min(100, Math.max(0, value))));
+  const valueWidth = ctx.measureText(label).width;
   const [minX, maxX] = bounds;
   const width = Math.min(maxX - minX, Math.max(68, Math.min(108, ctx.measureText(name).width + valueWidth + 19)));
   const left = Math.min(maxX - width, Math.max(minX, x - width / 2));
@@ -394,7 +394,7 @@ export function drawFighterBadge(ctx, {x, y, name, life, active, seat, bounds}) 
   ctx.fillStyle = '#fff3d5';
   ctx.fillText(name, left + 5, top + 8, width - valueWidth - 16);
   ctx.textAlign = 'right';
-  ctx.fillText(value, left + width - 5, top + 8);
+  ctx.fillText(label, left + width - 5, top + 8);
 
   const barLeft = left + 4;
   const barWidth = width - 8;

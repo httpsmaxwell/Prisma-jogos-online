@@ -15,14 +15,3 @@ export function arenaViewport(hudRatio, offset, map) {
     y: clamp(verticalRoom - 26 + lowerBias + offset.y, maxY),
   };
 }
-
-export function followProjectile(base, point, hudRatio, map, weight, zoom = 1) {
-  const visibleWidth = WIDTH / (arenaScaleX(map) * zoom);
-  const visibleHeight = HEIGHT * (1 - hudRatio) / (arenaScale * zoom);
-  const targetX = clamp(point[0] - visibleWidth / 2, WIDTH - visibleWidth);
-  const targetY = clamp(point[1] - visibleHeight / 2, arenaVisualHeight - visibleHeight);
-  return {
-    x: base.x + (targetX - base.x) * weight,
-    y: base.y + (targetY - base.y) * weight,
-  };
-}
