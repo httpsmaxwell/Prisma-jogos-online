@@ -82,7 +82,12 @@
     <p id="start-hint" class="hint" role="status"></p>
   </section>
   <section id="game" class="card arena-table" hidden>
-    <div class="nav-row arena-header"><button id="leave-game" class="ghost" type="button">← Sair</button><h1>Arco</h1><button class="sec theme-toggle" type="button" aria-label="Alternar tema">◐</button></div>
+    <div class="nav-row arena-header">
+      <button id="leave-game" class="ghost" type="button">← Sair</button>
+      <h1>Arco</h1>
+      <button id="arena-fullscreen" class="sec" type="button" aria-label="Tela cheia" aria-pressed="false" title="Tela cheia" hidden>⛶</button>
+      <button class="sec theme-toggle" type="button" aria-label="Alternar tema">◐</button>
+    </div>
     <div class="arena-rotate" role="status">
       <span class="arena-rotate-icon" aria-hidden="true">▯</span>
       <h2>Vire a tela</h2>
@@ -96,7 +101,11 @@
     </div>
     <div class="arena-actions">
       <form id="shot-form">
-        <div id="practice-kit-wrap" hidden><label class="fld" for="practice-kit">Personagem</label><select id="practice-kit"></select><label class="fld" for="practice-power">Poder</label><select id="practice-power"></select></div>
+        <div id="practice-kit-wrap" hidden>
+          <label class="fld" for="practice-kit">Personagem</label><select id="practice-kit"></select>
+          <label class="fld" for="practice-power">Poder</label><select id="practice-power"></select>
+          <button id="reset" class="sec" type="button" hidden>Reiniciar treino</button>
+        </div>
         <div class="arena-movement">
           <span>Mover <output id="move-value" aria-live="polite">0</output></span>
           <div>
@@ -138,7 +147,6 @@
           <p id="shot-status" class="hint" role="status"></p>
         </div>
       </form>
-      <button id="reset" class="sec full" type="button" hidden>Reiniciar treino</button>
     </div>
   </section>
   <p id="connection-status" class="hint" role="status" hidden></p>

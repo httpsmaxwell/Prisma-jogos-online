@@ -1,6 +1,26 @@
 [hidden] { display: none !important }
 main { width: 100%; min-width: 0; max-width: 30rem }
-main.playing { max-width: 74rem }
+body:has(main.playing) { padding: 0 }
+main.playing {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  align-content: start;
+  max-width: none;
+  height: 100dvh;
+  margin: 0;
+  overflow: auto;
+  background: #202f2b;
+}
+#game {
+  isolation: isolate;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+}
+.playing > :is(#connection-status, #notice, #retry) { margin: .2rem auto }
 .arena-table {
   --arena-ink: #f8f3dd;
   --arena-muted: #c0cdc0;
@@ -16,21 +36,33 @@ main.playing { max-width: 74rem }
   border-color: var(--arena-line);
   color: var(--arena-ink);
 }
-#game .arena-header { margin: 0; align-items: center; flex-wrap: nowrap }
+#game .arena-header {
+  grid-area: 1 / 1;
+  z-index: 1;
+  margin: 0;
+  padding: max(4px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 4px max(12px, env(safe-area-inset-left));
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: .5rem;
+  background: #202f2bf2;
+}
+#game .arena-header h1 { margin-inline-end: auto }
+#game .arena-header .theme-toggle { margin-inline-start: 0 }
+#arena-fullscreen { min-width: 44px; min-height: 44px; padding: 0; font-size: 1.3rem }
 .arena-table h1 { font-size: 1.3rem; margin: 0 }
 #game :is(.sec, .ghost) { color: var(--arena-ink); border-color: var(--arena-line) }
 #game :focus-visible { outline-color: var(--arena-gold) }
 .arena-stage {
   position: relative;
+  grid-area: 2 / 1;
+  min-height: 0;
   overflow: hidden;
   background: #2f4740;
-  border: 1px solid var(--arena-line);
-  border-radius: .75rem;
 }
 #arena {
   display: block;
   width: 100%;
-  height: min(66dvh, 41rem, calc((100vw - 3.5rem) * 9 / 16));
+  height: 100%;
   object-fit: fill;
 }
 .arena-readout {
@@ -60,7 +92,14 @@ main.playing { max-width: 74rem }
   clip-path: inset(50%);
   white-space: nowrap;
 }
-.arena-actions { display: grid; gap: .35rem; min-width: 0 }
+.arena-actions {
+  grid-area: 3 / 1;
+  min-width: 0;
+  padding: 4px max(8px, env(safe-area-inset-right)) max(5px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  background: var(--arena-field);
+  border-top: 1px solid var(--arena-line);
+}
+#reset { width: auto; min-height: 36px; margin-inline-start: auto }
 #shot-form {
   display: grid;
   grid-template-columns: auto auto minmax(9rem, 1fr) auto minmax(8rem, auto);
@@ -68,7 +107,6 @@ main.playing { max-width: 74rem }
   align-items: end;
   min-width: 0;
   padding: .4rem .55rem;
-  border-radius: .7rem;
   background: var(--arena-field);
   font-size: .875rem;
 }
@@ -165,7 +203,9 @@ main.playing { max-width: 74rem }
 @media (orientation: portrait) and (pointer: coarse) and (hover: none) and (max-width: 600px) {
   .arena-table > :is(.arena-stage, .arena-actions) { display: none }
   .arena-rotate {
+    grid-area: 2 / 1;
     display: grid;
+    align-content: center;
     justify-items: center;
     gap: .65rem;
     padding-block: clamp(2rem, 12vh, 5rem);
@@ -203,19 +243,18 @@ main.playing { max-width: 74rem }
 }
 
 @media (orientation: landscape) and (pointer: coarse) and (hover: none) and (max-height: 600px) {
-  body:has(main.playing) {
-    padding: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right))
-      max(6px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
-  }
-  .arena-table { gap: .3rem; padding: .3rem }
-  #arena { height: max(8rem, calc(100dvh - 10.8rem)); }
   #shot-form { gap: .16rem .45rem; padding: .2rem .35rem }
   #practice-kit-wrap select { min-height: 36px }
+}
+@media (max-height: 460px) {
+  .arena-power-track { height: 32px }
+  .arena-power-scale { inset-block: 6px }
+  #shot-form #power { min-height: 32px }
 }
 
 #quick-play { margin-block: .6rem 1rem }
 
-@media (max-width: 675px) {
+@media (max-width: 630px) {
   #shot-form { grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) }
   .arena-power { grid-column: span 2; grid-row: 2 }
   .arena-fire { grid-column: 3; grid-row: 2 }
@@ -267,7 +306,9 @@ main.playing { max-width: 74rem }
 }
 
 .arena-map-banner {
-  margin: 4px auto 0;
+  position: absolute;
+  inset: 2.7rem 0 auto;
+  margin: 0 auto;
   padding: 4px 12px;
   border-radius: 999px;
   background: rgba(23, 32, 42, 0.85);
@@ -334,7 +375,7 @@ main.playing { max-width: 74rem }
   .arena-power-ruler span:nth-child(even) { display: none }
 }
 #practice-kit-wrap:not([hidden]) ~ .arena-specials { grid-row: 4 }
-@media (max-width: 675px) {
+@media (max-width: 630px) {
   .arena-specials { grid-row: 4 }
   #practice-kit-wrap:not([hidden]) ~ .arena-specials { grid-row: 5 }
 }

@@ -25,6 +25,9 @@ function show(screen) {
     cancelCharge();
     adjBox.checked = false;
     syncPowerMode();
+    if (document.fullscreenElement === arenaMain) {
+      document.exitFullscreen().catch(() => {});
+    }
   }
   activeScreen = screen;
   for (const id of screens) $(id).hidden = id !== screen;
@@ -580,6 +583,20 @@ $('lobby-kit').onchange = updateLobbyChoice;
 $('lobby-power').onchange = () => { powerDetail('lobby'); updateLobbyChoice(); };
 $('start').onclick = () => send('start');
 $('leave-lobby').onclick = $('result-back').onclick = $('exit-confirm').onclick = exit;
+const arenaMain = $('game').closest('main');
+const fullscreenButton = $('arena-fullscreen');
+fullscreenButton.hidden = !document.fullscreenEnabled || !arenaMain.requestFullscreen;
+fullscreenButton.onclick = async () => {
+  try {
+    if (document.fullscreenElement === arenaMain) await document.exitFullscreen();
+    else await arenaMain.requestFullscreen();
+  } catch {
+    note('notice', 'A tela cheia está indisponível neste navegador.');
+  }
+};
+document.addEventListener('fullscreenchange', () => {
+  fullscreenButton.setAttribute('aria-pressed', String(document.fullscreenElement === arenaMain));
+});
 $('leave-game').onclick = () => {
   cancelCharge();
   if (practice) { exit(); return; }
