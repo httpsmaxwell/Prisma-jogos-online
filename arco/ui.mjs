@@ -112,7 +112,7 @@ function startCharge() {
   if (!local && state.chargeId) return false;
   if (chargeId && !table.send({type: 'charge', round: state.matchId, chargeId})) return false;
   activeCharge = {key: turnKey, chargeId};
-  playWeaponSound.chargeStart(audioPosition(aimSeat, state.arena));
+  playWeaponSound.chargeStart(audioPosition());
   $('pass-turn').disabled = true;
   note('turn-banner');
   return true;
