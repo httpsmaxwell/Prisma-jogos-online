@@ -193,7 +193,6 @@ function renderGame(arena, previous) {
       state.players.every(p => p.online && !p.left) && arena.turn === seat));
   $('practice-kit-wrap').hidden = !practice;
   $('reset').hidden = !practice;
-  $('show-result').hidden = Boolean(practice || arena.outcome === null);
   arena.fighters.forEach((fighter, i) => {
     const name = playerName(i);
     text(i ? 'right-fighter' : 'left-fighter', name + ' · ' + KITS[fighter.kit].name + ' · ' + fighter.hp + ' de vida');
@@ -203,6 +202,13 @@ function renderGame(arena, previous) {
     !connected ? 'Reconectando…' : state.pause?.active || state.players.some(p => !p.online) ?
       'Aguardando reconexão' : arena.turn === seat ? 'Sua vez' : 'Vez de ' + state.players[arena.turn].name);
   text('wind', arena.wind ? 'Vento ' + (arena.wind > 0 ? '→ ' : '← ') + Math.abs(arena.wind) : 'Sem vento');
+  const shotNumber = arena.outcome !== null ? arena.shot : Math.min(30, arena.shot + 1);
+  let shotLabel = practice ? `Disparos: ${arena.shot}` : `Disparo ${shotNumber} de 30`;
+  if (!practice && arena.outcome === null && arena.shot >= 25) {
+    const diff = arena.fighters[0].hp - arena.fighters[1].hp;
+    shotLabel += diff === 0 ? ' · Empate' : ` · ${playerName(diff > 0 ? 0 : 1)} vencendo`;
+  }
+  text('shot-count', shotLabel);
   canvas.setAttribute('aria-label', 'Arena. ' + $('left-fighter').textContent + '. ' + $('right-fighter').textContent);
   const power = POWERS[own.power || own.kit];
   text('skill-name', power.name);
@@ -227,7 +233,12 @@ function renderGame(arena, previous) {
     $('power').value = aim.power;
   }
   showAim(false);
-  text('shot-status', arena.last ? shotFeedback(arena) : 'Ajuste sua mira e dispare.');
+  const mark = $('power-mark');
+  const prevPower = previousShots[seat]?.power;
+  mark.hidden = !prevPower;
+  if (prevPower) mark.style.left = ((prevPower - 10) / 90 * 100) + '%';
+  const lastActor = arena.last ? (arena.last.seat === seat ? 'Seu disparo' : `O disparo de ${playerName(arena.last.seat)}`) : '';
+  text('shot-status', arena.last ? shotFeedback(arena, arena.last, lastActor) : 'Ajuste sua mira e dispare.');
 
   if (arena.last && shotKey !== lastShot && !reduced.matches) {
     cancelAnimationFrame(flight);
@@ -281,7 +292,7 @@ function renderResult(arena, seat) {
 }
 
 function paintAim(arena) {
-  const previous = previousShots[aimSeat] || arena.last;
+  const previous = previousShots[aimSeat];
   const preview = !$('fire').disabled && aimSeat === arena.turn ? aim(arena, shotOptions()) : null;
   drawArena(arena, null, preview, previous?.landing ?? previous?.impact);
 }
@@ -529,7 +540,6 @@ $('leave-game').onclick = () => {
 };
 $('exit-dialog').addEventListener('close', () => { if (local) { render(); scheduleComputer(); } });
 $('exit-cancel').onclick = () => $('exit-dialog').close();
-$('show-result').onclick = () => $('result-dialog').showModal();
 $('rematch').onclick = () => {
   if (local) { startLocal(true); return; }
   if (state.ready.length === 2) send('rematch');
@@ -558,6 +568,36 @@ const cancelCharge = wireBattleControls({
     !$('exit-dialog').open && !$('result-dialog').open && !$('help-dialog').open,
   refresh: () => showAim()
 });
+let arenaDrag = null;
+const updateAimFromPointer = event => {
+  const arena = practice || local?.arena || state?.arena;
+  if (!arena || $('fire').disabled) return;
+  const rect = canvas.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  const cx = (event.clientX - rect.left) * (canvas.width / rect.width);
+  const cy = (event.clientY - rect.top) * (canvas.height / rect.height);
+  const fighter = arena.fighters[aimSeat];
+  const dx = (cx - fighter.x) * (aimSeat ? -1 : 1);
+  const dy = (fighter.y - 20) - cy;
+  const angle = Math.max(Number($('angle').min), Math.min(Number($('angle').max), Math.round(Math.atan2(dy, Math.max(1, dx)) * 180 / Math.PI)));
+  const power = Math.max(Number($('power').min), Math.min(Number($('power').max), Math.round(Math.hypot(dx, dy) / 2.2)));
+  $('angle').value = angle;
+  $('power').value = power;
+  rememberedAim[aimSeat] = {angle, power};
+  showAim();
+};
+canvas.addEventListener('pointerdown', event => {
+  if (event.button !== 0 || !event.isPrimary || $('fire').disabled) return;
+  arenaDrag = event.pointerId;
+  canvas.setPointerCapture(event.pointerId);
+  updateAimFromPointer(event);
+});
+canvas.addEventListener('pointermove', event => {
+  if (arenaDrag === event.pointerId) updateAimFromPointer(event);
+});
+for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+  canvas.addEventListener(type, event => { if (arenaDrag === event.pointerId) arenaDrag = null; });
+}
 $('shot-form').onsubmit = event => {
   event.preventDefault();
   if ($('fire').disabled) return;
@@ -593,3 +633,46 @@ function openLocationInvite() {
 }
 openLocationInvite();
 addEventListener('hashchange', openLocationInvite);
+
+const CARD_ICONS = {
+  brisa: '🌬️', duna: '🏜️', casca: '🐢', salto: '🦊',
+  calmaria: '🍃', escavacao: '⛏️', casulo: '🛡️', impulso: '⚡'
+};
+const CARD_NOTES = {
+  brisa: 'Capuz azul, ágil no vento.',
+  duna: 'Chapéu de palha, mira firme.',
+  casca: 'Casco resistente, passo firme.',
+  salto: 'Leve e veloz na arena.'
+};
+function syncSetupCards(selectId, containerId) {
+  const select = $(selectId);
+  const box = $(containerId);
+  if (!select || !box) return;
+  for (const btn of box.querySelectorAll('.setup-card')) {
+    btn.setAttribute('aria-pressed', String(btn.dataset.value === select.value));
+  }
+}
+function initSetupCards(selectId, containerId, items) {
+  const select = $(selectId);
+  const box = $(containerId);
+  if (!select || !box) return;
+  box.innerHTML = '';
+  for (const [key, item] of Object.entries(items)) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'setup-card';
+    btn.dataset.value = key;
+    btn.setAttribute('aria-pressed', String(select.value === key));
+    const desc = item.detail || CARD_NOTES[key] || '';
+    btn.innerHTML = `<span class="setup-card-head"><span aria-hidden="true">${CARD_ICONS[key] || '🎯'}</span><span>${item.name}</span></span><span class="setup-card-desc">${desc}</span>`;
+    btn.onclick = () => {
+      select.value = key;
+      select.dispatchEvent(new Event('change', {bubbles: true}));
+      syncSetupCards(selectId, containerId);
+    };
+    box.appendChild(btn);
+  }
+  select.addEventListener('change', () => syncSetupCards(selectId, containerId));
+}
+initSetupCards('setup-kit', 'setup-kit-cards', KITS);
+initSetupCards('setup-power', 'setup-power-cards', POWERS);

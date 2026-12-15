@@ -5,6 +5,7 @@ export function wireBattleControls({form, fire, angle, power, moveLeft, moveRigh
   let charge = null;
   const updatePower = value => {
     power.value = value;
+    if (charge) fire.textContent = `Disparar (${value}%)`;
     refresh();
   };
 
@@ -23,10 +24,17 @@ export function wireBattleControls({form, fire, angle, power, moveLeft, moveRigh
     if (elapsed < holdDelay + chargeDuration) charge.frame = requestAnimationFrame(tick);
   }
 
+  function isInsideFire(event) {
+    const rect = fire.getBoundingClientRect();
+    return event.clientX >= rect.left && event.clientX <= rect.right &&
+      event.clientY >= rect.top && event.clientY <= rect.bottom;
+  }
+
   function start(source) {
     if (charge || !canPlay()) return false;
     charge = {source, start: performance.now(), power: power.value, frame: requestAnimationFrame(tick)};
     form.dataset.charging = '';
+    fire.textContent = `Disparar (${power.value}%)`;
     return true;
   }
 
@@ -35,6 +43,7 @@ export function wireBattleControls({form, fire, angle, power, moveLeft, moveRigh
     charge = null;
     if (previous) cancelAnimationFrame(previous.frame);
     delete form.dataset.charging;
+    fire.textContent = 'Disparar';
     return previous;
   }
 
@@ -62,7 +71,17 @@ export function wireBattleControls({form, fire, angle, power, moveLeft, moveRigh
     if (event.button !== 0 || !event.isPrimary || !start(event.pointerId)) return;
     fire.setPointerCapture(event.pointerId);
   });
-  fire.addEventListener('pointerup', event => release(event.pointerId));
+  fire.addEventListener('pointermove', event => {
+    if (charge?.source === event.pointerId && !isInsideFire(event)) cancel();
+  });
+  fire.addEventListener('pointerup', event => {
+    if (charge?.source !== event.pointerId) return;
+    if (!isInsideFire(event)) {
+      cancel();
+      return;
+    }
+    release(event.pointerId);
+  });
   for (const type of ['pointercancel', 'lostpointercapture']) {
     fire.addEventListener(type, event => { if (charge?.source === event.pointerId) cancel(); });
   }
@@ -80,7 +99,11 @@ export function wireBattleControls({form, fire, angle, power, moveLeft, moveRigh
       if (!event.repeat) start('keyboard');
       return;
     }
-    const directions = {ArrowLeft: moveLeft, ArrowRight: moveRight, ArrowDown: angleDown, ArrowUp: angleUp};
+    const directions = {
+      ArrowLeft: moveLeft, ArrowRight: moveRight,
+      a: moveLeft, A: moveLeft, d: moveRight, D: moveRight,
+      ArrowDown: angleDown, ArrowUp: angleUp
+    };
     const control = directions[event.key];
     if (!control) return;
     event.preventDefault();

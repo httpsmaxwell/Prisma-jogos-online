@@ -43,8 +43,10 @@
       <p id="setup-balance" class="hint">Todos começam com a mesma vida e força. Escolha um poder para usar uma vez no duelo.</p>
       <fieldset id="setup-kit-wrap" class="arena-loadout">
         <legend id="setup-kit-title">Sua escolha</legend>
-        <label class="fld" for="setup-kit">Personagem</label><select id="setup-kit"></select>
-        <label class="fld" for="setup-power">Poder</label><select id="setup-power" aria-describedby="setup-power-detail"></select>
+        <label class="fld" for="setup-kit">Personagem</label><select id="setup-kit" hidden></select>
+        <div id="setup-kit-cards" class="setup-cards" role="group" aria-label="Escolha seu personagem"></div>
+        <label class="fld" for="setup-power">Poder</label><select id="setup-power" aria-describedby="setup-power-detail" hidden></select>
+        <div id="setup-power-cards" class="setup-cards" role="group" aria-label="Escolha seu poder"></div>
         <p id="setup-power-detail" class="hint"></p>
       </fieldset>
       <div id="difficulty-wrap" hidden><label class="fld" for="difficulty">Dificuldade</label><select id="difficulty"><option value="easy">Fácil</option><option value="normal">Normal</option></select></div>
@@ -86,7 +88,7 @@
     <div class="arena-stage">
       <div class="arena-visually-hidden" aria-hidden="true"><p id="left-fighter"></p><p id="right-fighter"></p></div>
       <canvas id="arena" width="640" height="360" role="img" aria-label="Terreno da arena"></canvas>
-      <div class="arena-readout"><p id="turn" role="status"></p><p id="wind"></p></div>
+      <div class="arena-readout"><p id="turn" role="status"></p><p id="wind"></p><p id="shot-count" class="arena-shot-count"></p></div>
     </div>
     <div class="arena-actions">
       <form id="shot-form">
@@ -110,6 +112,7 @@
           <label for="power">Força <output id="power-value" for="power">78%</output></label>
           <div class="arena-power-track">
             <span class="arena-power-scale" aria-hidden="true"></span>
+            <span id="power-mark" class="arena-power-mark" aria-hidden="true" hidden></span>
             <input id="power" type="range" min="10" max="100" value="78" aria-describedby="aim-history">
           </div>
         </div>
@@ -124,7 +127,6 @@
         </div>
       </form>
       <button id="reset" class="sec full" type="button" hidden>Reiniciar treino</button>
-      <button id="show-result" class="sec full" type="button" hidden>Ver resultado</button>
     </div>
   </section>
   <p id="connection-status" class="hint" role="status" hidden></p>

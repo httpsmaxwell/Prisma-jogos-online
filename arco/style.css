@@ -103,6 +103,17 @@ main.playing { max-width: 74rem }
 .arena-power-scale::before { left: 44.444% }
 .arena-power-scale::after { left: var(--last-power, -20px); background: var(--arena-ink) }
 .arena-power-scale { overflow: hidden }
+.arena-power-mark {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  width: 3px;
+  margin-left: -1.5px;
+  border-radius: 2px;
+  background: var(--arena-ink, #17202a);
+  pointer-events: none;
+  z-index: 2;
+}
 #shot-form #power { appearance: none; position: relative; background: transparent; border: none }
 #power::-webkit-slider-runnable-track { height: 16px; background: transparent }
 #power::-moz-range-track { height: 16px; background: transparent }
@@ -191,4 +202,48 @@ main.playing { max-width: 74rem }
   .arena-power { grid-column: span 2; grid-row: 2 }
   .arena-fire { grid-column: 3; grid-row: 2 }
   #shot-form:has(#practice-kit-wrap:not([hidden])) :is(.arena-power, .arena-fire) { grid-row: 3 }
+}
+
+.setup-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.setup-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 10px 12px;
+  min-height: 74px;
+  border: 2px solid var(--border, #d8d1c5);
+  border-radius: 12px;
+  background: var(--surface, #fff);
+  color: var(--ink, #17202a);
+  text-align: left;
+  cursor: pointer;
+}
+.setup-card[aria-pressed="true"] {
+  border-color: var(--accent, #2563eb);
+  background: #eff6ff;
+}
+.setup-card:focus-visible {
+  outline: 3px solid var(--accent, #2563eb);
+  outline-offset: 2px;
+}
+.setup-card-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+.setup-card-desc {
+  font-size: 0.78rem;
+  opacity: 0.85;
+  line-height: 1.25;
+}
+@media (prefers-reduced-motion: reduce) {
+  .setup-card { transition: none; }
 }

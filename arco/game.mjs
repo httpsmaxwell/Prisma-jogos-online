@@ -98,7 +98,9 @@ export function fire(arena, shot, nextWind = wind()) {
   const pastTarget = (endX - rival.x) * (arena.turn ? -1 : 1);
   const feedback = damage > 0 ? 'damage' : pastTarget < -26 ? 'short' : pastTarget > 26 ? 'long' : impact ? 'terrain' : 'miss';
   const landing = [clamp(endX, 0, WIDTH), clamp(endY, 0, HEIGHT)];
-  next.last = {points, impact, damage, seat: arena.turn, angle, power, feedback, landing};
+  const outSide = !impact ? (endX <= 0 ? 'left' : endX >= WIDTH ? 'right' : null) : null;
+  next.last = {points, impact, damage, seat: arena.turn, angle, power, feedback, landing, outSide};
+  next.lastBySeat = {...(arena.lastBySeat ?? {}), [arena.turn]: next.last};
   if (!rival.hp) next.outcome = arena.turn;
   else if (next.shot >= 30) {
     const difference = next.fighters[0].hp - next.fighters[1].hp;
@@ -109,12 +111,18 @@ export function fire(arena, shot, nextWind = wind()) {
   return next;
 }
 
-export function shotFeedback(arena, shot = arena.last) {
+export function shotFeedback(arena, shot = arena.last, actorLabel = '') {
   if (!shot) return 'Ajuste sua mira e dispare.';
-  if (shot.damage > 0) return 'Impacto de ' + shot.damage + ' de dano.';
-  if (shot.feedback === 'short') return 'O disparo caiu curto.';
-  if (shot.feedback === 'long') return 'O disparo passou do alvo.';
-  return shot.impact ? 'Impacto no terreno ou protegido.' : 'O projétil saiu da arena.';
+  const prefix = actorLabel || 'O disparo';
+  if (shot.damage > 0) return `${prefix} causou ${shot.damage} de dano.`;
+  if (shot.feedback === 'short') return `${prefix} caiu curto.`;
+  if (shot.feedback === 'long') return `${prefix} passou do alvo.`;
+  if (!shot.impact) {
+    if (shot.outSide === 'left') return `${prefix} saiu pela esquerda.`;
+    if (shot.outSide === 'right') return `${prefix} saiu pela direita.`;
+    return `${prefix} saiu da arena.`;
+  }
+  return `${prefix} atingiu o terreno ou escudo.`;
 }
 
 export function chooseComputerShot(arena, random = Math.random, difficulty = 'easy') {
