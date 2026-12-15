@@ -343,8 +343,41 @@ var MAPS = {
   praia: { name: "Praia da Casca", detail: "Areia plana com concha gigante no centro." },
   caverna: { name: "Caverna de Cristal", detail: "Chão rochoso com cristais brilhantes." },
   canyon: { name: "Cânion dos Ventos", detail: "Mirantes em alturas diferentes e rajadas mais fortes." },
-  lagoa: { name: "Lagoa das Lanternas", detail: "Margens altas e uma corrente de ar que levanta o tiro sobre a água." }
+  lagoa: { name: "Lagoa das Lanternas", detail: "Margens altas e uma corrente de ar que levanta o tiro sobre a água." },
+  ponte: { name: "Ponte Suspensa", detail: "Dispare sobre o piso ou pelo vão. As cordas são decorativas." }
 };
+var bridgeSpans = [[0, 36], [48, 112], [124, WIDTH / 4]];
+var bridgeDeck = bridgeSpans[1];
+function bridgeTop(column) {
+  const x = column * 4;
+  return 178 + 18 * (1 - ((x - WIDTH / 2) / 128) ** 2);
+}
+function bridgeBottom(column) {
+  return column >= bridgeDeck[0] && column <= bridgeDeck[1] ? bridgeTop(column) + 16 : HEIGHT;
+}
+function bridgeGroundAt(terrain, x) {
+  const column = x / 4;
+  const span = bridgeSpans.find(([first, last]) => column >= first && column <= last);
+  if (!span) return null;
+  const left = Math.floor(column), right = Math.ceil(column);
+  const phase = column - left;
+  return {
+    top: terrainBetween(terrain[left], terrain[right], phase),
+    bottom: terrainBetween(bridgeBottom(left), bridgeBottom(right), phase)
+  };
+}
+function bridgeContact(terrain, fromX, fromY, toX, toY) {
+  const steps = Math.ceil(Math.max(Math.abs(toX - fromX), Math.abs(toY - fromY))) || 1;
+  for (let step = 1; step <= steps; step++) {
+    const phase = step / steps;
+    const x = terrainBetween(fromX, toX, phase), y = terrainBetween(fromY, toY, phase);
+    const ground = bridgeGroundAt(terrain, x);
+    if (ground && ground.top < ground.bottom && y >= ground.top && y <= ground.bottom) {
+      return [Math.round(x), Math.round(y)];
+    }
+  }
+  return null;
+}
 var skyIslands = [
   [16, 172, 250, 8],
   [196, 236, 209, 4],
@@ -404,6 +437,12 @@ function buildTerrain(mapId) {
       const bank = d > 180 ? 72 : d > 115 ? 42 : d > 56 ? 18 : 0;
       return Math.round(312 - bank + 6 * Math.sin(x / 25));
     }
+    if (mapId === "ponte") {
+      if (i <= bridgeSpans[0][1]) return Math.round(266 - x / 12 + 4 * Math.sin(x / 22));
+      if (i >= bridgeSpans[2][0]) return Math.round(253 + (x - 496) / 21 + 4 * Math.sin(x / 22));
+      if (i >= bridgeDeck[0] && i <= bridgeDeck[1]) return bridgeTop(i);
+      return HEIGHT;
+    }
     return Math.round(280 - 31 * Math.cos((i - 80) * Math.PI / 80) + 10 * Math.sin(i * Math.PI / 40) ** 2);
   });
 }
@@ -446,7 +485,9 @@ function aim(arena, { angle, power, move = 0, skill = false }) {
     arena.turn ? WIDTH - 12 : Math.min(308, rival.x - 24)
   );
   const islands = arena.map === "ilhas" ? islandSpans(arena.terrain) : [];
-  const support = islands.find(([first, last]) => actor.x >= first * 4 - 2 && actor.x <= last * 4 + 2);
+  const bridge = arena.map === "ponte";
+  const spans = bridge ? bridgeSpans : islands;
+  const support = spans.find(([first, last]) => actor.x >= first * 4 - 2 && actor.x <= last * 4 + 2);
   const x = support ? clamp(intendedX, support[0] * 4, support[1] * 4) : intendedX;
   const y = groundAt(arena.terrain, x) - 16;
   const radians = angle * Math.PI / 180;
@@ -459,15 +500,25 @@ function aim(arena, { angle, power, move = 0, skill = false }) {
   const points = [[x, y]];
   let updraft = 0;
   let impact = null;
+  let lastX = x, lastY = y;
   for (let t = 1; t < 220; t++) {
     const px = x + vx * t + airflow * t * t;
     if (arena.map === "lagoa" && px >= 250 && px <= 390) updraft += 0.72;
     const py = y + vy * t + 0.115 * t * t - updraft;
+    if (bridge) {
+      impact = bridgeContact(arena.terrain, lastX, lastY, px, py);
+      if (impact) {
+        points.push(impact);
+        break;
+      }
+      lastX = px;
+      lastY = py;
+    }
     points.push([Math.round(px), Math.round(py)]);
-    if (px < 0 || px > WIDTH || arena.map === "ilhas" && py > HEIGHT) break;
+    if (px < 0 || px > WIDTH || (bridge || arena.map === "ilhas") && py > HEIGHT) break;
     const column = px / 4;
     const island = islands.find(([first, last]) => column >= first && column <= last);
-    let groundHit = py >= groundAt(arena.terrain, px);
+    let groundHit = !bridge && py >= groundAt(arena.terrain, px);
     if (arena.map === "ilhas") {
       groundHit = false;
       if (island) {
@@ -535,10 +586,11 @@ function fire(arena, shot, nextWind = wind()) {
     const radius = Math.round((skill && powerOf(actor) === "duna" ? 55 : 28) * craterScale);
     const craterBase = Math.max(iy, groundAt(arena.terrain, ix));
     next.terrain = next.terrain.map((height, i) => {
+      if (arena.map === "ponte" && height >= bridgeBottom(i)) return height;
       const offset = Math.abs(i * 4 - ix);
       if (offset >= radius) return height;
       const carved = Math.min(HEIGHT - 20, craterBase + Math.round((radius - offset) * 0.55));
-      return Math.max(height, carved);
+      return Math.max(height, arena.map === "ponte" ? Math.min(carved, bridgeBottom(i)) : carved);
     });
   }
   if (arena.chest) {

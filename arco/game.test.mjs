@@ -1,9 +1,35 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {aim, fire, HEIGHT, islandSpans, KITS, POWERS, newArena, arcoAdapter, chooseComputerShot, shotFeedback} from './game.mjs';
+import {aim, bridgeBottom, fire, HEIGHT, islandSpans, KITS, POWERS, newArena, arcoAdapter, chooseComputerShot, shotFeedback} from './game.mjs';
 import {persistentEngine} from '../blackjack/server-common.mjs';
 
 const shot = {angle: 45, power: 78, move: 0, skill: false};
+
+test('a ponte permite disparos sobre e sob o piso, com colisão e destruição das tábuas', () => {
+  for (const seat of [0, 1]) {
+    const arena = newArena(['brisa', 'duna'], seat, 0, undefined, 'ponte');
+    const fromLeft = seat === 0;
+    const crossesBridge = x => fromLeft ? x >= 448 : x <= 192;
+    const under = aim(arena, {...shot, angle: 27, power: 50});
+    assert.ok(under.points.some(([x, y]) => Math.abs(x - 320) < 12 && y > bridgeBottom(80)));
+    assert.ok(under.points.some(([x]) => crossesBridge(x)));
+    assert.equal(under.impact, null);
+
+    const over = fire(arena, {...shot, angle: 46, power: 69}, 0);
+    assert.ok(over.last.points.some(([x, y]) => Math.abs(x - 320) < 12 && y < arena.terrain[80]));
+    assert.ok(over.last.damage > 0);
+
+    const broken = fire(arena, {...shot, angle: 55, power: 35}, 0);
+    const [x] = broken.last.impact;
+    assert.ok(x >= 192 && x <= 448);
+    const column = Math.round(x / 4);
+    assert.equal(broken.terrain[column], bridgeBottom(column));
+    assert.equal(broken.terrain[44], HEIGHT);
+    assert.equal(broken.terrain[118], HEIGHT);
+    const restored = JSON.parse(JSON.stringify(broken));
+    assert.deepEqual(restored.terrain, broken.terrain);
+  }
+});
 
 test('Contravento inverte a rajada do cânion e a escolha sobrevive ao checkpoint', () => {
   const arena = newArena(['nevoa', 'lumo'], 0, 4, ['nevoa', 'lumo'], 'canyon', ['cometa', 'sino']);

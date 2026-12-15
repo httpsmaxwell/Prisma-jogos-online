@@ -4,7 +4,7 @@ import {KITS, POWERS, WEAPONS, MAPS, WIDTH, HEIGHT, aim, chooseComputerShot, fir
 import {drawCharacter, loadCharacters} from './characters.mjs';
 import {wireBattleControls} from './controls.mjs';
 import {landscapeFrame, drawFighterBadge, groundColor, loadLandscape} from './scene.mjs';
-import {arenaScale, arenaViewport} from './camera.mjs';
+import {arenaScale, arenaScaleX, arenaViewport} from './camera.mjs';
 import {impactDuration, impactFrame, drawImpact, drawDamage, drawHitResponse, drawPowerEffect} from './impact.mjs';
 import {drawMuzzle, drawProjectile, drawShotWake, flightDuration, loadWeaponArt, specialProfile, weaponArtUrl, weaponProfile} from './arsenal.mjs';
 import {wireArcoAudio} from './audio.mjs';
@@ -161,6 +161,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
     canvas.height = height;
   }
   const view = visibleArena(box);
+  const scaleX = arenaScaleX(arena.map);
   const theme = document.documentElement.dataset.theme;
   const dark = theme === 'dark' || !theme && matchMedia('(prefers-color-scheme: dark)').matches;
   const landscape = landscapeFrame({width, height, terrain: arena.terrain, map: arena.map,
@@ -168,7 +169,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   ctx.setTransform(width / WIDTH, 0, 0, height / HEIGHT, 0, 0);
   ctx.fillStyle = '#263a30';
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
-  ctx.scale(arenaScale, arenaScale);
+  ctx.scale(scaleX, arenaScale);
   ctx.translate(-view.x, -view.y);
   if (impact && !reduced.matches && (arena.last.damage >= 24 || arena.last.special === 'pow')) {
     const shake = Math.max(0, 1 - impact.elapsed / 140) * 2;
@@ -179,7 +180,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   const characterScale = box.height < 520 ? Math.min(.78, box.height / HEIGHT) : box.height / HEIGHT;
   const spriteX = characterScale * WIDTH / box.width;
   const spriteY = characterScale * HEIGHT / box.height;
-  const unitX = WIDTH / (box.width * arenaScale);
+  const unitX = WIDTH / (box.width * scaleX);
   const unitY = HEIGHT / (box.height * arenaScale);
   if (arena.chest) {
     const {x: cx, y: cy, label} = arena.chest;
@@ -299,7 +300,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
       drawDamage(ctx, {x: labelX, y: badgeTop + 34 * unitY, amount: arena.last.damage, elapsed: impact.elapsed, unitX, unitY});
     }
   }
-  return {width, height, view, unitX, unitY};
+  return {width, height, view, scaleX, unitX, unitY};
 }
 
 function renderGame(arena, previous) {
@@ -527,19 +528,19 @@ function visibleArena(box) {
   const hud = $('shot-form').closest('.arena-actions').getBoundingClientRect();
   const hudRatio = box.height ? Math.max(0, box.bottom - hud.top) / box.height : 0;
   const map = (practice || local?.arena || state?.arena)?.map;
-  return arenaViewport(hudRatio, {x: viewportOffset.x, y: viewportOffset.y - (map === 'ilhas' ? 40 : 0)});
+  return arenaViewport(hudRatio, {x: viewportOffset.x, y: viewportOffset.y - (map === 'ilhas' ? 40 : 0)}, map);
 }
 
 function paintShotPreview(points) {
   previewCanvas.hidden = !aimFrame || !points || points.length < 6;
   if (previewCanvas.hidden) return;
-  const {width, height, view, unitX, unitY} = aimFrame;
+  const {width, height, view, scaleX, unitX, unitY} = aimFrame;
   if (previewCanvas.width !== width) previewCanvas.width = width;
   if (previewCanvas.height !== height) previewCanvas.height = height;
   previewCtx.resetTransform();
   previewCtx.clearRect(0, 0, width, height);
-  previewCtx.setTransform(width / WIDTH * arenaScale, 0, 0, height / HEIGHT * arenaScale,
-    -view.x * width / WIDTH * arenaScale, -view.y * height / HEIGHT * arenaScale);
+  previewCtx.setTransform(width / WIDTH * scaleX, 0, 0, height / HEIGHT * arenaScale,
+    -view.x * width / WIDTH * scaleX, -view.y * height / HEIGHT * arenaScale);
   previewCtx.fillStyle = '#fff3cc';
   previewCtx.strokeStyle = '#483b50';
   previewCtx.lineWidth = 1.5 * unitY;
@@ -972,7 +973,8 @@ function panMap() {
   const box = canvas.getBoundingClientRect();
   if (!box.width || !box.height) return;
   const before = visibleArena(box);
-  const dx = mapDrag.dx * WIDTH / (box.width * arenaScale);
+  const arena = practice || local?.arena || state?.arena;
+  const dx = mapDrag.dx * WIDTH / (box.width * arenaScaleX(arena?.map));
   const dy = mapDrag.dy * HEIGHT / (box.height * arenaScale);
   mapDrag.dx = mapDrag.dy = 0;
   viewportOffset.x += dx;
@@ -981,7 +983,6 @@ function panMap() {
   // Discard movement beyond the map edge so dragging back responds immediately.
   viewportOffset.x += after.x - before.x - dx;
   viewportOffset.y += after.y - before.y - dy;
-  const arena = practice || local?.arena || state?.arena;
   if (arena && !flight && (after.x !== before.x || after.y !== before.y)) paintAim(arena);
 }
 canvas.addEventListener('pointermove', event => {

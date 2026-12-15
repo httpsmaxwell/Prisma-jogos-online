@@ -1,4 +1,4 @@
-import {HEIGHT, WIDTH, islandDepth, islandSpans} from './game.mjs';
+import {HEIGHT, WIDTH, bridgeBottom, bridgeSpans, islandDepth, islandSpans} from './game.mjs';
 
 function oval(ctx, x, y, width, height, rotation = 0) {
   ctx.beginPath();
@@ -70,6 +70,7 @@ const MAP_THEMES = {
   caverna: {skyTop: '#262b40', skyBottom: '#3a415c', ground: '#4f556e', edge: '#89a7d6', band: '#64748b'},
   canyon: {skyTop: '#d49a73', skyBottom: '#fff0c4', ground: '#a2593e', edge: '#653e32', band: '#da9a5d'},
   lagoa: {skyTop: '#544571', skyBottom: '#c995a2', ground: '#62677f', edge: '#b6c9ae', band: '#839b96'},
+  ponte: {skyTop: '#afd5d9', skyBottom: '#6a9e9d', ground: '#996847', edge: '#503529', band: '#e0b77d'},
 };
 export const groundColor = map => (MAP_THEMES[map] || MAP_THEMES.colinas).ground;
 
@@ -179,6 +180,58 @@ function drawSkyIslands(ctx, terrain, theme) {
   drawCloud(ctx, 206, 338, .72);
   drawCloud(ctx, 421, 343, .82);
   ctx.restore();
+}
+
+function drawSuspensionBridge(ctx, terrain, theme) {
+  const [[, west], [first, last], [east]] = bridgeSpans;
+  const start = west * 4, end = east * 4;
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = '#e3c49b';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(start, 130);
+  ctx.quadraticCurveTo(320, 181, end, 130);
+  for (let column = first + 2; column < last; column += 4) {
+    if (terrain[column] >= bridgeBottom(column)) continue;
+    const x = column * 4, t = (x - start) / (end - start);
+    ctx.moveTo(x, 130 + 102 * t * (1 - t));
+    ctx.lineTo(x, terrain[column]);
+  }
+  ctx.stroke();
+  for (const [left, right] of [bridgeSpans[0], bridgeSpans[2]]) {
+    drawIslandSurface(ctx, terrain, left, right);
+    ctx.lineTo(right * 4, HEIGHT);
+    ctx.lineTo(left * 4, HEIGHT);
+    ctx.closePath();
+    ctx.fillStyle = theme.ground;
+    ctx.fill();
+    drawIslandSurface(ctx, terrain, left, right);
+    ctx.strokeStyle = theme.edge;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+  }
+  ctx.strokeStyle = '#d0a678';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(start, 130); ctx.lineTo(start, terrain[west]);
+  ctx.moveTo(end, 130); ctx.lineTo(end, terrain[east]);
+  ctx.stroke();
+  for (let column = first; column < last; column++) {
+    const top = terrain[column], bottom = bridgeBottom(column);
+    const nextTop = terrain[column + 1], nextBottom = bridgeBottom(column + 1);
+    if (top >= bottom && nextTop >= nextBottom) continue;
+    const x = column * 4;
+    ctx.beginPath();
+    ctx.moveTo(x, top); ctx.lineTo(x + 4, nextTop);
+    ctx.lineTo(x + 4, nextBottom); ctx.lineTo(x, bottom); ctx.closePath();
+    ctx.fillStyle = column % 4 < 2 ? theme.ground : theme.band;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(x, top); ctx.lineTo(x + 4, nextTop);
+    ctx.strokeStyle = theme.edge;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
 }
 
 const backdrops = new Map();
@@ -307,7 +360,8 @@ function drawLandscape(ctx, terrain, mapId, wind) {
     ctx.closePath();
     ctx.fill();
   }
-  if (mapId === 'ilhas') drawSkyIslands(ctx, terrain, theme);
+  if (mapId === 'ponte') drawSuspensionBridge(ctx, terrain, theme);
+  else if (mapId === 'ilhas') drawSkyIslands(ctx, terrain, theme);
   else drawGround(ctx, terrain, theme);
   ctx.restore();
 }
