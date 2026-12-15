@@ -983,3 +983,105 @@ main.playing {
   .arena-slot { width: clamp(44px, 13vw, 60px) }
   #shot-modifiers { --tile: 56px }
 }
+.modifier-key, .modifier-state, .arena-slot > .power-icon { display: none }
+.power-icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+}
+.power-icon svg { display: block; width: 28px; height: 28px }
+.power-icon[data-amount]:not([data-amount=""]) svg { align-self: start; margin-top: 1px; width: 25px; height: 25px }
+.power-icon-amount {
+  position: absolute;
+  inset: auto 0 0;
+  text-align: center;
+  color: #ffefc7;
+  background: #172723;
+  border-radius: .25rem;
+  font: 800 .66rem/1.2 system-ui;
+  font-variant-numeric: tabular-nums;
+}
+.setup-card-art .power-icon, #lobby-items .power-icon {
+  background: #20342e;
+  border-radius: .45rem;
+}
+
+@media (min-width: 900px) and (min-height: 440px) and (hover: hover) and (pointer: fine) {
+  .arena-specials > .arena-slot:not(#shot-modifiers-toggle) {
+    width: 48px;
+    min-height: 48px;
+  }
+  .arena-slot > .power-icon { display: grid }
+  .arena-specials > .arena-slot > :is(span:not(.power-icon):not(.arena-visually-hidden), small:not(.arena-visually-hidden)),
+  #shot-modifiers .modifier-icon {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .arena-slot[data-badge]::before { z-index: 1 }
+  .arena-specials > .arena-slot:not(#pow-slot)[data-state="locked"]::before {
+    content: "◷";
+    transform: none;
+  }
+  .arena-specials > .arena-slot:not(#pow-slot)[data-state="used"]::before { content: "×" }
+  .arena-slot:has(:disabled) > .power-icon { opacity: .68 }
+  #skill-slot { border-bottom-color: #84c9f4 }
+  :is(#reparo-slot, #salto-vento-slot) { border-bottom-color: #a0d5b3 }
+  #manual-slot { margin-inline-start: .3rem }
+  #shot-modifiers {
+    position: fixed;
+    inset: 50% max(.6rem, env(safe-area-inset-right)) auto auto;
+    transform: translateY(-50%);
+    --desktop-power-tile: 52px;
+    grid-template-columns: var(--desktop-power-tile);
+    gap: .2rem;
+    padding: .3rem;
+    border-color: #91ac9b66;
+    background: #101f1bed;
+  }
+  #shot-modifiers .arena-slot {
+    width: 100%;
+    min-height: 44px;
+    min-width: var(--desktop-power-tile);
+    height: 46px;
+    padding: 0;
+    border-width: 1px 1px 1px 2px;
+  }
+  #shot-modifiers .arena-slot:nth-child(-n+3) { border-inline-start-color: #84c9f4; border-bottom-color: #829a8e }
+  #shot-modifiers .arena-slot:nth-child(n+4) { border-inline-start-color: #f2bf6d; border-bottom-color: #829a8e }
+  #shot-modifiers .arena-slot:nth-child(3):not([hidden]):has(~ .arena-slot:nth-child(n+4):not([hidden])) { margin-bottom: .25rem }
+  #shot-modifiers .arena-slot[data-state="selected"] { border-color: var(--arena-gold); background: #343b22 }
+  #shot-modifiers .arena-slot[data-state="locked"]::before { content: "◷"; transform: none }
+  #shot-modifiers .arena-slot[data-state="used"]::before { content: "×" }
+  .modifier-key {
+    display: block;
+    position: absolute;
+    top: 2px;
+    inset-inline-start: 2px;
+    z-index: 1;
+    border-radius: .2rem;
+    background: #091511;
+    padding: .04rem .16rem;
+    color: #e3ece4;
+    font: 600 .7rem system-ui;
+  }
+  #shot-form:has(#shot-modifiers:not([hidden])) .arena-special-hint { bottom: calc(100% + 6px) }
+  #shot-form:has(#shot-modifiers:not([hidden])) .arena-special-hint[data-modifier] {
+    position: fixed;
+    inset: 50% calc(max(.6rem, env(safe-area-inset-right)) + 70px) auto auto;
+    transform: translateY(-50%);
+  }
+}
+
+@media (min-width: 900px) and (min-height: 440px) and (max-height: 575px) and (hover: hover) and (pointer: fine) {
+  #shot-modifiers { grid-template-columns: repeat(2, var(--desktop-power-tile)); }
+  #shot-modifiers .arena-slot:nth-child(3) { margin-bottom: 0 }
+  #shot-form:has(#shot-modifiers:not([hidden])) .arena-special-hint[data-modifier] {
+    inset-inline-end: calc(max(.6rem, env(safe-area-inset-right)) + 126px);
+  }
+}

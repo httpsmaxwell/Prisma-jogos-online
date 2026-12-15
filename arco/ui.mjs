@@ -15,6 +15,7 @@ import {drawDebris} from './debris.mjs';
 import {advanceAir, drawPennant, paintAir} from './ambience.mjs';
 import {paintWeaponArt, paintPowerArt} from './battle-art.mjs';
 import {drawWeaponPowActivation, drawWeaponPowImpact, isWeaponPow, weaponPowActivationDuration} from './weapon-pow.mjs';
+import {powerIcon, setPowerIcon} from './power-icons.mjs';
 
 const $ = id => document.getElementById(id);
 const text = (id, value) => { if ($(id).textContent !== value) $(id).textContent = value; };
@@ -24,6 +25,7 @@ const airCanvas = $('arena-air'), airCtx = airCanvas.getContext('2d');
 const air = {time: 0, drift: 0, last: 0, nextSound: 0};
 const previewCanvas = $('shot-preview'), previewCtx = previewCanvas.getContext('2d');
 const touchScreen = matchMedia('(pointer: coarse)');
+const desktopPowerRail = matchMedia('(min-width: 900px) and (min-height: 440px) and (hover: hover) and (pointer: fine)');
 const playWeaponSound = wireArcoAudio($('sound-btn'));
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const validCode = code => /^arco-[a-z0-9]{7}$/.test(code);
@@ -862,6 +864,7 @@ function renderGame(arena, previous) {
     const state = checked ? 'selected' : used ? 'used' : locked ? 'locked' : !canFire ? 'waiting' : 'available';
     slot.dataset.state = state;
     if (slotId === 'pow-slot') return;
+    if ($(slotId + '-state')) text(slotId + '-state', checked ? 'Selecionado' : used ? 'Usado' : locked ? lockedBadge : '');
     if (checked) slot.dataset.badge = '✓';
     else if (used) slot.dataset.badge = 'Usado';
     else if (locked && lockedBadge) slot.dataset.badge = lockedBadge;
@@ -869,7 +872,8 @@ function renderGame(arena, previous) {
   };
   const power = POWERS[own.power || own.kit];
   text('skill-name', power.name);
-  text('skill-icon', POWER_CARD_ICONS[own.power || own.kit] || '✦');
+  setPowerIcon($('skill-icon'), own.power || own.kit);
+  text('skill-icon-mobile', POWER_FALLBACKS[own.power || own.kit]);
   $('skill-slot').title = power.name;
   text('skill-detail', own.used ? 'Poder usado neste duelo.' : power.detail);
   $('skill').disabled = !canFire || own.used;
@@ -877,8 +881,9 @@ function renderGame(arena, previous) {
   setSlotState('skill-slot', {checked: $('skill').checked, used: own.used, locked: false});
   const turns = (own.turns || 0) + 1;
   const reparoEl = $('item-reparo'), saltoVentoEl = $('item-salto-vento'), powEl = $('use-pow');
-  $('shot-modifiers-toggle').hidden = Boolean(own.supportItems &&
-    !SHOT_MODIFIERS.some(modifier => own.supportItems.includes(modifier.id)));
+  const hasModifiers = !own.supportItems || SHOT_MODIFIERS.some(modifier => own.supportItems.includes(modifier.id));
+  $('shot-modifiers-toggle').hidden = !hasModifiers || desktopPowerRail.matches;
+  if (desktopPowerRail.matches) setModifierPanel(canFire && hasModifiers);
   for (const modifier of SHOT_MODIFIERS) {
     const input = modifierControls.get(modifier.id);
     input.parentElement.hidden = Boolean(own.supportItems && !own.supportItems.includes(modifier.id));
@@ -1761,7 +1766,7 @@ for (const item of SUPPORT_ITEMS) {
   const detail = document.createElement('small');
   detail.textContent = item.detail + (item.turn > 1 ? ' Turno ' + item.turn + '.' : '');
   caption.append(name, detail);
-  label.append(input, caption);
+  label.append(input, powerIcon(item.bonus ? 'dano' : item.id, item.bonus ? item.icon : item.id === 'reparo' ? '+15' : ''), caption);
   $('lobby-items').append(label);
   input.onchange = () => {
     if (!lobbyDraft || pending) return;
@@ -2132,9 +2137,7 @@ const CARD_ICONS = {
   brisa: '🌬️', duna: '🏜️', casca: '🐢', salto: '🦊',
   lumo: '🏮', nevoa: '🌙',
 };
-const POWER_CARD_ICONS = {
-  brisa: '💨', duna: '⛏️', casca: '🛡️', salto: '↗', lumo: '✹', nevoa: '⇄',
-};
+const POWER_FALLBACKS = {brisa: '💨', duna: '⛏️', casca: '🛡️', salto: '↗', lumo: '✹', nevoa: '⇄'};
 const CARD_NOTES = {
   brisa: 'Abre crateras um pouco menores.',
   duna: 'Cratera maior, dano direto um pouco menor.',
@@ -2147,14 +2150,17 @@ function setupArt(category, key, item) {
   const art = document.createElement('span');
   art.className = 'setup-card-art';
   art.setAttribute('aria-hidden', 'true');
-  art.textContent = (category === 'power' ? POWER_CARD_ICONS[key] : item.icon || CARD_ICONS[key]) || '🎯';
+  if (category === 'power') {
+    art.append(powerIcon(key));
+    return art;
+  }
+  art.textContent = item.icon || CARD_ICONS[key] || '🎯';
   const portrait = document.createElement('img');
   portrait.className = 'setup-card-portrait';
   portrait.alt = '';
   portrait.decoding = 'async';
   portrait.addEventListener('load', () => art.replaceChildren(portrait), {once: true});
-  const sprite = (category === 'power' ? 'power-' : '') + key;
-  portrait.src = category === 'weapon' ? weaponArtUrl(key) : new URL('./art/' + sprite + '.png', import.meta.url);
+  portrait.src = category === 'weapon' ? weaponArtUrl(key) : new URL('./art/' + key + '.png', import.meta.url);
   return art;
 }
 
@@ -2256,19 +2262,38 @@ for (const [index, modifier] of SHOT_MODIFIERS.entries()) {
   input.className = 'arena-visually-hidden';
   input.setAttribute('aria-label', modifier.name);
   input.setAttribute('aria-keyshortcuts', String(index + 1));
+  const key = document.createElement('kbd');
+  key.className = 'modifier-key';
+  key.textContent = String(index + 1);
+  key.setAttribute('aria-hidden', 'true');
   const icon = document.createElement('span');
+  icon.className = 'modifier-icon';
   icon.textContent = modifier.icon;
   icon.setAttribute('aria-hidden', 'true');
-  slot.append(input, icon);
+  const status = document.createElement('small');
+  status.className = 'modifier-state';
+  status.id = slot.id + '-state';
+  input.setAttribute('aria-describedby', status.id);
+  slot.append(input, key, icon, powerIcon(modifier.bonus ? 'dano' : modifier.id, modifier.bonus ? modifier.icon : ''), status);
   $('shot-modifiers').append(slot);
   modifierControls.set(modifier.id, input);
 }
 const specialBoxes = ['skill', 'item-reparo', 'item-salto-vento', 'use-pow', ...Array.from(modifierControls.values(), input => input.id)];
+for (const [slot, icon, amount] of [
+  ['reparo-slot', 'reparo', '+15'], ['salto-vento-slot', 'saltoVento'],
+  ['pow-slot', 'pow'], ['manual-slot', 'manual'],
+]) {
+  document.getElementById(slot).append(powerIcon(icon, amount));
+}
 function setModifierPanel(open) {
   $('shot-modifiers').hidden = !open;
   $('shot-modifiers-toggle').setAttribute('aria-expanded', String(open));
   if (!open) hideSpecialHint();
 }
+desktopPowerRail.addEventListener('change', () => {
+  setModifierPanel(false);
+  if (activeScreen === 'game' && !flight) render();
+});
 $('shot-modifiers-toggle').onclick = () => setModifierPanel($('shot-modifiers').hidden);
 const specialSlotMap = {
   'skill-slot': () => {
@@ -2303,6 +2328,7 @@ function showSpecialHint(slotId, autoHide = false) {
   const buildText = specialSlotMap[slotId];
   if (!hint || !buildText) return;
   clearTimeout(specialHintTimer);
+  hint.toggleAttribute('data-modifier', slotId.startsWith('modifier-'));
   hint.textContent = buildText();
   hint.hidden = false;
   if (autoHide) specialHintTimer = setTimeout(() => { hint.hidden = true; }, 3200);
@@ -2310,7 +2336,10 @@ function showSpecialHint(slotId, autoHide = false) {
 function hideSpecialHint() {
   clearTimeout(specialHintTimer);
   const hint = $('special-hint');
-  if (hint) hint.hidden = true;
+  if (hint) {
+    hint.hidden = true;
+    hint.removeAttribute('data-modifier');
+  }
 }
 function syncSpecialSelectionVisuals() {
   for (const id of specialBoxes) {
@@ -2320,9 +2349,11 @@ function syncSpecialSelectionVisuals() {
     if (input.checked) {
       slot.dataset.state = 'selected';
       if (slot.id !== 'pow-slot') slot.dataset.badge = '✓';
+      if ($(slot.id + '-state')) text(slot.id + '-state', 'Selecionado');
     } else if (slot.dataset.state === 'selected') {
       slot.dataset.state = input.disabled ? 'waiting' : 'available';
       if (slot.id !== 'pow-slot') delete slot.dataset.badge;
+      if ($(slot.id + '-state')) text(slot.id + '-state', '');
     }
   }
   const selected = SHOT_MODIFIERS.find(modifier => modifierControls.get(modifier.id).checked);
@@ -2351,7 +2382,7 @@ for (const id of specialBoxes) {
     syncSpecialSelectionVisuals();
     const slot = $(id).closest('.arena-slot');
     if (slot) showSpecialHint(slot.id, true);
-    if (slot?.parentElement.id === 'shot-modifiers' && $(id).checked) {
+    if (!desktopPowerRail.matches && slot?.parentElement.id === 'shot-modifiers' && $(id).checked) {
       if (slot.contains(document.activeElement)) $('shot-modifiers-toggle').focus();
       setModifierPanel(false);
     }
@@ -2360,7 +2391,7 @@ for (const id of specialBoxes) {
 }
 document.addEventListener('keydown', event => {
   if (activeScreen !== 'game' || event.ctrlKey || event.altKey || event.metaKey) return;
-  if (event.key === 'Escape' && !$('shot-modifiers').hidden) {
+  if (!desktopPowerRail.matches && event.key === 'Escape' && !$('shot-modifiers').hidden) {
     setModifierPanel(false);
     $('shot-modifiers-toggle').focus();
     return;
