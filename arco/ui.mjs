@@ -132,6 +132,20 @@ function drawArena(arena, dot = null, preview = null, ghost = null) {
   const spriteX = characterScale * WIDTH / box.width;
   const spriteY = characterScale * HEIGHT / box.height;
   drawLandscape(ctx, arena.terrain, arena.map, arena.wind);
+  if (arena.chest) {
+    const {x: cx, y: cy, label} = arena.chest;
+    ctx.save();
+    ctx.fillStyle = '#f59e0b';
+    ctx.strokeStyle = '#78350f';
+    ctx.lineWidth = 2;
+    ctx.fillRect(cx - 14, cy - 11, 28, 22);
+    ctx.strokeRect(cx - 14, cy - 11, 28, 22);
+    ctx.fillStyle = '#17202a';
+    ctx.font = 'bold 11px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(label, cx, cy - 16);
+    ctx.restore();
+  }
   if (ghost) {
     const [x, y] = ghost;
     ctx.strokeStyle = '#533460';

@@ -175,8 +175,27 @@ export function fire(arena, shot, nextWind = wind()) {
       return Math.max(height, carved);
     });
   }
+  if (arena.chest) {
+    const hitChest = points.some(([px, py]) => Math.hypot(px - arena.chest.x, py - arena.chest.y) < 22);
+    if (hitChest) {
+      if (arena.chest.reward === 'hp') actor.hp = Math.min(100, actor.hp + 10);
+      else if (arena.chest.reward === 'pow') actor.pow = Math.min(60, (actor.pow || 0) + 30);
+      else if (actor.chest.reward === 'kit' && actor.items) actor.items.reparo = false;
+      next.chest = null;
+    }
+  }
   rival.shield = 0;
   next.shot++;
+  if (next.shot === 8 && !next.chestUsed && next.fighters[0].hp >= 20 && next.fighters[1].hp >= 20) {
+    const rewards = [
+      {reward: 'hp', label: '+10 vida'},
+      {reward: 'pow', label: '+30 POW'},
+      {reward: 'kit', label: 'Recarrega Kit'},
+    ];
+    const pick = rewards[next.shot % rewards.length];
+    next.chest = {x: 320, y: 155, ...pick};
+    next.chestUsed = true;
+  }
   const [endX, endY] = impact ?? points.at(-1);
   const pastTarget = (endX - rival.x) * (arena.turn ? -1 : 1);
   const feedback = damage > 0 ? 'damage' : pastTarget < -26 ? 'short' : pastTarget > 26 ? 'long' : impact ? 'terrain' : 'miss';
