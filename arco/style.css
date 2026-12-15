@@ -375,6 +375,34 @@ main.playing {
 .arena-movement > div { display: flex; gap: .32rem }
 .arena-movement button, .arena-angle button { width: 44px; min-width: 44px; min-height: 44px; padding: 0; font-size: 1.15rem }
 #game :is(.arena-movement, .arena-angle) button { background: #162722cc }
+#game #move-stick {
+  display: none;
+  position: relative;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  min-height: 56px;
+  border-radius: 50%;
+  border: 1px solid #fff3d14a;
+  background: #10272946;
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+#move-stick span {
+  width: 34px;
+  height: 34px;
+  border: 1px solid #fff5d6a0;
+  border-radius: 50%;
+  background: #f7edcb65;
+  pointer-events: none;
+  transform: translate(var(--stick-x, 0), var(--stick-y, 0));
+}
+#move-stick[data-dragging] span { background: #ffe6a5aa }
+@media (pointer: coarse) {
+  #game #move-stick { display: grid }
+  #game .arena-move-buttons { display: none }
+}
 .arena-power-track { position: relative; height: 30px; margin-inline: 6px; isolation: isolate }
 .arena-power-scale {
   position: absolute;
@@ -463,6 +491,14 @@ main.playing {
 #power-ready { color: var(--arena-gold); font-weight: 650 }
 #shot-status { margin-inline-start: auto; text-align: end; color: var(--arena-ink); max-width: 100% }
 #shot-status[data-strong] { color: var(--arena-gold); font-weight: 700 }
+#shot-status:not(:empty) {
+  width: fit-content;
+  padding: .25rem .55rem;
+  border-inline-start: 2px solid #afc8b0;
+  border-radius: .35rem;
+  background: #112322bc;
+}
+#shot-status[data-strong] { border-inline-start-color: var(--arena-gold) }
 @media (max-height: 480px) {
   .arena-feedback {
     grid-column: 1 / 3;

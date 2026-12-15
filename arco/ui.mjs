@@ -759,6 +759,7 @@ function renderGame(arena, previous) {
       state.players.every(p => p.online && !p.left) && arena.turn === seat));
   battleHud.hidden = !canFire;
   if (!canFire) {
+    resetStick();
     setModifierPanel(false);
     hideSpecialHint();
   }
@@ -1733,6 +1734,71 @@ function stepBy(delta) {
 }
 $('move-left').onclick = () => stepBy(-6);
 $('move-right').onclick = () => stepBy(6);
+const moveStick = $('move-stick');
+let stick = null;
+function resetStick() {
+  if (stick?.timer) clearInterval(stick.timer);
+  stick = null;
+  moveStick.style.removeProperty('--stick-x');
+  moveStick.style.removeProperty('--stick-y');
+  moveStick.removeAttribute('data-dragging');
+}
+function applyStick() {
+  if (!stick || battleHud.hidden || $('shot-form').inert || $('fire').disabled ||
+      $('shot-form').hasAttribute('data-charging') || $('exit-dialog').open ||
+      $('help-dialog').open || $('result-dialog').open || document.hidden) {
+    resetStick();
+    return;
+  }
+  if (stick.axis === 'x') {
+    if (Math.abs(stick.dx) < 8) return;
+    const button = $(stick.dx > 0 ? 'move-right' : 'move-left');
+    if (!button.disabled) button.click();
+    return;
+  }
+  if (stick.axis !== 'y' || Math.abs(stick.dy) < 8) return;
+  const arena = practice || local?.arena || state?.arena;
+  const box = canvas.getBoundingClientRect();
+  if (!arena || !box.height) return;
+  const before = visibleArena(box);
+  const dy = Math.sign(stick.dy) * Math.min(9, Math.abs(stick.dy) / 3);
+  viewportOffset.y += dy;
+  const after = visibleArena(box);
+  viewportOffset.y += after.y - before.y - dy;
+  if (after.y !== before.y) paintAim(arena);
+}
+moveStick.addEventListener('pointerdown', event => {
+  if (!event.isPrimary || event.button !== 0 || stick || battleHud.hidden || $('shot-form').inert) return;
+  moveStick.setPointerCapture(event.pointerId);
+  moveStick.setAttribute('data-dragging', '');
+  stick = {id: event.pointerId, x: event.clientX, y: event.clientY, dx: 0, dy: 0, axis: null,
+    timer: setInterval(applyStick, 115)};
+});
+moveStick.addEventListener('pointermove', event => {
+  if (stick?.id !== event.pointerId) return;
+  stick.dx = event.clientX - stick.x;
+  stick.dy = event.clientY - stick.y;
+  if (!stick.axis && Math.max(Math.abs(stick.dx), Math.abs(stick.dy)) >= 8) {
+    stick.axis = Math.abs(stick.dx) >= Math.abs(stick.dy) ? 'x' : 'y';
+    applyStick();
+    if (!stick) return;
+  }
+  const knob = value => Math.max(-17, Math.min(17, value));
+  moveStick.style.setProperty('--stick-x', (stick.axis === 'x' ? knob(stick.dx) : 0) + 'px');
+  moveStick.style.setProperty('--stick-y', (stick.axis === 'y' ? knob(stick.dy) : 0) + 'px');
+});
+for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+  moveStick.addEventListener(event, input => { if (stick?.id === input.pointerId) resetStick(); });
+}
+moveStick.addEventListener('keydown', event => {
+  if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+  if ($('shot-form').inert || $('fire').disabled) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const button = $(event.key === 'ArrowLeft' ? 'move-left' : 'move-right');
+  if (!button.disabled) button.click();
+});
+window.addEventListener('blur', resetStick);
 const cancelCharge = wireBattleControls({
   form: $('shot-form'), fire: $('fire'), angle: $('angle'), power: $('power'), powerFill: $('power-fill'),
   moveLeft: $('move-left'), moveRight: $('move-right'), angleDown: $('angle-down'), angleUp: $('angle-up'),

@@ -236,10 +236,10 @@ export function loadLandscape(onReady) {
   atlas.src = new URL('./art/terrain.webp', import.meta.url);
 
   for (const map of Object.keys(MAP_THEMES)) {
-    if (map === 'canyon' || map === 'lagoa') continue;
     const image = new Image();
+    image.decoding = 'async';
     image.onload = () => { backdrops.set(map, image); onReady(map); };
-    image.src = new URL('./art/' + map + '.jpg', import.meta.url);
+    image.src = new URL('./art/arena-' + map + '.jpg', import.meta.url);
   }
 }
 
@@ -253,7 +253,7 @@ function drawLandscape(ctx, terrain, mapId, dark, visualHeight = HEIGHT) {
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
   const backdrop = backdrops.get(mapId);
   if (backdrop) {
-    ctx.drawImage(backdrop, 0, 0, WIDTH, HEIGHT);
+    ctx.drawImage(backdrop, 0, 0, WIDTH, arenaVisualHeight);
   } else if (mapId === 'caverna') {
     ctx.fillStyle = '#2d3348';
     ctx.beginPath();
@@ -332,28 +332,12 @@ function drawLandscape(ctx, terrain, mapId, dark, visualHeight = HEIGHT) {
   }
   if (mapId === 'ponte') drawSuspensionBridge(ctx, terrain);
   if (mapId === 'ilhas' && !backdrop) drawSkyIslands(ctx);
-  if (visualHeight > HEIGHT) {
+  if (visualHeight > HEIGHT && !backdrop) {
     const tail = ctx.createLinearGradient(0, HEIGHT, 0, visualHeight);
     tail.addColorStop(0, theme.skyBottom);
     tail.addColorStop(1, theme.skyTop);
     ctx.fillStyle = tail;
     ctx.fillRect(0, HEIGHT, WIDTH, visualHeight - HEIGHT);
-    if (backdrop) {
-      // Continue the lower scenery with a full band, then fade it into distance.
-      const depth = visualHeight - HEIGHT;
-      const source = backdrop.naturalHeight * depth / HEIGHT;
-      ctx.save();
-      ctx.translate(0, HEIGHT);
-      ctx.scale(1, -1);
-      ctx.drawImage(backdrop, 0, backdrop.naturalHeight - source, backdrop.naturalWidth, source,
-        0, -depth, WIDTH, depth);
-      ctx.restore();
-      const haze = ctx.createLinearGradient(0, HEIGHT, 0, visualHeight);
-      haze.addColorStop(0, theme.skyTop + '00');
-      haze.addColorStop(1, theme.skyTop + 'e0');
-      ctx.fillStyle = haze;
-      ctx.fillRect(0, HEIGHT, WIDTH, depth);
-    }
   }
   ctx.filter = 'none';
   paintTerrain(ctx, terrain, mapId, theme, terrainAtlas, dark, visualHeight);
