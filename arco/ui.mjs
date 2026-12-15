@@ -1,6 +1,6 @@
 import {connectCloudTable, clearCloudSession, readCloudSession} from '../blackjack/cloud-client.mjs';
 import {connectionStatusText, playerPresenceLabel} from '../prisma-connection.mjs';
-import {KITS, POWERS, MAPS, WIDTH, HEIGHT, aim, chooseComputerShot, fire, shotFeedback, moveLimit, newArena} from './game.mjs';
+import {KITS, POWERS, WEAPONS, MAPS, WIDTH, HEIGHT, aim, chooseComputerShot, fire, shotFeedback, moveLimit, newArena} from './game.mjs';
 import {drawCharacter} from './characters.mjs';
 import {wireBattleControls} from './controls.mjs';
 import {drawLandscape, drawFighterBadge} from './scene.mjs';
@@ -195,7 +195,8 @@ function renderGame(arena, previous) {
   $('reset').hidden = !practice;
   arena.fighters.forEach((fighter, i) => {
     const name = playerName(i);
-    text(i ? 'right-fighter' : 'left-fighter', name + ' · ' + KITS[fighter.kit].name + ' · ' + fighter.hp + ' de vida');
+    const wIcon = WEAPONS[fighter.weapon]?.icon || '🧱';
+    text(i ? 'right-fighter' : 'left-fighter', `${wIcon} ${name} · ${KITS[fighter.kit].name} · ${fighter.hp} de vida`);
   });
   text('turn', arena.outcome !== null ? 'Duelo encerrado' : practice ? 'Treino livre' : local ?
     (local.computer ? arena.turn === 0 ? 'Sua vez' : 'Vez do computador' : 'Vez de ' + local.names[arena.turn]) :
@@ -302,7 +303,7 @@ function showAim(redraw = true) {
   if (!arena) return;
   const fighter = arena.fighters[aimSeat];
   const enabled = !$('fire').disabled;
-  const range = moveLimit(fighter.power || fighter.kit, $('skill').checked && !$('skill').disabled);
+  const range = moveLimit(fighter.power || fighter.kit, $('skill').checked && !$('skill').disabled, fighter.kit);
   movement = Math.max(-range, Math.min(range, movement));
   const options = shotOptions();
   text('angle-value', options.angle + '°');
@@ -499,7 +500,9 @@ function startLocal(replay = false) {
   local.id = crypto.randomUUID();
   const mapChoice = $('setup-map')?.value;
   const mapId = mapChoice && mapChoice !== 'random' ? mapChoice : randomKey(MAPS);
-  local.arena = newArena(local.kits, local.first, undefined, local.powers, mapId);
+  const weaponChoice = $('setup-weapon')?.value || 'tijolo';
+  const weapons = [weaponChoice, computer ? randomKey(WEAPONS) : weaponChoice];
+  local.arena = newArena(local.kits, local.first, undefined, local.powers, mapId, weapons);
   const banner = $('map-banner');
   if (banner) {
     banner.textContent = MAPS[local.arena.map]?.name || '';
@@ -647,10 +650,10 @@ const CARD_ICONS = {
   calmaria: '🍃', escavacao: '⛏️', casulo: '🛡️', impulso: '⚡'
 };
 const CARD_NOTES = {
-  brisa: 'Capuz azul, ágil no vento.',
-  duna: 'Chapéu de palha, mira firme.',
-  casca: 'Casco resistente, passo firme.',
-  salto: 'Leve e veloz na arena.'
+  brisa: 'Menos vento, cratera um pouco menor.',
+  duna: 'Cratera maior, dano direto um pouco menor.',
+  casca: 'Firme no chão, anda um pouco menos.',
+  salto: 'Anda mais (21m), cratera menor.'
 };
 function syncSetupCards(selectId, containerId) {
   const select = $(selectId);
@@ -691,3 +694,13 @@ for (const [key, item] of Object.entries(MAPS)) {
   opt.textContent = item.name;
   $('setup-map')?.appendChild(opt);
 }
+
+for (const [key, item] of Object.entries(WEAPONS)) {
+  const opt = document.createElement('option');
+  opt.value = key;
+  opt.textContent = item.name;
+  $('setup-weapon')?.appendChild(opt);
+}
+initSetupCards('setup-weapon', 'setup-weapon-cards', Object.fromEntries(
+  Object.entries(WEAPONS).map(([k, v]) => [k, {name: `${v.icon} ${v.name}`, detail: v.detail}])
+));

@@ -16,7 +16,19 @@ const groundAt = (terrain, x) => terrain[clamp(Math.round(x / 4), 0, terrain.len
 const validKit = id => Object.hasOwn(KITS, id);
 const validPower = id => Object.hasOwn(POWERS, id);
 const powerOf = fighter => fighter.power ?? fighter.kit;
-export const moveLimit = (power, skill) => skill && power === 'salto' ? 54 : 18;
+export const moveLimit = (power, skill, kit) => {
+  const base = kit === 'casca' ? 15 : kit === 'salto' ? 21 : 18;
+  return skill && power === 'salto' ? 54 : base;
+};
+
+export const WEAPONS = {
+  tijolo: {name: 'Tijolo', icon: '🧱', detail: 'Equilibrado: dano e cratera médios.', damageScale: 1, craterScale: 1},
+  cesto: {name: 'Cesto de Frutas', icon: '🧺', detail: 'Abre em 3 frutas; escava muito.', damageScale: 0.9, craterScale: 1.35},
+  ventosa: {name: 'Ventosa', icon: '🪠', detail: 'Cratera mínima e marcador duradouro.', damageScale: 0.9, craterScale: 0.35},
+  arcoiris: {name: 'Canhão Arco-Íris', icon: '🌈', detail: 'Cratera bem maior, dano direto menor.', damageScale: 0.88, craterScale: 1.45},
+  trovao: {name: 'Trovão', icon: '⚡', detail: 'Cratera estreita e funda, bom dano próximo.', damageScale: 1.05, craterScale: 0.85},
+  kitmedico: {name: 'Kit Médico', icon: '🩺', detail: 'Cura +5 de vida ao acertar (até 2x).', damageScale: 0.88, craterScale: 0.9},
+};
 
 export const MAPS = {
   colinas: {name: 'Colinas da Brisa', detail: 'Duas colinas suaves com vale raso no centro.'},
@@ -58,7 +70,7 @@ function buildTerrain(mapId) {
   });
 }
 
-export function newArena(kits, first = 0, breeze = wind(), powers = kits, mapId = 'colinas') {
+export function newArena(kits, first = 0, breeze = wind(), powers = kits, mapId = 'colinas', weapons = ['tijolo', 'tijolo']) {
   const resolvedMap = Object.hasOwn(MAPS, mapId) ? mapId : 'colinas';
   const terrain = buildTerrain(resolvedMap);
   return {
@@ -66,6 +78,8 @@ export function newArena(kits, first = 0, breeze = wind(), powers = kits, mapId 
     terrain, wind: breeze, turn: first, shot: 0, last: null, outcome: null,
     fighters: kits.map((kit, i) => ({
       kit, power: validPower(powers[i]) ? powers[i] : kit,
+      weapon: Object.hasOwn(WEAPONS, weapons[i]) ? weapons[i] : 'tijolo',
+      heals: 0,
       x: i ? 550 : 90, hp: 100, shield: 0, used: false,
     })),
   };
@@ -105,7 +119,7 @@ export function fire(arena, shot, nextWind = wind()) {
   if (arena.outcome !== null) throw Error('O duelo terminou.');
   if (!Number.isInteger(angle) || angle < 8 || angle > 85
     || !Number.isInteger(power) || power < 10 || power > 100
-    || !Number.isInteger(move) || Math.abs(move) > moveLimit(powerOf(shooter), skill)
+    || !Number.isInteger(move) || Math.abs(move) > moveLimit(powerOf(shooter), skill, shooter.kit)
     || typeof skill !== 'boolean' || skill && shooter.used) throw Error('Confira os ajustes do disparo.');
 
   const next = structuredClone(arena);
@@ -120,11 +134,18 @@ export function fire(arena, shot, nextWind = wind()) {
   let damage = 0;
   if (impact) {
     const [ix, iy] = impact;
+    const weapon = WEAPONS[actor.weapon] || WEAPONS.tijolo;
+    const damageScale = weapon.damageScale * (actor.kit === 'duna' ? 0.92 : 1);
+    const craterScale = weapon.craterScale * (actor.kit === 'brisa' || actor.kit === 'salto' ? 0.9 : actor.kit === 'duna' ? 1.1 : 1);
     const distance = Math.hypot(ix - rival.x, iy - groundAt(arena.terrain, rival.x) + 12);
-    const cap = skill && powerOf(actor) === 'duna' ? 24 : 37;
+    const cap = Math.round((skill && powerOf(actor) === 'duna' ? 24 : 37) * damageScale);
     damage = Math.max(0, Math.round(cap * (1 - distance / 60)) - rival.shield);
     rival.hp = Math.max(0, rival.hp - damage);
-    const radius = skill && powerOf(actor) === 'duna' ? 55 : 28;
+    if (actor.weapon === 'kitmedico' && damage > 0 && (actor.heals || 0) < 2) {
+      actor.hp = Math.min(100, actor.hp + 5);
+      actor.heals = (actor.heals || 0) + 1;
+    }
+    const radius = Math.round((skill && powerOf(actor) === 'duna' ? 55 : 28) * craterScale);
     const craterBase = Math.max(iy, groundAt(arena.terrain, ix));
     next.terrain = next.terrain.map((height, i) => {
       const offset = Math.abs(i * 4 - ix);
@@ -175,7 +196,7 @@ export function chooseComputerShot(arena, random = Math.random, difficulty = 'ea
   const targetY = groundAt(arena.terrain, rival.x) - 12;
   const distance = Math.abs(rival.x - actor.x);
   const toward = arena.turn ? -1 : 1;
-  const move = distance > 340 ? moveLimit(equipped, skill) * toward : 0;
+  const move = distance > 340 ? moveLimit(equipped, skill, actor.kit) * toward : 0;
   let choice = {angle: 45, power: 65, move, skill};
   let best = Infinity;
   for (let angle = 20; angle <= 80; angle += 5) {
