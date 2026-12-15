@@ -1347,7 +1347,7 @@ function openSetup(create, invite = '') {
     try { localStorage.setItem('prisma_player_name', name); } catch {}
     if (create) saveQuickChoice();
     const map = $('setup-map').value || 'colinas';
-    const rule = ['demolicao', 'ventoForte'].includes($('setup-rule')?.value) ? $('setup-rule').value : 'padrao';
+    const rule = ['demolicao', 'ventoForte', 'delay'].includes($('setup-rule')?.value) ? $('setup-rule').value : 'padrao';
     openTable({create, roomCode, name,
       config: {kit: $('setup-kit').value, power: $('setup-power').value, weapon: $('setup-weapon').value,
         map: create && map === 'random' ? randomKey(MAPS) : map},
@@ -1741,7 +1741,9 @@ $('setup-rule')?.addEventListener('change', () => {
     ? 'Demolição: derrubar o rival para fora da arena vence a rodada (Ilhas do Céu ou Ponte Suspensa).'
     : val === 'ventoForte'
       ? 'Vento Forte: rajadas dobradas a cada turno em qualquer mapa.'
-      : 'Duelo padrão: vence quem zerar a vida do rival.');
+      : val === 'delay'
+        ? 'Delay: andar ou usar itens aumenta seu atraso e pode dar turno extra ao rival.'
+        : 'Duelo padrão: vence quem zerar a vida do rival.');
   if (isDemo && !['ilhas', 'ponte'].includes($('setup-map').value)) {
     $('setup-map').value = 'ilhas';
     updateMapPreview();
@@ -1942,3 +1944,12 @@ for (const id of specialBoxes) {
     showAim();
   });
 }
+document.addEventListener('keydown', event => {
+  if (activeScreen !== 'game' || event.ctrlKey || event.altKey || event.metaKey) return;
+  if (event.target?.closest?.('input:not([type="checkbox"]), select, textarea')) return;
+  const map = {'1': 'skill', '2': 'item-duplo', '3': 'item-reparo', '4': 'item-salto-vento', '5': 'item-tiro-forte'};
+  const target = $(map[event.key]);
+  if (!target || target.disabled) return;
+  target.checked = !target.checked;
+  target.dispatchEvent(new Event('change'));
+});

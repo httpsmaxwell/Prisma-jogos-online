@@ -181,7 +181,7 @@ export const WEAPON_POW = {
 export function newArena(kits, first = 0, breeze = wind(), powers = kits, mapId = 'colinas', weapons = ['tijolo', 'tijolo'], rule = 'padrao') {
   const resolvedMap = Object.hasOwn(MAPS, mapId) ? mapId : 'colinas';
   const terrain = buildTerrain(resolvedMap);
-  const resolvedRule = rule === 'demolicao' || rule === 'ventoForte' ? rule : 'padrao';
+  const resolvedRule = ['demolicao', 'ventoForte', 'delay'].includes(rule) ? rule : 'padrao';
   return {
     map: resolvedMap,
     rule: resolvedRule,
@@ -189,7 +189,7 @@ export function newArena(kits, first = 0, breeze = wind(), powers = kits, mapId 
     fighters: kits.map((kit, i) => ({
       kit, power: validPower(powers[i]) ? powers[i] : kit,
       weapon: Object.hasOwn(WEAPONS, weapons[i]) ? weapons[i] : 'tijolo',
-      heals: 0, pow: 0, turns: 0, items: {duplo: false, aviao: false, reparo: false, saltoVento: false, tiroForte: false},
+      heals: 0, pow: 0, turns: 0, delay: 0, items: {duplo: false, aviao: false, reparo: false, saltoVento: false, tiroForte: false},
       x: i ? 550 : 90, hp: 100, shield: 0, used: false,
       stats: {shots: 0, hits: 0, damageDealt: 0},
     })),
@@ -276,6 +276,9 @@ export function fire(arena, shot, nextWind = wind()) {
   actor.stats ??= {shots: 0, hits: 0, damageDealt: 0};
   rival.stats ??= {shots: 0, hits: 0, damageDealt: 0};
   actor.turns = (actor.turns || 0) + 1;
+  if (next.rule === 'delay') {
+    actor.delay = (actor.delay || 0) + 100 + Math.abs(move) + (item ? 45 : 0) + (skill ? 40 : 0) + (pow ? 60 : 0);
+  }
   if (item) (actor.items ??= {})[item] = true;
   if (item === 'reparo') actor.hp = Math.min(100, actor.hp + 15);
   if (pow) actor.pow = 0;
@@ -448,6 +451,8 @@ function applyProjectile(next, shot, {x, points, impact, wind: effectiveWind}) {
       if (next.chest.reward === 'hp') actor.hp = Math.min(100, actor.hp + 10);
       else if (next.chest.reward === 'pow') actor.pow = Math.min(60, (actor.pow || 0) + 30);
       else if (next.chest.reward === 'kit' && actor.items) actor.items.reparo = false;
+      else if (next.chest.reward === 'salto' && actor.items) actor.items.saltoVento = false;
+      else if (next.chest.reward === 'forte' && actor.items) actor.items.tiroForte = false;
       next.chest = null;
     }
   }
@@ -470,6 +475,9 @@ export function passTurn(arena, reason = 'pass', nextWind = wind()) {
   const next = structuredClone(arena);
   const actor = next.fighters[next.turn];
   actor.turns = (actor.turns || 0) + 1;
+  if (next.rule === 'delay') {
+    actor.delay = (actor.delay || 0) + 100 + Math.abs(move) + (item ? 45 : 0) + (skill ? 40 : 0) + (pow ? 60 : 0);
+  }
   next.last = {seat: arena.turn, reason, turnWind: arena.wind};
   return finishTurn(next, nextWind);
 }
@@ -481,6 +489,8 @@ function finishTurn(next, nextWind) {
       {reward: 'hp', label: '+10 vida'},
       {reward: 'pow', label: '+30 POW'},
       {reward: 'kit', label: 'Recarrega Kit'},
+      {reward: 'salto', label: 'Recarrega Salto'},
+      {reward: 'forte', label: 'Recarrega Forte'},
     ];
     const pick = rewards[next.shot % rewards.length];
     next.chest = {x: 320, y: 155, ...pick};
@@ -504,7 +514,11 @@ function finishTurn(next, nextWind) {
     const difference = next.fighters[0].hp - next.fighters[1].hp;
     next.outcome = difference === 0 ? 'draw' : Number(difference < 0);
   }
-  next.turn = 1 - next.turn;
+  if (next.rule === 'delay') {
+    next.turn = (next.fighters[0].delay || 0) <= (next.fighters[1].delay || 0) ? 0 : 1;
+  } else {
+    next.turn = 1 - next.turn;
+  }
   next.wind = mapWind(next.map, nextWind, next.rule);
   return next;
 }
@@ -590,7 +604,7 @@ export const arcoAdapter = {
     const kit = validKit(config?.kit) ? config.kit : 'brisa';
     const map = Object.hasOwn(MAPS, config?.map) ? config.map : 'colinas';
     const weapon = Object.hasOwn(WEAPONS, config?.weapon) ? config.weapon : 'tijolo';
-    const rule = config?.rule === 'demolicao' || config?.rule === 'ventoForte' ? config.rule : 'padrao';
+    const rule = ['demolicao', 'ventoForte', 'delay'].includes(config?.rule) ? config.rule : 'padrao';
     return {kits: [kit, null], powers: [validPower(config?.power) ? config.power : kit, null],
       weapons: [weapon, 'tijolo'], map, rule, arena: null, matchId: null};
   },

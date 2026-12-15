@@ -75,6 +75,15 @@ export function drawMiniMap(node, arena, movingX) {
   const mx = x => 6 + x * (node.width - 12) / WIDTH;
   const my = y => node.height - (HEIGHT - y) * .23;
   pen.clearRect(0, 0, node.width, node.height);
+  pen.strokeStyle = 'rgba(255, 248, 217, 0.28)';
+  pen.lineWidth = 1;
+  for (let step = 1; step < 10; step++) {
+    const rx = mx(WIDTH * step / 10);
+    pen.beginPath();
+    pen.moveTo(rx, node.height - 5);
+    pen.lineTo(rx, node.height);
+    pen.stroke();
+  }
   pen.fillStyle = '#829e8b';
   for (const {top, bottom} of terrainSections(arena.map, arena.terrain)) {
     pen.beginPath();
