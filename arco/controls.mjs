@@ -17,8 +17,8 @@ export function wireBattleControls({form, fire, angle, power, moveLeft, moveRigh
     const elapsed = now - charge.start;
     if (elapsed >= holdDelay) {
       const fraction = Math.min(1, (elapsed - holdDelay) / chargeDuration);
-      const min = Number(power.min);
-      updatePower(Math.round(min + fraction * (Number(power.max) - min)));
+      const startPower = Number(charge.power);
+      updatePower(Math.round(startPower + fraction * (Number(power.max) - startPower)));
     }
     if (elapsed < holdDelay + chargeDuration) charge.frame = requestAnimationFrame(tick);
   }
