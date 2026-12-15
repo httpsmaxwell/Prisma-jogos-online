@@ -1,15 +1,18 @@
 import {connectCloudTable, clearCloudSession, readCloudSession} from '../blackjack/cloud-client.mjs';
 import {connectionStatusText, playerPresenceLabel} from '../prisma-connection.mjs';
 import {KITS, POWERS, WEAPONS, MAPS, WIDTH, HEIGHT, aim, chooseComputerShot, fire, shotFeedback, moveLimit, newArena} from './game.mjs';
-import {drawCharacter} from './characters.mjs';
+import {drawCharacter, loadCharacters} from './characters.mjs';
 import {wireBattleControls} from './controls.mjs';
-import {drawLandscape, drawFighterBadge} from './scene.mjs';
+import {drawLandscape, drawFighterBadge, loadLandscape} from './scene.mjs';
 import {arenaScale, arenaViewport} from './camera.mjs';
 import {impactDuration, impactFrame, drawImpact, drawDamage} from './impact.mjs';
+import {drawProjectile, weaponProfile} from './arsenal.mjs';
+import {wireArcoAudio} from './audio.mjs';
 
 const $ = id => document.getElementById(id);
 const text = (id, value) => { if ($(id).textContent !== value) $(id).textContent = value; };
 const canvas = $('arena'), ctx = canvas.getContext('2d');
+const playWeaponSound = wireArcoAudio($('sound-btn'));
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const validCode = code => /^arco-[a-z0-9]{7}$/.test(code);
 const screens = ['menu', 'setup', 'lobby', 'game'];
@@ -45,6 +48,14 @@ function show(screen) {
 function note(id, value = '') {
   text(id, value);
   $(id).hidden = !value;
+}
+
+function windReading(value) {
+  return value === 0 ? '0' : (value > 0 ? '→ ' : '← ') + Math.abs(value);
+}
+
+function windDescription(value) {
+  return value === 0 ? 'sem vento' : Math.abs(value) + (value > 0 ? ' para a direita' : ' para a esquerda');
 }
 
 function inviteUrl() {
@@ -113,6 +124,8 @@ function renderLobby() {
   $('lobby-kit').disabled = !ready || Boolean(pending);
   $('lobby-power').value = state?.powers?.[state.seat] || state?.kits[state.seat] || '';
   $('lobby-power').disabled = $('lobby-kit').disabled || !$('lobby-kit').value;
+  $('lobby-weapon').value = state?.weapons?.[state.seat] || 'tijolo';
+  $('lobby-weapon').disabled = $('lobby-power').disabled;
   powerDetail('lobby');
   text('start-hint', !ready ? '' : players.length < 2 ? 'Convide um amigo para começar.'
     : players.some(p => !p.online) ? 'Aguarde a reconexão.'
@@ -130,7 +143,7 @@ function playerName(seat) {
   return practice ? (seat ? 'Alvo' : 'Você') : local ? local.names[seat] : state.players[seat].name;
 }
 
-function drawArena(arena, dot = null, guide = null, ghost = null, impact = null) {
+function drawArena(arena, projectile = null, guide = null, ghost = null, impact = null) {
   const box = canvas.getBoundingClientRect();
   if (!box.width || !box.height) return;
   const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
@@ -150,7 +163,7 @@ function drawArena(arena, dot = null, guide = null, ghost = null, impact = null)
   const characterScale = box.height < 520 ? Math.min(.78, box.height / HEIGHT) : box.height / HEIGHT;
   const spriteX = characterScale * WIDTH / box.width;
   const spriteY = characterScale * HEIGHT / box.height;
-  drawLandscape(ctx, arena.terrain, arena.map, arena.wind);
+  drawLandscape(ctx, arena.terrain, arena.map, arena.wind, view.y);
   if (arena.chest) {
     const {x: cx, y: cy, label} = arena.chest;
     ctx.save();
@@ -201,7 +214,7 @@ function drawArena(arena, dot = null, guide = null, ghost = null, impact = null)
   });
   const unitX = WIDTH / (box.width * arenaScale);
   const unitY = HEIGHT / (box.height * arenaScale);
-  if (impact) drawImpact(ctx, {point: arena.last.impact, elapsed: impact.elapsed, unitX, unitY});
+  if (impact) drawImpact(ctx, {point: arena.last.impact, elapsed: impact.elapsed, unitX, unitY, profile: impact.profile});
   const [left, right] = positions;
   const labelsClose = Math.abs(left.x - right.x) < 150 * spriteX && Math.abs(left.y - right.y) < 30 * spriteY;
   arena.fighters.forEach((fighter, i) => {
@@ -220,15 +233,7 @@ function drawArena(arena, dot = null, guide = null, ghost = null, impact = null)
     drawFighterBadge(ctx, {x, y: y - lift, name, life: hp, active, seat: i});
     ctx.restore();
   });
-  if (dot) {
-    ctx.beginPath();
-    ctx.arc(...dot, 4, 0, Math.PI * 2);
-    ctx.fillStyle = '#ffbf51';
-    ctx.fill();
-    ctx.strokeStyle = '#633b24';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-  }
+  if (projectile) drawProjectile(ctx, projectile.profile, projectile.point, projectile.tail, unitX, unitY);
   if (impact && arena.last.damage > 0) {
     const victimSeat = 1 - arena.last.seat;
     const victim = positions[victimSeat];
@@ -252,8 +257,9 @@ function renderGame(arena, previous) {
   show('game');
   const match = practice ? 'practice' : local?.id || state.matchId;
   const shotKey = match + ':' + arena.shot;
-  const animateShot = !reduced.matches && aimMatch === match && shotKey !== lastShot &&
+  const newShot = aimMatch === match && shotKey !== lastShot &&
     previous?.shot === arena.shot - 1 && arena.last?.points?.length;
+  const animateShot = !reduced.matches && newShot;
   const animating = Boolean(animateShot || flight);
   const seat = practice ? 0 : local ? (local.computer ? 0 : arena.turn) : state.seat;
   const own = arena.fighters[seat];
@@ -272,7 +278,15 @@ function renderGame(arena, previous) {
     (local.computer ? arena.turn === 0 ? 'Sua vez' : 'Vez do computador' : 'Vez de ' + local.names[arena.turn]) :
     !connected ? 'Reconectando…' : state.pause?.active || state.players.some(p => !p.online) ?
       'Aguardando reconexão' : arena.turn === seat ? 'Sua vez' : 'Vez de ' + state.players[arena.turn].name);
-  text('wind', arena.wind ? 'Vento ' + (arena.wind > 0 ? '→ ' : '← ') + Math.abs(arena.wind) : 'Sem vento');
+  text('wind', 'Atual ' + windReading(arena.wind));
+  $('wind').setAttribute('aria-label', 'Vento atual, ' + windDescription(arena.wind));
+  const previousWind = arena.last?.turnWind ?? arena.last?.wind;
+  note('wind-previous', Number.isFinite(previousWind) ? 'Anterior ' + windReading(previousWind) : '');
+  if (Number.isFinite(previousWind)) {
+    const calm = arena.last.wind === 0 && previousWind !== 0 ? '. Calmaria anulou o efeito no disparo.' : '';
+    $('wind-previous').setAttribute('aria-label', 'Vento anterior, ' + windDescription(previousWind) + calm);
+    $('wind-previous').title = 'Vento anterior, ' + windDescription(previousWind) + calm;
+  }
   const shotNumber = arena.outcome !== null ? arena.shot : Math.min(30, arena.shot + 1);
   let shotLabel = practice ? `Disparos: ${arena.shot}` : `Disparo ${shotNumber} de 30`;
   if (!practice && arena.outcome === null && arena.shot >= 25) {
@@ -315,6 +329,9 @@ function renderGame(arena, previous) {
     note('map-banner', MAPS[arena.map]?.name || '');
     mapBannerTimer = setTimeout(() => note('map-banner'), 1800);
   }
+  for (const playerSeat of [0, 1]) {
+    if (arena.lastBySeat?.[playerSeat]) previousShots[playerSeat] = arena.lastBySeat[playerSeat];
+  }
   if (arena.last && (arena.last.seat === 0 || arena.last.seat === 1)) previousShots[arena.last.seat] = arena.last;
   if (!canFire || aimSeat !== seat || shotKey !== lastShot) cancelCharge();
   if (aimSeat !== seat || shotKey !== lastShot) {
@@ -335,13 +352,21 @@ function renderGame(arena, previous) {
   text('shot-status', arena.last ? shotFeedback(arena, arena.last, lastActor) : 'Ajuste sua mira e dispare.');
 
   lastShot = shotKey;
+  const weaponId = newShot ? arena.fighters[arena.last.seat]?.weapon : null;
+  if (newShot) playWeaponSound(weaponId, animateShot || !arena.last.impact ? 'launch' : 'impact');
   if (animateShot) {
     cancelAnimationFrame(flight);
+    const profile = weaponProfile(weaponId);
+    let impactPlayed = false;
     const path = arena.last.points, start = performance.now();
     const travel = 460;
     const duration = travel + (arena.last.impact ? impactDuration : 0);
     const animate = now => {
       const elapsed = Math.max(0, now - start);
+      if (!impactPlayed && elapsed >= travel && arena.last.impact) {
+        impactPlayed = true;
+        playWeaponSound(weaponId, 'impact');
+      }
       if (elapsed >= duration || reduced.matches) {
         flight = 0;
         render();
@@ -350,13 +375,13 @@ function renderGame(arena, previous) {
       }
       if (elapsed >= travel) {
         const impactElapsed = elapsed - travel;
-        drawArena(arena, null, null, null, {...impactFrame(arena, previous, impactElapsed), elapsed: impactElapsed});
+        drawArena(arena, null, null, null, {...impactFrame(arena, previous, impactElapsed), elapsed: impactElapsed, profile});
       } else {
         const index = elapsed / travel * (path.length - 1);
         const point = path[Math.floor(index)];
         const next = path[Math.ceil(index)];
         const dot = point.map((coordinate, i) => coordinate + (next[i] - coordinate) * (index % 1));
-        drawArena(previous, dot);
+        drawArena(previous, {point: dot, tail: path[Math.max(0, Math.floor(index) - 1)], profile});
       }
       flight = requestAnimationFrame(animate);
     };
@@ -400,7 +425,8 @@ function renderResult(arena, seat) {
 function visibleArena(box) {
   const hud = $('shot-form').closest('.arena-actions').getBoundingClientRect();
   const hudRatio = box.height ? Math.max(0, box.bottom - hud.top) / box.height : 0;
-  return arenaViewport(hudRatio, viewportOffset);
+  const map = (practice || local?.arena || state?.arena)?.map;
+  return arenaViewport(hudRatio, {x: viewportOffset.x, y: viewportOffset.y - (map === 'ilhas' ? 40 : 0)});
 }
 
 function paintAim(arena) {
@@ -434,7 +460,11 @@ function showAim(redraw = true) {
     $(id).disabled = !enabled || aim(arena, {...options, move: next}).x - fighter.x === displacement;
   }
   const previous = previousShots[aimSeat];
-  note('aim-history', previous?.angle == null ? '' : 'Seu último disparo · ' + previous.angle + '° · ' + previous.power + '%');
+  $('aim-history').hidden = previous?.angle == null || previous?.power == null;
+  if (!$('aim-history').hidden) {
+    text('last-shot-angle', previous.angle + '°');
+    text('last-shot-power', previous.power + '%');
+  }
   if (redraw && !flight) paintAim(arena);
 }
 
@@ -494,7 +524,8 @@ function openTable(options) {
       }
       const previous = state?.arena;
       if (pending) {
-        const confirmedKit = value.kits[value.seat] === pending.kit && value.powers?.[value.seat] === pending.power;
+        const confirmedKit = value.kits[value.seat] === pending.kit && value.powers?.[value.seat] === pending.power
+          && (!value.weapons || value.weapons[value.seat] === pending.weapon);
         if (pending.type === 'kit' ? confirmedKit : value.revision !== pending.revision ||
           pending.type === 'message' && value.ready?.includes(identity?.id)) pending = null;
       }
@@ -550,7 +581,8 @@ function openSetup(create, invite = '') {
     if (create) saveQuickChoice();
     const map = $('setup-map').value || 'colinas';
     openTable({create, roomCode, name,
-      config: {kit: $('setup-kit').value, power: $('setup-power').value, map: create && map === 'random' ? randomKey(MAPS) : map},
+      config: {kit: $('setup-kit').value, power: $('setup-power').value, weapon: $('setup-weapon').value,
+        map: create && map === 'random' ? randomKey(MAPS) : map},
       saved: create ? null : readCloudSession('arco', roomCode)});
     if (!create) enterArenaFullscreen();
   };
@@ -648,7 +680,7 @@ function scheduleComputer() {
 function updateLobbyChoice() {
   const kit = $('lobby-kit').value;
   if (!kit) return;
-  send('kit', {kit, power: $('lobby-power').value || kit});
+  send('kit', {kit, power: $('lobby-power').value || kit, weapon: $('lobby-weapon').value});
 }
 
 $('quick-play').onclick = () => { startConfiguredMatch(true, 'easy'); enterArenaFullscreen(); };
@@ -660,6 +692,7 @@ $('practice').onclick = () => { closeSession(); setRoomHash(); resetPractice(); 
 $('practice-kit').onchange = $('practice-power').onchange = $('practice-map').onchange = $('reset').onclick = resetPractice;
 $('lobby-kit').onchange = updateLobbyChoice;
 $('lobby-power').onchange = () => { powerDetail('lobby'); updateLobbyChoice(); };
+$('lobby-weapon').onchange = updateLobbyChoice;
 $('start').onclick = () => { send('start'); enterArenaFullscreen(); };
 $('leave-lobby').onclick = $('result-back').onclick = $('exit-confirm').onclick = exit;
 const arenaMain = $('game').closest('main');
@@ -816,6 +849,11 @@ function openLocationInvite() {
 }
 openLocationInvite();
 addEventListener('hashchange', openLocationInvite);
+function refreshArt() { if (activeScreen === 'game' && !flight) render(); }
+loadCharacters(refreshArt);
+loadLandscape(map => {
+  if ((practice || local?.arena || state?.arena)?.map === map) refreshArt();
+});
 
 const CARD_ICONS = {
   brisa: '🌬️', duna: '🏜️', casca: '🐢', salto: '🦊',
@@ -848,6 +886,14 @@ function initSetupCards(selectId, containerId, items) {
     btn.setAttribute('aria-pressed', String(select.value === key));
     const desc = item.detail || CARD_NOTES[key] || '';
     btn.innerHTML = `<span class="setup-card-head"><span aria-hidden="true">${CARD_ICONS[key] || '🎯'}</span><span>${item.name}</span></span><span class="setup-card-desc">${desc}</span>`;
+    if (selectId === 'setup-kit') {
+      const portrait = document.createElement('img');
+      portrait.className = 'setup-card-portrait';
+      portrait.alt = '';
+      portrait.src = new URL('./art/' + key + '.png', import.meta.url);
+      btn.classList.add('setup-character-card');
+      btn.prepend(portrait);
+    }
     btn.onclick = () => {
       select.value = key;
       select.dispatchEvent(new Event('change', {bubbles: true}));
@@ -873,6 +919,7 @@ for (const [key, item] of Object.entries(WEAPONS)) {
   opt.value = key;
   opt.textContent = item.name;
   $('setup-weapon')?.appendChild(opt);
+  $('lobby-weapon').appendChild(opt.cloneNode(true));
 }
 initSetupCards('setup-weapon', 'setup-weapon-cards', Object.fromEntries(
   Object.entries(WEAPONS).map(([k, v]) => [k, {name: `${v.icon} ${v.name}`, detail: v.detail}])

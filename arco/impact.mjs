@@ -20,7 +20,7 @@ export function impactFrame(arena, previous, elapsed) {
   };
 }
 
-export function drawImpact(ctx, {point, elapsed, unitX = 1, unitY = 1}) {
+export function drawImpact(ctx, {point, elapsed, unitX = 1, unitY = 1, profile}) {
   if (!point || elapsed < 0 || elapsed >= 380) return;
   const flash = progressAt(elapsed, 150);
   const dust = progressAt(elapsed, 380);
@@ -31,23 +31,39 @@ export function drawImpact(ctx, {point, elapsed, unitX = 1, unitY = 1}) {
   if (flash < 1) {
     // Just one burst fades from the impact point.
     ctx.globalAlpha = (1 - flash) * .8;
-    ctx.fillStyle = '#ffd37c';
+    ctx.fillStyle = profile.color;
     ctx.beginPath();
     ctx.arc(0, 0, lerp(11, 25, flash), 0, 2 * Math.PI);
     ctx.fill();
-    ctx.fillStyle = '#fff1b8';
+    ctx.fillStyle = profile.light;
     ctx.beginPath();
     ctx.arc(0, 0, lerp(6, 13, flash), 0, 2 * Math.PI);
     ctx.fill();
   }
 
   ctx.globalAlpha = (1 - dust) * .62;
-  ctx.fillStyle = '#b47750';
+  ctx.fillStyle = profile.color;
+  ctx.strokeStyle = profile.light;
+  ctx.lineWidth = 2;
+  if (profile.shape === 'cup' || profile.shape === 'prism') {
+    const spread = lerp(8, 39, dust);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, spread, spread * .42, 0, 0, 2 * Math.PI);
+    ctx.stroke();
+  }
   for (const [i, direction] of [-1, -.58, -.2, .26, .68, 1].entries()) {
     const height = i % 2 ? 20 : 13;
+    const x = direction * lerp(6, 36, dust);
+    const y = -height * Math.sin(dust * Math.PI / 2);
+    const radius = lerp(2.4, 4.8, dust);
     ctx.beginPath();
-    ctx.arc(direction * lerp(6, 36, dust), -height * Math.sin(dust * Math.PI / 2),
-      lerp(2.4, 4.8, dust), 0, 2 * Math.PI);
+    if (profile.shape === 'block') ctx.rect(x - radius, y - radius, radius * 2, radius * 2);
+    else if (profile.shape === 'bolt' || profile.shape === 'cross') {
+      ctx.moveTo(x - radius, y); ctx.lineTo(x + radius, y);
+      ctx.moveTo(x, y - radius); ctx.lineTo(x, y + radius);
+      ctx.stroke();
+      continue;
+    } else ctx.arc(x, y, radius, 0, 2 * Math.PI);
     ctx.fill();
   }
   ctx.restore();

@@ -128,7 +128,8 @@ export function aim(arena, {angle, power, move = 0, skill = false}) {
   const velocity = 2 + power * .115;
   const vx = (arena.turn ? -1 : 1) * Math.cos(radians) * velocity;
   const vy = -Math.sin(radians) * velocity;
-  const airflow = active && powerOf(actor) === 'brisa' ? 0 : arena.wind * .015;
+  const effectiveWind = active && powerOf(actor) === 'brisa' ? 0 : arena.wind;
+  const airflow = effectiveWind * .015;
   const points = [[x, y]];
   let impact = null;
   for (let t = 1; t < 220; t++) {
@@ -155,7 +156,7 @@ export function aim(arena, {angle, power, move = 0, skill = false}) {
       break;
     }
   }
-  return {x, y, points, impact};
+  return {x, y, points, impact, wind: effectiveWind};
 }
 
 export function fire(arena, shot, nextWind = wind()) {
@@ -178,7 +179,7 @@ export function fire(arena, shot, nextWind = wind()) {
   if (item) (actor.items ??= {})[item] = true;
   if (item === 'reparo') actor.hp = Math.min(100, actor.hp + 15);
   if (pow) actor.pow = 0;
-  const {x, points, impact} = aim(arena, shot);
+  const {x, points, impact, wind: effectiveWind} = aim(arena, shot);
   actor.x = x;
   if (skill) {
     actor.used = true;
@@ -249,7 +250,8 @@ export function fire(arena, shot, nextWind = wind()) {
   const feedback = damage > 0 ? 'damage' : pastTarget < -26 ? 'short' : pastTarget > 26 ? 'long' : impact ? 'terrain' : 'miss';
   const landing = [clamp(endX, 0, WIDTH), clamp(endY, 0, HEIGHT)];
   const outSide = !impact ? (endX <= 0 ? 'left' : endX >= WIDTH ? 'right' : null) : null;
-  next.last = {points, impact, damage, seat: arena.turn, angle, power, feedback, landing, outSide};
+  next.last = {points, impact, damage, seat: arena.turn, angle, power, wind: effectiveWind,
+    turnWind: arena.wind, feedback, landing, outSide};
   next.lastBySeat = {...(arena.lastBySeat ?? {}), [arena.turn]: next.last};
   if (!rival.hp) next.outcome = arena.turn;
   else if (next.shot >= 30) {
@@ -313,16 +315,19 @@ export const arcoAdapter = {
   game: 'arco',
   prefix: 'arco',
   maxPlayers: 2,
-  fields: {kit: ['kit', 'power'], start: [], fire: ['angle', 'power', 'move', 'skill', 'item', 'pow'], rematch: []},
+  fields: {kit: ['kit', 'power', 'weapon'], start: [], fire: ['angle', 'power', 'move', 'skill', 'item', 'pow'], rematch: []},
   create(config) {
     const kit = validKit(config?.kit) ? config.kit : 'brisa';
     const map = Object.hasOwn(MAPS, config?.map) ? config.map : 'colinas';
-    return {kits: [kit, null], powers: [validPower(config?.power) ? config.power : kit, null], map, arena: null, matchId: null};
+    const weapon = Object.hasOwn(WEAPONS, config?.weapon) ? config.weapon : 'tijolo';
+    return {kits: [kit, null], powers: [validPower(config?.power) ? config.power : kit, null],
+      weapons: [weapon, 'tijolo'], map, arena: null, matchId: null};
   },
   join(state) {
     state.data.powers ??= [...state.data.kits];
     state.data.kits[1] = null;
     state.data.powers[1] = null;
+    if (state.data.weapons) state.data.weapons[1] = 'tijolo';
   },
   onLeave(state, seat) {
     if (state.phase === 'lobby') {
@@ -331,6 +336,7 @@ export const arcoAdapter = {
       else {
         state.data.kits[1] = null;
         if (state.data.powers) state.data.powers[1] = null;
+        if (state.data.weapons) state.data.weapons[1] = 'tijolo';
       }
     } else if (state.data.arena && state.data.arena.outcome === null) {
       state.data.arena.outcome = 'abandoned';
@@ -341,9 +347,14 @@ export const arcoAdapter = {
     if (command.type === 'kit' && state.phase === 'lobby') {
       const power = command.power ?? command.kit;
       if (!validKit(command.kit) || !validPower(power)) throw Error('Escolha um personagem e um poder disponíveis.');
+      if (command.weapon != null && !Object.hasOwn(WEAPONS, command.weapon)) throw Error('Escolha uma arma disponível.');
       data.powers ??= [...data.kits];
       data.kits[seat] = command.kit;
       data.powers[seat] = power;
+      if (command.weapon != null) {
+        data.weapons ??= ['tijolo', 'tijolo'];
+        data.weapons[seat] = command.weapon;
+      }
       return;
     }
     if (command.type === 'start' || command.type === 'rematch') {
@@ -352,7 +363,7 @@ export const arcoAdapter = {
       if (players.length !== 2 || players.some(p => !p.online || p.left) || !data.kits.every(validKit))
         throw Error('Aguarde os dois jogadores escolherem um personagem.');
       const first = command.type === 'rematch' ? 1 - data.first : crypto.getRandomValues(new Uint8Array(1))[0] % 2;
-      data.arena = newArena(data.kits, first, undefined, data.powers, data.map);
+      data.arena = newArena(data.kits, first, undefined, data.powers, data.map, data.weapons);
       data.first = data.arena.turn;
       data.matchId = crypto.randomUUID();
       state.phase = 'game';

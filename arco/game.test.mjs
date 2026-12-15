@@ -5,6 +5,27 @@ import {persistentEngine} from '../blackjack/server-common.mjs';
 
 const shot = {angle: 45, power: 78, move: 0, skill: false};
 
+test('guarda o vento do último disparo por jogador e registra o efeito da Calmaria', () => {
+  const arena = newArena(['duna', 'casca'], 0, -3, ['brisa', 'casca']);
+  const normal = fire(arena, shot, 4);
+  assert.equal(normal.wind, 4);
+  assert.equal(normal.last.wind, -3);
+  assert.equal(normal.last.turnWind, -3);
+  assert.deepEqual(normal.lastBySeat[0], normal.last);
+
+  const calm = fire(arena, {...shot, skill: true}, 4);
+  const neutral = fire({...arena, wind: 0}, shot, 4);
+  assert.deepEqual(calm.last.points, neutral.last.points);
+  assert.equal(calm.last.wind, 0);
+  assert.equal(calm.last.turnWind, -3);
+  const reply = fire(JSON.parse(JSON.stringify(calm)), shot, -1);
+  assert.equal(reply.last.wind, 4);
+  assert.equal(reply.lastBySeat[0].wind, 0);
+  assert.equal(reply.lastBySeat[0].turnWind, -3);
+  assert.equal(reply.lastBySeat[1].angle, shot.angle);
+  assert.equal(reply.lastBySeat[1].power, shot.power);
+});
+
 function findHit(arena) {
   for (let angle = 15; angle < 80; angle++) {
     for (let power = 30; power <= 100; power++) {
@@ -226,19 +247,21 @@ test('ilhas têm plataformas em alturas diferentes e permitem acertar dos dois l
   }
 });
 
-test('sala das Ilhas do Céu conserva o mapa na revanche e salas antigas usam Colinas', () => {
+test('a sala mantém mapa e armas na revanche e aceita configurações antigas', () => {
   const factory = persistentEngine(arcoAdapter);
-  const room = factory.create({leader: {id: 'a', name: 'Ana'}, now: 0, config: {map: 'ilhas'}});
+  const room = factory.create({leader: {id: 'a', name: 'Ana'}, now: 0, config: {map: 'ilhas', weapon: 'arcoiris'}});
   assert.ok(room.dispatch('b', {type: 'join', name: 'Bia'}, 0).ok);
-  assert.ok(room.dispatch('b', {type: 'kit', kit: 'duna', revision: room.view('b').revision}, 0).ok);
+  assert.ok(room.dispatch('b', {type: 'kit', kit: 'duna', weapon: 'trovao', revision: room.view('b').revision}, 0).ok);
   assert.ok(room.dispatch('a', {type: 'start', revision: room.view('a').revision}, 0).ok);
   assert.equal(room.view('a').arena.map, 'ilhas');
+  assert.deepEqual(room.view('a').arena.fighters.map(fighter => fighter.weapon), ['arcoiris', 'trovao']);
   const state = room.checkpoint();
   state.data.arena.outcome = 0;
   const restored = factory.restore(state);
   for (const id of ['a', 'b']) assert.ok(restored.dispatch(id, {type: 'message', message: {type: 'prisma-rematch-ready', round: state.data.matchId}}, 0).ok);
   assert.ok(restored.dispatch('a', {type: 'rematch', revision: restored.view('a').revision}, 0).ok);
   assert.equal(restored.view('a').arena.map, 'ilhas');
+  assert.deepEqual(restored.view('a').arena.fighters.map(fighter => fighter.weapon), ['arcoiris', 'trovao']);
   assert.equal(arcoAdapter.create({map: 'inexistente'}).map, 'colinas');
   assert.equal(newArena(['brisa', 'casca']).map, 'colinas');
 });

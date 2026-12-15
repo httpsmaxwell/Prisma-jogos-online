@@ -78,7 +78,12 @@ export function drawCharacter(ctx, fighter, y, {seat = 0, angle = 45, active = f
     shape(ctx, cream, [[-4,top],[4,top],[0,top + 5]]);
   }
   ctx.scale(seat ? -1 : 1, 1);
-  (artists[fighter.kit] ?? artists.brisa)(ctx);
+  const portrait = portraits.get(fighter.kit);
+  if (portrait) {
+    const height = fighter.kit === 'casca' ? 46 : 57;
+    const width = height * portrait.naturalWidth / portrait.naturalHeight;
+    ctx.drawImage(portrait, -width * .55, -height, width, height);
+  } else (artists[fighter.kit] ?? artists.brisa)(ctx);
 
   if (active) {
     // A semente luminosa mostra para onde o personagem está mirando.
@@ -86,4 +91,13 @@ export function drawCharacter(ctx, fighter, y, {seat = 0, angle = 45, active = f
     oval(ctx, 11 + Math.cos(radians) * 8, -15 - Math.sin(radians) * 8, 3.5, 3.5, '#f4c56b');
   }
   ctx.restore();
+}
+const portraits = new Map();
+
+export function loadCharacters(onReady) {
+  for (const kit of ['brisa', 'duna', 'casca', 'salto']) {
+    const image = new Image();
+    image.onload = () => { portraits.set(kit, image); onReady(); };
+    image.src = new URL('./art/' + kit + '.png', import.meta.url);
+  }
 }

@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="../prisma-pregame.css">
   <script src="../prisma-controls.js"></script>
+  <script src="../prisma-feedback.js"></script>
   <script src="../prisma-dialogs.js"></script>
   <script src="../prisma-copy.js"></script>
   <script src="../prisma-invite.js" data-room-prefix="arco"></script>
@@ -78,6 +79,8 @@
     <label class="fld" for="lobby-power">Seu poder</label>
     <select id="lobby-power" aria-describedby="lobby-power-detail"></select>
     <p id="lobby-power-detail" class="hint"></p>
+    <label class="fld" for="lobby-weapon">Sua arma</label>
+    <select id="lobby-weapon"></select>
     <button id="start" class="full" type="button">Iniciar partida</button>
     <p id="start-hint" class="hint" role="status"></p>
   </section>
@@ -85,6 +88,7 @@
     <div class="nav-row arena-header">
       <button id="leave-game" class="ghost" type="button">← Sair</button>
       <h1>Arco</h1>
+      <button id="sound-btn" class="sec" type="button" aria-label="Som do jogo">🔊</button>
       <button id="arena-fullscreen" class="sec" type="button" aria-label="Tela cheia" aria-pressed="false" title="Tela cheia" hidden>⛶</button>
       <button class="sec theme-toggle" type="button" aria-label="Alternar tema">◐</button>
     </div>
@@ -99,7 +103,14 @@
     <div class="arena-stage">
       <div class="arena-visually-hidden" aria-hidden="true"><p id="left-fighter"></p><p id="right-fighter"></p></div>
       <canvas id="arena" width="640" height="360" role="img" aria-label="Terreno da arena"></canvas>
-      <div class="arena-readout"><p id="turn" role="status"></p><p id="wind"></p><p id="shot-count" class="arena-shot-count"></p></div>
+      <div class="arena-readout">
+        <p id="turn" role="status"></p>
+        <div class="arena-wind" role="group" aria-label="Vento no mapa">
+          <span id="wind"></span>
+          <span id="wind-previous" hidden></span>
+        </div>
+        <p id="shot-count" class="arena-shot-count"></p>
+      </div>
       <p id="map-banner" class="arena-map-banner" hidden></p>
     </div>
     <div class="arena-actions">
@@ -134,7 +145,16 @@
           </div>
         </div>
         <div class="arena-power">
-          <label for="power">Força <output id="power-value" for="power">0%</output></label>
+          <div class="arena-power-heading">
+            <label for="power">Força <output id="power-value" for="power">0%</output></label>
+            <p id="aim-history" hidden>
+              <span>Seu último tiro</span>
+              <span class="arena-aim-values">
+                <span><span class="arena-visually-hidden">Ângulo </span><strong id="last-shot-angle"></strong></span>
+                <span><span class="arena-visually-hidden">Força </span><strong id="last-shot-power"></strong></span>
+              </span>
+            </p>
+          </div>
           <div class="arena-power-track">
             <span class="arena-power-scale" aria-hidden="true"></span>
             <span id="power-mark" class="arena-power-mark" aria-hidden="true" hidden></span>
@@ -147,7 +167,6 @@
           <button id="fire" type="submit" aria-describedby="fire-help">Disparar</button>
         </div>
         <div class="arena-feedback">
-          <p id="aim-history" class="hint" hidden></p>
           <p id="shot-status" class="hint" role="status"></p>
         </div>
       </form>

@@ -178,7 +178,17 @@ function drawSkyIslands(ctx, terrain, theme) {
   ctx.restore();
 }
 
-export function drawLandscape(ctx, terrain, mapId = 'colinas', wind = 0) {
+const backdrops = new Map();
+
+export function loadLandscape(onReady) {
+  for (const map of Object.keys(MAP_THEMES)) {
+    const image = new Image();
+    image.onload = () => { backdrops.set(map, image); onReady(map); };
+    image.src = new URL('./art/' + map + '.jpg', import.meta.url);
+  }
+}
+
+export function drawLandscape(ctx, terrain, mapId = 'colinas', wind = 0, viewY = 0) {
   const theme = MAP_THEMES[mapId] || MAP_THEMES.colinas;
   ctx.save();
   const sky = ctx.createLinearGradient(0, 0, 0, HEIGHT);
@@ -186,7 +196,10 @@ export function drawLandscape(ctx, terrain, mapId = 'colinas', wind = 0) {
   sky.addColorStop(.75, theme.skyBottom);
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
-  if (mapId === 'caverna') {
+  const backdrop = backdrops.get(mapId);
+  if (backdrop) {
+    ctx.drawImage(backdrop, 0, viewY * .65, WIDTH, HEIGHT);
+  } else if (mapId === 'caverna') {
     ctx.fillStyle = '#2d3348';
     ctx.beginPath();
     ctx.moveTo(0, 0);
@@ -219,23 +232,23 @@ export function drawLandscape(ctx, terrain, mapId = 'colinas', wind = 0) {
       ctx.fillRect(144, 224, 10, 8);
       ctx.fillRect(164, 218, 10, 8);
     }
-    if (mapId === 'conves') {
-      ctx.fillStyle = '#5c3c24';
-      ctx.fillRect(316, 130, 8, 92);
-      ctx.fillStyle = '#e11d48';
-      const dir = wind >= 0 ? 1 : -1;
-      ctx.beginPath();
-      ctx.moveTo(320, 134);
-      ctx.lineTo(320 + dir * (22 + Math.min(18, Math.abs(wind) * 3)), 144);
-      ctx.lineTo(320, 154);
-      ctx.closePath();
-      ctx.fill();
-    }
     if (mapId === 'praia') {
       ctx.fillStyle = '#38bdf8';
       ctx.fillRect(0, 304, 36, HEIGHT - 304);
       ctx.fillRect(WIDTH - 36, 304, 36, HEIGHT - 304);
     }
+  }
+  if (mapId === 'conves') {
+    ctx.fillStyle = '#5c3c24';
+    ctx.fillRect(316, 130, 8, 92);
+    ctx.fillStyle = '#e11d48';
+    const dir = wind >= 0 ? 1 : -1;
+    ctx.beginPath();
+    ctx.moveTo(320, 134);
+    ctx.lineTo(320 + dir * (22 + Math.min(18, Math.abs(wind) * 3)), 144);
+    ctx.lineTo(320, 154);
+    ctx.closePath();
+    ctx.fill();
   }
   if (mapId === 'ilhas') drawSkyIslands(ctx, terrain, theme);
   else drawGround(ctx, terrain, theme);
