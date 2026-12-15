@@ -308,8 +308,8 @@ var HEIGHT = 360;
 var KITS = {
   brisa: { name: "Brisa", skill: "Calmaria", detail: "Ignora o vento neste disparo." },
   duna: { name: "Duna", skill: "Escavação", detail: "Abre uma cratera maior, mas causa menos dano." },
-  casca: { name: "Casca", skill: "Casulo", detail: "Absorve até 18 de dano do próximo disparo rival." },
-  salto: { name: "Salto", skill: "Impulso", detail: "Permite se deslocar até 54 m neste turno." }
+  casca: { name: "Casca", skill: "Casulo", detail: "Reduz pela metade o dano do próximo tiro rival, até 15 pontos." },
+  salto: { name: "Salto", skill: "Impulso", detail: "Permite se deslocar até 36 m neste turno." }
 };
 var POWERS = Object.fromEntries(Object.entries(KITS).map(([id, kit]) => [id, { name: kit.skill, detail: kit.detail }]));
 var clamp = (value, min, max) => Math.max(min, Math.min(max, value));
@@ -325,10 +325,10 @@ var moveLimit = (power, skill, kit) => {
 };
 var WEAPONS = {
   tijolo: { name: "Tijolo", icon: "🧱", detail: "Equilibrado: dano e cratera médios.", damageScale: 1, craterScale: 1 },
-  cesto: { name: "Cesto de Frutas", icon: "🧺", detail: "Abre em 3 frutas; escava muito.", damageScale: 0.9, craterScale: 1.35 },
-  ventosa: { name: "Ventosa", icon: "🪠", detail: "Cratera mínima e marcador duradouro.", damageScale: 0.9, craterScale: 0.35 },
+  cesto: { name: "Cesto de Frutas", icon: "🧺", detail: "Projétil de frutas que abre uma cratera maior.", damageScale: 0.9, craterScale: 1.35 },
+  ventosa: { name: "Ventosa", icon: "🪠", detail: "Deixa uma cratera pequena.", damageScale: 0.9, craterScale: 0.35 },
   arcoiris: { name: "Canhão Arco-Íris", icon: "🌈", detail: "Cratera bem maior, dano direto menor.", damageScale: 0.88, craterScale: 1.45 },
-  trovao: { name: "Trovão", icon: "⚡", detail: "Cratera estreita e funda, bom dano próximo.", damageScale: 1.05, craterScale: 0.85 },
+  trovao: { name: "Trovão", icon: "⚡", detail: "Cratera mais estreita e dano direto maior.", damageScale: 1.05, craterScale: 0.85 },
   kitmedico: { name: "Kit Médico", icon: "🩺", detail: "Cura +5 de vida ao acertar (até 2x).", damageScale: 0.88, craterScale: 0.9 }
 };
 var MAPS = {
@@ -574,6 +574,9 @@ var arcoAdapter = {
   prefix: "arco",
   maxPlayers: 2,
   fields: { kit: ["kit", "power", "weapon"], start: [], fire: ["angle", "power", "move", "skill", "item", "pow"], rematch: [] },
+  acceptPreviousRevision(state, seat, command) {
+    return state.phase === "lobby" && command.type === "start" && command.revision < state.revision && state.players[seat].id === state.leaderId;
+  },
   create(config) {
     const kit = validKit(config?.kit) ? config.kit : "brisa";
     const map = Object.hasOwn(MAPS, config?.map) ? config.map : "colinas";

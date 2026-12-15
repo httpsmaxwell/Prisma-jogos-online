@@ -109,7 +109,9 @@ function renderLobby() {
     const seat = state.players.indexOf(player);
     const kit = KITS[state.kits[seat]];
     const power = POWERS[state.powers?.[seat] || state.kits[seat]];
-    detail.textContent = [playerPresenceLabel(player), kit?.name || 'Escolhendo personagem', power?.name].filter(Boolean).join(' · ');
+    const weapon = WEAPONS[state.weapons?.[seat] || 'tijolo'];
+    detail.textContent = [playerPresenceLabel(player), kit?.name || 'Escolhendo personagem', power?.name,
+      kit && weapon?.name].filter(Boolean).join(' · ');
     row.style.setProperty('--player-color', i ? '#dc7883' : '#648ae3');
     info.append(name, detail);
     row.append(info);
@@ -601,7 +603,7 @@ function resetPractice() {
   lastShot = '';
   aimMatch = null;
   practice = newArena([$('practice-kit').value, 'casca'], 0, 2,
-    [$('practice-power').value, 'casca'], $('practice-map').value);
+    [$('practice-power').value, 'casca'], $('practice-map').value, [$('practice-weapon').value, 'tijolo']);
   $('skill').checked = false;
   render();
 }
@@ -656,10 +658,11 @@ function startLocal(replay = false) {
   if (replay) local.first = 1 - local.first;
   local.id = crypto.randomUUID();
   const mapChoice = $('setup-map')?.value;
-  const mapId = mapChoice && mapChoice !== 'random' ? mapChoice : randomKey(MAPS);
-  const weaponChoice = $('setup-weapon')?.value || 'tijolo';
-  const weapons = [weaponChoice, local.computer ? randomKey(WEAPONS) : weaponChoice];
-  local.arena = newArena(local.kits, local.first, undefined, local.powers, mapId, weapons);
+  if (!replay) {
+    local.map = mapChoice && mapChoice !== 'random' ? mapChoice : randomKey(MAPS);
+    local.weapons = [$('setup-weapon').value, local.computer ? randomKey(WEAPONS) : $('opponent-weapon').value];
+  }
+  local.arena = newArena(local.kits, local.first, undefined, local.powers, local.map, local.weapons);
   render();
   scheduleComputer();
 }
@@ -689,7 +692,8 @@ $('local-menu').onclick = () => openLocalSetup(false);
 $('create-menu').onclick = () => openSetup(true);
 $('join-menu').onclick = () => openSetup(false);
 $('practice').onclick = () => { closeSession(); setRoomHash(); resetPractice(); enterArenaFullscreen(); };
-$('practice-kit').onchange = $('practice-power').onchange = $('practice-map').onchange = $('reset').onclick = resetPractice;
+$('practice-kit').onchange = $('practice-power').onchange = $('practice-map').onchange =
+  $('practice-weapon').onchange = $('reset').onclick = resetPractice;
 $('lobby-kit').onchange = updateLobbyChoice;
 $('lobby-power').onchange = () => { powerDetail('lobby'); updateLobbyChoice(); };
 $('lobby-weapon').onchange = updateLobbyChoice;
@@ -920,6 +924,8 @@ for (const [key, item] of Object.entries(WEAPONS)) {
   opt.textContent = item.name;
   $('setup-weapon')?.appendChild(opt);
   $('lobby-weapon').appendChild(opt.cloneNode(true));
+  $('opponent-weapon').appendChild(opt.cloneNode(true));
+  $('practice-weapon').appendChild(opt.cloneNode(true));
 }
 initSetupCards('setup-weapon', 'setup-weapon-cards', Object.fromEntries(
   Object.entries(WEAPONS).map(([k, v]) => [k, {name: `${v.icon} ${v.name}`, detail: v.detail}])

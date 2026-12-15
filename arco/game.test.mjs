@@ -85,9 +85,10 @@ test('convite exige dois jogadores, valida o turno e restaura o duelo', () => {
   assert.equal(room.dispatch('c', {type: 'join', name: 'Chegou tarde'}, 0).ok, false);
   assert.equal(send('a', 'start').ok, false);
   assert.equal(send('b', 'kit', {kit: 'duna', power: 'invalid'}).ok, false);
+  const revisionBeforeGuestChoice = room.view('a').revision;
   assert.equal(send('b', 'kit', {kit: 'duna', power: 'casca'}).ok, true);
   assert.equal(send('b', 'start').ok, false);
-  assert.equal(send('a', 'start').ok, true);
+  assert.equal(send('a', 'start', {revision: revisionBeforeGuestChoice}).ok, true);
   const match = room.view('a'), first = match.arena.turn ? 'b' : 'a';
   assert.equal(match.arena.fighters[1].kit, 'duna');
   assert.equal(match.arena.fighters[1].power, 'casca');
