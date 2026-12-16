@@ -51,6 +51,8 @@ Na beta de navegador, abra **Online**, informe seu nome e crie uma sala. Compart
 
 O cliente Web usa a conexão Supabase já existente do Prisma. O servidor do Arco decide as jogadas, o relógio e o estado do terreno. O Godot reproduz os pontos do voo retornados pelo servidor e aplica o estado confirmado no impacto. Para testar com dois jogadores no mesmo computador, use perfis de navegador separados.
 
+No resultado, cada jogador vê o placar e pode aceitar a revanche. Depois dos dois aceites, **Começar revanche** reinicia a rodada na mesma sala, com o mapa, a regra e as combinações anteriores.
+
 Para gerar novamente, instale os templates de exportação do Godot 4.5.1, crie a pasta `arco-beta/` na raiz e execute
 
 ```powershell

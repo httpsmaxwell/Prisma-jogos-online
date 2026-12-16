@@ -9,6 +9,7 @@ let timeOffset = 0;
 let joining = false;
 let loadoutRequest = null;
 let retriedLoadout = false;
+let presentedResult = '';
 
 const panel = document.createElement('section');
 panel.id = 'arco-online';
@@ -20,6 +21,7 @@ panel.innerHTML = `
 <form id="ao-entry">
 <label>Seu nome <input id="ao-name" maxlength="20" autocomplete="nickname" required></label>
 <label>Mapa da nova sala <select id="ao-map"></select></label>
+<label>Regra da nova sala <select id="ao-rule"><option value="padrao">Duelo</option><option value="demolicao">Demolição</option></select></label>
 <button id="ao-create" type="submit">Criar sala</button>
 <div class="ao-row"><label>Código da sala <input id="ao-code" autocapitalize="none" spellcheck="false" placeholder="arco-…"></label><button id="ao-join" type="button">Entrar</button></div>
 </form>
@@ -27,6 +29,12 @@ panel.innerHTML = `
 <p id="ao-players"></p>
 <div class="ao-row"><button id="ao-share">Compartilhar convite</button><button id="ao-copy">Copiar link</button></div>
 <p>Código <strong id="ao-room-code"></strong></p>
+<section id="ao-result" aria-labelledby="ao-result-title" hidden>
+<h2 id="ao-result-title"></h2>
+<p id="ao-score"></p>
+<p id="ao-rematch-status" role="status"></p>
+<button id="ao-rematch" type="button">Aceitar revanche</button>
+</section>
 <div id="ao-loadout">
 <div class="ao-grid"><label>Personagem <select id="ao-kit"></select></label><label>Habilidade <select id="ao-power"></select></label><label>Arma <select id="ao-weapon"></select></label></div>
 <p>Escolha três itens de apoio.</p>
@@ -83,6 +91,27 @@ function drawLobby() {
   $('start').hidden = state.phase !== 'lobby' || !table.isLeader;
   $('start').disabled = Boolean(pending) || !state.loadoutReady?.every(Boolean) || state.players.length !== 2;
   $('ready').disabled = Boolean(pending);
+  drawResult();
+}
+function drawResult() {
+  const arena = state?.arena;
+  const visible = arena?.outcome != null && presentedResult === state.matchId;
+  $('result').hidden = !visible;
+  if (!visible) return;
+  const accepted = new Set(state.ready || []);
+  const self = state.players[state.seat];
+  const both = state.players.length === 2 && state.players.every(player => accepted.has(player.id));
+  const rematchable = arena.outcome !== 'abandoned' && state.players.length === 2 &&
+    state.players.every(player => player.online && !player.left);
+  $('result-title').textContent = arena.outcome === 'draw' ? 'Empate' :
+    arena.outcome === 'abandoned' ? 'Partida encerrada' : arena.outcome === state.seat ? 'Você venceu' : 'Você perdeu';
+  $('score').textContent = state.players.map((player, i) => player.name + ' ' + arena.fighters[i].hp).join(' × ');
+  $('rematch').hidden = !rematchable;
+  $('rematch').textContent = both ? 'Começar revanche' : 'Aceitar revanche';
+  $('rematch').disabled = !connection || Boolean(pending) || (accepted.has(self.id) && !both);
+  $('rematch-status').textContent = !rematchable ? 'Revanche indisponível nesta sala.' :
+    both ? 'Os dois aceitaram. A revanche mantém o mapa e as escolhas.' :
+    accepted.has(self.id) ? 'Aguardando o outro jogador aceitar.' : 'A revanche mantém o mapa e as escolhas.';
 }
 function resetPending() { pending = ''; drawLobby(); }
 function command(value) {
@@ -134,6 +163,8 @@ function onState(value) {
   if (value.loadoutReady?.[value.seat]) loadoutRequest = null;
   if (pending === 'kit' && value.loadoutReady?.[value.seat] ||
       pending === 'start' && value.arena ||
+      pending === 'message' && value.ready?.includes(value.players[value.seat]?.id) ||
+      pending === 'rematch' && value.matchId !== match ||
       ['fire', 'pass'].includes(pending) && (value.matchId !== match || value.arena?.shot !== shot)) resetPending();
   if (pending === 'charge' && value.chargeId === chargeId) {
     resetPending();
@@ -145,9 +176,10 @@ function onState(value) {
     chargeId = '';
     held = null;
   }
+  if (previous?.matchId !== value.matchId) presentedResult = '';
   drawLobby();
   if (value.phase === 'lobby') status(value.players.length < 2 ? 'Aguardando amigo' : 'Confirme a sua combinação.');
-  if (value.arena?.outcome != null && !pending) status('Partida encerrada. Saia da sala para jogar novamente.');
+  if (value.arena?.outcome != null && !pending) status('Partida encerrada.');
   if (state.arena && (!previous?.arena || previous.matchId !== value.matchId)) togglePanel(false);
   publish();
 }
@@ -164,7 +196,7 @@ function open(create, code = '') {
   drawLobby();
   table = connectCloudTable({
     prefix:'arco', endpoint:'arco', create, name, roomCode:code || undefined,
-    config:{map:$('map').value, loadout:true},
+    config:{map:$('map').value, rule:$('rule').value, loadout:true},
     saved: !create ? readCloudSession('arco', code) : null,
     onStatus(text) { if (text) status(text); },
     onState, onError:failure,
@@ -181,6 +213,7 @@ function leave() {
   pending = '';
   loadoutRequest = null;
   match = '';
+  presentedResult = '';
   shot = -1;
   held = null;
   chargeId = '';
@@ -207,6 +240,13 @@ window.arcoGodotSend = payload => {
   const value = JSON.parse(payload);
   switch (value.type) {
     case 'open': togglePanel(true); if (table) drawLobby(); else $('name').focus(); break;
+    case 'result':
+      if (state?.arena?.outcome != null && value.match === state.matchId && presentedResult !== value.match) {
+        presentedResult = value.match;
+        drawLobby();
+        togglePanel(true);
+      }
+      break;
     case 'beginCharge': if (mayPlay()) { held = {}; reserveCharge(); } break;
     case 'cancelCharge':
       held = null;
@@ -236,6 +276,11 @@ $('ready').onclick = () => {
   confirmLoadout({type:'kit', kit:$('kit').value, power:$('power').value, weapon:$('weapon').value, supportItems, confirmed:true});
 };
 $('start').onclick = () => command({type:'start'});
+$('rematch').onclick = () => {
+  if (!state?.arena || state.arena.outcome == null || pending || !connection) return;
+  if (state.players.every(player => state.ready?.includes(player.id))) command({type:'rematch'});
+  else command({type:'message', message:{type:'prisma-rematch-ready', round:state.matchId}});
+};
 $('hide').onclick = () => togglePanel(false);
 $('leave').onclick = leave;
 $('retry').onclick = () => table?.reconnect();

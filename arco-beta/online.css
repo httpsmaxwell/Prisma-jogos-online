@@ -13,3 +13,6 @@
 #ao-status { min-height: 1.4em; }
 .ao-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: 8px; }
 #ao-loadout, #ao-players { margin-bottom: 12px; }
+#ao-result { margin-block: 12px; padding: 12px; border-radius: 12px; background: #31483d; }
+#ao-result h2 { margin: 0; }
+#ao-rematch { background: #f2cc74 !important; color: #29210e !important; }

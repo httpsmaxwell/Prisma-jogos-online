@@ -774,6 +774,8 @@ func apply_online_snapshot(snapshot: Dictionary) -> void:
 	turn = int(snapshot.turn)
 	wind = int(snapshot.wind)
 	outcome = snapshot.get("outcome") != null
+	if outcome:
+		bridge_send.call_deferred({"type": "result", "match": online_match})
 	for i in range(2):
 		var fighter: Dictionary = snapshot.fighters[i]
 		var x := float(fighter.x)
