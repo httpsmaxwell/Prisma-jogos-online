@@ -1,33 +1,18 @@
-import {HEIGHT, WIDTH, MAPS, bridgeBottom, bridgeSpans, gentleTerrainRise, islandDepth, islandSpans, newArena, terrainSlopeHalfWidth} from './game.mjs';
+import {HEIGHT, WIDTH, bridgeBottom, bridgeSpans, gentleTerrainRise, islandDepth, islandSpans, newArena, terrainSlopeHalfWidth} from './game.mjs';
 import {arenaVisualHeight} from './camera.mjs';
 
-// Índice na folha de texturas, sombra, luz e material do impacto.
+// Sombra, luz e material do impacto.
 const materials = {
-  colinas: [0, '#542e22', '#ffc683', 'grass'],
-  dunas:   [1, '#8a3b1d', '#ffe29a', 'sand'],
-  ilhas:   [2, '#39374c', '#e1cfac', 'granite'],
-  conves:  [3, '#492219', '#ffbf66', 'wood'],
-  praia:   [4, '#985534', '#fff2b6', 'shell'],
-  caverna: [5, '#1e153d', '#7ce3ff', 'crystal'],
-  canyon:  [6, '#642420', '#ffbf6c', 'sandstone'],
-  lagoa:   [7, '#242042', '#b0c4fa', 'slate'],
-  ponte:   [8, '#3a231e', '#ffcf80', 'roots'],
+  colinas: ['#542e22', '#ffc683', 'grass'],
+  dunas:   ['#8a3b1d', '#ffe29a', 'sand'],
+  ilhas:   ['#39374c', '#e1cfac', 'granite'],
+  conves:  ['#492219', '#ffbf66', 'wood'],
+  praia:   ['#985534', '#fff2b6', 'shell'],
+  caverna: ['#1e153d', '#7ce3ff', 'crystal'],
+  canyon:  ['#642420', '#ffbf6c', 'sandstone'],
+  lagoa:   ['#242042', '#b0c4fa', 'slate'],
+  ponte:   ['#3a231e', '#ffcf80', 'roots'],
 };
-
-const terrainArt = {
-  colinas: ['terrenos-revisados', 0],
-  conves: ['terrenos-revisados', 1],
-  caverna: ['terrenos-revisados', 2],
-  canyon: ['terrenos-revisados', 3],
-  ponte: ['terrenos-margens', 0],
-  praia: ['terrenos-margens', 1],
-  dunas: ['terrenos-margens', 2],
-  lagoa: ['terrenos-margens', 3],
-};
-
-export function terrainAtlasName(map) {
-  return terrainArt[map]?.[0];
-}
 
 // O tiro pode acertar o personagem acima do chão ou a face inferior da ponte.
 // Só há detritos onde o motor realmente removeu material.
@@ -44,7 +29,7 @@ export function terrainHit(previous, arena) {
   if (nearest < 0) return null;
   const [start, end] = bridgeSpans[1];
   const deck = arena.map === 'ponte' && nearest >= start && nearest <= end;
-  const material = materials[deck ? 'conves' : arena.map][3];
+  const material = materials[deck ? 'conves' : arena.map][2];
   const px = Math.abs(nearest * 4 - x) <= 2 ? x : nearest * 4;
   const py = deck ? Math.min(bridgeBottom(nearest), Math.max(before[nearest], y)) : before[nearest];
   return {material, point: [px, py], wind: previous.wind};
@@ -108,114 +93,16 @@ function roundedRim(points) {
   return path;
 }
 
-// Só a ilustração interna acompanha a inclinação média de uma encosta.
-// Degraus altos, como os do convés, interrompem a camada.
-function layerHeight(base, i, neighbor) {
-  const delta = base[neighbor] - base[i];
-  return base[i] + (Math.abs(delta) <= 8 ? delta / 2 : 0);
-}
-
-// Ancorar no relevo intacto faz a escavação remover a superfície em vez de
-// esticar a grama até o fundo do buraco. O recorte usa sempre o relevo atual.
-function texture(ctx, atlas, index, base, section, visualHeight) {
-  const {first, last, deck, linear} = section;
-  const w = atlas.naturalWidth / 3, h = atlas.naturalHeight / 3;
-  const inset = 2;
-  const tile = deck ? materials.conves[0] : index;
-  const sx = tile % 3 * w, sy = Math.floor(tile / 3) * h;
-  const repeat = deck ? bridgeSpans[1][1] - bridgeSpans[1][0] : WIDTH / 4 + 1;
-  const origin = deck ? bridgeSpans[1][0] : 0;
-  const height = deck ? 62 : visualHeight > HEIGHT ? visualHeight - 150 : 152;
-  const limit = linear ? last : last + 1;
-  for (let i = first; i < limit;) {
-    const j = i - origin;
-    const x = i * 4 - (linear ? 0 : 2);
-    const y = linear ? base[i] : layerHeight(base, i, i - 1);
-    const rise = (linear ? base[i + 1] : layerHeight(base, i, i + 1)) - y;
-    // Agrupa os trechos retos da mesma textura em uma única chamada.
-    let count = 1;
-    while (i + count < limit && j + count < repeat) {
-      const k = i + count;
-      const start = linear ? base[k] : layerHeight(base, k, k - 1);
-      const end = linear ? base[k + 1] : layerHeight(base, k, k + 1);
-      if (start !== y + rise * count || end - start !== rise) break;
-      count++;
-    }
-    const source = j * (w - inset * 2) / repeat;
-    ctx.save();
-    ctx.transform(1, rise / 4, 0, 1, x, y - (linear ? 1 : 4));
-    ctx.drawImage(atlas, sx + inset + source, sy + inset, count * (w - inset * 2) / repeat, h - inset * 2,
-      -.35, 0, count * 4 + .7, height);
-    ctx.restore();
-    i += count;
-  }
-}
-
-// Um único plano cobre toda a largura. A cratera e os degraus recortam
-// a pintura fixa, sem deslocar ou reiniciar os estratos em cada coluna.
-function worldTexture(ctx, atlas, index, base, trimTop) {
-  const w = atlas.naturalWidth / 3, h = atlas.naturalHeight / 3;
-  const inset = 2;
-  const sourceTop = h * trimTop + inset;
-  const top = Math.min(...base) - 12;
-  ctx.drawImage(atlas,
-    index % 3 * w + inset, Math.floor(index / 3) * h + sourceTop,
-    w - inset * 2, h - sourceTop - inset,
-    0, top, WIDTH, arenaVisualHeight - top);
-}
-
-// A pintura é proporcional e fica ancorada no relevo de antes do impacto.
-function paintTerrainPatch(ctx, atlas, index, columns, rows, x, y, width, height) {
-  const cellWidth = atlas.naturalWidth / columns, cellHeight = atlas.naturalHeight / rows;
-  const inset = 2;
-  const insideWidth = cellWidth - 2 * inset, insideHeight = cellHeight - 2 * inset;
-  const scale = Math.max(width / insideWidth, height / insideHeight);
-  const cropWidth = width / scale, cropHeight = height / scale;
-  const sourceX = index % columns * cellWidth + (cellWidth - cropWidth) / 2;
-  const sourceY = Math.floor(index / columns) * cellHeight + inset;
-  ctx.drawImage(atlas, sourceX, sourceY, cropWidth, cropHeight, x, y, width, height);
-}
-
-function paintIslandTerrain(ctx, atlas, islandAtlas, section, terrain, base, material) {
-  const {first, last, top, bottom} = section;
-  const islands = MAPS.ilhas.platforms;
-  const index = islands.findIndex(([start, end]) => first * 4 >= start && last * 4 <= end);
-  if (index < 0) return;
-  const [left, right] = islands[index];
-  const originalFirst = left / 4, originalLast = right / 4;
-  let originalTop = HEIGHT, originalBottom = 0;
-  for (let i = originalFirst; i <= originalLast; i++) {
-    originalTop = Math.min(originalTop, base[i]);
-    originalBottom = Math.max(originalBottom, islandDepth(base, originalFirst, originalLast, i));
-  }
-  const y = originalTop - 2, width = right - left;
-  const artBottom = Math.min(HEIGHT, Math.ceil(originalBottom) + 24);
-  if (islandAtlas) paintTerrainPatch(ctx, islandAtlas, index, 3, 2, left, y, width, artBottom - y);
-  else if (atlas) paintTerrainPatch(ctx, atlas, material[0], 3, 3, left, y, width, artBottom - y);
-  if (bottom.some(([, floor]) => floor > artBottom)) {
-    // O fundo de uma escavação extrema continua rochoso sem ampliar a arte.
-    const fade = ctx.createLinearGradient(0, artBottom - 16, 0, artBottom);
-    fade.addColorStop(0, material[1] + '00');
-    fade.addColorStop(1, material[1]);
-    ctx.fillStyle = fade;
-    ctx.fillRect(left, artBottom - 16, width, HEIGHT - artBottom + 16);
-  }
-
-  // A linha de musgo acompanha apenas os trechos de superfície intacta.
-  const moss = new Path2D();
-  let connected = false;
-  for (let i = 1; i < top.length; i++) {
-    const [x0, y0] = top[i - 1], [x1, y1] = top[i];
-    if (terrain[x0 / 4] !== base[x0 / 4] || terrain[x1 / 4] !== base[x1 / 4]) {
-      connected = false;
-      continue;
-    }
-    if (!connected) moss.moveTo(x0, y0 + 1);
-    moss.lineTo(x1, y1 + 1);
-    connected = true;
-  }
-  stroke(ctx, moss, '#4c6337', 7);
-  stroke(ctx, moss, '#9db767', 2.6);
+// O recorte respeita os pixels exibidos mesmo quando o Canvas usa escalas
+// diferentes nos eixos. A máscara continua nas coordenadas do mundo.
+export function paintArtwork(ctx, image, x, y, width, height, pixelAspect, verticalAnchor = .5) {
+  const screenWidth = width * pixelAspect;
+  const scale = Math.max(screenWidth / image.naturalWidth, height / image.naturalHeight);
+  const sourceWidth = screenWidth / scale;
+  const sourceHeight = height / scale;
+  ctx.drawImage(image, (image.naturalWidth - sourceWidth) / 2,
+    (image.naturalHeight - sourceHeight) * verticalAnchor, sourceWidth, sourceHeight,
+    x, y, width, height);
 }
 
 function paintMovingIslandRock(ctx, left, y, width, depth) {
@@ -283,91 +170,92 @@ function stroke(ctx, path, color, width) {
 function shadeDepth(ctx, shadow, visualHeight) {
   const blend = ctx.createLinearGradient(0, HEIGHT - 8, 0, visualHeight);
   blend.addColorStop(0, '#11101d00');
-  blend.addColorStop(.55, shadow + '90');
-  blend.addColorStop(1, '#151522');
+  blend.addColorStop(.55, shadow + '48');
+  blend.addColorStop(1, '#151522b0');
   ctx.fillStyle = blend;
   ctx.fillRect(0, HEIGHT - 8, WIDTH, visualHeight - HEIGHT + 8);
 }
 
-function exposedEdges(ctx, section, terrain, base, material) {
-  const {top, first, last, linear, deck} = section;
-  const [, shadow, light, type] = deck ? materials.conves : material;
-  const rim = new Path2D(), cracks = new Path2D(), chips = new Path2D();
-  let edgePoints = [];
-  let damaged = false;
-  for (let j = 1; j < top.length; j++) {
-    const [x, y] = top[j - 1], [end, next] = top[j];
-    const horizontal = !linear && x !== end;
-    const a = horizontal ? Math.round((x + end) / 8) : Math.floor(x / 4);
-    const b = horizontal ? a : Math.ceil(end / 4);
-    if (terrain[a] <= base[a] && terrain[b] <= base[b]) {
-      if (edgePoints.length) rim.addPath(linear ? pathThrough(edgePoints) : roundedRim(edgePoints));
-      edgePoints = [];
-      continue;
+function surfaceEdges(section, terrain, base) {
+  const {top, linear} = section;
+  const intact = new Path2D(), exposed = new Path2D();
+  const append = (path, points) => path.addPath(linear ? pathThrough(points) : roundedRim(points));
+  let line = [top[0]], cut;
+  for (let i = 1; i < top.length; i++) {
+    const [x] = top[i - 1], [end] = top[i];
+    const startColumn = Math.round((x + (linear || x === end ? -.01 : .01)) / 4);
+    const endColumn = Math.round((end + (linear || x === end ? .01 : -.01)) / 4);
+    const damaged = terrain[startColumn] > base[startColumn] || terrain[endColumn] > base[endColumn];
+    if (line.length > 1 && cut !== damaged) {
+      append(cut ? exposed : intact, line);
+      line = [top[i - 1]];
     }
-    if (!edgePoints.length) edgePoints.push([x, y]);
-    edgePoints.push([end, next]);
-    damaged = true;
+    line.push(top[i]);
+    cut = damaged;
   }
-  if (!damaged) return;
-  if (edgePoints.length) rim.addPath(linear ? pathThrough(edgePoints) : roundedRim(edgePoints));
+  if (line.length > 1) append(cut ? exposed : intact, line);
+  return {intact, exposed};
+}
+
+function exposedEdges(ctx, rim, section, terrain, base, material) {
+  const {first, last, deck} = section;
+  const [shadow, light, type] = deck ? materials.conves : material;
+  const cracks = new Path2D(), chips = new Path2D();
+  const loose = type === 'sand' || type === 'shell';
+  ctx.lineCap = 'round';
+  stroke(ctx, rim, shadow + '68', loose ? 11 : 9);
+  stroke(ctx, rim, light + 'c9', loose ? 2.3 : 1.9);
   for (let i = first; i <= last; i++) {
     const depth = terrain[i] - base[i];
-    if (depth <= 0) continue;
-    const x = i * 4, y = terrain[i];
-    const side = (i % 2 ? 1 : -1);
-    const length = Math.min(13, depth * .5 + 3);
-    if (type === 'sand' || type === 'shell') {
-      const radius = .8 + i % 3 * .3;
-      chips.moveTo(x + radius, y + 4 + i % 5);
-      chips.arc(x, y + 4 + i % 5, radius, 0, 2 * Math.PI);
+    if (depth <= 2 || (deck && terrain[i] >= bridgeBottom(i))) continue;
+    const offset = i * 17 % 11;
+    if (offset > (loose ? 6 : 3)) continue;
+    const x = i * 4 + (offset - 2) * .55, y = terrain[i];
+    const side = i % 2 ? 1 : -1;
+    const length = Math.min(10, depth * .3 + 3);
+    if (loose) {
+      const radius = .45 + offset * .09;
+      const level = y + 3 + offset * .5;
+      chips.moveTo(x + radius, level);
+      chips.arc(x, level, radius, 0, 2 * Math.PI);
       continue;
     }
     if (type === 'wood') {
-      if (i % 2) {
-        cracks.moveTo(x, y + 3);
-        cracks.lineTo(x + 9, y + 5);
-        chips.moveTo(x, y + 2);
-        chips.lineTo(x - 8, y + 7);
-        chips.lineTo(x + 1, y + 4);
-      }
+      cracks.moveTo(x - 1, y + 3);
+      cracks.lineTo(x + side * (8 + offset), y + 4);
       continue;
     }
-    if (i % 3 === 1) {
+    if (offset < 2) {
       cracks.moveTo(x, y + 2);
-      cracks.lineTo(x + side * 3, y + length * .55);
-      cracks.lineTo(x + side, y + length * .7);
-      cracks.lineTo(x + side * 4, y + length + 2);
+      cracks.lineTo(x + side * 2, y + length * .65);
+      cracks.lineTo(x + side * 3.5, y + length);
     }
-    if (i % 3 !== 0) {
-      chips.moveTo(x - 1, y + 2);
-      chips.lineTo(x + 2, y + (linear ? 2 : 3));
-      chips.lineTo(x + side, y + (type === 'crystal' ? 9 : 4) + i % 4);
+    if (type === 'crystal' || (offset === 2 && type !== 'grass' && type !== 'roots')) {
+      chips.moveTo(x - 1.2, y + 3);
+      chips.lineTo(x + 1.8, y + 4);
+      chips.lineTo(x + side, y + (type === 'crystal' ? 8 : 5.5));
       chips.closePath();
     }
   }
-  ctx.lineCap = 'round';
-  stroke(ctx, rim, '#2015284d', 19);
-  stroke(ctx, cracks, shadow, 1.25);
-  stroke(ctx, rim, shadow, 10);
-  stroke(ctx, rim, light, 3.5);
-  ctx.fillStyle = light;
+  stroke(ctx, cracks, shadow + 'c4', .9);
+  ctx.fillStyle = light + 'b6';
   ctx.fill(chips);
-  stroke(ctx, rim, shadow, 2);
 }
 
-export function paintTerrain(ctx, terrain, map, theme, {atlas, islandAtlas, revisedAtlas, bridgeArt}, dark, visualHeight = HEIGHT) {
+export function paintTerrain(ctx, terrain, map, theme, {groundArt, bridgeArt}, dark, visualHeight, pixelAspect) {
   const base = originalSurface(map);
   const material = materials[map] || materials.colinas;
-  const revisedCell = terrainArt[map]?.[1];
-  const bridge = map === 'ponte';
-  const [[, west], , [east]] = bridgeSpans;
-  const artTop = (bridge ? Math.min(...base.slice(0, west + 1), ...base.slice(east)) : Math.min(...base)) - 6;
+  const [[, west], [deckStart, deckEnd], [east]] = bridgeSpans;
+  const materialSurface = map === 'ponte' ? [...base.slice(0, west + 1), ...base.slice(east)] : base;
+  const artTop = Math.min(...materialSurface) - 4;
+  const artBottom = map === 'ilhas' ? HEIGHT : arenaVisualHeight;
+  const deckTop = base[deckStart];
+  const deckBottom = bridgeBottom((deckStart + deckEnd) / 2);
   for (const section of terrainSections(map, terrain)) {
     const {top, bottom, deck} = section;
-    const edge = section.linear ? pathThrough(top) : roundedRim(top);
-    // The surface mask follows the collision samples exactly. The inner
-    // highlight rounds small corners without painting over air or the gaps.
+    const edges = surfaceEdges(section, terrain, base);
+    // A silhueta usa a geometria atual. A pintura permanece posicionada
+    // pela superfície original mesmo nas crateras e tábuas quebradas.
     const solid = new Path2D(pathThrough(top));
     const extendsDown = map !== 'ilhas' && !deck;
     for (let j = bottom.length - 1; j >= 0; j--) {
@@ -380,42 +268,31 @@ export function paintTerrain(ctx, terrain, map, theme, {atlas, islandAtlas, revi
     ctx.lineJoin = 'round';
     ctx.fillStyle = theme.ground;
     ctx.fill(solid);
-    if (map === 'ilhas') {
-      paintIslandTerrain(ctx, atlas, islandAtlas, section, terrain, base, material);
-    } else if (deck && bridgeArt) {
-      const {first, last} = section;
-      const deckTop = Math.min(...base.slice(first, last + 1));
-      const deckBottom = bridgeBottom((first + last) / 2);
-      paintTerrainPatch(ctx, bridgeArt, 0, 1, 1, first * 4, deckTop, (last - first) * 4, deckBottom - deckTop);
-    } else if (!deck && revisedAtlas && revisedCell !== undefined) {
-      paintTerrainPatch(ctx, revisedAtlas, revisedCell, 2, 2, 0, artTop, WIDTH, arenaVisualHeight - artTop);
-      if (visualHeight > HEIGHT) shadeDepth(ctx, material[1], visualHeight);
-    } else if (atlas) {
-      if (map === 'dunas' || map === 'lagoa') {
-        // A margem superior da célula de areia tem uma imagem de dunas distantes.
-        worldTexture(ctx, atlas, material[0], base, map === 'dunas' ? .14 : 0);
-      } else {
-        texture(ctx, atlas, material[0], base, section, extendsDown ? visualHeight : HEIGHT);
+    if (deck) {
+      if (bridgeArt) paintArtwork(ctx, bridgeArt, deckStart * 4, deckTop, (deckEnd - deckStart) * 4,
+        deckBottom - deckTop, pixelAspect);
+      else {
+        const seams = new Path2D();
+        for (let i = deckStart; i <= deckEnd; i += 3) {
+          seams.moveTo(i * 4, base[i]);
+          seams.lineTo(i * 4, bridgeBottom(i));
+        }
+        stroke(ctx, seams, '#482317', 1.4);
       }
-      if (extendsDown && visualHeight > HEIGHT) shadeDepth(ctx, material[1], visualHeight);
+    } else if (groundArt) {
+      paintArtwork(ctx, groundArt, 0, artTop, WIDTH, artBottom - artTop, pixelAspect, 0);
+      if (extendsDown && visualHeight > HEIGHT) shadeDepth(ctx, material[0], visualHeight);
     }
-    else stroke(ctx, edge, theme.band, 20);
     if (dark) {
       ctx.fillStyle = '#14183136';
       ctx.fill(solid);
     }
-    if (deck && !bridgeArt) {
-      const seams = new Path2D();
-      for (let i = section.first; i <= section.last; i += 3) {
-        seams.moveTo(i * 4, base[i]);
-        seams.lineTo(i * 4, bridgeBottom(i));
-      }
-      stroke(ctx, seams, '#482317', 1.4);
-    }
-    stroke(ctx, solid, '#28191b91', 3);
-    stroke(ctx, edge, '#fff2be78', 2.8);
-    exposedEdges(ctx, section, terrain, base, material);
-    stroke(ctx, edge, deck ? '#482317' : theme.edge, 2);
+    stroke(ctx, solid, '#28191b80', 2.6);
+    const grassy = map === 'colinas' || map === 'ilhas' || map === 'ponte' && !deck;
+    if (grassy) stroke(ctx, edges.intact, theme.edge + 'aa', 11);
+    stroke(ctx, edges.intact, deck ? '#482317' : theme.edge, grassy ? 5.5 : 3);
+    stroke(ctx, edges.intact, deck ? '#e4a968' : theme.band, grassy ? 2.8 : 1.5);
+    exposedEdges(ctx, edges.exposed, section, terrain, base, material);
     ctx.restore();
   }
 }

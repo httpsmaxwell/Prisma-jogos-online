@@ -1,5 +1,5 @@
 import {HEIGHT, WIDTH, MAPS, bridgeBottom, bridgeSpans, fighterGround, groundAt, mapFeature} from './game.mjs';
-import {originalSurface, paintMovingIsland, paintTerrain, terrainAtlasName, terrainSections} from './terrain.mjs';
+import {originalSurface, paintArtwork, paintMovingIsland, paintTerrain, terrainSections} from './terrain.mjs';
 import {drawPennant, drawUpdraftLanterns} from './ambience.mjs';
 import {arenaVisualHeight} from './camera.mjs';
 import {paintBeachTide} from './tide-visual.mjs';
@@ -68,7 +68,7 @@ const MAP_THEMES = {
   caverna: {skyTop: '#262b40', skyBottom: '#3a415c', ground: '#4f556e', edge: '#89a7d6', band: '#64748b'},
   canyon: {skyTop: '#d49a73', skyBottom: '#fff0c4', ground: '#a2593e', edge: '#653e32', band: '#da9a5d'},
   lagoa: {skyTop: '#544571', skyBottom: '#c995a2', ground: '#62677f', edge: '#b6c9ae', band: '#839b96'},
-  ponte: {skyTop: '#afd5d9', skyBottom: '#6a9e9d', ground: '#996847', edge: '#503529', band: '#e0b77d'},
+  ponte: {skyTop: '#afd5d9', skyBottom: '#6a9e9d', ground: '#996847', edge: '#515139', band: '#9da873'},
 };
 export const groundColor = map => (MAP_THEMES[map] || MAP_THEMES.colinas).ground;
 
@@ -174,7 +174,8 @@ export function drawMapFeatures(ctx, arena, elapsed = Infinity, renderAmbient = 
     ctx.strokeStyle = '#d5f6ff';
     ctx.fillStyle = '#87dfea';
     if (kind === 'island') {
-      paintMovingIsland(ctx, feature, movingIslandArt);
+      const art = mapArtwork.get('ilhas');
+      paintMovingIsland(ctx, feature, currentImage(art?.island, art?.variant));
     } else if (kind === 'tide') {
       if (!renderAmbient) paintBeachTide(ctx, arena, feature, 0, true);
     } else if (kind === 'updraft') {
@@ -250,13 +251,14 @@ export function previewMap(canvas, map) {
   pen.setTransform(canvas.width / WIDTH, 0, 0, canvas.height / HEIGHT, 0, 0);
   const slice = WIDTH / maps.length;
   maps.forEach((id, i) => {
-    requestBackdrop(id, canvas.width / maps.length);
+    const art = requestMapArtwork(id, canvas.width / maps.length);
     pen.save();
     pen.beginPath();
     pen.rect(i * slice, 0, slice, HEIGHT);
     pen.clip();
     pen.translate((i + .5) * slice - WIDTH / 2, 0);
-    drawLandscape(pen, originalSurface(id), id, false);
+    const pixelAspect = canvas.width * HEIGHT / (canvas.height * WIDTH);
+    drawLandscape(pen, originalSurface(id), id, art, false, HEIGHT, pixelAspect);
     if (id === 'conves') drawPennant(pen, 2, 0);
     pen.restore();
   });
@@ -337,93 +339,52 @@ function drawSuspensionBridge(ctx, terrain) {
   ctx.stroke();
 }
 
-let terrainAtlas;
-let islandAtlas;
-let movingIslandArt;
-const backdrops = new Map();
-const backdropRequests = new Set();
-const revisedTerrain = new Map();
-const revisedTerrainRequests = new Set();
-const islandAtlasRequests = new Set();
-const movingIslandRequests = new Set();
+const mapArtwork = new Map();
 let landscapeReady;
 let landscapeCache;
 
-function requestRevisedTerrain(name, hd, map) {
-  const variant = hd ? 'hd' : 'mobile';
-  const key = name + ':' + variant;
-  if (revisedTerrainRequests.has(key)) return;
-  revisedTerrainRequests.add(key);
+function requestImage(entry, name, variant, onReady) {
+  if (Object.hasOwn(entry, variant)) return;
+  entry[variant] = null;
   const image = new Image();
   image.decoding = 'async';
   image.onload = () => {
-    if (revisedTerrain.has(name) && !hd) return;
-    revisedTerrain.set(name, image);
-    landscapeReady?.(map);
+    entry[variant] = image;
+    onReady();
   };
-  if (hd) image.onerror = () => requestRevisedTerrain(name, false, map);
-  image.src = new URL(`./art/${name}-${variant}.webp`, import.meta.url);
+  if (variant === 'hd') image.onerror = () => requestImage(entry, name, 'mobile', onReady);
+  image.src = new URL(`./art/mapas/${name}-${variant}.webp`, import.meta.url);
 }
 
-function requestMovingIsland(hd) {
-  if (movingIslandRequests.has(hd)) return;
-  movingIslandRequests.add(hd);
-  const image = new Image();
-  image.decoding = 'async';
-  image.onload = () => {
-    if (hd || !movingIslandArt) movingIslandArt = image;
-    landscapeReady?.('ilhas');
-  };
-  if (hd) image.onerror = () => requestMovingIsland(false);
-  image.src = new URL(hd ? './art/ilha-movel-hd.webp' : './art/ilha-movel-mobile.webp', import.meta.url);
+function currentImage(entry, variant = 'mobile') {
+  return entry?.[variant] || entry?.[variant === 'hd' ? 'mobile' : 'hd'];
 }
 
-function requestIslandAtlas(hd) {
-  requestMovingIsland(hd);
-  if (islandAtlasRequests.has(hd)) return;
-  islandAtlasRequests.add(hd);
-  const image = new Image();
-  image.decoding = 'async';
-  image.onload = () => {
-    if (hd || !islandAtlas) islandAtlas = image;
-    landscapeReady?.('ilhas');
+function requestMapArtwork(map, renderWidth) {
+  const variant = renderWidth > 1000 && !matchMedia('(pointer: coarse)').matches ? 'hd' : 'mobile';
+  const entry = mapArtwork.get(map) ?? {backdrop: {}, ground: {}, deck: {}, island: {}};
+  entry.variant = variant;
+  mapArtwork.delete(map);
+  mapArtwork.set(map, entry);
+  // A prévia aleatória usa três mapas e a arena mantém o mapa ativo.
+  if (mapArtwork.size > 4) mapArtwork.delete(mapArtwork.keys().next().value);
+  const refresh = () => {
+    if (mapArtwork.get(map) === entry) landscapeReady?.(map);
   };
-  if (hd) image.onerror = () => requestIslandAtlas(false);
-  image.src = new URL(hd ? './art/ilhas-plataformas-hd.webp' : './art/ilhas-plataformas-mobile.webp', import.meta.url);
-}
-
-function requestBackdrop(map, renderWidth) {
-  const assets = MAPS[map]?.backdrop;
-  if (!assets) return;
-  const hd = renderWidth > 1000 && !matchMedia('(pointer: coarse)').matches;
-  if (map === 'ilhas') requestIslandAtlas(hd);
-  const terrainName = terrainAtlasName(map);
-  if (terrainName) requestRevisedTerrain(terrainName, hd);
-  if (map === 'ponte') requestRevisedTerrain('ponte-tabuleiro', hd, map);
-  const key = map + (hd ? ':hd' : ':mobile');
-  if (backdropRequests.has(key)) return;
-  backdropRequests.add(key);
-  const image = new Image();
-  image.decoding = 'async';
-  image.onload = () => {
-    if (hd || !backdrops.has(map)) backdrops.set(map, image);
-    landscapeReady?.(map);
+  requestImage(entry.backdrop, `${map}-fundo`, variant, refresh);
+  requestImage(entry.ground, `${map}-terreno`, variant, refresh);
+  if (map === 'ponte') requestImage(entry.deck, 'ponte-tabuleiro', variant, refresh);
+  if (map === 'ilhas') requestImage(entry.island, 'ilha-movel', variant, refresh);
+  return {
+    backdrop: currentImage(entry.backdrop, variant),
+    groundArt: currentImage(entry.ground, variant),
+    bridgeArt: currentImage(entry.deck, variant),
   };
-  image.onerror = () => {
-    if (hd) requestBackdrop(map, 0);
-    else {
-      image.onerror = null;
-      image.src = new URL('./art/' + assets.fallback, import.meta.url);
-    }
-  };
-  image.src = new URL('./art/' + (hd ? assets.hd : assets.mobile), import.meta.url);
 }
 
 export function landscapeFrame({width, height, terrain, map, dark}) {
-  requestBackdrop(map, width);
-  const key = [width, height, terrain, map, dark, backdrops.get(map), terrainAtlas,
-    map === 'ilhas' ? islandAtlas : null, revisedTerrain.get(terrainAtlasName(map)),
-    map === 'ponte' ? revisedTerrain.get('ponte-tabuleiro') : null];
+  const art = requestMapArtwork(map, width);
+  const key = [width, height, terrain, map, dark, art.backdrop, art.groundArt, art.bridgeArt];
   if (landscapeCache?.key.every((value, i) => value === key[i])) return landscapeCache.canvas;
 
   const canvas = landscapeCache?.canvas || document.createElement('canvas');
@@ -437,7 +398,7 @@ export function landscapeFrame({width, height, terrain, map, dark}) {
   ctx.setTransform(width / WIDTH, 0, 0, cacheHeight / arenaVisualHeight, 0, 0);
   ctx.save();
   if (dark) ctx.filter = 'brightness(.78) saturate(.8)';
-  drawLandscape(ctx, terrain, map, dark, arenaVisualHeight);
+  drawLandscape(ctx, terrain, map, art, dark, arenaVisualHeight, width * HEIGHT / (height * WIDTH));
   ctx.restore();
   landscapeCache = {key, canvas};
   return canvas;
@@ -445,18 +406,9 @@ export function landscapeFrame({width, height, terrain, map, dark}) {
 
 export function loadLandscape(onReady) {
   landscapeReady = onReady;
-  const atlas = new Image();
-  atlas.decoding = 'async';
-  atlas.onload = () => { terrainAtlas = atlas; onReady(); };
-  atlas.onerror = () => {
-    atlas.onerror = null;
-    atlas.src = new URL('./art/terrain.webp', import.meta.url);
-  };
-  const compact = matchMedia('(pointer: coarse), (max-width: 800px)').matches;
-  atlas.src = new URL(compact ? './art/terrain-mobile.jpg' : './art/terrain-hd.jpg', import.meta.url);
 }
 
-function drawLandscape(ctx, terrain, mapId, dark, visualHeight = HEIGHT) {
+function drawLandscape(ctx, terrain, mapId, art, dark, visualHeight, pixelAspect) {
   const theme = MAP_THEMES[mapId] || MAP_THEMES.colinas;
   ctx.save();
   const sky = ctx.createLinearGradient(0, 0, 0, visualHeight);
@@ -464,11 +416,9 @@ function drawLandscape(ctx, terrain, mapId, dark, visualHeight = HEIGHT) {
   sky.addColorStop(.75, theme.skyBottom);
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, WIDTH, visualHeight);
-  const backdrop = backdrops.get(mapId);
+  const {backdrop} = art;
   if (backdrop) {
-    const scale = Math.max(WIDTH / backdrop.naturalWidth, arenaVisualHeight / backdrop.naturalHeight);
-    const w = backdrop.naturalWidth * scale, h = backdrop.naturalHeight * scale;
-    ctx.drawImage(backdrop, (WIDTH - w) / 2, (arenaVisualHeight - h) / 2, w, h);
+    paintArtwork(ctx, backdrop, 0, 0, WIDTH, arenaVisualHeight, pixelAspect);
   } else if (mapId === 'caverna') {
     ctx.fillStyle = '#2d3348';
     ctx.beginPath();
@@ -570,12 +520,7 @@ function drawLandscape(ctx, terrain, mapId, dark, visualHeight = HEIGHT) {
     ctx.fillRect(0, HEIGHT, WIDTH, visualHeight - HEIGHT);
   }
   ctx.filter = 'none';
-  paintTerrain(ctx, terrain, mapId, theme, {
-    atlas: terrainAtlas,
-    islandAtlas,
-    revisedAtlas: revisedTerrain.get(terrainAtlasName(mapId)),
-    bridgeArt: mapId === 'ponte' ? revisedTerrain.get('ponte-tabuleiro') : null,
-  }, dark, visualHeight);
+  paintTerrain(ctx, terrain, mapId, theme, art, dark, visualHeight, pixelAspect);
   ctx.restore();
 }
 

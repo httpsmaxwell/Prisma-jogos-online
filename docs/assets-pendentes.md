@@ -1,4 +1,28 @@
-# Arte dos terrenos do Arco
+# Arte dos mapas do Arco
+
+A revisão do Arco web usa uma imagem independente de fundo e uma de terreno por mapa em `arco/art/mapas/`. O tabuleiro da Ponte Suspensa e a ilha móvel das Ilhas do Céu têm imagens próprias. O Canvas escolhe WebP por tamanho de renderização e tipo de ponteiro, e carrega a arte usada pela arena ou pela prévia. Os fundos têm 1536 × 1280 px no notebook e 912 × 760 px no celular. Os terrenos contínuos usam 1536 × 768 px e 960 × 480 px.
+
+A pintura do terreno cobre as coordenadas originais do mundo. A máscara usa a geometria atual da partida, então a cratera revela o interior da mesma pintura. O acabamento usa uma borda fina e marcas de desgaste de acordo com o material. A seleção de recorte compensa a escala horizontal da tela sem mudar as coordenadas da câmera, da colisão ou da mira.
+
+## Direção e prompts de geração
+
+As imagens foram produzidas com a ferramenta integrada de geração. Para cada fundo, o prompt pede uma paisagem original, em pintura digital, com perspectiva atmosférica, contraste moderado na área de combate e cenário até a parte inferior visível pela câmera. Cada terreno pede uma única pintura opaca em seção lateral ortográfica, preenchida até as bordas, com detalhe proporcional aos personagens e sem repetição de placas. Os pedidos específicos por imagem foram estes.
+
+| Mapa | Fundo | Terreno |
+| --- | --- | --- |
+| Colinas | Vale temperado com moinhos distantes, aqueduto e luz de fim de tarde. | Terra castanha, raízes finas e pequenas lascas de rocha. |
+| Dunas | Dunas douradas ao amanhecer, com mesas de arenito e horizonte enevoado. | Sedimento fino em faixas ocre, cobre e siena. |
+| Ilhas do Céu | Arquipélago alto com cascatas, neblina azul e um corredor central aberto. | Ardósia azul fraturada com musgo e raízes curtas. |
+| Convés do Salto | Enseada com porto de telhados claros e velas no horizonte. | Tábuas horizontais de cedro envelhecido, com juntas irregulares. |
+| Praia da Casca | Água turquesa, luz refletida e promontórios tropicais distantes. | Areia seca clara que escurece em profundidade, com pequenos fragmentos de concha. |
+| Caverna | Câmara índigo ampla, com cristais distantes e feixe suave no alto. | Basalto azul-violeta com veios discretos de cristal. |
+| Lagoa | Água violeta ao crepúsculo, arcos distantes e reflexos dourados. | Ardósia lavanda com veios finos de quartzo. |
+| Cânion | Desfiladeiro de arenito com profundidade e rio distante. | Estratos em ferrugem, cobre e ocre com pequenas fissuras. |
+| Ponte Suspensa | Ravina verde com cascatas e névoa mais densa ao fundo do vão. | Terra de floresta com raízes finas e acabamento de musgo nas bordas intactas. |
+
+O tabuleiro foi gerado como uma faixa frontal de cedro âmbar, com veios horizontais e juntas variadas. A ilha móvel foi gerada com transparência, topo plano de musgo, base irregular de ardósia e cristais lilás.
+
+## Revisões anteriores
 
 Os nove mapas têm pinturas dedicadas para o terreno. A arte acompanha a máscara de colisão e cobre a extensão inferior da câmera. O atlas antigo serve de reserva enquanto os arquivos do mapa carregam.
 
