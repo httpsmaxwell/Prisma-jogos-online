@@ -62,10 +62,10 @@ export function paintCombatImpact(ctx, {point, elapsed, unitX, unitY, profile, s
   if (!point || elapsed < 0 || elapsed >= 430) return;
   const [x, y] = point;
   const intense = special === 'pow' || damage >= 24;
-  const start = Math.min(1, elapsed / 225);
+  const start = Math.min(1, elapsed / (compact ? 400 : 260));
   const shape = profile.id === 'trovao' ? 'lightning' : profile.id === 'arcoiris' ? 'prism' : intense ? 'blast' : 'contact';
-  const size = (compact ? 62 : 82) * (intense ? 1.25 : 1) * (.76 + start * .28);
-  paintCombatArt(ctx, shape, x, y - 12 * unitY, {unitX, unitY, size, alpha: .84 * (1 - start)});
+  const size = (compact ? 76 : 82) * (intense ? 1.25 : 1) * (.84 + start * .2);
+  paintCombatArt(ctx, shape, x, y - 12 * unitY, {unitX, unitY, size, alpha: .94 * Math.min(1, (1 - start) * 1.5)});
   if (compact || elapsed < 75) return;
   const smoke = (elapsed - 75) / 355;
   paintCombatArt(ctx, 'smoke', x, y - (12 + smoke * 21) * unitY,
@@ -73,20 +73,20 @@ export function paintCombatImpact(ctx, {point, elapsed, unitX, unitY, profile, s
 }
 
 export function paintFlightArt(ctx, {weapon, point, tail, elapsed, unitX, unitY, compact, special}) {
-  if (!flightArt.naturalWidth || elapsed < 45) return;
+  if (!flightArt.naturalWidth || elapsed < 20) return;
   const index = weaponKeys.indexOf(weapon);
   if (index < 0) return;
   const dx = (point[0] - tail[0]) / unitX;
   const dy = (point[1] - tail[1]) / unitY;
   const distance = Math.hypot(dx, dy);
   if (distance < 1) return;
-  const width = Math.min(compact ? 40 : 64, 28 + distance * 2.8) * (special === 'pow' ? 1.3 : 1);
+  const width = Math.min(compact ? 52 : 64, 36 + distance * 2.8) * (special === 'pow' ? 1.3 : 1);
   const height = width * .46;
   ctx.save();
   ctx.translate(...point);
   ctx.scale(unitX, unitY);
   ctx.rotate(Math.atan2(dy, dx));
-  ctx.globalAlpha *= (compact ? .66 : .8) * Math.min(1, (elapsed - 45) / 100);
+  ctx.globalAlpha *= (compact ? .88 : .8) * Math.min(1, (elapsed - 20) / 70);
   ctx.drawImage(flightArt, index % 4 * 136, Math.floor(index / 4) * 64, 136, 64,
     -width - 4, -height / 2, width, height);
   ctx.restore();

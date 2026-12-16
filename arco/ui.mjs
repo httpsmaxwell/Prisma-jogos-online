@@ -365,16 +365,18 @@ function announceCombatCue(id, label, color) {
   const cue = $('combat-cue');
   const content = $('combat-cue-content');
   const pow = id === 'pow';
+  const duration = pow ? (touchScreen.matches ? 1100 : 760) : 620;
   const damageBonus = SHOT_MODIFIERS.some(modifier => modifier.id === id && modifier.bonus);
   const icon = $('combat-cue-icon');
   cue.toggleAttribute('data-pow', pow);
   cue.style.setProperty('--cue-color', color);
+  cue.style.setProperty('--cue-duration', `${duration}ms`);
   $('combat-cue-pow-art').hidden = !pow;
   icon.hidden = pow;
   if (!pow) setPowerIcon(icon, damageBonus ? 'dano' : id);
   text('combat-cue-name', label);
   content.hidden = false;
-  combatCueTimer = setTimeout(hideCombatCue, pow ? 760 : 620);
+  combatCueTimer = setTimeout(hideCombatCue, duration);
 }
 
 function paintArmedShot(ctx, special, facing, actor, spriteY, unitX, unitY) {
@@ -694,9 +696,11 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
     const point = arena.last.impact;
     const compact = powerView.compact || impact.compact;
     const weaponPow = isWeaponPow(impact.profile.id, arena.last.special);
-    if (!reduced.matches && !performanceCompact) {
+    if (!reduced.matches) {
       paintCombatImpact(ctx, {point, elapsed: impact.elapsed, unitX, unitY, profile: impact.profile,
         special: arena.last.special, damage: arena.last.damage, compact});
+    }
+    if (!reduced.matches && !performanceCompact) {
       if (!weaponPow) {
         paintWeaponArt(ctx, {weapon: impact.profile.id, point, elapsed: impact.elapsed, unitX, unitY,
           compact, special: arena.last.special});

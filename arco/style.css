@@ -167,9 +167,12 @@ main.playing {
   border-radius: .5rem;
   background: #201b31f2;
 }
+@media (pointer: coarse) {
+  #combat-cue[data-pow] { inset-block-start: clamp(66px, 25%, 29dvh) }
+  #combat-cue-pow-art { inline-size: clamp(158px, 54dvh, 220px) }
+}
 @media (prefers-reduced-motion: no-preference) {
-  #combat-cue-content { animation: combat-cue-in .62s both }
-  #combat-cue[data-pow] #combat-cue-content { animation-duration: .76s }
+  #combat-cue-content { animation: combat-cue-in var(--cue-duration, 620ms) both }
   @keyframes combat-cue-in {
     0% { opacity: 0; transform: scale(.9) }
     16% { opacity: 1; transform: scale(1.035) }
