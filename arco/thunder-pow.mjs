@@ -1,7 +1,5 @@
 export const thunderPowActivationDuration = 320;
 
-export const isThunderPow = (weapon, special) => weapon === 'trovao' && special === 'pow';
-
 const ink = '#20283d';
 const amber = '#ffc654';
 const cyan = '#80eeff';

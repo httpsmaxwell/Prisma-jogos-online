@@ -3,7 +3,6 @@ import {prepareBattleMusic} from './battle-music.mjs';
 import {playActionSound} from './action-sound.mjs';
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, Number(value) || 0));
-const TAU = Math.PI * 2;
 
 const WEAPONS = {
   tijolo: {pitch: 146.83, filter: 'lowpass', cutoff: 720, material: 'sand'},
@@ -487,7 +486,6 @@ export class AudioEngine {
     source.connect(resonator); resonator.connect(filter);
     filter.connect(feedback); feedback.connect(resonator);
     filter.connect(output);
-    const end = now + duration;
     output.gain.setValueAtTime(Math.max(.0001, peak), now);
     output.gain.setTargetAtTime(.0001, now + .025, Math.max(.035, duration / 5));
     feedback.gain.setTargetAtTime(.0001, now + .04, Math.max(.03, duration / 5));
@@ -496,13 +494,6 @@ export class AudioEngine {
     const record = this._track(source, [source, resonator, filter, feedback, output, ...(panner ? [panner] : [])], category, [source], duration + .08);
     source.start(now);
     return record;
-  }
-
-  _flute({frequency = 440, duration = .38, peak = .006, position, category = 'music', delay = 0, breath = 900} = {}) {
-    this._noise({kind: 'brown', filter: 'bandpass', frequency: breath, duration: Math.min(.48, duration), peak: peak * .22,
-      position, category, attack: .045, decay: .12, sustain: .18, release: .11, q: .45, delay});
-    return this._tone({frequency, endFrequency: frequency * .998, duration, peak, position, category, delay,
-      filter: 'lowpass', filterFrequency: Math.min(4800, frequency * 5), attack: .07, decay: .13, sustain: .58, release: .12});
   }
 
   playAngleTick(angle = 45, position) {
@@ -816,14 +807,6 @@ export class AudioEngine {
       this.previewRestore = null;
       this._setBusLevels(); this._resumeLoops();
     }, Math.max(1200, duration));
-  }
-
-  toggleMusic() {
-    this.musicEnabled = !this.musicEnabled;
-    if (!this.musicEnabled) this._stopMusic();
-    else if ((this.battleActive || this.menuActive) && this.enabled) { void this.init(); this._startMusic(); }
-    this._setBusLevels();
-    return this.musicEnabled;
   }
 
   _startMusic() {

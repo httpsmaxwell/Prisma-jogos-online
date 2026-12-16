@@ -54,7 +54,6 @@ let performanceCompact = false, performanceMatch = '';
 let fullscreenUnavailable = false, fullscreenPending = false, fullscreenSession = false;
 let viewportOffset = {x: 0, y: 0}, mapDrag;
 let aimFrame;
-const aimByWeapon = new Map();
 let airborneArena, ambientFrame, practiceSnapshot = null, supplyTimer, combatCueTimer;
 const actorLayers = Array.from(document.querySelectorAll('.fighter-layer'), node => ({
   node, pen: node.getContext('2d'), step: null,

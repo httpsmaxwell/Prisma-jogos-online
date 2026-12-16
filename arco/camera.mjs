@@ -1,6 +1,6 @@
 import {HEIGHT, WIDTH} from './game.mjs';
 
-export const arenaScale = 1.12;
+const arenaScale = 1.12;
 export const arenaVisualHeight = HEIGHT + 176;
 const baseScale = map => map === 'ponte' ? 1 : arenaScale;
 const clamp = (value, max) => Math.max(0, Math.min(max, value));

@@ -117,7 +117,7 @@ function mixResonance(samples, [offset, frequency, length, weight, bend = 1], ph
 }
 
 /** Deterministic, inspectable asset generator. One short mono buffer per weapon and phase. */
-export function synthesizeCombatSound(weapon, event) {
+function synthesizeCombatSound(weapon, event) {
   if (!Object.hasOwn(phases, event)) return null;
   const phase = phases[event];
   const recipe = (Object.hasOwn(profiles, weapon) ? profiles[weapon] : profiles.tijolo)[phase.recipe];

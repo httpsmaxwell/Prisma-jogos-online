@@ -157,7 +157,6 @@ export function wireArcoAudio(button, options = {}) {
   });
 
   const play = (weapon, phase, special, surface = null, detail = {}) => {
-    if (phase === 'tick') return play.playAngleTick(special, detail.position);
     if (phase === 'ambience') return callEngine('playAmbience', surface);
     if (phase === 'launch') {
       if (special === 'pow') return playPow(weapon, 'launch', detail.position);
@@ -165,8 +164,6 @@ export function wireArcoAudio(button, options = {}) {
       else if (special && special !== 'reparo') callEngine('playPower', special, detail.position);
       return callEngine('playShoot', weapon, false, detail.position);
     }
-    if (phase === 'impact') return callEngine('playExplosion', detail.radius ?? 35, weapon, detail.position);
-    if (phase === 'recovery' && detail.nearMiss) return callEngine('playNearMiss', detail.position);
   };
 
   play.playAngleTick = (angle = 45, position) => callEngine('playAngleTick', angle, position);
@@ -229,7 +226,6 @@ export function wireArcoAudio(button, options = {}) {
     callEngine('setMenuActive', active);
   };
   play.setTension = value => callEngine('setTension', value);
-  play.preview = key => safely(() => previews?.querySelector(`[data-audio-preview="${key}"]`)?.click());
   play.stopAll = () => { clearPreviews(); callEngine('stopAll'); };
   play.engine = engine;
   return play;

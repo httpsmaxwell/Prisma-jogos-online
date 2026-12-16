@@ -170,7 +170,7 @@ export function drawMapFeatures(ctx, arena, elapsed = Infinity, renderAmbient = 
   const feature = mapFeature(arena);
   ctx.save();
   if (feature) {
-    const {kind, x, y, width, active} = feature;
+    const {kind, x, y, active} = feature;
     ctx.lineWidth = 2;
     ctx.strokeStyle = '#d5f6ff';
     ctx.fillStyle = '#87dfea';
