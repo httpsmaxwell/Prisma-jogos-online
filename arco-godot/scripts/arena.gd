@@ -47,6 +47,12 @@ var dragging_camera := false
 var computer_enabled := false
 var computer_delay := 0.0
 var computer_search: DuelAI
+var force_meter: ProgressBar
+var remaining := 20.0
+var last_power := -1.0
+var previous_wind := 0
+var has_previous_wind := false
+var aim_points := PackedVector2Array()
 
 func _ready() -> void:
 	maps = JSON.parse_string(FileAccess.get_file_as_string("res://assets/dados/mapas.json"))
@@ -85,6 +91,7 @@ func build_ui() -> void:
 		picker.add_item(entry.name)
 	picker.item_selected.connect(select_map)
 	selectors.add_child(picker)
+	picker.custom_minimum_size.x = 156
 	weapon = OptionButton.new()
 	for entry: Dictionary in weapons:
 		weapon.add_item(entry.name)
@@ -95,9 +102,7 @@ func build_ui() -> void:
 	effect.add_item("POW")
 	selectors.add_child(effect)
 	add_button(selectors, "Reiniciar", func(): select_map(picker.selected))
-	add_button(selectors, "Câmera ↑", func(): shift_camera(-30))
-	add_button(selectors, "Câmera ↓", func(): shift_camera(30))
-	add_button(selectors, "Colisão", toggle_collision)
+	add_button(selectors, "Passar", pass_turn)
 	var mode := OptionButton.new()
 	mode.add_item("Duelo local")
 	mode.add_item("Contra a IA")
@@ -107,18 +112,23 @@ func build_ui() -> void:
 	selectors.add_child(mode)
 	var inputs := HBoxContainer.new()
 	rows.add_child(inputs)
-	add_button(inputs, "←", func(): move_fighter(-4))
-	add_button(inputs, "→", func(): move_fighter(4))
+	add_button(inputs, "Esq.", func(): move_fighter(-4))
+	add_button(inputs, "Dir.", func(): move_fighter(4))
 	add_button(inputs, "Ângulo −", func(): change_angle(-2))
 	add_button(inputs, "Ângulo +", func(): change_angle(2))
 	add_button(inputs, "Força −", func(): change_power(-5))
 	add_button(inputs, "Força +", func(): change_power(5))
 	charge_button = Button.new()
-	charge_button.text = "Segure e solte para disparar"
+	charge_button.text = "Disparar"
+	charge_button.custom_minimum_size = Vector2(112, 38)
 	charge_button.button_down.connect(begin_charge)
 	charge_button.button_up.connect(release_charge)
 	inputs.add_child(charge_button)
 	add_button(inputs, "Disparo manual", fire)
+	force_meter = ProgressBar.new()
+	force_meter.show_percentage = false
+	force_meter.custom_minimum_size.y = 8
+	rows.add_child(force_meter)
 	aim_label = Label.new()
 	rows.add_child(aim_label)
 	status = Label.new()
@@ -146,6 +156,9 @@ func select_map(index: int) -> void:
 	hp.assign([100, 100])
 	falls.assign([false, false])
 	wind = 2
+	has_previous_wind = false
+	remaining = 20.0
+	last_power = -1.0
 	turn = 0
 	shot_live = false
 	computer_search = null
@@ -158,6 +171,10 @@ func select_map(index: int) -> void:
 	shift_camera(0)
 	status.text = "←/→ mover · ↑/↓ mirar · Espaço carregar · roda do mouse para explorar o mapa"
 	update_readout()
+
+func pass_turn() -> void:
+	if not outcome and not computer_turn() and not shot_live and not charging and not falls.has(true):
+		end_shot("%s passou a vez." % FIGHTER_NAMES[turn])
 
 func shift_camera(delta: float) -> void:
 	camera_y = clampf(camera_y + delta, 0, TerrainModel.VIEW_BOTTOM - TerrainModel.HEIGHT)
@@ -224,7 +241,7 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 func begin_charge() -> void:
-	if computer_turn() or shot_live or charging or outcome or falls.has(true):
+	if computer_turn() or shot_live or charging or outcome or remaining <= 0 or falls.has(true):
 		return
 	charge_time = 0.0
 	power = 0.0
@@ -234,16 +251,17 @@ func begin_charge() -> void:
 func release_charge() -> void:
 	if charging:
 		charging = false
-		fire()
+		fire(true)
 
-func fire() -> void:
-	if computer_turn() or shot_live or outcome or charging or falls.has(true):
+func fire(finished_charge: bool = false) -> void:
+	if computer_turn() or shot_live or outcome or charging or (remaining <= 0 and not finished_charge) or falls.has(true):
 		return
 	power = maxf(10, power)
 	start_shot(angle, power, weapons[weapon.selected], effect.selected)
 
 func start_shot(shot_angle: float, shot_power: float, selected_weapon: Dictionary, selected_effect: int) -> void:
 	shot_effect = selected_effect
+	last_power = shot_power
 	shot_weapon = selected_weapon
 	var direction := 1.0 if turn == 0 else -1.0
 	velocity = DuelAI.launch(shot_angle, shot_power, direction, shot_weapon, shot_effect)
@@ -264,6 +282,13 @@ func _process(delta: float) -> void:
 		update_readout()
 		if power >= 100:
 			release_charge()
+	if not shot_live and not outcome and not computer_turn() and not falls.has(true):
+		var old_seconds := ceili(remaining)
+		remaining = maxf(0.0, remaining - delta)
+		if remaining <= 0.0 and not charging:
+			pass_turn()
+		elif ceili(remaining) != old_seconds:
+			update_readout()
 	if shot_live:
 		flight_budget += delta * 42.0
 		while flight_budget >= 1.0 and shot_live:
@@ -349,7 +374,10 @@ func end_shot(message: String) -> void:
 		falls[i] = support > p.y + 0.1
 	terrain_view.queue_redraw()
 	turn = 1 - turn
+	previous_wind = wind
+	has_previous_wind = true
 	wind = posmod(model.shot * 3 + 6, 9) - 4
+	remaining = 20.0
 	computer_delay = 0.55
 	status.text = message + (" Casca está mirando." if computer_turn() else "")
 	finish_match()
@@ -362,7 +390,22 @@ func finish_match() -> void:
 		update_readout()
 
 func update_readout() -> void:
-	aim_label.text = "%s · Ângulo %d° · Força %d%% · Vento %+d · Brisa %d / Casca %d" % [FIGHTER_NAMES[turn], angle, power, wind, hp[0], hp[1]]
+	var last := " · Último %d%%" % last_power if last_power >= 0 else ""
+	var old_wind := " (%+d anterior)" % previous_wind if has_previous_wind else ""
+	var clock := " · %ds" % ceili(remaining) if not computer_turn() else " · IA"
+	aim_label.text = "%s%s · %d° · Força %d%%%s · Vento %+d%s · Vida %d / %d" % [
+		FIGHTER_NAMES[turn], clock, angle, power, last, wind, old_wind, hp[0], hp[1]]
+	force_meter.value = power
+	aim_points.clear()
+	if charging and power >= 8:
+		var muzzle := fighters[turn] - Vector2(0, 16)
+		var aim_velocity := DuelAI.launch(angle, power, 1.0 if turn == 0 else -1.0, weapons[weapon.selected], effect.selected)
+		for i in range(2, 43, 2):
+			var point := DuelAI.position_at(muzzle, aim_velocity, DuelAI.acceleration(wind), i)
+			var previous := aim_points[aim_points.size() - 1] if not aim_points.is_empty() else muzzle
+			if DuelAI.outside(model, point, i) or not model.sweep(previous, point).is_empty():
+				break
+			aim_points.append(point)
 	actors.queue_redraw()
 
 func draw_actors() -> void:
@@ -386,5 +429,8 @@ func draw_actors() -> void:
 		if trace.size() > 1:
 			actors.draw_polyline(trace, Color("#ffd692"), 1.4, true)
 		actors.draw_circle(projectile, 3.2, Color("#ffd280"))
+	elif charging:
+		for point in aim_points:
+			actors.draw_circle(point, 1.5, Color("#9fe8ff"))
 	if marker_time > 0:
 		actors.draw_arc(marker, 5.0 + (0.5 - marker_time) * 24.0, 0, TAU, 24, Color(1, .75, .38, marker_time * 2), 1.7, true)

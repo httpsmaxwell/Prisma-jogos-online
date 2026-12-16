@@ -33,6 +33,16 @@ Selecione **Contra a IA** e dispare com Brisa. Casca usa Tijolo e espera o fim d
 
 Experimente **Ilhas do Céu** e **Ponte Suspensa**. Observe se o tiro atravessa os vãos livres e para ao atingir uma face sólida. Confirme que Casca dá um disparo por vez, que a mira humana volta quando Brisa reassume o turno e que **Reiniciar** cancela uma resposta pendente.
 
+## Versão de navegador
+
+A rota `/arco-beta/index.html` serve a exportação Web do Godot 4.5.1, com renderizador Compatibility e template Web sem threads. Em celular, abra em modo paisagem, use o botão Disparar por toque e arraste o mapa na vertical. O cronômetro permite soltar a carga depois do zero se ela começou dentro do tempo. O Arco atual continua em sua rota de produção durante a validação da migração.
+
+Para gerar novamente, instale os templates de exportação do Godot 4.5.1, crie a pasta `arco-beta/` na raiz e execute
+
+```powershell
+godot --headless --path arco-godot --export-release Web ../arco-beta/index.html
+```
+
 Para repetir a validação com Godot instalado no PATH
 
 ```powershell
