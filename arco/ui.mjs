@@ -97,7 +97,7 @@ function audioPosition(seat = aimSeat, arena = practice || local?.arena || state
 for (const [cue, selector] of Object.entries({
   'ui-back': '.back, .back-menu, #leave-lobby, #leave-game, #result-back, #exit-cancel, #exit-confirm, #close-help, #setup-picker-close',
   'ui-start': '#quick-play, #room-submit, #practice, #help-practice, #start, #rematch, #arena-enter-fullscreen, #reset, #repeat-shot',
-  'ui-panel': '#computer-menu, #local-menu, #create-menu, #join-menu, #mobile-powers-toggle, #shot-modifiers-toggle, summary',
+  'ui-panel': '#computer-menu, #local-menu, #create-menu, #join-menu, #setup-advance, #setup-customize, #mobile-powers-toggle, #shot-modifiers-toggle, summary',
   'ui-help': '.how-to',
   'ui-copy': '#copy-code, #copy-link, #share-link',
   'ui-retry': '#retry',
@@ -609,7 +609,7 @@ function renderLobby() {
     supportItems: state?.supportItems?.[state.seat] || DEFAULT_SUPPORT_ITEMS};
   const choices = hasLoadout && !confirmed ? (lobbyDraft ??= {...saved, supportItems: [...saved.supportItems]}) : saved;
   const readyToStart = ready && players.length >= (teams ? 4 : 2) && players.every(p => p.online) && chosen && confirmedSeats;
-  const showStart = lead;
+  const showStart = lead && (!hasLoadout || confirmed);
   text('start', 'Iniciar partida');
   $('start').hidden = !showStart;
   $('start').disabled = !readyToStart || Boolean(pending);

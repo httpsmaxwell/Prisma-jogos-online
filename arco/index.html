@@ -164,9 +164,12 @@
     </div>
   </section>
   <section id="setup" class="card prisma-pregame prisma-step" hidden>
-    <div class="nav-row"><button class="ghost back-menu" type="button">← Voltar</button></div>
-    <h1 id="setup-title" class="setup-title">Partida online</h1>
+    <div class="nav-row setup-header">
+      <h1 id="setup-title" class="setup-title">Partida online</h1>
+      <button class="pt-trigger how-to" type="button" aria-label="Tutorial · Como jogar">Tutorial</button>
+    </div>
     <form id="room-form">
+      <h2 id="setup-stage-title" tabindex="-1" hidden></h2>
       <div id="code-field" hidden><label class="fld" for="join-code">Código da sala</label><input id="join-code" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" aria-describedby="join-code-error"><p id="join-code-error" class="hint field-error" role="alert" hidden></p></div>
       <div id="name-wrap"><label class="fld" for="name">Seu nome</label>
       <input id="name" maxlength="20" autocomplete="nickname" autocorrect="off" spellcheck="false" required></div>
@@ -219,9 +222,13 @@
         <label id="setup-friendly-fire-wrap" class="arco-option" hidden><input id="setup-friendly-fire" type="checkbox"> Dano entre aliados <span>Permite que disparos atinjam a própria dupla</span></label>
         <label id="setup-item-combos-wrap" class="arco-option" hidden><input id="setup-item-combos" type="checkbox"> Combinar itens de apoio <span>Ativa a Linha do Tempo. Dois itens compatíveis somam 30 de atraso extra.</span></label>
       </details>
-      <div class="setup-submit"><button id="room-submit" class="full" type="submit">Criar sala</button></div>
+      <button id="setup-customize" class="ghost" type="button" aria-controls="setup-settings" hidden>Personalizar partida</button>
+      <div class="setup-submit">
+        <button id="setup-back" class="sec back-menu" type="button">Voltar</button>
+        <button id="setup-advance" class="full" type="button" hidden>Avançar</button>
+        <button id="room-submit" class="full" type="submit">Criar sala</button>
+      </div>
     </form>
-    <button class="pt-trigger how-to" type="button">ⓘ Tutorial · Como jogar</button>
   </section>
   <section id="lobby" class="card prisma-pregame prisma-lobby" hidden>
     <div class="nav-row"><button id="leave-lobby" class="ghost" type="button">← Sair da sala</button><span id="room-status" class="prisma-room-status" role="status"></span></div>

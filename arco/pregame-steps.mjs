@@ -20,36 +20,149 @@ function button(label) {
   return element;
 }
 
-function mountSteps(root, pages, watched, {form, details, onActivate} = {}) {
+function watchVisibility(elements, refresh) {
+  const observer = new MutationObserver(refresh);
+  for (const element of elements) observer.observe(element, {attributeFilter: ['hidden']});
+}
+
+function setupSteps() {
+  const root = byId('setup');
+  root.classList.add('arco-setup-steps');
+  const form = byId('room-form');
+  const heading = byId('setup-stage-title');
+  const back = byId('setup-back');
+  const advance = byId('setup-advance');
+  const submit = byId('room-submit');
+  const customize = byId('setup-customize');
+  const settings = byId('setup-settings');
+  const identity = all('code-field', 'name-wrap', 'setup-mode-wrap', 'difficulty-wrap');
+  const mission = all('setup-mission-wrap');
+  const kit = all('setup-kit-wrap');
+  const opponent = all('setup-opponent-wrap');
+  const map = all('setup-map-wrap');
+  const rules = [settings.querySelector('label[for="setup-rule"]'), ...all('setup-rule', 'setup-rule-detail')];
+  const advanced = [settings.querySelector('label:has(#setup-classic-aim)'), ...all('setup-friendly-fire-wrap', 'setup-item-combos-wrap')];
+  const mainPages = [
+    pane('identity', 'Dados da partida', identity, () => visible(...identity)),
+    pane('mission', 'Missão', mission, () => visible(...mission)),
+    pane('kit', 'Sua escolha', kit, () => visible(...kit)),
+    pane('opponent', 'Jogador 2', opponent, () => visible(...opponent)),
+  ];
+  const optionalPages = [
+    pane('map', 'Mapa', map, () => visible(...map)),
+    pane('rules', 'Regra', rules),
+    pane('advanced', 'Opções avançadas', advanced),
+  ];
+  const groups = [...mainPages, ...optionalPages];
+  let current;
+  let returnTo;
+  let active = [];
+  let final = false;
+
+  function refresh() {
+    if (root.hidden) {
+      current = returnTo = undefined;
+      return;
+    }
+    const options = Boolean(returnTo) && !settings.hidden;
+    if (!options) returnTo = undefined;
+    active = (options ? optionalPages : mainPages).filter(page => page.available());
+    if (!active.includes(current)) current = active[0];
+    for (const page of groups) page.view.toggleAttribute('data-current', page === current);
+    settings.open = options;
+    const title = current === mainPages[2] ? byId('setup-kit-title').textContent : current?.label;
+    heading.textContent = title ?? '';
+    heading.hidden = active.length <= 1 && !options;
+    customize.hidden = settings.hidden || options;
+    final = current === active.at(-1);
+    submit.hidden = options || !final;
+    advance.hidden = !options && final;
+    advance.textContent = options && final ? 'Concluir' : 'Avançar';
+  }
+
+  function show(page) {
+    current = page;
+    refresh();
+    (heading.hidden ? byId('setup-title') : heading).focus({preventScroll: true});
+  }
+
+  function next() {
+    if (returnTo && final) {
+      const previous = returnTo;
+      returnTo = undefined;
+      show(previous);
+      customize.focus({preventScroll: true});
+      return;
+    }
+    const nextPage = active[active.indexOf(current) + 1];
+    if (!nextPage) return;
+    if (!returnTo && !form.reportValidity()) return;
+    show(nextPage);
+  }
+
+  advance.onclick = next;
+  customize.onclick = () => {
+    returnTo = current;
+    show(optionalPages.find(page => page.available()));
+  };
+  back.addEventListener('click', event => {
+    const previous = active[active.indexOf(current) - 1];
+    if (!previous && !returnTo) return;
+    event.stopImmediatePropagation();
+    if (previous) show(previous);
+    else {
+      const origin = returnTo;
+      returnTo = undefined;
+      show(origin);
+      customize.focus({preventScroll: true});
+    }
+  }, true);
+  form.addEventListener('submit', event => {
+    if (!submit.hidden) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    next();
+  }, true);
+
+  function revealField(input) {
+    const page = mainPages.find(entry => entry.view.contains(input));
+    if (!page || page === current) return;
+    returnTo = undefined;
+    current = page;
+    refresh();
+  }
+  form.addEventListener('invalid', event => revealField(event.target), true);
+  form.addEventListener('arco:show-field', event => revealField(event.detail));
+  watchVisibility([root, ...identity, ...mission, ...kit, ...opponent, ...map, settings], refresh);
+  refresh();
+}
+
+function mountLobbySteps(root, pages, watched, support) {
   const navigation = document.createElement('nav');
   navigation.className = 'arco-stage-nav';
-  navigation.setAttribute('aria-label', form ? 'Etapas da configuração' : 'Telas da sala');
+  navigation.setAttribute('aria-label', 'Telas da sala');
   const previous = button('← Anterior');
   const next = button('Avançar →');
   const select = document.createElement('select');
-  select.setAttribute('aria-label', form ? 'Etapa atual' : 'Tela da sala');
+  select.setAttribute('aria-label', 'Tela da sala');
   navigation.append(previous, select, next);
-  if (form) form.querySelector('.setup-submit').prepend(navigation);
-  else root.append(navigation);
+  root.append(navigation);
 
   let current;
   let active = [];
-  let rememberedDetails = [];
+  let rememberedOpen = false;
 
   function refresh() {
     const enabled = compact.matches && !root.hidden;
     const wasEnabled = root.classList.contains('arco-compact-steps');
     root.classList.toggle('arco-compact-steps', enabled);
     if (enabled !== wasEnabled) {
-      if (enabled) {
-        rememberedDetails = details?.map(entry => entry.open) ?? [];
-      } else {
-        details?.forEach((entry, i) => { entry.open = rememberedDetails[i]; });
-      }
+      if (enabled) rememberedOpen = support.open;
+      else support.open = rememberedOpen;
     }
     if (root.hidden) current = undefined;
     if (!enabled) return;
-    details?.forEach(entry => { if (!entry.open) entry.open = true; });
+    support.open = true;
     const available = pages.filter(page => page.available());
     if (available.length !== active.length || available.some((page, index) => page !== active[index])) {
       active = available;
@@ -62,19 +175,11 @@ function mountSteps(root, pages, watched, {form, details, onActivate} = {}) {
     previous.disabled = index <= 0;
     next.hidden = index === active.length - 1;
     navigation.hidden = active.length < 2;
-    onActivate?.(current?.view);
+    root.dataset.lobbyStage = current?.view.dataset.stage || '';
   }
 
   function move(index) {
     if (!active[index]) return;
-    if (form && index > active.indexOf(current)) {
-      const invalid = Array.from(form.elements).find(input => input.willValidate && !input.validity.valid
-        && !input.closest('[hidden]') && active.indexOf(active.find(page => page.view.contains(input))) < index);
-      if (invalid) {
-        invalid.reportValidity();
-        return;
-      }
-    }
     current = active[index];
     refresh();
     select.focus({preventScroll: true});
@@ -82,47 +187,10 @@ function mountSteps(root, pages, watched, {form, details, onActivate} = {}) {
 
   previous.onclick = () => move(active.indexOf(current) - 1);
   next.onclick = () => move(active.indexOf(current) + 1);
-  select.onchange = () => {
-    const index = Number(select.value);
-    select.value = String(active.indexOf(current));
-    move(index);
-  };
-  function revealField(input) {
-    if (!root.classList.contains('arco-compact-steps')) return;
-    const page = active.find(entry => entry.view.contains(input));
-    if (!page || page === current) return;
-    current = page;
-    refresh();
-  }
-  form?.addEventListener('invalid', event => revealField(event.target), true);
-  form?.addEventListener('arco:show-field', event => revealField(event.detail));
-  const observer = new MutationObserver(refresh);
-  for (const target of [root, ...watched]) observer.observe(target, {attributeFilter: ['hidden']});
-  for (const target of details ?? []) observer.observe(target, {attributeFilter: ['hidden', 'open']});
+  select.onchange = () => move(Number(select.value));
+  watchVisibility([root, ...watched], refresh);
   compact.addEventListener('change', refresh);
   refresh();
-}
-
-function setupSteps() {
-  const root = byId('setup');
-  const form = byId('room-form');
-  const settings = byId('setup-settings');
-  const identity = all('code-field', 'name-wrap', 'setup-mode-wrap', 'difficulty-wrap');
-  const mission = all('setup-mission-wrap');
-  const kit = all('setup-kit-wrap');
-  const opponent = all('setup-opponent-wrap');
-  const map = all('setup-map-wrap');
-  const rules = [settings.querySelector('label[for="setup-rule"]'), ...all('setup-rule', 'setup-rule-detail')];
-  const advanced = [settings.querySelector('label:has(#setup-classic-aim)'), ...all('setup-friendly-fire-wrap', 'setup-item-combos-wrap')];
-  mountSteps(root, [
-    pane('identity', 'Dados da partida', identity, () => visible(...identity)),
-    pane('mission', 'Missão', mission, () => visible(...mission)),
-    pane('kit', 'Sua escolha', kit, () => visible(...kit)),
-    pane('opponent', 'Jogador 2', opponent, () => visible(...opponent)),
-    pane('map', 'Mapa', map, () => visible(settings) && visible(...map)),
-    pane('rules', 'Regra', rules, () => visible(settings)),
-    pane('advanced', 'Opções avançadas', advanced, () => visible(settings)),
-  ], [...identity, ...mission, ...kit, ...opponent, ...map, settings], {form, details: [settings]});
 }
 
 function lobbySteps() {
@@ -155,13 +223,7 @@ function lobbySteps() {
     ...itemPages,
     pane('ready', 'Confirmação', [byId('lobby-submit')]),
   ];
-  mountSteps(root, pages, [support, ...briefing], {
-    details: [support],
-    onActivate(view) {
-      const stage = view?.dataset.stage;
-      root.dataset.lobbyStage = stage || '';
-    },
-  });
+  mountLobbySteps(root, pages, [support, ...briefing], support);
 }
 
 setupSteps();
