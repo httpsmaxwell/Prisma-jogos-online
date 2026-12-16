@@ -94,14 +94,15 @@ export function drawMiniMap(node, arena, movingX) {
     for (let i = bottom.length - 1; i >= 0; i--) pen.lineTo(mx(bottom[i][0]), my(bottom[i][1]));
     pen.fill();
   }
-  const labels = arena.fighters.map((fighter, seat) => {
+  const labels = arena.fighters.flatMap((fighter, seat) => {
+    if (arena.fighters.length > 2 && !fighter.hp) return [];
     const active = seat === arena.turn;
     const x = active ? movingX ?? fighter.x : fighter.x;
     const y = Math.max(9, my(fighterGround(arena, fighter, x)) - 8);
     pen.beginPath();
     if (seat) pen.roundRect(mx(x) - 5, y - 5, 10, 10, 2);
     else pen.arc(mx(x), y, 5.5, 0, Math.PI * 2);
-    pen.fillStyle = seat ? '#f59e68' : '#8edbb5';
+    pen.fillStyle = fighterColors[seat];
     pen.fill();
     pen.lineWidth = active ? 2.5 : 1.5;
     pen.strokeStyle = active ? '#fff8d9' : '#172621';
@@ -524,6 +525,8 @@ function drawLandscape(ctx, terrain, mapId, art, dark, visualHeight, pixelAspect
   ctx.restore();
 }
 
+const fighterColors = ['#8edbb5', '#f59e68', '#91b9f5', '#e7b1e3'];
+
 export function drawFighterBadge(ctx, {x, y, name, life, value = life, active, seat, bounds}) {
   ctx.save();
   ctx.font = '700 12px system-ui, sans-serif';
@@ -555,7 +558,7 @@ export function drawFighterBadge(ctx, {x, y, name, life, value = life, active, s
   const barWidth = width - 8;
   ctx.fillStyle = '#121c17';
   ctx.fillRect(barLeft, top + 16, barWidth, 5);
-  ctx.fillStyle = seat ? '#ffad79' : '#9ce3c1';
+  ctx.fillStyle = seat < 2 ? (seat ? '#ffad79' : '#9ce3c1') : fighterColors[seat];
   ctx.fillRect(barLeft, top + 16, barWidth * health / 100, 5);
   ctx.restore();
   return {left, top, width};

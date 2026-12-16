@@ -317,23 +317,31 @@ test('Casulo registra a absorção real no Tiro Duplo e zero quando a proteção
   assert.equal(fire(unshielded, counter, 0).last.absorbedDamage, undefined);
 });
 
-test('convite exige dois jogadores, valida o turno e restaura o duelo', () => {
+test('convite aceita de dois a quatro jogadores, valida o turno e restaura a partida', () => {
   const factory = persistentEngine(arcoAdapter);
   const room = factory.create({leader: {id: 'a', name: 'Ana'}, now: 0});
   const send = (id, type, fields = {}) => room.dispatch(id, {type, revision: room.view(id).revision, ...fields}, 0);
   assert.equal(send('a', 'start').ok, false);
   assert.equal(room.dispatch('b', {type: 'join', name: 'Bia'}, 0).ok, true);
-  assert.equal(room.dispatch('c', {type: 'join', name: 'Chegou tarde'}, 0).ok, false);
   assert.equal(send('a', 'start').ok, false);
+  assert.equal(room.dispatch('c', {type: 'join', name: 'Caio'}, 0).ok, true);
+  assert.equal(room.dispatch('d', {type: 'join', name: 'Dani'}, 0).ok, true);
+  assert.equal(room.dispatch('e', {type: 'join', name: 'Sala cheia'}, 0).ok, false);
+  assert.equal(send('c', 'kit', {kit: 'lumo'}).ok, true);
+  assert.equal(send('d', 'kit', {kit: 'salto'}).ok, true);
   assert.equal(send('b', 'kit', {kit: 'duna', power: 'invalid'}).ok, false);
   const revisionBeforeGuestChoice = room.view('a').revision;
   assert.equal(send('b', 'kit', {kit: 'duna', power: 'casca'}).ok, true);
   assert.equal(send('b', 'start').ok, false);
   assert.equal(send('a', 'start', {revision: revisionBeforeGuestChoice}).ok, true);
-  const match = room.view('a'), first = match.arena.turn ? 'b' : 'a';
+  assert.equal(room.dispatch('e', {type: 'join', name: 'Chegou tarde'}, 0).ok, false);
+  const match = room.view('a');
+  const ids = match.players.map(player => player.id);
+  const first = ids[match.arena.turn];
+  assert.equal(match.arena.fighters.length, 4);
   assert.equal(match.arena.fighters[1].kit, 'duna');
   assert.equal(match.arena.fighters[1].power, 'casca');
-  const second = first === 'a' ? 'b' : 'a';
+  const second = ids[(match.arena.turn + 1) % ids.length];
   assert.equal(send(second, 'fire', {...shot, round: match.matchId}).ok, false);
   assert.equal(send(first, 'fire', {...shot, round: 'atrasada'}).ok, false);
   assert.equal(send(first, 'fire', {...shot, skill: true, round: match.matchId}).ok, true);
@@ -350,6 +358,8 @@ test('convite exige dois jogadores, valida o turno e restaura o duelo', () => {
   delete legacy.data.arena.lastBySeat[match.arena.turn].special;
   delete legacy.data.deadline;
   delete legacy.data.unlockAt;
+  const eliminatedSeat = (legacy.data.arena.turn + 1) % ids.length;
+  legacy.data.arena.fighters[eliminatedSeat].hp = 0;
   const oldRoom = factory.restore(legacy);
   const secondView = oldRoom.view(second);
   assert.equal(secondView.arena.last.special, undefined);
@@ -357,6 +367,7 @@ test('convite exige dois jogadores, valida o turno e restaura o duelo', () => {
     ...shot, type: 'fire', round: secondView.matchId, revision: secondView.revision,
   }, 0).ok, true);
   assert.equal(oldRoom.view(first).arena.last.special, null);
+  assert.equal(oldRoom.view(first).arena.turn, (eliminatedSeat + 1) % ids.length);
 });
 
 test('cronômetro online passa uma vez no vencimento e preserva a proteção e o último tiro', () => {

@@ -2,7 +2,7 @@ import {connectCloudTable, clearCloudSession, readCloudSession} from '../blackja
 import {connectionStatusText, playerPresenceLabel} from '../prisma-connection.mjs';
 import {KITS, POWERS, WEAPONS, WEAPON_POW, MAPS, WIDTH, HEIGHT, aim, chooseComputerShot, fire, shotFeedback, moveLimit, movementTarget, fighterGround, groundAt, newArena,
   passTurn, turnDuration, turnPresentation, chargeWindow, SHOT_MODIFIERS, modifierUsed, mapFeature,
-  SUPPORT_ITEMS, DEFAULT_SUPPORT_ITEMS} from './game.mjs';
+  SUPPORT_ITEMS, DEFAULT_SUPPORT_ITEMS, shotDirection, turnLimit, activeCombatants} from './game.mjs';
 import {drawCharacter, loadCharacters} from './characters.mjs';
 import {wireBattleControls} from './controls.mjs';
 import {landscapeFrame, drawFighterBadge, groundColor, loadLandscape, previewMap, drawShadow, drawMiniMap, drawMapFeatures} from './scene.mjs';
@@ -36,8 +36,8 @@ const sliders = ['angle', 'power'];
 const defaults = {angle: 45, power: 78};
 const repairTurn = 5;
 const ruleDetails = {
-  padrao: 'Vence quem zerar a vida do rival ou terminar com mais vida.',
-  demolicao: 'Uma queda para fora da arena encerra o duelo. Disponível nas Ilhas do Céu e na Ponte Suspensa.',
+  padrao: 'Vence quem sobrar ou terminar com mais vida.',
+  demolicao: 'Cair para fora da arena elimina o personagem. Disponível nas Ilhas do Céu e na Ponte Suspensa.',
   ventoForte: 'O vento tem o dobro da intensidade normal.',
   delay: 'Andar ou usar itens aumenta seu atraso. Quem acumular menos atraso joga primeiro.',
 };
@@ -60,6 +60,9 @@ const actorLayers = Array.from(document.querySelectorAll('.fighter-layer'), node
   node, pen: node.getContext('2d'), step: null,
 }));
 let shieldFeedbackShot = '';
+let aimDirection, clockTurn;
+let fighterReadout = '';
+const rosterColors = ['#648ae3', '#dc7883', '#65aa83', '#caa85e'];
 let turnKey = '', turnReady = false, localUnlockAt = 0, turnTimer, turnBannerTimer;
 let mobilePaletteTurn = '';
 let mobileHintMatch, mobileHintVisible = false;
@@ -87,6 +90,15 @@ for (const [cue, selector] of Object.entries({
   for (const control of document.querySelectorAll(selector)) control.dataset.audioCue = cue;
 }
 
+
+function shotTargets(shot) {
+  return shot.targets ?? [{seat: 1 - shot.seat, damage: shot.damage, absorbedDamage: shot.absorbedDamage}];
+}
+
+function primaryTarget(shot) {
+  return shotTargets(shot).reduce((best, target) => !best ||
+    target.damage + (target.absorbedDamage || 0) > best.damage + (best.absorbedDamage || 0) ? target : best, null);
+}
 
 function soundShotLanding(arena, previous, weapon, hit, shieldBlocked, healed = 0) {
   const last = arena.last;
@@ -125,7 +137,7 @@ function soundShotLanding(arena, previous, weapon, hit, shieldBlocked, healed = 
     weapon,
     special: last.special,
     position: {x: Math.max(0, Math.min(1, impactX / WIDTH))},
-    damagePosition: audioPosition(1 - last.seat, arena),
+    damagePosition: audioPosition(primaryTarget(last)?.seat ?? last.seat, arena),
     fallPosition: fallen ? {x: Math.max(0, Math.min(1, fallen.x / WIDTH))} : undefined,
     healPosition: audioPosition(last.seat, arena),
     chestPosition: previous.chest ? {x: Math.max(0, Math.min(1, previous.chest.x / WIDTH))} : undefined,
@@ -149,12 +161,12 @@ function soundShotLanding(arena, previous, weapon, hit, shieldBlocked, healed = 
       position: {x: Math.max(0, Math.min(1, last.teleport.moved ? last.teleport.to / WIDTH : impactX / WIDTH))},
     });
   }
-  if (last.damage > 0 || (last.absorbedDamage || 0) > 0) {
-    const defender = arena.fighters[1 - last.seat];
+  for (const target of shotTargets(last)) {
+    if (!(target.damage > 0 || target.absorbedDamage > 0)) continue;
+    const defender = arena.fighters[target.seat];
     playWeaponSound.event('character-reaction', {
-      character: defender?.kit || defender?.power,
-      cue: last.damage >= 25 ? 'heavy' : 'hit',
-      position: audioPosition(1 - last.seat, arena),
+      character: defender.kit, cue: target.damage >= 25 ? 'heavy' : 'hit',
+      position: audioPosition(target.seat, arena),
     });
   }
 }
@@ -214,7 +226,7 @@ function clockFrame() {
     }
   }
   const paused = local ? localPausedAt !== undefined :
-    !connected || state.pause?.active || state.players.some(p => !p.online || p.left);
+    !connected || state.pause?.active || activeCombatants({players: state.players, data: state}).some(p => !p.online);
   const unlockAt = local ? localUnlockAt : (state.unlockAt || 0);
   const deadline = local ? localUnlockAt + turnDuration : state.deadline;
   const time = local ? (localPausedAt ?? now) : now + serverTimeOffset;
@@ -228,7 +240,9 @@ function clockFrame() {
 function updateTurnClock(arena, match, animating) {
   clearTimeout(turnTimer);
   const key = match + ':' + arena.shot;
-  if (key !== turnKey) {
+  if (key !== turnKey || clockTurn !== arena.turn) {
+    clockTurn = arena.turn;
+    aimDirection = undefined;
     if (turnKey === match + ':' + (arena.shot - 1) && ['pass', 'timeout'].includes(arena.last?.reason)) {
       playWeaponSound.event(arena.last.reason === 'timeout' ? 'turn-timeout' : 'turn-pass', {
         position: audioPosition(arena.last.seat, arena),
@@ -496,10 +510,12 @@ function renderLobby() {
   text('room-status', ready ? 'Conectado' : state ? 'Reconectando…' : 'Conectando à sala…');
   $('room-status').dataset.state = ready ? 'ready' : 'pending';
   for (const id of ['copy-code', 'share-link', 'copy-link']) $(id).disabled = !ready;
-  const players = state?.players.filter(p => !p.left) || [];
-  text('lobby-title', players.length < 2 ? 'Aguardando amigo' :
-    state?.loadoutReady?.every(Boolean) ? 'Tudo pronto' : 'Configurar duelo');
-  note('lobby-match-summary', state?.map ? `${MAPS[state.map]?.name || state.map} · ${ruleName(state.rule)}` : '');
+  const seats = state?.players.flatMap((player, seat) => player.left ? [] : [seat]) ?? [];
+  const players = seats.map(seat => state.players[seat]);
+  const chosen = seats.every(seat => state.kits[seat]);
+  const confirmedSeats = !state?.loadout || seats.every(seat => state.loadoutReady[seat]);
+  text('lobby-title', players.length < 2 ? 'Aguardando jogadores' : 'Preparar partida');
+  note('lobby-match-summary', state?.map ? `${MAPS[state.map]?.name || state.map} · ${ruleName(state.rule)} · ${players.length} de 4 jogadores` : '');
   const rows = players.map((player, i) => {
     const row = document.createElement('li');
     row.className = 'lobby-player';
@@ -508,14 +524,14 @@ function renderLobby() {
     const name = document.createElement('strong');
     name.textContent = player.name + (player.id === identity?.id ? ' (você)' : '');
     const detail = document.createElement('small');
-    const seat = state.players.indexOf(player);
+    const seat = seats[i];
     const kit = KITS[state.kits[seat]];
     const power = POWERS[state.powers?.[seat] || state.kits[seat]];
     const weapon = WEAPONS[state.weapons?.[seat] || 'tijolo'];
     detail.textContent = [playerPresenceLabel(player), state.loadout
       ? state.loadoutReady[seat] ? 'Pronto' : 'Escolhendo' : null, kit?.name, power?.name,
       kit && weapon?.name].filter(Boolean).join(' · ');
-    row.style.setProperty('--player-color', i ? '#dc7883' : '#648ae3');
+    row.style.setProperty('--player-color', rosterColors[i]);
     info.append(name, detail);
     row.append(info);
     return row;
@@ -529,9 +545,9 @@ function renderLobby() {
     weapon: state?.weapons?.[state.seat] || 'tijolo',
     supportItems: state?.supportItems?.[state.seat] || DEFAULT_SUPPORT_ITEMS};
   const choices = hasLoadout && !confirmed ? (lobbyDraft ??= {...saved, supportItems: [...saved.supportItems]}) : saved;
-  const readyToStart = ready && players.length === 2 && players.every(p => p.online) &&
-    state.kits.every(Boolean) && (!hasLoadout || state.loadoutReady.every(Boolean));
-  const showStart = lead && (!hasLoadout || readyToStart);
+  const readyToStart = ready && players.length >= 2 && players.every(p => p.online) && chosen && confirmedSeats;
+  const showStart = lead;
+  text('start', 'Iniciar partida');
   $('start').hidden = !showStart;
   $('start').disabled = !readyToStart || Boolean(pending);
   $('lobby-kit').value = choices.kit;
@@ -556,8 +572,8 @@ function renderLobby() {
     .map(item => item.name).join(' · ') : '');
   text('start-hint', !ready ? '' : players.length < 2 ? 'Convide um amigo para começar.'
     : players.some(p => !p.online) ? 'Aguarde a reconexão.'
-    : hasLoadout && !state.loadoutReady.every(Boolean) ? 'Os dois jogadores precisam confirmar suas escolhas.'
-    : !state.kits.every(Boolean) ? 'Escolham um personagem.' : lead ? '' : 'Aguarde o líder iniciar.');
+    : !confirmedSeats ? 'Todos precisam confirmar suas escolhas.'
+    : !chosen ? 'Escolham um personagem.' : lead ? (players.length < 4 ? 'Você pode iniciar agora ou convidar mais pessoas.' : '') : 'Aguarde o líder iniciar.');
 }
 
 function shotOptions() {
@@ -567,13 +583,19 @@ function shotOptions() {
     : null);
   const pow = Boolean($('use-pow')?.checked);
   return {angle: Number($('angle').value), power: Number($('power').value),
-    move: movement, skill: $('skill').checked && !$('skill').disabled, item, pow};
+    move: movement, skill: $('skill').checked && !$('skill').disabled, item, pow,
+    ...(aimDirection === undefined ? {} : {direction: aimDirection})};
 }
 
 function combatName(arena, seat) {
   const kit = arena.fighters[seat].kit;
   const name = KITS[kit].name;
-  return kit === arena.fighters[1 - seat].kit ? name + ' ' + (seat + 1) : name;
+  if (arena.fighters.length > 2 && state?.players[seat]) {
+    const player = state.players[seat];
+    return state.players.some(other => other !== player && other.name === player.name)
+      ? player.name + ' (' + (seat + 1) + ')' : player.name;
+  }
+  return arena.fighters.some((fighter, i) => i !== seat && fighter.kit === kit) ? name + ' ' + (seat + 1) : name;
 }
 
 // Durante a mira, cada gesto atualiza só a pequena camada do personagem.
@@ -619,7 +641,7 @@ function paintActor(layer, now) {
   }
   if (charge > .04 && !reduced.matches) {
     const angle = options.angle * Math.PI / 180;
-    const facing = options.seat ? -1 : 1;
+    const facing = options.facing;
     const x = facing * (9 + 15 * Math.cos(angle)), y = -21 - 15 * Math.sin(angle);
     if (!paintWeaponGesture(pen, {weapon: fighter.weapon, x, y, facing, angle: options.angle, charge,
       compact: touchScreen.matches || performanceCompact})) {
@@ -743,7 +765,14 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
     const platform = fighter.platform === 'island' && feature && Math.abs(x - feature.x) <= feature.width / 2 ? feature : null;
     return {active, x: displayX, y, platform, hp: impact?.fighters[i].hp ?? fighter.hp};
   });
-  for (const {x, platform} of positions) drawShadow(ctx, arena.terrain, x, spriteX, spriteY, platform);
+  const group = arena.fighters.length > 2;
+  const targets = impact ? shotTargets(arena.last) : [];
+  const facing = shotDirection(arena, projectile?.facing ?? guide?.facing);
+  const visibleFighter = i => !group || positions[i].hp > 0 ||
+    Boolean(impact && (targets.some(target => target.seat === i) || arena.last.falls?.some(fall => fall.seat === i)));
+  positions.forEach(({x, platform}, i) => {
+    if (visibleFighter(i)) drawShadow(ctx, arena.terrain, x, spriteX, spriteY, platform);
+  });
   if (impact) {
     const point = arena.last.impact;
     const compact = powerView.compact || impact.compact;
@@ -783,14 +812,18 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
         ground: groundColor(arena.map), compact: true, reducedMotion: reduced.matches});
     }
   }
-  const [left, right] = positions;
-  const labelsClose = Math.abs(left.x - right.x) < 110 * unitX && Math.abs(left.y - right.y) < 26 * unitY;
+  const labelRaised = i => positions.some((other, j) => j !== i && visibleFighter(j) &&
+    Math.abs(positions[i].x - other.x) < 110 * unitX && Math.abs(positions[i].y - other.y) < 26 * unitY &&
+    (positions[i].y < other.y || positions[i].y === other.y && i < j));
+  for (const layer of actorLayers.slice(positions.length)) layer.node.hidden = true;
   arena.fighters.forEach((fighter, i) => {
     const {active, x, y} = positions[i];
     const layer = actorLayers[i];
+    if (!visibleFighter(i)) { layer.node.hidden = true; layer.step = null; return; }
     const angle = active ? (projectile?.angle ?? Number($('angle').value)) : 45;
     const options = {seat: i, angle, active, reduced: reduced.matches, dust: groundColor(arena.map),
-      variant: i === 1 && fighter.kit === arena.fighters[0].kit};
+      facing: active ? facing : shotDirection(arena, undefined, i),
+      variant: arena.fighters.slice(0, i).some(other => other.kit === fighter.kit)};
     if (separate) {
       placeActor(layer, (x - view.x) / unitX, (y - view.y) / unitY,
         characterScale * scaleY, Math.max(1.5, pixelRatio));
@@ -802,7 +835,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
       layer.step = null;
       ctx.save();
       ctx.transform(spriteX, 0, 0, spriteY, x * (1 - spriteX), y * (1 - spriteY));
-      const hit = impact && i !== arena.last.seat && arena.last.damage > 0;
+      const damage = targets.find(target => target.seat === i)?.damage || 0;
       const surprised = impact && i === arena.last.seat && isWideMiss(arena.last);
       const drop = impact?.fighters[i].drop || 0;
       const settles = drop > 10 ? Math.min(1, impact.elapsed / 530) : 0;
@@ -811,8 +844,8 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
       drawCharacter(ctx, {...fighter, x}, y, {...options, now: performance.now(),
         stride: active ? projectile?.stride : null, direction: projectile?.direction,
         recoil,
-        reaction: hit ? Math.max(0, 1 - impact.elapsed / 310) * Math.min(1, .4 + arena.last.damage / 32) : 0,
-        dizzy: hit && arena.last.damage >= 20 && impact.elapsed < 550,
+        reaction: damage ? Math.max(0, 1 - impact.elapsed / 310) * Math.min(1, .4 + damage / 32) : 0,
+        dizzy: damage >= 20 && impact.elapsed < 550,
         surprise: surprised ? Math.max(0, 1 - impact.elapsed / 270) : 0,
         burial: Math.min(1, Math.max(0, drop - 10) / 22) * 6.75 * settles ** 2 * (1 - settles),
         result});
@@ -833,7 +866,8 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   });
   arena.fighters.forEach((fighter, i) => {
     const {x, y, active, hp} = positions[i];
-    const lift = labelsClose && i === Number(left.y > right.y) ? 28 : 0;
+    if (!visibleFighter(i)) return;
+    const lift = labelRaised(i) ? 28 : 0;
     const name = combatName(arena, i);
     ctx.save();
     ctx.scale(unitX, unitY);
@@ -861,7 +895,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   if (projectile) {
     const actor = positions[arena.turn];
     if (projectile.elapsed < 190) paintArmedShot(ctx,
-      projectile.special, arena.turn ? -1 : 1, actor, spriteY, unitX, unitY);
+      projectile.special, facing, actor, spriteY, unitX, unitY);
     if (projectile.powWindup !== undefined) {
       if (!performanceCompact) paintCombatArt(ctx, 'aura', actor.x, actor.y - 26 * spriteY,
         {unitX, unitY, size: 51 + 29 * projectile.powWindup / weaponPowActivationDuration, alpha: .8});
@@ -879,14 +913,14 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
       }
       if (!reduced.matches) {
         const [x, y] = projectile.path[0];
-        paintWeaponGesture(ctx, {weapon: projectile.profile.id, x, y, unitX, unitY, facing: arena.turn ? -1 : 1,
+        paintWeaponGesture(ctx, {weapon: projectile.profile.id, x, y, unitX, unitY, facing: facing,
           angle: projectile.angle, elapsed: projectile.elapsed, compact: powerView.compact || projectile.compact});
       }
       if (!reduced.matches && !performanceCompact && !isWeaponPow(projectile.profile.id, projectile.special)) {
         paintPowerArt(ctx, {special: projectile.special, x: actor.x, y: actor.y - 26 * unitY,
           elapsed: projectile.elapsed, unitX, unitY, compact: powerView.compact});
       }
-      drawMuzzle(ctx, {origin: projectile.path[0], direction: arena.turn ? -1 : 1, angle: projectile.angle,
+      drawMuzzle(ctx, {origin: projectile.path[0], direction: facing, angle: projectile.angle,
         elapsed: projectile.elapsed, profile: projectile.profile, special: projectile.special, unitX, unitY,
         compact: powerView.compact || projectile.compact});
       drawShotWake(ctx, projectile.profile, projectile.path, projectile.index, projectile.point, unitX, unitY, projectile.special,
@@ -908,13 +942,15 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   }
   if (impact) {
     const shooter = positions[arena.last.seat];
-    const target = positions[1 - arena.last.seat];
-    const {damage, feedback, absorbedDamage, landing} = arena.last;
+    const defender = primaryTarget(arena.last);
+    const target = defender && positions[defender.seat];
+    const {feedback, landing} = arena.last;
+    const {damage = 0, absorbedDamage} = defender ?? {};
     const blocked = impact.shieldSpent && absorbedDamage > 0;
     const critical = damage >= 30;
     const miss = !damage && (feedback === 'short' || feedback === 'long');
     if (blocked || critical || miss) {
-      const point = miss && !blocked ? landing : [target.x, target.y];
+      const point = miss && !blocked ? landing : target && [target.x, target.y];
       if (point) paintImpactReadout(ctx, {
         key: blocked ? 2 : critical ? 1 : 3,
         label: blocked ? `Bloqueou ${absorbedDamage}` : critical ? 'Crítico!' : feedback === 'short' ? 'Caiu curto' : 'Passou do alvo',
@@ -930,8 +966,11 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
         elapsed: impact.elapsed, unitX, unitY, compact: powerView.compact});
     }
     drawHitResponse(ctx, {...shooter, elapsed: impact.elapsed, healed: impact.healed, unitX, unitY});
-    drawHitResponse(ctx, {...target, ...powerView, elapsed: impact.elapsed, shield: impact.shieldSpent,
-      bodyHeight: (arena.fighters[1 - arena.last.seat].kit === 'casca' ? 46 : 57) * characterScale * scaleY});
+    for (const entry of targets) {
+      if (!entry.damage && !(entry.absorbedDamage > 0)) continue;
+      drawHitResponse(ctx, {...positions[entry.seat], ...powerView, elapsed: impact.elapsed, shield: entry.absorbedDamage > 0,
+        bodyHeight: (arena.fighters[entry.seat].kit === 'casca' ? 46 : 57) * characterScale * scaleY});
+    }
     for (const fall of arena.last.falls ?? []) {
       const position = positions[fall.seat];
       const rise = Math.min(1, impact.elapsed / 510);
@@ -944,10 +983,10 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
         elapsed: impact.elapsed, amount: fall.damage, unitX, unitY});
     }
   }
-  if (impact && arena.last.damage > 0) {
-    const victimSeat = 1 - arena.last.seat;
+  for (const {seat: victimSeat, damage} of targets) {
+    if (!(damage > 0)) continue;
     const victim = positions[victimSeat];
-    if (arena.fighters[victimSeat].hp === 0 && arena.outcome === arena.last.seat) {
+    if (arena.fighters[victimSeat].hp === 0 && (group || arena.outcome === arena.last.seat)) {
       if (!reduced.matches && !performanceCompact && impact.elapsed < 550) {
         paintCombatArt(ctx, 'knockout', victim.x, victim.y - 29 * spriteY,
           {unitX, unitY, size: 78, alpha: .86 * (1 - impact.elapsed / 550)});
@@ -955,7 +994,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
       drawFinalBurst(ctx, {x: victim.x, y: victim.y - 22 * spriteY, elapsed: impact.elapsed,
         unitX, unitY, compact: powerView.compact || impact.compact});
     }
-    const lift = labelsClose && victimSeat === Number(left.y > right.y) ? 32 : 0;
+    const lift = labelRaised(victimSeat) ? 32 : 0;
     const readoutBottom = canvas.parentElement.querySelector('.arena-readout').getBoundingClientRect().bottom;
     const safeTop = view.y + (readoutBottom - box.top + 25) * unitY;
     const x = Math.max(view.x + 22 * unitX, Math.min(view.x + (box.width - 22) * unitX, victim.x));
@@ -963,13 +1002,13 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
     const weaponPow = isWeaponPow(impact.profile.id, arena.last.special);
     const aboveBadge = badgeTop - (weaponPow ? 25 : 14) * unitY;
     if (aboveBadge >= safeTop) {
-      drawDamage(ctx, {x, y: aboveBadge, amount: arena.last.damage, elapsed: impact.elapsed, unitX, unitY,
-        special: arena.last.special, reducedMotion: reduced.matches, showHitLabel: arena.last.damage < 30});
+      drawDamage(ctx, {x, y: aboveBadge, amount: damage, elapsed: impact.elapsed, unitX, unitY,
+        special: arena.last.special, reducedMotion: reduced.matches, showHitLabel: damage < 30});
     } else {
       const side = victim.x < view.x + box.width * unitX / 2 ? 1 : -1;
       const labelX = Math.max(view.x + 25 * unitX, Math.min(view.x + (box.width - 25) * unitX, x + side * 45 * unitX));
-      drawDamage(ctx, {x: labelX, y: badgeTop + 34 * unitY, amount: arena.last.damage, elapsed: impact.elapsed,
-        unitX, unitY, special: arena.last.special, reducedMotion: reduced.matches, showHitLabel: arena.last.damage < 30});
+      drawDamage(ctx, {x: labelX, y: badgeTop + 34 * unitY, amount: damage, elapsed: impact.elapsed,
+        unitX, unitY, special: arena.last.special, reducedMotion: reduced.matches, showHitLabel: damage < 30});
     }
   }
   return {width, height, view, unitX, unitY, spriteX, spriteY};
@@ -1009,7 +1048,7 @@ function renderGame(arena, previous) {
   const repair = newShot && arena.last.special === 'reparo'
     ? Math.min(15, 100 - previous.fighters[arena.last.seat].hp) : 0;
   playWeaponSound.setBattleActive(arena.outcome === null || animateShot || flight, arena.map);
-  const shieldSpent = newShot && previous.fighters[1 - arena.last.seat].shield > 0;
+  const shieldSpent = newShot && shotTargets(arena.last).some(target => previous.fighters[target.seat].shield > 0);
   if (newShot) shieldFeedbackShot = shieldSpent ? shotKey : '';
   const animating = Boolean(animateShot || flight);
   const turnAvailable = updateTurnClock(arena, match, animating);
@@ -1018,8 +1057,10 @@ function renderGame(arena, previous) {
   const canFire = !animating && turnAvailable && arena.outcome === null && (practice || (local
     ? arena.turn === seat && !$('exit-dialog').open
     : connected && !state.pause?.active && !pending &&
-      state.players.every(p => p.online && !p.left) && arena.turn === seat));
+      activeCombatants({players: state.players, data: state}).every(p => p.online) && own.hp > 0 && arena.turn === seat));
   battleHud.hidden = !canFire;
+  $('aim-direction').hidden = arena.fighters.length <= 2;
+  $('aim-direction').disabled = !canFire || Boolean(activeCharge);
   moveStick.hidden = animating || arena.outcome !== null;
   moveStick.setAttribute('aria-label', canFire
     ? 'Joystick. Arraste para os lados para mover ou na vertical para olhar o mapa.'
@@ -1125,9 +1166,9 @@ function renderGame(arena, previous) {
     mapBannerTimer = setTimeout(() => note('map-banner'), 1800);
   }
   if (previous && !previous.chest && arena.chest && !animateShot) announceChest(arena.chest);
-  for (const playerSeat of [0, 1]) {
+  arena.fighters.forEach((_, playerSeat) => {
     if (arena.lastBySeat?.[playerSeat]) previousShots[playerSeat] = arena.lastBySeat[playerSeat];
-  }
+  });
   if (arena.last?.points?.length) previousShots[arena.last.seat] = arena.last;
   if (!canFire || aimSeat !== seat || shotKey !== lastShot) cancelCharge();
   if (aimSeat !== seat || shotKey !== lastShot) {
@@ -1171,7 +1212,7 @@ function renderGame(arena, previous) {
     const damage = $('static-damage');
     damage.hidden = !(arena.last.damage > 0);
     if (!damage.hidden) {
-      damage.textContent = '−' + arena.last.damage;
+      damage.textContent = '−' + primaryTarget(arena.last).damage;
       staticDamageTimer = setTimeout(() => { damage.hidden = true; }, 850);
     }
     playWeaponSound.flightStop();
@@ -1277,7 +1318,7 @@ function renderGame(arena, previous) {
             {weapon: weaponId, position: audioPosition(seat, previous)});
         }
         drawArena(previous, {muzzleX, stride: moving ? progress : null, angle: arena.last.angle, elapsed, special: arena.last.special, profile,
-          powWindup: weaponPow ? elapsed + moveDuration : undefined,
+          powWindup: weaponPow ? elapsed + moveDuration : undefined, facing: arena.last.facing,
           direction: stepDirection}, null, null, null, camera);
         flight = requestAnimationFrame(animate);
         return;
@@ -1332,7 +1373,7 @@ function renderGame(arena, previous) {
           const t = (elapsed - returnStart) / returnTime;
           camera = blendCamera(recoveryCamera, centered, t * t * (3 - 2 * t));
         } else {
-          const hold = weaponPow && shot.damage > 0 ? landed.fighters[1 - seat] : null;
+          const hold = weaponPow && shot.damage > 0 ? landed.fighters[primaryTarget(shot)?.seat] : null;
           const point = hold ? [hold.x, groundAt(landed.terrain, hold.x, landed.map) - 22]
             : shot.impact ?? shot.landing ?? path.at(-1);
           easeCamera(focusCamera(point, arena.map, zoom, .66), now);
@@ -1359,7 +1400,7 @@ function renderGame(arena, previous) {
         camera = fullArena;
         lastCameraTime = now;
         drawArena(before, {point: dot, tail: path[Math.max(0, Math.floor(index) - 1)], repair: clipIndex === 0 ? repair : 0,
-          profile, path, index, special: shot.special, muzzleX: toX, angle: shot.angle, elapsed, compact, rays},
+          profile, path, index, special: shot.special, muzzleX: toX, angle: shot.angle, facing: shot.facing, elapsed, compact, rays},
           null, null, null, camera);
       }
       flight = requestAnimationFrame(animate);
@@ -1414,38 +1455,51 @@ function shotHealing(arena, before) {
 }
 
 function showShotReadout(arena, seat, shieldSpent = false, healed) {
-  const lowestLife = Math.min(...arena.fighters.map(fighter => fighter.hp));
+  const fighters = arena.fighters;
+  const group = fighters.length > 2;
+  const lowestLife = Math.min(...fighters.filter(fighter => !group || fighter.hp > 0).map(fighter => fighter.hp));
   playWeaponSound.setTension(arena.outcome === null ? Math.max(0, Math.min(1, (42 - lowestLife) / 42)) : 0);
-  arena.fighters.forEach((fighter, i) => {
+  fighterReadout = fighters.map((fighter, i) => {
     const wIcon = WEAPONS[fighter.weapon]?.icon || '🧱';
-    text(i ? 'right-fighter' : 'left-fighter', `${wIcon} ${combatName(arena, i)} · ${fighter.hp} de vida`);
-  });
-  canvas.setAttribute('aria-label', 'Arena. ' + $('left-fighter').textContent + '. ' + $('right-fighter').textContent);
-  const shotNumber = arena.outcome !== null ? arena.shot : Math.min(30, arena.shot + 1);
-  let count = practice ? `Disparos: ${arena.shot}` : `Turno ${shotNumber} de 30`;
-  if (!practice && arena.outcome === null && arena.shot >= 25) {
-    const diff = arena.fighters[0].hp - arena.fighters[1].hp;
-    count += diff === 0 ? ' · Empate' : ` · ${combatName(arena, diff > 0 ? 0 : 1)} vencendo`;
+    const status = group && !fighter.hp ? 'Eliminado' : fighter.hp + ' de vida';
+    return wIcon + ' ' + combatName(arena, i) + ' · ' + status;
+  }).join('. ');
+  canvas.setAttribute('aria-label', 'Arena. ' + fighterReadout);
+  const limit = turnLimit(arena);
+  const shotNumber = arena.outcome !== null ? arena.shot : Math.min(limit, arena.shot + 1);
+  let count = practice ? 'Disparos: ' + arena.shot : 'Turno ' + shotNumber + ' de ' + limit;
+  if (!practice && group && arena.outcome === null && !fighters[seat].hp)
+    count += ' · Você foi eliminado';
+  if (!practice && arena.outcome === null && arena.shot >= limit - 5) {
+    const best = Math.max(...fighters.map(fighter => fighter.hp));
+    const leaders = fighters.flatMap((fighter, i) => fighter.hp === best ? [i] : []);
+    count += leaders.length > 1 ? ' · Empate' : ' · ' + combatName(arena, leaders[0]) + ' vencendo';
   }
   text('shot-count', count);
   const last = arena.last;
   const actor = last && combatName(arena, last.seat);
-  const target = last && (1 - last.seat === seat && (!local || local.computer || practice)
-    ? 'você' : combatName(arena, 1 - last.seat));
+  const targetName = i => i === seat && (!local || local.computer || practice) ? 'você' : combatName(arena, i);
+  const targets = last && !last.reason ? shotTargets(last) : [];
+  const damageReadout = targets.filter(target => target.damage > 0)
+    .map(target => target.damage + ' de dano a ' + targetName(target.seat)).join(' e ');
   const special = specialProfile(last?.special);
   const feedback = last?.teleport
-    ? `${actor} ${last.teleport.moved ? 'pousou com Salto de Vento.' : 'não encontrou pouso para o Salto de Vento.'}`
-    : last?.damage > 0 ? `${actor} causou ${last.damage} de dano a ${target}.`
-      : last ? shotFeedback(arena, last, `O disparo de ${actor}`) : '';
-  const shieldActive = arena.outcome === null && arena.fighters.some(fighter => fighter.shield > 0);
-  const absorbed = last?.absorbedDamage;
-  const shieldOwner = last && combatName(arena, 1 - last.seat);
-  const shieldFeedback = absorbed > 0 ? `O Casulo de ${shieldOwner} absorveu ${absorbed} de dano.` : absorbed === 0
-    ? `O Casulo de ${shieldOwner} terminou sem absorver dano.` : shieldSpent
-      ? last.damage > 0 ? `O Casulo de ${shieldOwner} reduziu o dano.` : `O Casulo de ${shieldOwner} terminou.` : '';
+    ? actor + (last.teleport.moved ? ' pousou com Salto de Vento.' : ' não encontrou pouso para o Salto de Vento.')
+    : damageReadout ? actor + ' causou ' + damageReadout + '.'
+      : last ? shotFeedback(arena, last, 'O disparo de ' + actor) : '';
+  const shieldActive = arena.outcome === null && fighters.some(fighter => fighter.hp > 0 && fighter.shield > 0);
+  const shieldFeedback = targets.filter(target => target.absorbedDamage !== undefined ||
+      !group && shieldSpent)
+    .map(target => {
+      const owner = 'O Casulo de ' + combatName(arena, target.seat);
+      if (target.absorbedDamage > 0) return owner + ' absorveu ' + target.absorbedDamage + ' de dano.';
+      if (target.absorbedDamage === 0) return owner + ' terminou sem absorver dano.';
+      return owner + (target.damage > 0 ? ' reduziu o dano.' : ' terminou.');
+    }).join(' ');
   const activePower = shieldActive ? 'Casulo ativo até o próximo tiro rival.' : '';
   const fallFeedback = last?.falls?.filter(fall => fall.voidFall).map(fall =>
-    `${combatName(arena, fall.seat)} caiu e perdeu ${fall.damage} de vida.`).join(' ');
+    `${combatName(arena, fall.seat)} ${group && arena.rule === 'demolicao'
+      ? 'foi eliminado ao cair.' : 'caiu e perdeu ' + fall.damage + ' de vida.'}`).join(' ');
   const weapon = last && arena.fighters[last.seat].weapon;
   const powerLabel = last && isWeaponPow(weapon, last.special) ? weaponPowName(weapon) : special?.label;
   const usedPower = powerLabel && !(activePower && last.special === 'casca') ? `${actor} usou ${powerLabel}` : '';
@@ -1463,8 +1517,8 @@ function showShotReadout(arena, seat, shieldSpent = false, healed) {
 }
 
 function announceImpact() {
-  text('impact-announcement', ['shot-status', 'left-fighter', 'right-fighter', 'shot-count']
-    .map(id => $(id).textContent).filter(Boolean).join(' · '));
+  text('impact-announcement', [$('shot-status').textContent, fighterReadout, $('shot-count').textContent]
+    .filter(Boolean).join(' · '));
 }
 
 function canAnimateAir() {
@@ -1526,11 +1580,18 @@ function drawResultPoses(arena, now = 240) {
   pen.scale(2, 2);
   if (draw) paintCombatArt(pen, 'draw', 80, 27, {size: 41});
   arena.fighters.forEach((fighter, i) => {
-    const x = i ? 114 : 46;
-    if (!draw) paintCombatArt(pen, i === arena.outcome ? 'victory' : 'defeat', x, 20, {size: 38});
-    drawCharacter(pen, {...fighter, x}, 70, {seat: i, now,
-      variant: i === 1 && fighter.kit === arena.fighters[0].kit,
+    const group = arena.fighters.length > 2;
+    const x = group ? (i + .5) * 160 / arena.fighters.length : i ? 114 : 46;
+    if (!draw) paintCombatArt(pen, i === arena.outcome ? 'victory' : 'defeat', x, 20, {size: group ? 29 : 38});
+    pen.save();
+    pen.translate(x, 70);
+    const scale = group ? .68 : 1;
+    pen.scale(scale, scale);
+    drawCharacter(pen, {...fighter, x: 0}, 0, {seat: i, now,
+      facing: group ? (x < 80 ? 1 : -1) : undefined,
+      variant: arena.fighters.slice(0, i).some(other => other.kit === fighter.kit),
       result: draw ? 0 : i === arena.outcome ? 1 : -1, reduced: reduced.matches, showWeapon: false});
+    pen.restore();
   });
   pen.restore();
 }
@@ -1614,15 +1675,19 @@ function renderResult(arena, seat) {
   text('result-title', arena.outcome === 'draw' ? 'Empate' : arena.outcome === 'abandoned' ? 'Duelo encerrado'
     : names[arena.outcome] + ' venceu!');
   const accepted = state.ready?.includes(identity?.id);
-  const both = state.ready?.length === 2;
-  text('rematch', both ? 'Começar revanche' : 'Jogar novamente');
+  const waiting = state.players.filter(player => !state.ready?.includes(player.id));
+  const departed = state.players.some(player => player.left);
+  const everyoneReady = waiting.length === 0;
+  text('rematch', everyoneReady ? 'Começar revanche' : 'Jogar novamente');
   $('rematch').hidden = arena.outcome === 'abandoned';
-  $('rematch').disabled = !connected || Boolean(pending) || state.players.some(p => !p.online || p.left) || Boolean(accepted && !both);
-  text('result-hint', arena.outcome === 'abandoned' ? 'O outro jogador saiu.' : accepted && !both ? 'Aguardando o outro jogador.' : '');
+  $('rematch').disabled = !connected || Boolean(pending) || state.players.some(p => !p.online || p.left) || Boolean(accepted && !everyoneReady);
+  text('result-hint', arena.outcome === 'abandoned' ? 'O outro jogador saiu.'
+    : departed ? 'A revanche precisa de todos os participantes da partida.'
+      : accepted && !everyoneReady ? 'Aguardando ' + waiting.map(player => player.name).join(', ') + '.' : '');
   if (state.matchId !== resultId && !$('exit-dialog').open && !$('help-dialog').open) {
     resultId = state.matchId;
     const cue = resultCue(arena, seat);
-    if (cue) playWeaponSound.event(cue, {character: arena.fighters[cue === 'victory' ? seat : 1 - seat]?.kit});
+    if (cue) playWeaponSound.event(cue, {character: arena.fighters[cue === 'defeat' ? arena.outcome : seat]?.kit});
     if (!dialog.open) dialog.showModal();
   }
 }
@@ -1636,7 +1701,7 @@ function paintShotPreview(trajectory) {
   const points = trajectory?.points ?? [];
   previewCanvas.hidden = !aimFrame?.guide;
   if (previewCanvas.hidden) return;
-  const {width, height, view, unitX, unitY, spriteX, spriteY, guide, seat} = aimFrame;
+  const {width, height, view, unitX, unitY, spriteX, spriteY, guide} = aimFrame;
   const {scaleX, scaleY} = view;
   if (previewCanvas.width !== width) previewCanvas.width = width;
   if (previewCanvas.height !== height) previewCanvas.height = height;
@@ -1645,7 +1710,7 @@ function paintShotPreview(trajectory) {
   previewCtx.setTransform(width / WIDTH * scaleX, 0, 0, height / HEIGHT * scaleY,
     -view.x * width / WIDTH * scaleX, -view.y * height / HEIGHT * scaleY);
   const start = 30, end = 180, spacing = 12;
-  const facing = seat ? -1 : 1;
+  const facing = guide.facing;
   const radians = guide.angle * Math.PI / 180;
   const dx = Math.cos(radians) * facing * spriteX / unitX;
   const dy = -Math.sin(radians) * spriteY / unitY;
@@ -1724,6 +1789,7 @@ function paintAim(arena) {
   const x = canAim ? movementTarget(arena, options.move) : null;
   const guide = canAim && {
     x, y: fighterGround(arena, arena.fighters[arena.turn], x) - 16, angle: options.angle,
+    facing: shotDirection(arena, options.direction),
     impulse: options.skill && (arena.fighters[arena.turn].power || arena.fighters[arena.turn].kit) === 'salto',
   };
   aimFrame = drawArena(arena, null, guide, previous?.impact);
@@ -1737,7 +1803,7 @@ function paintAim(arena) {
   refreshAimGuides(arena, options);
   const damage = $('static-damage');
   if (!damage.hidden && aimFrame && arena.last?.damage > 0) {
-    const victim = arena.fighters[1 - arena.last.seat];
+    const victim = arena.fighters[primaryTarget(arena.last).seat];
     const {view, unitX, unitY} = aimFrame;
     const box = canvas.getBoundingClientRect();
     const x = (victim.x - view.x) / unitX;
@@ -1768,6 +1834,10 @@ function showAim(redraw = true) {
   $('fire-help').hidden = mobilePowers.matches && (!mobileHintVisible || adjBox.checked || options.item === 'reparo');
   text('fire-help', options.item === 'reparo' ? 'Reparo ao disparar'
     : adjBox.checked ? 'Defina a força' : 'Segure e solte');
+  const facing = shotDirection(arena, options.direction);
+  text('aim-direction', facing < 0 ? '←' : '→');
+  $('aim-direction').setAttribute('aria-label', facing < 0
+    ? 'Mirando à esquerda. Virar para a direita' : 'Mirando à direita. Virar para a esquerda');
   text('angle-value', options.angle + '°');
   $('angle-needle').style.transform = 'rotate(' + -options.angle + 'deg)';
   showPower(options.power);
@@ -1818,6 +1888,7 @@ function closeSession(leave = false) {
   clearTimeout(turnBannerTimer);
   note('turn-banner');
   turnKey = lastClockSync = '';
+  clockTurn = aimDirection = undefined;
   localPausedAt = undefined;
   activeCharge = interruptedChargeId = null;
   powReadinessMatch = '';
@@ -2245,7 +2316,9 @@ $('leave-game').onclick = () => {
   cancelCharge();
   if (practice) { exit(); return; }
   clearTimeout(cpuTimer);
-  text('exit-description', local ? 'O duelo neste aparelho será encerrado.' : 'A partida será encerrada para os dois jogadores.');
+  text('exit-description', local ? 'O duelo neste aparelho será encerrado.'
+    : state?.arena?.fighters.length > 2 ? 'Os outros jogadores podem continuar sem você.'
+      : 'A partida será encerrada para os dois jogadores.');
   $('exit-dialog').showModal();
 };
 $('exit-dialog').addEventListener('close', () => { if (local) { render(); scheduleComputer(); } });
@@ -2256,7 +2329,7 @@ $('rematch').onclick = () => {
   playWeaponSound.setBattleActive(false);
   if (local?.quick) { startConfiguredMatch(true, 'easy', true); return; }
   if (local) { startLocal(true); return; }
-  if (state.ready.length === 2) send('rematch');
+  if (state.players.every(player => state.ready.includes(player.id))) send('rematch');
   else send('message', {message: {type: 'prisma-rematch-ready', round: state.matchId}});
 };
 $('copy-code').onclick = () => window.PrismaCopy(code, {success: 'Código copiado!'});
@@ -2301,6 +2374,11 @@ function stepBy(delta) {
   paintActor(layer, layer.step.start);
   scheduleAmbient();
 }
+$('aim-direction').onclick = () => {
+  if (activeCharge) return;
+  aimDirection = -shotDirection(visibleArena(), aimDirection);
+  showAim();
+};
 $('move-left').onclick = () => stepBy(-6);
 $('move-right').onclick = () => stepBy(6);
 const moveStick = $('move-stick');

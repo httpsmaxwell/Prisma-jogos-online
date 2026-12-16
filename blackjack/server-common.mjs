@@ -47,7 +47,7 @@ export async function handlePersistentRequest(request, env, adapter) {
       if(row&&input.action!=='sync'&&input.action!=='create'){const receipts=await api('/rest/v1/prisma_room_requests?room_code=eq.'+code+'&request_id=eq.'+input.requestId+'&user_id=eq.'+actor+'&select=request_id');if(receipts?.length)return responseView();}
       if(row&&row.game!==adapter.game)return reply({error:'Este convite pertence a outro jogo.'},400);
       let engine=input.action==='create'?createEngine({leader:{id:actor,name},now:time,config:input.config}):restoreEngine(row.state);
-      engine=withDuelPause(engine,{restore:restoreEngine,saved:row?.state?.duelPause,seen:row?.last_seen,actor,action:input.action,now:time,...(adapter.maxPlayers?{maxParticipants:adapter.maxPlayers}: {})});
+      engine=withDuelPause(engine,{restore:restoreEngine,saved:row?.state?.duelPause,seen:row?.last_seen,actor,action:input.action,now:time,...(adapter.maxPlayers?{maxParticipants:adapter.maxPlayers}: {}),participantsFor:adapter.pauseParticipants});
       let state=engine.checkpoint(),self=state.players.find(p=>p.id===actor),seen={...(row?.last_seen||{})};
       if(!['create','join'].includes(input.action)&&(!self||self.left))return reply({error:'Você não participa desta partida. Entre pelo convite novamente.'},403);
       if(input.action==='join'){
@@ -112,16 +112,17 @@ export function persistentEngine(adapter){
             const maxPlayers=adapter.capacity?.(state)??adapter.maxPlayers??2;
             const seated=adapter.maxPlayers?state.players.filter(player=>!player.left):state.players;
             if(seated.length>=maxPlayers||state.phase!=='lobby')throw Error(adapter.maxPlayers?'A sala está cheia ou a partida já começou.':'Esta sala já tem dois jogadores.');
-            state.players=seated;
+            const previousPlayers=state.players;
+            state.players=seated.slice();
             state.players.push({id:actor,name:String(command.name||'Jogador').slice(0,20),online:true,left:false});
-            adapter.join(state,time);state.revision++;return {ok:true};
+            adapter.join(state,time,previousPlayers);state.revision++;return {ok:true};
           }
           if(!p||p.left)throw Error('Você não participa desta partida.');
           if(command.type==='presence'){p.online=Boolean(command.online);return {ok:true};}
           if(command.type==='leave'){
             p.left=true;p.online=false;
             if((!adapter.maxPlayers&&state.phase==='lobby')||state.players.every(player=>player.left))state.phase='closed';
-            adapter.onLeave?.(state,index);
+            if(adapter.onLeave?.(state,index,time)===true)state.revision++;
             return {ok:true};
           }
           if(command.type==='message'){

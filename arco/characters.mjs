@@ -271,7 +271,7 @@ export function drawCharacter(ctx, fighter, y, options = {}) {
     }
     ctx.globalAlpha = 1;
   }
-  ctx.scale(seat ? -1 : 1, 1);
+  ctx.scale(options.facing ?? (seat ? -1 : 1), 1);
   if (burial) {
     ctx.save();
     ctx.fillStyle = options.dust || ink;

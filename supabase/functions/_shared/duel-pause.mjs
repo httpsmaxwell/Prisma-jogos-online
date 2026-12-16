@@ -2,7 +2,8 @@ export const DUEL_SILENCE_MS = 30000;
 export const DUEL_WAIT_MS = 60000;
 
 // Metadados opcionais no mesmo checkpoint: funciona também em salas já abertas.
-export function withDuelPause(original, {restore, saved, seen = {}, actor, action, now, maxParticipants = 2}) {
+export function withDuelPause(original, {restore, saved, seen = {}, actor, action, now, maxParticipants = 2,
+  participantsFor = state => state.players.filter(player => !player.left)}) {
   let engine = original;
   const metadata = structuredClone(saved || {});
   metadata.away = Array.isArray(metadata.away) ? metadata.away : [];
@@ -11,9 +12,10 @@ export function withDuelPause(original, {restore, saved, seen = {}, actor, actio
   const contact = {...seen};
   if (action !== 'leave' && action !== 'away') contact[actor] = now;
   let state = engine.checkpoint();
-  const participants = state.players.filter(player => !player.left);
+  const participants = participantsFor(state);
   const active = participants.length >= 2 && participants.length <= maxParticipants && !['lobby','result','finished','closed'].includes(state.phase) &&
-    !state.data?.over && !(maxParticipants > 2 && state.data?.outcome) && !state.data?.g?.over && !state.data?.match?.round?.done;
+    !state.data?.over && !(maxParticipants > 2 && state.data?.outcome) && !state.data?.g?.over &&
+    !state.data?.match?.round?.done && state.data?.arena?.outcome == null;
   const missing = active ? participants.filter(player => metadata.away.includes(player.id) ||
     (Number.isFinite(contact[player.id]) && now - contact[player.id] >= DUEL_SILENCE_MS)) : [];
   const clockKeys = ['deadline','unlockAt'];
@@ -59,7 +61,7 @@ export function withDuelPause(original, {restore, saved, seen = {}, actor, actio
         return {ok:true};
       }
       if (metadata.active && !['join','presence','leave','signal','message','tick'].includes(command.type))
-        return {ok:false,error:'Partida pausada. Aguarde seu amigo voltar.'};
+        return {ok:false,error:participants.length > 2 ? 'Partida pausada. Aguarde a reconexão.' : 'Partida pausada. Aguarde seu amigo voltar.'};
       // No Arco, aguardar a presença do rival pode adiar a passagem automática,
       // mas nunca deve retroceder o instante de uma ação do jogador.
       const arenaInput = state.data?.arena && ['charge', 'cancelCharge', 'fire', 'pass'].includes(command.type);

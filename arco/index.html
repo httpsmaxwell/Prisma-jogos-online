@@ -183,7 +183,7 @@
   </section>
   <section id="lobby" class="card prisma-pregame prisma-lobby" hidden>
     <div class="nav-row"><button id="leave-lobby" class="ghost" type="button">← Sair da sala</button><span id="room-status" class="prisma-room-status" role="status"></span></div>
-    <h1 id="lobby-title">Aguardando amigo</h1>
+    <h1 id="lobby-title">Aguardando jogadores</h1>
     <p id="lobby-match-summary" class="sub" hidden></p>
     <div class="prisma-invite-actions">
       <button id="share-link" class="wa" type="button">Compartilhar convite</button>
@@ -222,9 +222,10 @@
       <button id="arena-enter-fullscreen" type="button">Entrar em tela cheia</button>
     </div>
     <div class="arena-stage">
-      <div class="arena-visually-hidden" aria-hidden="true"><p id="left-fighter"></p><p id="right-fighter"></p></div>
       <canvas id="arena" width="640" height="360" role="img" aria-label="Terreno da arena"></canvas>
       <canvas id="arena-air" width="640" height="360" aria-hidden="true"></canvas>
+      <canvas class="fighter-layer" aria-hidden="true" hidden></canvas>
+      <canvas class="fighter-layer" aria-hidden="true" hidden></canvas>
       <canvas class="fighter-layer" aria-hidden="true" hidden></canvas>
       <canvas class="fighter-layer" aria-hidden="true" hidden></canvas>
       <canvas id="shot-preview" aria-hidden="true" hidden></canvas>
@@ -309,6 +310,7 @@
             <input id="angle" type="hidden" min="8" max="85" value="45">
             <span class="arena-angle-gauge"><span id="angle-needle" aria-hidden="true"></span><span class="arena-visually-hidden">Ângulo </span><output id="angle-value">45°</output></span>
             <button id="angle-up" class="sec" type="button" aria-label="Aumentar ângulo">+</button>
+            <button id="aim-direction" class="sec" type="button" hidden>→</button>
           </div>
         </div>
         <div class="arena-power">
@@ -365,11 +367,11 @@
   <button id="help-practice" class="sec full" type="button">Experimentar no Treino</button>
   <details class="aim-hint"><summary>Controles e tempo</summary><p>No celular, arraste o joystick para os lados para andar e na vertical para olhar o mapa. No computador, use ← e → ou A e D para andar, ↑ e ↓ para mirar e segure Espaço para carregar. Solte fora do botão ou pressione Esc para cancelar.</p><p>Comece a carregar dentro dos 20 segundos. Se já estiver carregando quando o tempo zerar, ainda pode soltar ou chegar a 100%. Na força manual, dispare antes de zerar. Use Passar para ceder a vez. O Treino é livre.</p><p>A guia amarela mostra o ângulo desde a mira. Ao segurar para carregar, a guia azul mostra o início da trajetória com a força atual e o vento.</p></details>
   <details class="aim-hint"><summary>Habilidades, itens e POW</summary><p>Qualquer personagem pode usar qualquer habilidade, uma vez por duelo. No celular, toque no ícone de habilidades para abrir a paleta. O ícone junto à barra de vida mostra o que ficou preparado para o tiro.</p><p>No online, cada pessoa escolhe três itens de apoio. Você pode usar um especial por disparo. Selecione Impulso antes de mover para ampliar o alcance do passo. O Reparo fica disponível no seu 5º turno e recupera até 15 de vida ao disparar. Se o baú aparecer, acerte-o com o projétil para receber o bônus indicado. Com o medidor em 60, selecione POW para usar o super da arma.</p></details>
-  <details class="aim-hint"><summary>Como vencer e regras da sala</summary><p>Cada pessoa começa com 100 de vida. Vence quem zerar a vida rival ou terminar com mais vida após 30 turnos. Vidas iguais empatam. No Duelo padrão, cair no vazio tira até 15 de vida e recoloca o personagem no terreno.</p><p>Na Demolição, cair para fora da arena pode encerrar o duelo. Vento Forte dobra a intensidade do vento. Na Linha do Tempo, movimento e itens aumentam o atraso, que decide quem joga a seguir.</p></details>
+  <details class="aim-hint"><summary>Como vencer e regras da sala</summary><p>O online aceita de 2 a 4 pessoas, em todos contra todos. Com 3 ou 4, use a seta ao lado do ângulo para virar a mira. Cada pessoa começa com 100 de vida. Quem for eliminado acompanha a partida e fica fora da ordem de turnos.</p><p>Vence quem sobrar ou terminar com mais vida no limite de turnos (30, 45 ou 60, conforme o número de jogadores). Se houver empate na maior vida, a partida empata. No modo padrão, cair no vazio tira até 15 de vida e recoloca o personagem no terreno.</p><p>Na Demolição, cair para fora da arena elimina o personagem. Vento Forte dobra a intensidade do vento. Na Linha do Tempo, movimento e itens aumentam o atraso, que decide quem joga a seguir.</p></details>
   <div class="prisma-dialog-actions"><button id="close-help" type="button">Entendi</button></div>
 </dialog>
 <dialog id="exit-dialog" class="prisma-dialog" aria-labelledby="exit-title">
-  <h2 id="exit-title">Sair do duelo?</h2><p id="exit-description">A partida será encerrada para os dois jogadores.</p>
+  <h2 id="exit-title">Sair da partida?</h2><p id="exit-description">A partida será encerrada para os dois jogadores.</p>
   <div class="prisma-dialog-actions"><button id="exit-cancel" class="full" type="button">Continuar jogando</button><button id="exit-confirm" class="sec full" type="button">Sair da partida</button></div>
 </dialog>
 <dialog id="result-dialog" class="prisma-dialog" aria-labelledby="result-title">
