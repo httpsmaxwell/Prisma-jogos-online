@@ -1631,11 +1631,19 @@ function paintShotPreview(trajectory) {
   previewCtx.clearRect(0, 0, width, height);
   previewCtx.setTransform(width / WIDTH * scaleX, 0, 0, height / HEIGHT * scaleY,
     -view.x * width / WIDTH * scaleX, -view.y * height / HEIGHT * scaleY);
-  const start = 58, end = 112, spacing = 9;
+  const start = 24, end = 112, spacing = 10;
   let length = 0, nextDot = start;
+  previewCtx.save();
+  previewCtx.scale(unitX, unitY);
   previewCtx.fillStyle = '#c7f3ff';
   previewCtx.strokeStyle = '#172b2d';
-  previewCtx.lineWidth = unitY;
+  previewCtx.lineWidth = 1.2;
+  const dot = (x, y) => {
+    previewCtx.beginPath();
+    previewCtx.arc(x / unitX, y / unitY, 2, 0, 2 * Math.PI);
+    previewCtx.stroke();
+    previewCtx.fill();
+  };
   for (let i = 1; i < points.length; i++) {
     const [fromX, fromY] = points[i - 1];
     const [px, py] = points[i];
@@ -1645,20 +1653,18 @@ function paintShotPreview(trajectory) {
       if (nextDot > end) break;
       const t = (nextDot - length) / segment;
       previewCtx.globalAlpha = .9 - (nextDot - start) / (end - start) * .55;
-      previewCtx.beginPath();
-      previewCtx.ellipse(fromX + (px - fromX) * t, fromY + (py - fromY) * t, 1.45 * unitX, 1.45 * unitY, 0, 0, 2 * Math.PI);
-      previewCtx.stroke();
-      previewCtx.fill();
+      dot(fromX + (px - fromX) * t, fromY + (py - fromY) * t);
       nextDot += spacing;
     }
     if (nextDot > end) break;
     length += segment;
   }
-  previewCtx.globalAlpha = 1;
+  if (nextDot === start && length > 0) dot(...points.at(-1));
+  previewCtx.restore();
 }
 
 function hasShotPreview(arena) {
-  return (practice || arena?.practiceAssist) && !$('fire').disabled && aimSeat === arena.turn &&
+  return arena && !$('fire').disabled && aimSeat === arena.turn &&
     ($('shot-form').hasAttribute('data-charging') || adjBox.checked);
 }
 
