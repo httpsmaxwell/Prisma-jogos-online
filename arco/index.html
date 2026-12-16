@@ -281,7 +281,7 @@
         </div>
         <div class="arena-specials" role="group" aria-label="Poderes e itens equipados">
           <p id="special-hint" class="arena-special-hint" role="status" aria-live="polite" hidden></p>
-          <button id="mobile-powers-toggle" class="arena-slot" type="button" aria-label="Habilidades" aria-controls="mobile-powers-panel" aria-expanded="false"></button>
+          <button id="mobile-powers-toggle" class="arena-slot" type="button" aria-label="Poderes" aria-controls="mobile-powers-panel" aria-expanded="false"><small>Poderes <span id="mobile-power-count"></span></small></button>
           <div id="mobile-powers-panel">
             <div id="support-powers" role="group" aria-label="Apoios e ajuste de força">
               <label class="arena-slot" id="skill-slot"><input id="skill" class="arena-visually-hidden" type="checkbox" aria-labelledby="skill-name" aria-describedby="skill-detail"><span id="skill-icon-mobile" aria-hidden="true"></span><span id="skill-icon" class="power-icon" aria-hidden="true"></span><small id="skill-name"></small><span id="skill-detail" class="arena-visually-hidden"></span></label>
@@ -332,6 +332,7 @@
           <div class="arena-power-ruler" aria-hidden="true"><span>0</span><span>10</span><span>20</span><span>30</span><span>40</span><span>50</span><span>60</span><span>70</span><span>80</span><span>90</span><span>100</span></div>
         </div>
         <div class="arena-fire">
+          <button id="mobile-active-power" class="sec" type="button" hidden><span id="mobile-active-icon" class="power-icon" aria-hidden="true"></span><span id="mobile-active-name"></span><span aria-hidden="true">×</span></button>
           <p id="fire-help">Segure e solte</p>
           <button id="fire" type="submit" aria-describedby="fire-help">Disparar</button>
         </div>

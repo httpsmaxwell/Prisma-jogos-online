@@ -62,6 +62,7 @@ const actorLayers = Array.from(document.querySelectorAll('.fighter-layer'), node
 let shieldFeedbackShot = '';
 let turnKey = '', turnReady = false, localUnlockAt = 0, turnTimer, turnBannerTimer;
 let mobilePaletteTurn = '';
+let mobileHintMatch, mobileHintVisible = false;
 let staticDamageTimer;
 let staticRepair, staticRepairTimer;
 let serverTimeOffset = 0, lastClockSync = '';
@@ -160,6 +161,10 @@ function soundShotLanding(arena, previous, weapon, hit, shieldBlocked, healed = 
 
 function startCharge() {
   setMobilePowers(false);
+  if (mobilePowers.matches) {
+    mobileHintVisible = false;
+    $('fire-help').hidden = true;
+  }
   const arena = practice || local?.arena || state?.arena;
   if (practice) {
     activeCharge = {key: turnKey, chargeId: null};
@@ -190,6 +195,7 @@ function discardCharge() {
 }
 
 function announceTurn(label, rival) {
+  if (mobilePowers.matches) return;
   clearTimeout(turnBannerTimer);
   $('turn-banner').toggleAttribute('data-rival', rival);
   note('turn-banner', label);
@@ -282,8 +288,8 @@ function updateTurnClock(arena, match, animating) {
     reserved && !holding ? 'Finalizando carga' :
     !seconds ? 'Tempo encerrado' : label;
   text('turn', status);
-  pass.hidden = !ownTurn || !timed || animating || preparing || !seconds;
-  pass.disabled = !ready || holding;
+  pass.hidden = !timed || !mobilePowers.matches && (!ownTurn || animating || preparing || !seconds);
+  pass.disabled = !ownTurn || !ready || holding;
   if (!dial.hidden) {
     const phase = paused ? 'pause' : preparing ? 'next' : closing ? 'charge' : 'active';
     const countdown = preparing ? Math.ceil((remaining - turnDuration) / 1000) : seconds;
@@ -633,7 +639,13 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
     canvas.width = width;
     canvas.height = height;
   }
-  const view = camera ?? visibleArena();
+  let view = camera ?? visibleArena();
+  if (impact && !mapDrag && !reduced.matches && !performanceCompact &&
+      (arena.last.damage >= 24 || arena.last.special === 'pow')) {
+    const shake = Math.max(0, 1 - impact.elapsed / 140) * (touchScreen.matches ? 1 : 2);
+    view = cameraFrame(view.x - Math.sin(impact.elapsed / 12) * shake,
+      view.y - Math.cos(impact.elapsed / 14) * shake * .45, view.scaleX);
+  }
   const {scaleX, scaleY} = view;
   const theme = document.documentElement.dataset.theme;
   const dark = theme === 'dark' || !theme && matchMedia('(prefers-color-scheme: dark)').matches;
@@ -643,11 +655,6 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
   ctx.scale(scaleX, scaleY);
   ctx.translate(-view.x, -view.y);
-  if (impact && !mapDrag && !reduced.matches && !performanceCompact &&
-      (arena.last.damage >= 24 || arena.last.special === 'pow')) {
-    const shake = Math.max(0, 1 - impact.elapsed / 140) * (touchScreen.matches ? 1 : 2);
-    ctx.translate(Math.sin(impact.elapsed / 12) * shake, Math.cos(impact.elapsed / 14) * shake * .45);
-  }
   ctx.drawImage(landscape, 0, 0, WIDTH, arenaVisualHeight);
   // A camada de ambiente acompanha o mapa por CSS, sem recalcular as partículas.
   if (air.scale !== scaleX || air.scaleY !== scaleY || air.x !== view.x || air.y !== view.y) {
@@ -978,6 +985,15 @@ function renderGame(arena, previous) {
   show('game');
   if ($('game').dataset.map !== arena.map) $('game').dataset.map = arena.map;
   const match = practice ? 'practice' : local?.id || state.matchId;
+  if (mobilePowers.matches && match !== mobileHintMatch) {
+    mobileHintMatch = match;
+    mobileHintVisible = true;
+    try {
+      const shown = Number(localStorage.getItem('arco_mobile_charge_hints')) || 0;
+      mobileHintVisible = shown < 3;
+      if (mobileHintVisible) localStorage.setItem('arco_mobile_charge_hints', String(shown + 1));
+    } catch {}
+  }
   if (performanceMatch !== match) {
     performanceMatch = match;
     performanceCompact = false;
@@ -1743,6 +1759,7 @@ function showAim(redraw = true) {
   note('power-ready', enabled && options.skill && !mobilePowers.matches
     ? impulse ? `Impulso · até ${range} m` : powerReadyText[power] : '');
   $('shot-form').toggleAttribute('data-impulse', impulse);
+  $('fire-help').hidden = mobilePowers.matches && (!mobileHintVisible || adjBox.checked || options.item === 'reparo');
   text('fire-help', options.item === 'reparo' ? 'Reparo ao disparar'
     : adjBox.checked ? 'Defina a força' : 'Segure e solte');
   text('angle-value', options.angle + '°');
@@ -2690,8 +2707,10 @@ function setMobilePowers(open) {
 
 function syncMobilePowers(canFire) {
   if (!mobilePowers.matches) return;
-  const available = specialBoxes.some(id => !$(id).disabled);
+  const available = specialBoxes.filter(id => !$(id).disabled).length;
   const toggle = $('mobile-powers-toggle');
+  text('mobile-power-count', String(available));
+  toggle.setAttribute('aria-label', 'Poderes, ' + available + ' disponíveis');
   toggle.hidden = !canFire;
   if (!canFire || activeCharge) {
     setMobilePowers(false);
@@ -2699,7 +2718,7 @@ function syncMobilePowers(canFire) {
   }
   if (mobilePaletteTurn !== turnKey) {
     mobilePaletteTurn = turnKey;
-    setMobilePowers(available);
+    setMobilePowers(false);
   }
 }
 
@@ -2718,9 +2737,17 @@ function placePowerMarker(badge, view, unitX, unitY, box) {
   marker.hidden = false;
 }
 
-$('mobile-powers-toggle').append(powerIcon('tiros'));
+$('mobile-powers-toggle').prepend(powerIcon('tiros'));
 $('mobile-powers-toggle').onclick = () => {
   if (!activeCharge && !$('fire').disabled) setMobilePowers($('mobile-powers-toggle').getAttribute('aria-expanded') === 'false');
+};
+$('mobile-active-power').onclick = () => {
+  if (activeCharge || $('fire').disabled) return;
+  const input = specialBoxes.map($).find(control => control.checked && !control.disabled);
+  if (input) {
+    $('mobile-powers-toggle').focus();
+    input.click();
+  }
 };
 $('adjustable-power').addEventListener('change', () => setMobilePowers(false));
 mobilePowers.addEventListener('change', () => {
@@ -2810,15 +2837,20 @@ function syncSpecialSelectionVisuals() {
   const selectedIcon = selectedControl?.closest('.arena-slot').querySelector('.power-icon');
   const marker = $('selected-power-marker');
   const armed = Boolean(selectedIcon && !selectedControl.disabled && !$('fire').disabled);
-  marker.toggleAttribute('data-armed', armed);
+  marker.toggleAttribute('data-armed', armed && !mobilePowers.matches);
   marker.toggleAttribute('data-pow', armed && selectedControl.id === 'use-pow');
-  if (armed) setPowerIcon(marker, selectedIcon.dataset.powerIcon, selectedIcon.dataset.amount);
+  if (armed && !mobilePowers.matches) setPowerIcon(marker, selectedIcon.dataset.powerIcon, selectedIcon.dataset.amount);
   else marker.hidden = true;
   setPowerIcon($('mobile-powers-toggle').firstElementChild, selectedIcon?.dataset.powerIcon || 'tiros', selectedIcon?.dataset.amount);
-  const selectedName = selected?.name || selectedControl?.closest('.arena-slot').title;
-  $('mobile-powers-toggle').setAttribute('aria-label', selectedName
-    ? 'Habilidades. Selecionado: ' + selectedName
-    : 'Habilidades');
+  const activePower = $('mobile-active-power');
+  activePower.hidden = !armed;
+  if (armed) {
+    const name = selected?.name ?? (selectedControl.id === 'skill' ? $('skill-name').textContent :
+      selectedControl.id === 'use-pow' ? 'POW' : selectedControl.id === 'item-reparo' ? 'Reparo +15' : 'Salto de Vento');
+    text('mobile-active-name', name);
+    activePower.setAttribute('aria-label', 'Cancelar ' + name);
+    setPowerIcon($('mobile-active-icon'), selectedIcon.dataset.powerIcon, selectedIcon.dataset.amount);
+  }
   text('shot-modifiers-icon', selected?.icon || '✦');
   $('shot-modifiers-toggle').setAttribute('aria-label', selected ? 'Tiros. Selecionado: ' + selected.name : 'Tiros');
   $('shot-modifiers-toggle').toggleAttribute('data-selected', Boolean(selected));

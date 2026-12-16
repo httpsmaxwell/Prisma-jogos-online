@@ -291,11 +291,11 @@ export function loadLandscape(onReady) {
 function drawLandscape(ctx, terrain, mapId, dark, visualHeight = HEIGHT) {
   const theme = MAP_THEMES[mapId] || MAP_THEMES.colinas;
   ctx.save();
-  const sky = ctx.createLinearGradient(0, 0, 0, HEIGHT);
+  const sky = ctx.createLinearGradient(0, 0, 0, visualHeight);
   sky.addColorStop(0, theme.skyTop);
   sky.addColorStop(.75, theme.skyBottom);
   ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, WIDTH, HEIGHT);
+  ctx.fillRect(0, 0, WIDTH, visualHeight);
   const backdrop = backdrops.get(mapId);
   if (backdrop) {
     ctx.drawImage(backdrop, 0, 0, WIDTH, arenaVisualHeight);
