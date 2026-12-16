@@ -28,6 +28,7 @@ func run() -> void:
 	arena.update_readout()
 	check(arena.hud.minimap.revision > revision and arena.hud.minimap.segments != relief, "Minimapa acompanha tábuas removidas")
 	arena.toggle_power_strip()
+	check(arena.hud.power_button.icon != null and arena.power_slots.get_child(0).icon != null, "Faixa usa os ícones originais dos poderes")
 	arena.choose_power(2)
 	check(not arena.power_strip.visible and arena.hud.selected_button.text == "Escavação ×" and arena.power_toggle.text == "Poderes", "Selo independente com nome e cancelar")
 	arena.clear_special()

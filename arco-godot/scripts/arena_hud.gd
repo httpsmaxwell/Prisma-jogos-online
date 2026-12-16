@@ -6,6 +6,8 @@ const TEXT := Color("#fff2da")
 const PANEL := Color(0.065, 0.13, 0.11, 0.86)
 const BUTTON := Color(0.09, 0.19, 0.16, 0.94)
 const EDGE := Color(0.65, 0.78, 0.69, 0.52)
+const ICON_NAMES := {"calmaria": "brisa", "escavacao": "duna", "casulo": "casca",
+	"impulso": "salto", "pulso": "lumo", "contravento": "nevoa", "salto": "saltoVento"}
 
 var footer: Control
 var upper: Control
@@ -36,6 +38,8 @@ var aim_dial: Control
 var current_angle := 45.0
 var previous_force := -1.0
 var manual := false
+var selection := ""
+var icons: Dictionary = {}
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -90,9 +94,15 @@ func _ready() -> void:
 	footer.add_child(meter)
 	meter.draw.connect(draw_scale)
 	power_button = push_button(footer, Rect2(754, 68, 98, 62), "Poderes")
+	power_button.icon = power_icon("tiros")
+	power_button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+	power_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	power_button.add_theme_constant_override("icon_max_width", 22)
 	fire_button = push_button(footer, Rect2(858, 44, 92, 92), "Disparar", true)
 	fire_button.tooltip_text = "Segure para carregar e solte para disparar"
 	manual_button = push_button(footer, Rect2(754, 8, 98, 47), "Manual")
+	manual_button.icon = power_icon("manual")
+	manual_button.add_theme_constant_override("icon_max_width", 18)
 	manual_button.tooltip_text = "Ajustar a força manualmente"
 	adjust_down = push_button(footer, Rect2(397, 7, 65, 48), "−5")
 	adjust_down.tooltip_text = "Diminuir força"
@@ -196,10 +206,21 @@ func set_manual(enabled: bool) -> void:
 	adjust_up.visible = enabled
 	fire_button.tooltip_text = "Toque para disparar com a força escolhida" if enabled else "Segure para carregar e solte para disparar"
 
-func set_selection(special: String) -> void:
-	selected_button.visible = not special.is_empty()
-	selected_button.text = special + " ×" if selected_button.visible else ""
-	selected_button.tooltip_text = "Cancelar " + special if selected_button.visible else ""
+func power_icon(id: String) -> Texture2D:
+	var name := "dano" if id.begins_with("dano") else str(ICON_NAMES.get(id, id))
+	if not icons.has(name):
+		icons[name] = load("res://assets/icones/%s.svg" % name)
+	return icons[name]
+
+func set_selection(id: String, label: String) -> void:
+	if selection == id:
+		return
+	selection = id
+	selected_button.visible = not id.is_empty()
+	selected_button.text = label + " ×" if selected_button.visible else ""
+	selected_button.icon = power_icon(id) if selected_button.visible else null
+	selected_button.add_theme_constant_override("icon_max_width", 20)
+	selected_button.tooltip_text = "Cancelar " + label if selected_button.visible else ""
 
 func set_aim(angle: float, force: float, last_angle: float, last_force: float) -> void:
 	if current_angle != angle:

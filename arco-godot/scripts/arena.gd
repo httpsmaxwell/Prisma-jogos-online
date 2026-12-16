@@ -107,6 +107,7 @@ var online := false
 var online_seat := -1
 var online_ready := false
 var online_charge_ready := false
+var online_notice := ""
 var online_pending := false
 var online_state: Dictionary = {}
 var online_match := ""
@@ -346,6 +347,11 @@ func rebuild_power_strip() -> void:
 			continue
 		var slot := add_button(power_slots, effect.get_item_text(i), func(): choose_power(i))
 		slot.custom_minimum_size = Vector2(102, 54)
+		slot.icon = hud.power_icon(id)
+		slot.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		slot.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+		slot.add_theme_constant_override("icon_max_width", 24)
+		slot.add_theme_font_size_override("font_size", 14)
 		slot.add_theme_stylebox_override("normal", hud.surface(ArenaHud.BUTTON, 10))
 		slot.add_theme_stylebox_override("hover", hud.surface(ArenaHud.BUTTON.lightened(0.12), 10, ArenaHud.GOLD))
 		slot.disabled = effect.is_item_disabled(i)
@@ -1317,6 +1323,8 @@ func update_readout() -> void:
 		hud.turn_label.text = "Partida encerrada"
 	elif falls.has(true) or not online_falls.is_empty():
 		hud.turn_label.text = "Queda em andamento"
+	if online and not outcome and online_notice in ["Reconectando", "Partida pausada"]:
+		hud.turn_label.text = online_notice
 	hud.count_label.text = "Treino" if practice else "Turno %d/%d" % [mini(model.shot + 1, LOCAL_TURN_LIMIT), LOCAL_TURN_LIMIT]
 	hud.wind_label.text = "Vento %s" % wind_text(wind)
 	if has_previous_wind:
@@ -1325,7 +1333,7 @@ func update_readout() -> void:
 	hud.timer_label.modulate = Color("#ffac93") if not practice and show_controls and remaining <= 5 else Color.WHITE
 	hud.set_aim(angle, power if charging or hud.manual else 0, last_angle, last_power)
 	var special := selected_special()
-	hud.set_selection(Combat.label_for(special) if not special.is_empty() else "")
+	hud.set_selection(special, Combat.label_for(special))
 	update_hud_minimap()
 	aim_points.clear()
 	if charging and power >= 8:
@@ -1445,6 +1453,7 @@ func apply_online(message: Dictionary) -> void:
 	online_pending = bool(message.pending)
 	online_ready = bool(message.ready)
 	online_charge_ready = bool(message.get("chargeReady", false))
+	online_notice = str(message.get("text", ""))
 	online_seat = int(state.seat)
 	if new_match:
 		web_arena_active = true

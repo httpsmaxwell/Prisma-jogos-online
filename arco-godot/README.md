@@ -65,11 +65,13 @@ As trilhas em `assets/audio/` são versões mono das composições originais do 
 
 ## Duelo online
 
-Na beta de navegador, abra **Online**, informe seu nome e crie uma sala. Compartilhe o link ou copie o código. Depois que o convidado entrar, cada jogador escolhe personagem, habilidade, arma e três itens diferentes. Ao confirmar as duas combinações, quem criou a sala pode iniciar.
+Na beta de navegador, abra **Online**, informe seu nome e escolha Duelo padrão, Demolição, Vento Forte ou Linha do Tempo. Compartilhe o link, copie o código ou mostre o QR Code. Depois que o convidado entrar, cada jogador escolhe personagem, habilidade, arma e três itens diferentes. Ao confirmar as duas combinações, quem criou a sala pode iniciar.
 
-O cliente Web usa a conexão Supabase já existente do Prisma. O servidor do Arco decide as jogadas, o relógio e o estado do terreno. O Godot reproduz os pontos do voo retornados pelo servidor e aplica o estado confirmado no impacto. Para testar com dois jogadores no mesmo computador, use perfis de navegador separados.
+O cliente Web usa a conexão Supabase já existente do Prisma. O servidor do Arco decide as jogadas, o relógio e o estado do terreno. O Godot reproduz os pontos do voo retornados pelo servidor e aplica o estado confirmado no impacto. Se a rede cair, a partida retoma a partir do estado confirmado quando a conexão volta. Reabrir o convite no mesmo navegador também recupera a identidade salva. Para testar com dois jogadores no mesmo computador, use perfis de navegador separados.
 
-No resultado, cada jogador vê o placar e pode aceitar a revanche. Depois dos dois aceites, **Começar revanche** reinicia a rodada na mesma sala, com o mapa, a regra e as combinações anteriores.
+No resultado, cada jogador vê o placar, as estatísticas confirmadas e pode aceitar a revanche. Depois dos dois aceites, **Começar revanche** reinicia a rodada na mesma sala, com o mapa, a regra e as combinações anteriores.
+
+As artes dos poderes vêm da folha de ícones original do Arco web. Para atualizar as cópias individuais usadas pelo Godot, execute `node arco-godot/tools/import_power_icons.mjs` a partir da raiz do Prisma e reimporte os recursos no editor.
 
 Para gerar novamente, instale os templates de exportação do Godot 4.5.1, crie a pasta `arco-beta/` na raiz e execute
 
