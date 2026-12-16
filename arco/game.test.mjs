@@ -4,6 +4,7 @@ import {aim, bridgeBottom, fire, fighterGround, HEIGHT, islandSpans, KITS, MAPS,
 import {persistentEngine} from '../blackjack/server-common.mjs';
 import {withDuelPause} from '../supabase/functions/_shared/duel-pause.mjs';
 import {MISSIONS, missionTargets} from './missions.mjs';
+import {PRECISION_CHALLENGES, newPrecisionArena, shootPrecision, precisionRecord, readPrecisionRecord} from './practice-challenges.mjs';
 
 const shot = {angle: 45, power: 78, move: 0, skill: false};
 
@@ -610,6 +611,29 @@ test('a prévia usa o destino do movimento que o motor aplica', () => {
   const result = fire(arena, fields, 0);
   assert.equal(result.fighters[0].x, preview.x);
   assert.deepEqual(result.last.points[0], [preview.x, preview.y]);
+  for (const map of Object.keys(MAPS)) {
+    const training = newPrecisionArena(map);
+    const target = PRECISION_CHALLENGES[map];
+    const miss = shootPrecision(training, {angle: 45, power: 10});
+    assert.equal(miss.precision.attempt.hit, false);
+    let best;
+    for (let angle = 8; angle <= 85 && !best; angle += 2) {
+      for (let power = 12; power <= 100 && !best; power += 2) {
+        const attempt = shootPrecision(training, {angle, power});
+        if (attempt.precision.attempt.hit) best = attempt;
+      }
+    }
+    assert.ok(best, 'Alvo alcançável em ' + map);
+    const {attempt} = best.precision;
+    assert.ok(attempt.distance <= target.radius);
+    const replay = shootPrecision(best, attempt);
+    assert.deepEqual(replay.last, best.last);
+    assert.equal(replay.precision.attempts, 2);
+    assert.deepEqual(replay.terrain, training.terrain);
+    assert.equal(replay.wind, training.wind);
+    assert.deepEqual(readPrecisionRecord(JSON.parse(JSON.stringify(precisionRecord(attempt)))), precisionRecord(attempt));
+    assert.equal(readPrecisionRecord({...attempt, distance: -1}), null);
+  }
 });
 
 test('disparos curtos ou longos mantêm a referência do último tiro', () => {

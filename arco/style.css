@@ -146,6 +146,11 @@ main.playing {
 }
 .arena-mission[hidden] { display: none }
 #mission-alert { color: #ffc1a5 }
+.arena-precision { max-width: min(100%, 42rem) }
+.arena-precision #precision-tip { flex-basis: 100% }
+.arena-precision #precision-best { color: #bdeccb }
+#game[data-precision] .practice-free,
+#game[data-precision] :is(#skill-slot, #reparo-slot, #salto-vento-slot, #pow-slot, #shot-modifiers-toggle, #shot-modifiers) { display: none }
 #result-details summary { padding: .7rem 0; cursor: pointer; text-align: center; font-weight: 600 }
 #result-stats { display: grid; gap: .55rem }
 .result-player-stats + .result-player-stats { border-top: 1px solid var(--line); padding-top: .55rem }
@@ -423,8 +428,8 @@ main.playing {
 #shot-form[data-charging] #practice-kit-wrap { visibility: hidden }
 #practice-kit-wrap .fld { margin: 0; color: var(--arena-muted) }
 @media (max-height: 460px) and (min-width: 560px) {
-  #practice-kit-wrap { flex-wrap: nowrap; gap: .3rem }
-  #practice-kit-wrap select { min-width: 0; flex: 1 1 0 }
+  #practice-kit-wrap { gap: .25rem .4rem }
+  #practice-kit-wrap select { min-width: 0; max-width: 29vw }
   #practice-kit-wrap #reset { flex: none; padding-inline: .55rem }
 }
 .arena-angle, .arena-power { min-width: 0 }

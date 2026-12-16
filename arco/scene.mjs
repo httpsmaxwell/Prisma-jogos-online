@@ -4,6 +4,7 @@ import {drawPennant, drawUpdraftLanterns} from './ambience.mjs';
 import {arenaVisualHeight} from './camera.mjs';
 import {paintBeachTide} from './tide-visual.mjs';
 import {MISSIONS, missionTargets} from './missions.mjs';
+import {PRECISION_CHALLENGES} from './practice-challenges.mjs';
 
 function oval(ctx, x, y, width, height, rotation = 0) {
   ctx.beginPath();
@@ -96,6 +97,7 @@ export function drawMiniMap(node, arena, movingX) {
     pen.fill();
   }
   const labels = arena.fighters.flatMap((fighter, seat) => {
+    if (arena.precision && seat !== 0) return [];
     if (arena.fighters.length > 2 && !fighter.hp) return [];
     const active = seat === arena.turn;
     const x = active ? movingX ?? fighter.x : fighter.x;
@@ -114,6 +116,15 @@ export function drawMiniMap(node, arena, movingX) {
   });
   const feature = mapFeature(arena);
   const spec = MAPS[arena.map];
+  if (arena.precision) {
+    const target = PRECISION_CHALLENGES[arena.map];
+    pen.beginPath();
+    pen.arc(mx(target.x), my(target.y), 4, 0, Math.PI * 2);
+    pen.strokeStyle = '#ffdb81';
+    pen.lineWidth = 2;
+    pen.stroke();
+    labels.push('Alvo a ' + Math.round(target.x / WIDTH * 100) + '% da esquerda');
+  }
   for (const target of missionTargets(arena)) {
     pen.fillStyle = '#ffab74';
     pen.fillRect(mx(target.x) - 2, my(target.y) - 2, 5, 5);
@@ -170,6 +181,28 @@ export function drawMiniMap(node, arena, movingX) {
       : reward === 'pow' ? 'Até 30 de POW' : 'Recarga de item'));
   }
   node.setAttribute('aria-label', labels.join('. '));
+}
+
+export function drawPrecisionTarget(ctx, arena, unitX, unitY) {
+  if (!arena.precision) return;
+  const {x, y, radius} = PRECISION_CHALLENGES[arena.map];
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.beginPath();
+  ctx.arc(0, 0, radius, 0, Math.PI * 2);
+  ctx.fillStyle = '#29332fe8';
+  ctx.fill();
+  ctx.lineWidth = 2.2 * Math.min(unitX, unitY);
+  ctx.strokeStyle = arena.precision.attempt?.hit ? '#bdeccb' : '#ffdb81';
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(0, 0, radius * .52, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(0, 0, radius * .18, 0, Math.PI * 2);
+  ctx.fillStyle = ctx.strokeStyle;
+  ctx.fill();
+  ctx.restore();
 }
 
 export function drawMissionObjectives(ctx, arena, unitX, unitY, impact) {

@@ -295,20 +295,31 @@
           <span id="mission-progress"></span>
           <span id="mission-alert"></span>
         </div>
+        <div id="precision-status" class="arena-mission arena-precision" role="group" aria-labelledby="precision-title" hidden>
+          <strong id="precision-title"></strong>
+          <span id="precision-tip"></span>
+          <span id="precision-attempt" role="status"></span>
+          <span id="precision-best"></span>
+        </div>
       </div>
     </div>
     <div class="arena-actions">
       <form id="shot-form">
         <div id="practice-kit-wrap" hidden>
+          <label class="fld" for="practice-mode">Treino</label>
+          <select id="practice-mode">
+            <option value="free">Livre</option>
+            <option value="precision">Desafio de precisão</option>
+          </select>
           <label class="fld" for="practice-map">Mapa</label><select id="practice-map"></select>
           <label class="arco-practice-aim"><input id="practice-classic-aim" type="checkbox"> Mira clássica</label>
-          <label class="fld" for="practice-kit">Personagem</label><select id="practice-kit"></select>
-          <label class="fld" for="practice-power">Poder</label><select id="practice-power"></select>
-          <label class="fld" for="practice-weapon">Arma</label><select id="practice-weapon"></select>
+          <label class="fld practice-free" for="practice-kit">Personagem</label><select class="practice-free" id="practice-kit"></select>
+          <label class="fld practice-free" for="practice-power">Poder</label><select class="practice-free" id="practice-power"></select>
+          <label class="fld practice-free" for="practice-weapon">Arma</label><select class="practice-free" id="practice-weapon"></select>
           <button id="reset" class="sec" type="button" hidden>Reiniciar treino</button>
           <button id="repeat-shot" class="sec" type="button" hidden>Repetir tiro</button>
           <span id="practice-last-ref" class="hint" hidden></span>
-          <span class="arena-visually-hidden" id="practice-settings-help">Trocar mapa, personagem, habilidade ou arma reinicia o Treino.</span>
+          <span class="arena-visually-hidden" id="practice-settings-help">Trocar a atividade ou a configuração reinicia o Treino.</span>
         </div>
         <div class="arena-specials" role="group" aria-label="Poderes e itens equipados">
           <p id="special-hint" class="arena-special-hint" role="status" aria-live="polite" hidden></p>

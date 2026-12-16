@@ -1,5 +1,6 @@
 import {connectCloudTable, clearCloudSession, readCloudSession} from '../blackjack/cloud-client.mjs';
 import {connectionStatusText, playerPresenceLabel} from '../prisma-connection.mjs';
+import {PRECISION_CHALLENGES, newPrecisionArena, shootPrecision, precisionRecord, readPrecisionRecord} from './practice-challenges.mjs';
 import {MISSIONS, missionTargets} from './missions.mjs';
 import {KITS, POWERS, WEAPONS, WEAPON_POW, WEAPON_SPECIALIZATIONS, weaponSpecialization, MAPS, WIDTH, HEIGHT, aim, chooseComputerShot, fire, shotFeedback, moveLimit, movementTarget, fighterGround, arenaGroundAt, newArena,
   passTurn, turnDuration, turnPresentation, chargeWindow, SHOT_MODIFIERS, modifierUsed, mapFeature,
@@ -7,7 +8,7 @@ import {KITS, POWERS, WEAPONS, WEAPON_POW, WEAPON_SPECIALIZATIONS, weaponSpecial
   timelineOrder, shotDelay} from './game.mjs';
 import {drawCharacter, loadCharacters} from './characters.mjs';
 import {wireBattleControls} from './controls.mjs';
-import {landscapeFrame, drawFighterBadge, groundColor, loadLandscape, previewMap, drawShadow, drawMiniMap, drawMapFeatures, drawMissionObjectives, teamColors} from './scene.mjs';
+import {landscapeFrame, drawFighterBadge, groundColor, loadLandscape, previewMap, drawShadow, drawMiniMap, drawMapFeatures, drawMissionObjectives, drawPrecisionTarget, teamColors} from './scene.mjs';
 import {arenaViewport, arenaVisualHeight, blendCamera, cameraFrame, focusCamera} from './camera.mjs';
 import {impactDuration, impactFrame, drawImpact, drawDamage, drawFinalBurst, drawHitResponse, drawHealing,
   drawPowerEffect, drawFighterPower, hitLabel, repairFeedbackDuration} from './impact.mjs';
@@ -57,6 +58,7 @@ let fullscreenUnavailable = false, fullscreenPending = false, fullscreenSession 
 let viewportOffset = {x: 0, y: 0}, mapDrag;
 let aimFrame;
 let airborneArena, ambientFrame, practiceSnapshot = null, supplyTimer, combatCueTimer;
+const precisionBests = new Map();
 const actorLayers = Array.from(document.querySelectorAll('.fighter-layer'), node => ({
   node, pen: node.getContext('2d'), step: null,
 }));
@@ -608,6 +610,7 @@ function renderLobby() {
 }
 
 function shotOptions() {
+  if (practice?.precision) return {angle: Number($('angle').value), power: Number($('power').value), move: 0, skill: false};
   const item = SHOT_MODIFIERS.find(modifier => modifierControls.get(modifier.id).checked)?.id
     ?? ($('item-reparo')?.checked ? 'reparo'
     : $('item-salto-vento')?.checked ? 'saltoVento'
@@ -730,6 +733,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   const unitY = HEIGHT / (box.height * scaleY);
   const powerView = {unitX, unitY, compact: touchScreen.matches || box.height < 460 || performanceCompact, reducedMotion: reduced.matches};
   drawMissionObjectives(ctx, arena, unitX, unitY, impact);
+  drawPrecisionTarget(ctx, arena, unitX, unitY);
   const openedChest = impact?.openedChest;
   if (arena.chest || (openedChest && impact.elapsed < 580)) {
     const {x: cx, y: cy, reward} = arena.chest ?? openedChest;
@@ -800,7 +804,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   const group = Boolean(arena.mission) || arena.fighters.length > 2;
   const targets = impact ? shotTargets(arena.last) : [];
   const facing = shotDirection(arena, projectile?.facing ?? guide?.facing);
-  const visibleFighter = i => !group || positions[i].hp > 0 ||
+  const visibleFighter = i => arena.precision ? i === 0 : !group || positions[i].hp > 0 ||
     Boolean(impact && (targets.some(target => target.seat === i) || arena.last.falls?.some(fall => fall.seat === i)));
   positions.forEach(({x, platform}, i) => {
     if (visibleFighter(i)) drawShadow(ctx, arena, x, spriteX, spriteY, platform);
@@ -1065,6 +1069,7 @@ function turnsUntilReady(remaining) {
 function renderGame(arena, previous) {
   show('game');
   if ($('game').dataset.map !== arena.map) $('game').dataset.map = arena.map;
+  $('game').toggleAttribute('data-precision', Boolean(arena.precision));
   const match = practice ? 'practice' : local?.id || state.matchId;
   if (mobilePowers.matches && match !== mobileHintMatch) {
     mobileHintMatch = match;
@@ -1080,9 +1085,11 @@ function renderGame(arena, previous) {
     performanceCompact = false;
     $('performance-note').hidden = true;
   }
-  const shotKey = match + ':' + arena.shot;
+  const shotNumber = arena.precision?.attempts ?? arena.shot;
+  const previousNumber = previous?.precision?.attempts ?? previous?.shot;
+  const shotKey = match + ':' + shotNumber;
   const newShot = aimMatch === match && shotKey !== lastShot &&
-    previous?.shot === arena.shot - 1 && arena.last?.points?.length;
+    previousNumber === shotNumber - 1 && arena.last?.points?.length;
   const animateShot = !reduced.matches && newShot;
   const repair = newShot && arena.last.special === 'reparo'
     ? Math.min(15, 100 - previous.fighters[arena.last.seat].hp) : 0;
@@ -1100,10 +1107,11 @@ function renderGame(arena, previous) {
     : connected && !state.pause?.active && !pending &&
       activeCombatants({players: state.players, data: state}).every(p => p.online) && own.hp > 0 && arena.turn === seat));
   battleHud.hidden = !canFire;
+  const canUseSpecials = canFire && !arena.precision;
   $('aim-direction').hidden = !arena.mission && arena.fighters.length <= 2;
   $('aim-direction').disabled = !canFire || Boolean(activeCharge);
   moveStick.hidden = animating || arena.outcome !== null;
-  moveStick.setAttribute('aria-label', canFire
+  moveStick.setAttribute('aria-label', canFire && !arena.precision
     ? 'Joystick. Arraste para os lados para mover ou na vertical para olhar o mapa.'
     : 'Câmera. Arraste para cima ou para baixo para olhar o mapa.');
   if (!canFire) {
@@ -1149,26 +1157,26 @@ function renderGame(arena, previous) {
   text('skill-icon-mobile', POWER_FALLBACKS[powerId]);
   skillSlot.title = power.name;
   text('skill-detail', own.used ? 'Poder usado neste duelo.' : power.detail);
-  $('skill').disabled = !canFire || own.used;
-  if (own.used) $('skill').checked = false;
+  $('skill').disabled = !canUseSpecials || own.used;
+  if ($('skill').disabled) $('skill').checked = false;
   setSlotState('skill-slot', {checked: $('skill').checked, used: own.used, locked: false});
   const turns = (own.turns || 0) + 1;
   const reparoEl = $('item-reparo'), saltoVentoEl = $('item-salto-vento'), powEl = $('use-pow');
-  const hasModifiers = !own.supportItems || SHOT_MODIFIERS.some(modifier => own.supportItems.includes(modifier.id));
+  const hasModifiers = !arena.precision && (!own.supportItems || SHOT_MODIFIERS.some(modifier => own.supportItems.includes(modifier.id)));
   $('shot-modifiers-toggle').hidden = !hasModifiers || desktopPowerRail.matches || mobilePowers.matches;
   if (desktopPowerRail.matches) setModifierPanel(canFire && hasModifiers);
   for (const modifier of SHOT_MODIFIERS) {
     const input = modifierControls.get(modifier.id);
     input.parentElement.hidden = Boolean(own.supportItems && !own.supportItems.includes(modifier.id));
     const used = modifierUsed(own, modifier), locked = !used && turns < modifier.turn;
-    input.disabled = input.parentElement.hidden || !canFire || used || locked;
+    input.disabled = input.parentElement.hidden || !canUseSpecials || used || locked;
     if (input.disabled || aimSeat !== seat || shotKey !== lastShot) input.checked = false;
     setSlotState('modifier-' + modifier.id, {checked: input.checked, used, locked, lockedBadge: turnsUntilReady(modifier.turn - turns)});
   }
   if (reparoEl) {
     reparoEl.parentElement.hidden = Boolean(own.supportItems && !own.supportItems.includes('reparo'));
     const used = Boolean(own.items?.reparo), locked = !used && turns < repairTurn;
-    reparoEl.disabled = reparoEl.parentElement.hidden || !canFire || locked || used;
+    reparoEl.disabled = reparoEl.parentElement.hidden || !canUseSpecials || locked || used;
     if (reparoEl.disabled) reparoEl.checked = false;
     setSlotState('reparo-slot', {checked: reparoEl.checked, used, locked, lockedBadge: turnsUntilReady(repairTurn - turns)});
     text('item-reparo-note', used ? 'Usado.' : (locked ? `Libera no seu ${repairTurn}º turno. ${turnsUntilReady(repairTurn - turns)}. ` : '') +
@@ -1177,7 +1185,7 @@ function renderGame(arena, previous) {
   if (saltoVentoEl) {
     saltoVentoEl.parentElement.hidden = Boolean(own.supportItems && !own.supportItems.includes('saltoVento'));
     const used = Boolean(own.items?.saltoVento);
-    saltoVentoEl.disabled = saltoVentoEl.parentElement.hidden || !canFire || used;
+    saltoVentoEl.disabled = saltoVentoEl.parentElement.hidden || !canUseSpecials || used;
     if (saltoVentoEl.disabled) saltoVentoEl.checked = false;
     setSlotState('salto-vento-slot', {checked: saltoVentoEl.checked, used, locked: false});
     text('item-salto-vento-note', used ? 'Já usado.' : 'Lança um marcador para se reposicionar sem causar dano.');
@@ -1186,7 +1194,7 @@ function renderGame(arena, previous) {
     const displayArena = airborneArena || arena;
     const powVal = displayArena.fighters[seat].pow || 0;
     const locked = powVal < 60;
-    powEl.disabled = !canFire || locked;
+    powEl.disabled = !canUseSpecials || locked;
     if (powEl.disabled) powEl.checked = false;
     setSlotState('pow-slot', {checked: powEl.checked, used: false, locked});
     showPow(powVal);
@@ -1322,7 +1330,7 @@ function renderGame(arena, previous) {
       }
       const landed = {...after, last: shot};
       const drops = landed.fighters.map(fighter => {
-        const column = Math.round(fighter.x / 4);
+        const column = Math.max(0, Math.min(landed.terrain.length - 1, Math.round(fighter.x / 4)));
         return landed.terrain[column] - before.terrain[column];
       });
       const healed = shotHealing(landed, before);
@@ -1521,7 +1529,55 @@ function renderMissionStatus(arena) {
     ...targets.map(target => target.name + ' com ' + target.hp + ' PV'), alert].filter(Boolean).join('. '));
 }
 
+function readStoredPrecisionBest(map) {
+  try { return readPrecisionRecord(JSON.parse(localStorage.getItem('arco_precision_best_v1_' + map))); }
+  catch { return null; }
+}
+
+function precisionBest(map) {
+  if (!precisionBests.has(map)) precisionBests.set(map, readStoredPrecisionBest(map));
+  return precisionBests.get(map);
+}
+
+function recordPrecisionBest(arena) {
+  const attempt = arena.precision.attempt;
+  const best = precisionBest(arena.map);
+  const saved = readStoredPrecisionBest(arena.map);
+  if (saved && saved.distance <= attempt.distance && (!best || saved.distance < best.distance)) {
+    precisionBests.set(arena.map, saved);
+    return;
+  }
+  if (best && best.distance <= attempt.distance) return;
+  const record = precisionRecord(attempt);
+  precisionBests.set(arena.map, record);
+  try { localStorage.setItem('arco_precision_best_v1_' + arena.map, JSON.stringify(record)); } catch {}
+}
+
+const precisionDistance = new Intl.NumberFormat('pt-BR', {maximumFractionDigits: 1});
+function renderPrecisionStatus(arena) {
+  $('precision-status').hidden = !arena.precision;
+  if (!arena.precision) return false;
+  const {name, tip} = PRECISION_CHALLENGES[arena.map];
+  const attempt = arena.precision.attempt;
+  const best = precisionBest(arena.map);
+  const distance = entry => precisionDistance.format(entry.distance) + ' m do centro';
+  text('precision-title', name);
+  text('precision-tip', tip);
+  text('precision-attempt', attempt ? (attempt.hit ? 'Acerto' : 'Fora do alvo') + ' · ' + distance(attempt) : '');
+  text('precision-best', best ? 'Melhor · ' + distance(best) + ' · ' + best.angle + '° · ' + best.power + '%' : 'Melhor · sem tentativas');
+  text('shot-count', 'Tentativas: ' + arena.precision.attempts);
+  text('shot-status', '');
+  fighterReadout = 'Desafio de precisão · ' + name;
+  canvas.setAttribute('aria-label', fighterReadout);
+  playWeaponSound.setTension(0);
+  return true;
+}
+
 function showShotReadout(arena, seat, shieldSpent = false, healed) {
+  if (renderPrecisionStatus(arena)) {
+    renderMissionStatus(arena);
+    return;
+  }
   const fighters = arena.fighters;
   const group = Boolean(arena.mission) || fighters.length > 2;
   const lowestLife = Math.min(...fighters.filter(fighter => !group || fighter.hp > 0).map(fighter => fighter.hp));
@@ -1885,7 +1941,7 @@ function paintAim(arena) {
     facing: shotDirection(arena, options.direction),
     impulse: options.skill && (arena.fighters[arena.turn].power || arena.fighters[arena.turn].kit) === 'salto',
   };
-  aimFrame = drawArena(arena, null, guide, previous?.impact);
+  aimFrame = drawArena(arena, null, guide, arena.precision?.attempt?.closest ?? previous?.impact);
   const weapon = arena.fighters[arena.last?.seat]?.weapon;
   if (reduced.matches && aimFrame && isWeaponPow(weapon, arena.last?.special)) {
     const {unitX, unitY} = aimFrame;
@@ -1967,11 +2023,12 @@ function showAim(redraw = true) {
   text('angle-value', options.angle + '°');
   $('angle-needle').style.transform = 'rotate(' + -options.angle + 'deg)';
   showPower(options.power);
-  const displacement = enabled ? movementTarget(arena, movement) - fighter.x : 0;
+  const movable = enabled && !arena.precision;
+  const displacement = movable ? movementTarget(arena, movement) - fighter.x : 0;
   text('move-value', (displacement < 0 ? '← ' : displacement > 0 ? '→ ' : '') + Math.abs(displacement) + ' m');
   for (const [id, direction] of [['move-left', -1], ['move-right', 1]]) {
     const next = Math.max(-range, Math.min(range, movement + direction * 6));
-    $(id).disabled = !enabled || movementTarget(arena, next) - fighter.x === displacement;
+    $(id).disabled = !movable || movementTarget(arena, next) - fighter.x === displacement;
   }
   const previous = previousShots[aimSeat];
   $('aim-history').hidden = previous?.angle == null || previous?.power == null;
@@ -2205,9 +2262,12 @@ function resetPractice(resetAim = false) {
   $('performance-note').hidden = true;
   if (resetAim) rememberedAim.fill(null);
   syncPowerMode();
-  practice = newArena([$('practice-kit').value, 'casca'], 0, 2,
-    [$('practice-power').value, 'casca'], $('practice-map').value, [$('practice-weapon').value, 'tijolo'],
-    undefined, undefined, {classicAim: $('practice-classic-aim').checked});
+  const map = $('practice-map').value;
+  const classicAim = $('practice-classic-aim').checked;
+  practice = $('practice-mode').value === 'precision' ? newPrecisionArena(map, classicAim)
+    : newArena([$('practice-kit').value, 'casca'], 0, 2,
+      [$('practice-power').value, 'casca'], map, [$('practice-weapon').value, 'tijolo'],
+      undefined, undefined, {classicAim});
   $('skill').checked = false;
   render();
 }
@@ -2377,33 +2437,39 @@ function startPractice() {
   enterArenaFullscreen();
 }
 $('practice').onclick = startPractice;
-$('practice-kit').onchange = $('practice-power').onchange = $('practice-map').onchange =
+$('practice-mode').onchange = $('practice-kit').onchange = $('practice-power').onchange = $('practice-map').onchange =
   $('practice-weapon').onchange = () => {
     playWeaponSound.event('ui-select');
     practiceSnapshot = null;
     resetPractice();
   };
-for (const id of ['practice-kit', 'practice-power', 'practice-map', 'practice-weapon']) {
+for (const id of ['practice-mode', 'practice-kit', 'practice-power', 'practice-map', 'practice-weapon']) {
   $(id).setAttribute('aria-describedby', 'practice-settings-help');
   $(id).title = $('practice-settings-help').textContent;
 }
 $('practice-classic-aim').onchange = () => {
   if (!practice) return;
   practice.classicAim = $('practice-classic-aim').checked;
-  if (practiceSnapshot) practiceSnapshot.arena.classicAim = practice.classicAim;
+  if (practiceSnapshot?.arena) practiceSnapshot.arena.classicAim = practice.classicAim;
   refreshAimGuides(practice);
 };
 $('reset').onclick = () => { practiceSnapshot = null; resetPractice(true); };
-  if ($('repeat-shot')) {
-    $('repeat-shot').onclick = () => {
-      if (!practice || !practiceSnapshot || flight) return;
-      practice = structuredClone(practiceSnapshot.arena);
-      $('angle').value = String(practiceSnapshot.angle);
-      $('power').value = String(practiceSnapshot.power);
-      $('repeat-shot').blur();
-      render();
-    };
+$('repeat-shot').onclick = () => {
+  if (!practice || !practiceSnapshot || flight || activeCharge) return;
+  const {arena, angle, power} = practiceSnapshot;
+  rememberedAim[0] = {angle, power};
+  if (arena) {
+    practice = structuredClone(arena);
+    render();
+  } else {
+    adjBox.checked = true;
+    syncPowerMode();
   }
+  $('angle').value = String(angle);
+  $('power').value = String(adjBox.checked ? power : 0);
+  showAim();
+  if (practice.precision) text('precision-attempt', 'Mira restaurada · ' + angle + '° · ' + power + '%');
+};
 $('lobby-kit').onchange = updateLobbyChoice;
 $('lobby-power').onchange = updateLobbyChoice;
 $('lobby-weapon').onchange = updateLobbyChoice;
@@ -2508,6 +2574,7 @@ $('power').oninput = () => {
   refreshPowerPreview(options.power);
 };
 function stepBy(delta) {
+  if (practice?.precision) return;
   const layer = actorLayers[aimSeat];
   const {x, y} = layer;
   movement += delta;
@@ -2660,8 +2727,9 @@ $('shot-form').onsubmit = event => {
     return;
   }
   const previous = practice;
-  practiceSnapshot = {arena: structuredClone(practice), angle: shot.angle, power: shot.power};
-  practice = fire(practice, shot, practice.wind);
+  practiceSnapshot = {arena: practice.precision ? null : structuredClone(practice), angle: shot.angle, power: shot.power};
+  practice = practice.precision ? shootPrecision(practice, shot) : fire(practice, shot, practice.wind);
+  if (practice.precision) recordPrecisionBest(practice);
   if (practice.outcome === null) practice.turn = 0;
   renderGame(practice, previous);
 };
