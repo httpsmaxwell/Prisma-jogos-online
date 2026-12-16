@@ -3,7 +3,7 @@ import {originalSurface, paintArtwork, paintMovingIsland, paintTerrain, terrainS
 import {drawPennant, drawUpdraftLanterns} from './ambience.mjs';
 import {arenaVisualHeight} from './camera.mjs';
 import {paintBeachTide} from './tide-visual.mjs';
-import {MISSIONS, missionTargets} from './missions.mjs';
+import {missionSpec, missionStrikeZones, missionTargets} from './missions.mjs';
 import {PRECISION_CHALLENGES} from './practice-challenges.mjs';
 
 function oval(ctx, x, y, width, height, rotation = 0) {
@@ -208,18 +208,33 @@ export function drawPrecisionTarget(ctx, arena, unitX, unitY) {
 export function drawMissionObjectives(ctx, arena, unitX, unitY, impact) {
   if (!arena.mission) return;
   const {mission} = arena;
-  const spec = MISSIONS[mission.id];
-  const strike = (impact && arena.last?.missionStrike) || mission.strike;
-  if (strike) {
-    const left = strike.x - strike.radius;
-    const width = strike.radius * 2;
+  const spec = missionSpec(mission);
+  const landedStrike = impact && arena.last?.missionStrike;
+  const zones = landedStrike?.zones ?? missionStrikeZones(arena, landedStrike || mission.strike);
+  for (const zone of zones) {
+    const left = zone.x - zone.radius;
+    const width = zone.radius * 2;
     ctx.save();
-    ctx.fillStyle = impact && arena.last?.missionStrike ? '#ec744b44' : '#eb69412c';
+    ctx.fillStyle = landedStrike ? '#ec744b52' : '#eb69412c';
     ctx.fillRect(left, 0, width, HEIGHT);
     ctx.lineWidth = 1.5 * unitX;
-    ctx.strokeStyle = '#ff987a9c';
+    ctx.strokeStyle = zone.deckDamage ? '#ffd192' : '#ff987a9c';
     ctx.setLineDash([5 * unitY, 5 * unitY]);
     ctx.strokeRect(left, 0, width, HEIGHT);
+    const ground = arenaGroundAt(arena, zone.x);
+    ctx.setLineDash([]);
+    ctx.translate(zone.x, Math.min(ground - 13, HEIGHT - 45));
+    ctx.scale(unitX, unitY);
+    ctx.fillStyle = '#2a1f23';
+    ctx.beginPath();
+    ctx.roundRect(-12, -11, 24, 22, 5);
+    ctx.fill();
+    ctx.font = '800 16px system-ui';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = zone.deckDamage ? '#ffd192' : '#ffa88e';
+    const sign = zone.push ? zone.push > 0 ? '→' : '←' : zone.pull ? '↔' : zone.barrel !== undefined ? '✦' : '!';
+    ctx.fillText(sign, 0, 0);
     ctx.restore();
   }
   if (spec.protection && mission.integrity > 0) {
@@ -246,24 +261,39 @@ export function drawMissionObjectives(ctx, arena, unitX, unitY, impact) {
     ctx.save();
     ctx.translate(target.x, target.y);
     ctx.fillStyle = '#582f35dd';
-    ctx.strokeStyle = '#ffc293';
+    ctx.strokeStyle = target.boss?.color ?? '#ffc293';
     ctx.lineWidth = 2 * unitX;
     ctx.beginPath();
-    ctx.arc(0, 0, target.radius, 0, Math.PI * 2);
+    if (target.boss) {
+      for (let i = 0; i <= 12; i++) {
+        const angle = i * Math.PI / 6 - Math.PI / 2;
+        const length = target.radius * (i % 2 ? .8 : 1);
+        if (i === 0) ctx.moveTo(Math.cos(angle) * length, Math.sin(angle) * length);
+        else ctx.lineTo(Math.cos(angle) * length, Math.sin(angle) * length);
+      }
+      ctx.closePath();
+    } else ctx.arc(0, 0, target.radius, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
     ctx.scale(unitX, unitY);
-    ctx.fillStyle = '#fff0bb';
-    ctx.beginPath();
-    ctx.moveTo(0, -8);
-    ctx.lineTo(8, 0);
-    ctx.lineTo(0, 8);
-    ctx.lineTo(-8, 0);
-    ctx.closePath();
-    ctx.fill();
+    ctx.fillStyle = target.boss?.color ?? '#fff0bb';
+    if (target.boss) {
+      ctx.font = '800 24px system-ui';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(target.boss.sigil, 0, 0);
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(0, -8);
+      ctx.lineTo(8, 0);
+      ctx.lineTo(0, 8);
+      ctx.lineTo(-8, 0);
+      ctx.closePath();
+      ctx.fill();
+    }
     ctx.fillStyle = '#213029';
     ctx.fillRect(-17, -target.radius / unitY - 9, 34, 5);
-    ctx.fillStyle = '#ff9d75';
+    ctx.fillStyle = target.boss?.color ?? '#ff9d75';
     ctx.fillRect(-17, -target.radius / unitY - 9, 34 * target.hp / target.maxHp, 5);
     ctx.restore();
   }

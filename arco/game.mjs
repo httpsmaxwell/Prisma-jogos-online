@@ -1,4 +1,4 @@
-import {MISSIONS, createMission, missionTargets} from './missions.mjs';
+import {createMission, missionTargets, missionPhase, missionSpec, missionStrikeZones} from './missions.mjs';
 
 export const WIDTH = 640;
 export const HEIGHT = 360;
@@ -809,7 +809,7 @@ function applyProjectile(next, shot, {x, points, impact, wind: effectiveWind, ob
         enemyDamage += dealt;
         actor.stats.damageDealt = (actor.stats.damageDealt || 0) + dealt;
       }
-      const protection = MISSIONS[next.mission.id].protection;
+      const protection = missionSpec(next.mission).protection;
       if (protection) {
         const distance = Math.hypot(ix - protection.x, iy - arenaGroundAt(next, protection.x) + 18);
         protectionDamage = Math.min(next.mission.integrity, Math.max(0, Math.round(cap * .35 * (1 - distance / 35))));
@@ -1012,24 +1012,97 @@ function finishGroupTurn(arena) {
 
 function scheduleMissionStrike(arena) {
   const {mission} = arena;
-  const spec = MISSIONS[mission.id];
+  const spec = missionSpec(mission);
   const standing = aliveSeats(arena);
   if (!standing.length || !mission.hp.some(Boolean)) {
     delete mission.strike;
     return;
   }
-  const seat = standing[((arena.mapSeed ?? 0) + Math.floor(arena.shot / spec.interval)) % standing.length];
-  mission.strike = {x: arena.fighters[seat].x, radius: 43, turn: arena.shot + spec.interval};
+  const wave = mission.waves ?? Math.floor(arena.shot / spec.interval);
+  const seat = standing[((arena.mapSeed ?? 0) + wave) % standing.length];
+  const aimed = arena.fighters[seat].x;
+  if (mission.revision !== 2) {
+    mission.strike = {x: aimed, radius: 43, turn: arena.shot + spec.interval};
+    return;
+  }
+  const phase = missionPhase(mission);
+  const bossIndex = spec.targets.findIndex(target => target.boss);
+  const isBoss = spec.targets[bossIndex].phase === phase;
+  const enraged = isBoss && mission.hp[bossIndex] * 2 <= spec.targets[bossIndex].hp + (arena.fighters.length - 2) * 8;
+  const turn = arena.shot + spec.interval - (enraged ? 1 : 0);
+  const source = isBoss ? {source: bossIndex} : {};
+  const zone = (x, radius, damage, options = {}) => ({x, radius, damage: damage + (enraged ? 4 : 0), ...source, ...options});
+  const side = wave % 2 ? -1 : 1;
+  const offsetAim = radius => clamp(aimed + (aimed > WIDTH / 2 ? -1 : 1) * (radius - 9), radius, WIDTH - radius);
+  const forecast = spec.pattern === 'mare' || spec.pattern === 'corrente' ? mapFeature({...arena, shot: turn}) : null;
+  let name, zones;
+  switch (spec.pattern) {
+    case 'salva':
+      name = isBoss ? 'Bombardeio em leque' : 'Salva cruzada dos vigias';
+      zones = isBoss ? [zone(offsetAim(23), 23, 22), zone(clamp(aimed + side * 72, 24, WIDTH - 24), 24, 20)]
+        : [zone(clamp(aimed, 36, 254), 31, 15, {source: 0}), zone(clamp(aimed, 386, 604), 31, 15, {source: 1})];
+      break;
+    case 'redemoinhos':
+      name = 'Redemoinhos em marcha';
+      zones = [zone(offsetAim(25), 25, 16),
+        zone(clamp(aimed + side * 73, 28, 612), 22, 14, {push: side * 15})];
+      break;
+    case 'pulso':
+      name = 'Pulso das ilhas fixas';
+      zones = [zone(aimed, 47, 18, {shelter: true}),
+        ...(isBoss ? [zone(clamp(WIDTH - aimed, 35, 605), 35, 16, {shelter: true})] : [])];
+      break;
+    case 'barris': {
+      name = 'Detonação dos barris';
+      const barrels = MAPS.conves.barrels;
+      const preferred = wave % barrels.positions.length;
+      const intact = i => (arena.mapState?.barrels?.[i] ?? barrels.hp) > 0;
+      const available = intact(preferred) ? preferred : barrels.positions.findIndex((_, i) => intact(i));
+      zones = available >= 0 ? [zone(barrels.positions[available], barrels.radius + 10, 23, {barrel: available})]
+        : [zone(offsetAim(36), 36, 19)];
+      break;
+    }
+    case 'mare':
+      name = forecast.active ? 'Ressaca sobre a costa' : 'Arrebentação contra o Farol';
+      zones = [zone(forecast.active ? forecast.x : spec.protection.x, forecast.active ? 101 : 51, forecast.active ? 19 : 12,
+        {protection: forecast.active ? 18 : 9})];
+      break;
+    case 'quartzo':
+      name = isBoss ? 'Fratura do coração' : 'Reflexo dos cristais';
+      zones = isBoss ? [zone(offsetAim(34), 34, 25)]
+        : [zone(clamp(aimed, 55, 255), 39, 17, {source: 0}), zone(clamp(aimed, 385, 585), 39, 17, {source: 1})];
+      break;
+    case 'rajada': {
+      name = 'Corredor de rajada';
+      const push = (Math.sign(arena.wind) || side) * (enraged ? 26 : 20);
+      zones = [zone(offsetAim(61), 61, 14, {push})];
+      break;
+    }
+    case 'corrente':
+      name = 'Sucção da lagoa';
+      zones = [zone(forecast.x, isBoss ? 95 : 72, 17, {pull: 22, protection: 13})];
+      break;
+    case 'cerco':
+      name = isBoss ? 'Carga no tabuleiro central' : 'Cargas nos flancos';
+      zones = isBoss ? [zone(320, 58, 22, {deckDamage: 8, protection: 16})]
+        : [zone(264, 45, 16, {source: 0, deckDamage: 8, protection: 8}),
+          zone(376, 45, 16, {source: 1, deckDamage: 8, protection: 8})];
+      break;
+    default: return;
+  }
+  mission.strike = {name, phase, turn, zones, enraged, x: zones[0].x, radius: zones[0].radius};
 }
 
 function missionOutcome(arena) {
   const {mission} = arena;
-  const spec = MISSIONS[mission.id];
+  const spec = missionSpec(mission);
   if (!aliveSeats(arena).length) return ['missionLost', 'A equipe inteira foi eliminada.'];
   if (spec.protection && (mission.integrity <= 0 || spec.protection.deck && arenaGroundAt(arena, spec.protection.x) >= HEIGHT))
     return ['missionLost', 'A defesa do objetivo falhou.'];
-  if (spec.hold ? arena.shot >= mission.limit : !mission.hp.some(Boolean))
-    return ['missionWon', spec.hold ? 'O centro da ponte resistiu.' : 'Todos os alvos da missão foram derrubados.'];
+  const cleared = !mission.hp.some(Boolean);
+  const won = spec.hold ? arena.shot >= (mission.revision === 2 ? spec.hold : mission.limit) &&
+    (mission.revision !== 2 || cleared) : cleared;
+  if (won) return ['missionWon', spec.victory ?? (spec.hold ? 'O centro da ponte resistiu.' : 'Todos os alvos da missão foram derrubados.')];
   if (arena.shot >= mission.limit) return ['missionLost', 'Os turnos da missão acabaram.'];
   return [null, null];
 }
@@ -1040,27 +1113,72 @@ function nextMissionPlayer(arena) {
     : standing.find(seat => seat > arena.turn) ?? standing[0];
 }
 
+function strikeBridge(arena, x, damage) {
+  const spec = MAPS.ponte.planks;
+  const health = (arena.mapState ??= {}).planks ??= Array(spec.count).fill(spec.hp);
+  const [start, end] = bridgeDeck;
+  const span = end - start + 1;
+  const plank = Math.floor((Math.round(x / 4) - start) * health.length / span);
+  if (plank < 0 || plank >= health.length || !health[plank]) return false;
+  health[plank] = Math.max(0, health[plank] - damage);
+  if (health[plank]) return false;
+  const first = start + Math.ceil(plank * span / health.length);
+  const stop = start + Math.ceil((plank + 1) * span / health.length);
+  arena.terrain = arena.terrain.map((height, i) => i >= first && i < stop ? bridgeBottom(i) : height);
+  return true;
+}
+
 function finishMissionTurn(arena) {
   const {mission} = arena;
-  const protection = MISSIONS[mission.id].protection;
-  if (protection?.deck && arenaGroundAt(arena, protection.x) >= HEIGHT) mission.integrity = 0;
+  const spec = missionSpec(mission);
+  const protection = spec.protection;
   const strike = mission.strike;
+  const zones = missionStrikeZones(arena, strike);
   if (!mission.hp.some(Boolean)) delete mission.strike;
-  else if (strike && arena.shot >= strike.turn) {
-    const hits = [];
-    arena.fighters.forEach((fighter, seat) => {
-      if (!fighter.hp || Math.abs(fighter.x - strike.x) > strike.radius) return;
-      const absorbed = Math.min(fighter.shield, 9);
-      const damage = Math.min(fighter.hp, 18 - absorbed);
-      fighter.shield = 0;
-      fighter.hp -= damage;
-      hits.push({seat, damage, absorbed});
-    });
-    const protectionDamage = mission.integrity === undefined ? 0 : Math.min(mission.integrity, MISSIONS[mission.id].hold ? 27 : 17);
-    if (protectionDamage) mission.integrity -= protectionDamage;
-    arena.last.missionStrike = {...strike, hits, protectionDamage};
+  else if (mission.revision === 2 && (!strike || strike.phase !== missionPhase(mission) || !zones.length)) {
     scheduleMissionStrike(arena);
   }
+  else if (strike && arena.shot >= strike.turn) {
+    const hits = [];
+    const beforeDeckStrike = zones.some(zone => zone.deckDamage)
+      ? arena.fighters.map(fighter => fighterGround(arena, fighter)) : null;
+    let brokePlank = false;
+    for (const zone of zones) {
+      if (zone.barrel !== undefined) {
+        const barrels = (arena.mapState ??= {}).barrels ??= MAPS.conves.barrels.positions.map(() => MAPS.conves.barrels.hp);
+        barrels[zone.barrel] = 0;
+      }
+      if (zone.deckDamage) brokePlank = strikeBridge(arena, zone.x, zone.deckDamage) || brokePlank;
+    }
+    arena.fighters.forEach((fighter, seat) => {
+      if (!fighter.hp) return;
+      const zone = zones.reduce((strongest, current) =>
+        Math.abs(fighter.x - current.x) <= current.radius && (!current.shelter || fighter.platform !== 'island') &&
+        (!strongest || current.damage > strongest.damage) ? current : strongest, null);
+      if (zone) {
+        const absorbed = Math.min(fighter.shield, Math.round(zone.damage * .5));
+        const damage = Math.min(fighter.hp, zone.damage - absorbed);
+        fighter.shield = 0;
+        fighter.hp -= damage;
+        const before = fighter.x;
+        const move = zone.push ?? (zone.pull ? clamp(zone.x - before, -zone.pull, zone.pull) : 0);
+        if (move && fighter.hp) fighter.x = movementTarget({...arena, turn: seat}, move);
+        hits.push({seat, damage, absorbed, moved: fighter.x !== before});
+      }
+      if (brokePlank && fighter.hp) {
+        fighter.y = beforeDeckStrike[seat];
+        const fall = settleFighter(arena, seat);
+        if (fall) (arena.last.falls ??= []).push(fall);
+      }
+    });
+    const threat = mission.revision === 2 ? zones.reduce((total, zone) => total + (zone.protection ?? 0), 0) : spec.hold ? 27 : 17;
+    const protectionDamage = mission.integrity === undefined ? 0 : Math.min(mission.integrity, threat);
+    if (protectionDamage) mission.integrity -= protectionDamage;
+    arena.last.missionStrike = {...strike, zones, hits, protectionDamage, brokePlank};
+    if (mission.revision === 2) mission.waves++;
+    scheduleMissionStrike(arena);
+  }
+  if (protection?.deck && arenaGroundAt(arena, protection.x) >= HEIGHT) mission.integrity = 0;
   [arena.outcome, arena.outcomeReason] = missionOutcome(arena);
   if (arena.outcome === null) nextMissionPlayer(arena);
   else delete mission.strike;

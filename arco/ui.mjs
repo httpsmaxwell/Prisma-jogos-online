@@ -3,7 +3,7 @@ import {connectionStatusText, playerPresenceLabel} from '../prisma-connection.mj
 import {PRECISION_CHALLENGES, newPrecisionArena, shootPrecision, precisionRecord, readPrecisionRecord} from './practice-challenges.mjs';
 import {missionAchievement, precisionAchievement} from './achievements.mjs';
 import {wireAchievements} from './achievement-ui.mjs';
-import {MISSIONS, missionTargets} from './missions.mjs';
+import {MISSIONS, missionSpec, missionStrikeZones, missionTargets} from './missions.mjs';
 import {KITS, POWERS, WEAPONS, WEAPON_POW, WEAPON_SPECIALIZATIONS, weaponSpecialization, MAPS, WIDTH, HEIGHT, aim, chooseComputerShot, fire, shotFeedback, moveLimit, movementTarget, fighterGround, arenaGroundAt, newArena,
   passTurn, turnDuration, turnPresentation, chargeWindow, SHOT_MODIFIERS, modifierUsed, mapFeature,
   SUPPORT_ITEMS, DEFAULT_SUPPORT_ITEMS, shotDirection, turnLimit, activeCombatants, teamForSeat, teamLife, wonMatch,
@@ -1519,16 +1519,29 @@ function renderMissionStatus(arena) {
   const {mission} = arena;
   card.hidden = !mission;
   if (!mission) return;
-  const spec = MISSIONS[mission.id];
+  const spec = missionSpec(mission);
   const destroyed = mission.hp.filter(hp => !hp).length;
   const targets = missionTargets(arena);
-  const progress = spec.hold ? 'Defesa ' + Math.min(mission.limit, arena.shot) + '/' + mission.limit + ' turnos'
-    : 'Alvos derrubados ' + destroyed + '/' + mission.hp.length;
+  const boss = targets.find(target => target.boss);
+  const hold = mission.revision === 2 ? spec.hold : spec.hold && mission.limit;
+  const targetsStatus = 'Alvos ' + destroyed + '/' + mission.hp.length;
+  const progress = hold ? 'Defesa ' + Math.min(hold, arena.shot) + '/' + hold + ' turnos · ' + targetsStatus : targetsStatus;
   text('mission-title', spec.name);
-  text('mission-progress', progress + (spec.protection ? ' · ' + spec.protection.name + ' ' + mission.integrity + '%' : ''));
-  const alert = arena.outcome ? arena.outcomeReason : mission.strike
-    ? 'Ofensiva em ' + Math.max(1, mission.strike.turn - arena.shot) + ' turno(s) · faixa vermelha' : '';
+  text('mission-progress', progress + (spec.protection ? ' · ' + spec.protection.name + ' ' + mission.integrity + '%' : '') +
+    (boss ? ' · ' + boss.name + ' ' + boss.hp + ' PV' : ''));
+  const zones = missionStrikeZones(arena);
+  const strike = mission.strike;
+  const turns = strike && Math.max(1, strike.turn - arena.shot);
+  const alert = arena.outcome ? arena.outcomeReason : zones.length
+    ? (strike.name || 'Ofensiva') + ' em ' + turns + (turns === 1 ? ' turno' : ' turnos') +
+      (zones.some(zone => zone.shelter) ? ' · Abrigo na ilha móvel' : ' · Área marcada') : '';
   text('mission-alert', alert);
+  const event = arena.last?.missionStrike;
+  text('mission-event', event ? [event.name || 'Ofensiva inimiga',
+    event.hits.length ? event.hits.length + (event.hits.length === 1 ? ' atingido' : ' atingidos') : 'Equipe ilesa',
+    event.protectionDamage ? 'Defesa −' + event.protectionDamage + '%' : '',
+    event.brokePlank ? 'Tábua rompida' : '',
+  ].filter(Boolean).join(' · ') : '');
   card.setAttribute('aria-label', [spec.name, spec.objective, progress,
     ...targets.map(target => target.name + ' com ' + target.hp + ' PV'), alert].filter(Boolean).join('. '));
 }
@@ -1637,7 +1650,8 @@ function showShotReadout(arena, seat, shieldSpent = false, healed) {
   const activePower = shieldActive ? (arena.mission ? 'Casulo ativo até receber um ataque.' : 'Casulo ativo até o próximo tiro rival.') : '';
   const missionHits = last?.missionHits?.map(hit => hit.name + (hit.destroyed ? ' derrubado' : ' perdeu ' + hit.damage + ' PV')).join(' · ');
   const strike = last?.missionStrike;
-  const raidFeedback = strike ? ['Ofensiva inimiga', ...strike.hits.map(hit => combatName(arena, hit.seat) + ' perdeu ' + hit.damage + ' PV'),
+  const raidFeedback = strike ? [strike.name || 'Ofensiva inimiga', ...strike.hits.map(hit => combatName(arena, hit.seat) +
+      ' perdeu ' + hit.damage + ' PV' + (hit.moved ? ' e foi empurrado' : '')),
     strike.protectionDamage ? 'Objetivo perdeu ' + strike.protectionDamage + ' de integridade' : ''].filter(Boolean).join(' · ') : '';
   const protectionFeedback = last?.protectionDamage ? 'Objetivo perdeu ' + last.protectionDamage + ' de integridade' : '';
   const fallFeedback = last?.falls?.filter(fall => fall.voidFall).map(fall =>

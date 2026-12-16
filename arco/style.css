@@ -222,6 +222,7 @@ main.playing {
 }
 .arena-mission[hidden] { display: none }
 #mission-alert { color: #ffc1a5 }
+#mission-event { color: #ffdfb3 }
 .arena-precision { max-width: min(100%, 42rem) }
 .arena-precision #precision-tip { flex-basis: 100% }
 .arena-precision #precision-best { color: #bdeccb }

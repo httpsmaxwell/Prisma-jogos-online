@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {aim, bridgeBottom, fire, fighterGround, HEIGHT, islandSpans, KITS, MAPS, mapFeature, movementTarget, POWERS, newArena, arcoAdapter, chooseComputerShot, passTurn, shotFeedback, turnDuration, turnPresentation, chargeDuration, chargeWindow, SHOT_MODIFIERS, modifierUsed, timelineOrder, turnLimit, wonMatch, WEAPON_SPECIALIZATIONS} from './game.mjs';
 import {persistentEngine} from '../blackjack/server-common.mjs';
 import {withDuelPause} from '../supabase/functions/_shared/duel-pause.mjs';
-import {MISSIONS, missionTargets} from './missions.mjs';
+import {MISSIONS, missionSpec, missionStrikeZones, missionTargets} from './missions.mjs';
 import {PRECISION_CHALLENGES, newPrecisionArena, shootPrecision, precisionRecord, readPrecisionRecord} from './practice-challenges.mjs';
 import {ACHIEVEMENTS, missionAchievement, precisionAchievement, readAchievements, unlockAchievement, equipAchievement} from './achievements.mjs';
 
@@ -255,13 +255,32 @@ function findHit(arena) {
   assert.fail('A arena precisa permitir acertar o adversário.');
 }
 
-test('todos começam com a mesma vida e podem acertar o outro lado', () => {
+test('todos começam com a mesma vida e podem acertar adversários e chefes', () => {
+  const attackNames = new Set();
   for (const map of Object.keys(MAPS)) {
     const arena = newArena(['brisa', 'duna', 'casca', 'salto'], 0, 0, undefined, map, undefined, 'padrao', 0, {mode: 'duplas'});
     const [a, b, partnerA, partnerB] = arena.fighters;
     assert.ok(a.x < partnerA.x && partnerA.x < b.x && b.x < partnerB.x);
     assert.ok(arena.fighters.every(fighter => fighterGround(arena, fighter) < HEIGHT && fighter.hp === 100));
     const coop = newArena(['brisa', 'duna'], 0, 0, undefined, map, undefined, 'padrao', 0, {mode: 'coop'});
+    const strike = coop.mission.strike;
+    attackNames.add(strike.name);
+    assert.ok(missionStrikeZones(coop).length > 0);
+    const warned = {...coop, shot: strike.turn - 1};
+    const raid = passTurn(warned, 'pass', 0);
+    assert.equal(raid.last.missionStrike.name, strike.name);
+    assert.deepEqual(passTurn(JSON.parse(JSON.stringify(warned)), 'pass', 0).last, raid.last);
+    if (map === 'conves') assert.equal(raid.mapState.barrels[strike.zones[0].barrel], 0);
+    if (map === 'ilhas') {
+      const sheltered = structuredClone(warned);
+      sheltered.fighters[0].platform = 'island';
+      assert.equal(passTurn(sheltered, 'pass', 0).fighters[0].hp, 100);
+    }
+    if (map === 'caverna') {
+      const cracked = structuredClone(coop);
+      cracked.mission.hp[0] = 0;
+      assert.deepEqual(missionStrikeZones(cracked).map(zone => zone.source), [1]);
+    }
     for (const [index, definition] of MISSIONS[map].targets.entries()) {
       const target = missionTargets(coop).find(candidate => candidate.id === index);
       assert.ok(target, map + ' · ' + definition.name);
@@ -285,7 +304,14 @@ test('todos começam com a mesma vida e podem acertar o outro lado', () => {
       assert.ok(next.fighters.every(fighter => fighter.hp === 100));
       coop.mission.hp[index] = 0;
     }
+    assert.equal(MISSIONS[map].targets.filter(target => target.boss).length, 1);
+    if (map === 'ponte') {
+      const early = passTurn(coop, 'pass', 0);
+      assert.equal(early.outcome, null);
+      assert.equal(passTurn({...early, shot: 11}, 'pass', 0).outcome, 'missionWon');
+    }
   }
+  assert.equal(attackNames.size, 9);
   for (const kit of Object.keys(KITS)) {
     for (const seat of [0, 1]) {
       const arena = newArena([kit, kit], seat, 0);
@@ -845,6 +871,7 @@ test('a sala mantém mapa, armas, especializações e regras na revanche', () =>
       assert.equal(wonMatch(ended.arena, 1), false);
     } else if (mode === 'coop') {
       const arena = state.data.arena;
+      assert.equal(missionSpec({id: 'ilhas'}).targets.length, 4);
       const strike = arena.mission.strike;
       arena.shot = strike.turn - 1;
       const raided = passTurn(arena, 'pass', 0);
