@@ -14,10 +14,19 @@ const materials = {
   ponte:   [8, '#3a231e', '#ffcf80', 'roots'],
 };
 
-const terrainArtCells = new Map([['colinas', 0], ['conves', 1], ['caverna', 2], ['canyon', 3]]);
+const terrainArt = {
+  colinas: ['terrenos-revisados', 0],
+  conves: ['terrenos-revisados', 1],
+  caverna: ['terrenos-revisados', 2],
+  canyon: ['terrenos-revisados', 3],
+  ponte: ['terrenos-margens', 0],
+  praia: ['terrenos-margens', 1],
+  dunas: ['terrenos-margens', 2],
+  lagoa: ['terrenos-margens', 3],
+};
 
-export function hasRevisedTerrain(map) {
-  return terrainArtCells.has(map);
+export function terrainAtlasName(map) {
+  return terrainArt[map]?.[0];
 }
 
 // O tiro pode acertar o personagem acima do chão ou a face inferior da ponte.
@@ -155,8 +164,7 @@ function worldTexture(ctx, atlas, index, base, trimTop) {
     0, top, WIDTH, arenaVisualHeight - top);
 }
 
-// Cada ilha usa uma pintura própria em escala uniforme. O dano recorta
-// a pintura sem mover ou redimensionar a área amostrada.
+// A pintura é proporcional e fica ancorada no relevo de antes do impacto.
 function paintTerrainPatch(ctx, atlas, index, columns, rows, x, y, width, height) {
   const cellWidth = atlas.naturalWidth / columns, cellHeight = atlas.naturalHeight / rows;
   const inset = 2;
@@ -348,10 +356,13 @@ function exposedEdges(ctx, section, terrain, base, material) {
   stroke(ctx, rim, shadow, 2);
 }
 
-export function paintTerrain(ctx, terrain, map, theme, atlas, dark, visualHeight = HEIGHT, islandAtlas, revisedAtlas) {
+export function paintTerrain(ctx, terrain, map, theme, {atlas, islandAtlas, revisedAtlas, bridgeArt}, dark, visualHeight = HEIGHT) {
   const base = originalSurface(map);
   const material = materials[map] || materials.colinas;
-  const revisedCell = terrainArtCells.get(map);
+  const revisedCell = terrainArt[map]?.[1];
+  const bridge = map === 'ponte';
+  const [[, west], , [east]] = bridgeSpans;
+  const artTop = (bridge ? Math.min(...base.slice(0, west + 1), ...base.slice(east)) : Math.min(...base)) - 6;
   for (const section of terrainSections(map, terrain)) {
     const {top, bottom, deck} = section;
     const edge = section.linear ? pathThrough(top) : roundedRim(top);
@@ -371,9 +382,13 @@ export function paintTerrain(ctx, terrain, map, theme, atlas, dark, visualHeight
     ctx.fill(solid);
     if (map === 'ilhas') {
       paintIslandTerrain(ctx, atlas, islandAtlas, section, terrain, base, material);
-    } else if (revisedAtlas && revisedCell !== undefined) {
-      const artTop = Math.min(...base) - 6;
-      paintTerrainPatch(ctx, revisedAtlas, revisedCell, 2, 2, 0, artTop, WIDTH, visualHeight - artTop);
+    } else if (deck && bridgeArt) {
+      const {first, last} = section;
+      const deckTop = Math.min(...base.slice(first, last + 1));
+      const deckBottom = bridgeBottom((first + last) / 2);
+      paintTerrainPatch(ctx, bridgeArt, 0, 1, 1, first * 4, deckTop, (last - first) * 4, deckBottom - deckTop);
+    } else if (!deck && revisedAtlas && revisedCell !== undefined) {
+      paintTerrainPatch(ctx, revisedAtlas, revisedCell, 2, 2, 0, artTop, WIDTH, arenaVisualHeight - artTop);
       if (visualHeight > HEIGHT) shadeDepth(ctx, material[1], visualHeight);
     } else if (atlas) {
       if (map === 'dunas' || map === 'lagoa') {
@@ -389,7 +404,7 @@ export function paintTerrain(ctx, terrain, map, theme, atlas, dark, visualHeight
       ctx.fillStyle = '#14183136';
       ctx.fill(solid);
     }
-    if (deck) {
+    if (deck && !bridgeArt) {
       const seams = new Path2D();
       for (let i = section.first; i <= section.last; i += 3) {
         seams.moveTo(i * 4, base[i]);

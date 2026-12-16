@@ -1,22 +1,20 @@
-# Arte pendente dos mapas do Arco
+# Arte dos terrenos do Arco
 
-Os fundos atuais cobrem a janela móvel da câmera. Nesta revisão, o terreno passou a usar um recorte único por largura e um gradiente de profundidade. A arte ainda conserva algum alongamento em encostas e quinas. Para refinar essas áreas, a próxima revisão pode substituir as células do atlas em uso por pintura específica para cada mapa.
-
-**Entrega sugerida por mapa** Media de origem sem texto. Célula de **512 × 512 px** para mobile e **768 × 768 px** para HD. Organizar na ordem da tabela em `arco/art/terrain-mobile.jpg` de **1536 × 1536 px** e `arco/art/terrain-hd.jpg` de **2304 × 2304 px**. Preservar os nomes e reservar margem para o recorte. Os arquivos atuais podem continuar até a substituição.
+Os nove mapas têm pinturas dedicadas para o terreno. A arte acompanha a máscara de colisão e cobre a extensão inferior da câmera. O atlas antigo serve de reserva enquanto os arquivos do mapa carregam.
 
 **Instrução comum para as nove células** Pintura digital de seção lateral para um jogo de artilharia, luz ambiente suave, textura legível no celular. Desenhar superfície fina, material intermediário e interior escuro em transição contínua. Distribuir detalhes de forma irregular por toda a largura. Evitar padrões, formas espelhadas, emendas horizontais, perspectiva oblíqua, texto, personagens e marcas d’água.
 
-| Célula | Complemento do prompt |
+| Mapa | Pintura integrada |
 | --- | --- |
 | 0 · Colinas | Pintura dedicada integrada. |
 | 1 · Dunas | Areia ocre e cobre em estratos suaves, luz quente, pequenas variações granuladas e interior escuro sem ondas idênticas. |
-| 2 · Ilhas | Concluída com seis pinturas próprias. Veja a entrega abaixo. |
+| 2 · Ilhas | Cinco pinturas para as ilhas fixas e uma arte transparente para a ilha móvel. |
 | 3 · Convés | Pintura dedicada integrada. |
 | 4 · Praia | Areia bege e dourada com poucas conchas discretas e variadas. Transição para areia úmida, sem linhas repetidas de espuma dentro do solo. |
 | 5 · Caverna | Pintura dedicada integrada. |
 | 6 · Cânion | Pintura dedicada integrada. |
 | 7 · Lagoa | Ardósia lavanda, cinza-azulada e violeta sob luz de fim de tarde. Veios suaves e espaçados para tolerar as margens em degraus. |
-| 8 · Ponte | Raízes e terra sob grama, com raízes finas e assimétricas. O tabuleiro usa a célula de madeira do Convés. |
+| 8 · Ponte | Margens com raízes e terra sob musgo. O tabuleiro tem pintura própria de cedro. |
 
 Se uma nova composição pedir troca de fundo, mantenha `arco/art/arena-<id>-mobile.jpg` em **900 × 750 px** e `arco/art/arena-<id>-hd.jpg` em **1374 × 1145 px**, usando a paisagem existente de cada mapa como referência de estilo. A pintura deve preencher a área visível e a extensão inferior de câmera, com as estruturas jogáveis reservadas à camada do terreno.
 
@@ -39,3 +37,15 @@ Quatro pinturas em WebP de 1536 × 1024 px para desktop e 960 × 640 px para cel
 **Prompt usado para as quatro pinturas**
 
 > Create one max resolution landscape 3:2 game terrain material atlas, exact 2 columns and 2 rows of four rectangular edge-to-edge continuous side-view cross-section paintings. Every quadrant fully filled, no grid marks, no borders or whitespace, no sky, no silhouettes, no objects or lettering. Original detailed painterly fantasy game art, high clarity at small scales, natural irregular variation. TOP LEFT Colinas: fertile warm chestnut soil, prominent curving roots, lively thin grass at top. TOP RIGHT Convés: weathered nautical honey-walnut timber along horizontal layers, subtle irregular seams and occasional woodworking join, no metal. BOTTOM LEFT Caverna: blue-violet fractured rock, a few irregular naturally embedded cyan and purple mineral clusters amid deep indigo planes. BOTTOM RIGHT Cânion: rust and ochre sandstone strata, crack detail, copper cliffs with warm patina, thin darker stone layers. Each exact quarter is its own different cohesive painting. The top 8 percent of each of the four cells transitions naturally from that material's finished surface into its interior; shading becomes deeper gradually. Distinct materials, no repeated tiling, no mirrored forms. Intended to crop at exact halves of canvas.
+
+## Ponte Suspensa, Praia da Casca, Dunas e Lagoa
+
+As quatro pinturas usam `arco/art/terrenos-margens-hd.webp` (1536 × 1024 px) e `arco/art/terrenos-margens-mobile.webp` (960 × 640 px). O tabuleiro usa `arco/art/ponte-tabuleiro-hd.webp` (1280 × 160 px) e `arco/art/ponte-tabuleiro-mobile.webp` (640 × 80 px). As imagens foram criadas com a ferramenta de geração de imagens integrada.
+
+**Prompt dos terrenos**
+
+> Generate one high-resolution 3:2 landscape 2x2 material atlas for an original painterly side-view fantasy artillery game. Precise equal quadrants with boundaries at exactly 50% width and 50% height. Each cell fills its own edges without any gaps and is a single side-on geological cross-section with no perspective, skyline, silhouettes, text, scene objects or gutters. Top-left: weathered cedar forest cliff, a fine spring-green moss crest and layers of brown root-laced earth, medium warm stone and branch-like roots giving way to deeper umber. Top-right: golden tropical beach cross section, pale dry sand at the top grading into damp amber sand below, a few tiny subtle shell fragments and dark grains, cohesive sand layers with no foam, waves or water. Bottom-left: dry desert cross section, ochre, honey, and terracotta sedimentary beds, delicate asymmetric diagonal lines and stone inclusions, no waves or repetitive dunes. Bottom-right: lavender and blue-grey lakeside slate, violet highlights, fine irregular fractured veins of pale quartz and some very dark slate at the bottom. Large distinct material shapes readable at phone size with small fine detail for desktop. Gradual organic shading in depth, no repeated motifs or mirrored textures.
+
+**Prompt do tabuleiro**
+
+> Generate a high-resolution, very wide horizontal original 2D game MATERIAL STRIP, orthogonal side elevation close-up of the vertical FACE of a forest suspension footbridge deck. It will be cropped to its middle narrow ribbon, so concentrate the recognizable planking there, across the entire width. Hand-painted fantasy adventure terrain art, warm weathered cedar, thin golden upper edge catching afternoon light, dark walnut lower timber, subtle vertical irregular timber joinery and small rope lashings like lash-bound planks, a few gentle warm grain streaks, no identical repeating knots. Fill the canvas edge to edge with opaque timber and no gutters or environment. A flat side-on sample, no 3D vanishing point, no bowing or curvature, no sky, no backdrop, no railing, no structural cables, no labels, no objects. The surface will be bent and clipped to the runtime collision shape. Broad paint shapes stay readable at 20 pixels high and fine texture remains sharp when seen larger.
