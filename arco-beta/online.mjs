@@ -1,0 +1,258 @@
+import { connectCloudTable, readCloudSession } from '../blackjack/cloud-client.mjs';
+import { MAPS, KITS, WEAPONS, SUPPORT_ITEMS } from '../arco/game.mjs';
+
+const validCode = /^arco-[a-z0-9]{7}$/;
+const skills = new Set(['calmaria', 'escavacao', 'casulo', 'impulso', 'pulso', 'contravento']);
+const alias = { salto: 'saltoVento', dano20: 'tiroForte' };
+let table, state, connection = false, pending = '', held = null, chargeId = '', match = '', shot = -1;
+let timeOffset = 0;
+let joining = false;
+let loadoutRequest = null;
+let retriedLoadout = false;
+
+const panel = document.createElement('section');
+panel.id = 'arco-online';
+panel.hidden = true;
+panel.innerHTML = `
+<div class="arco-online-card">
+<header><strong>Arco online</strong><button id="ao-hide" type="button" aria-label="Voltar ao jogo">×</button></header>
+<p id="ao-status" role="status"></p>
+<form id="ao-entry">
+<label>Seu nome <input id="ao-name" maxlength="20" autocomplete="nickname" required></label>
+<label>Mapa da nova sala <select id="ao-map"></select></label>
+<button id="ao-create" type="submit">Criar sala</button>
+<div class="ao-row"><label>Código da sala <input id="ao-code" autocapitalize="none" spellcheck="false" placeholder="arco-…"></label><button id="ao-join" type="button">Entrar</button></div>
+</form>
+<div id="ao-room" hidden>
+<p id="ao-players"></p>
+<div class="ao-row"><button id="ao-share">Compartilhar convite</button><button id="ao-copy">Copiar link</button></div>
+<p>Código <strong id="ao-room-code"></strong></p>
+<div id="ao-loadout">
+<div class="ao-grid"><label>Personagem <select id="ao-kit"></select></label><label>Habilidade <select id="ao-power"></select></label><label>Arma <select id="ao-weapon"></select></label></div>
+<p>Escolha três itens de apoio.</p>
+<div id="ao-items" class="ao-grid"></div>
+<button id="ao-ready">Confirmar escolhas</button>
+</div>
+<div class="ao-row"><button id="ao-start" hidden>Iniciar partida</button><button id="ao-retry">Reconectar</button><button id="ao-leave">Sair da sala</button></div>
+</div>
+</div>`;
+document.body.append(panel);
+const $ = id => document.getElementById('ao-' + id);
+const status = text => { $('status').textContent = text; };
+const canvas = () => document.getElementById('canvas');
+const togglePanel = show => { panel.hidden = !show; canvas()?.toggleAttribute('inert', show); if (!show) canvas()?.focus(); };
+const inviteFromUrl = () => location.hash.slice(1).toLowerCase();
+const roomUrl = () => location.origin + location.pathname + '#' + table.code;
+const makeOptions = (id, values) => Object.entries(values).forEach(([value, entry]) =>
+  $(id).add(new Option(entry.name, value)));
+makeOptions('map', MAPS);
+makeOptions('kit', KITS);
+makeOptions('power', Object.fromEntries(Object.entries(KITS).map(([key, value]) => [key, {name:value.skill}])));
+makeOptions('weapon', WEAPONS);
+for (let i = 0; i < 3; i++) {
+  const label = document.createElement('label');
+  const select = document.createElement('select');
+  label.append('Item ' + (i + 1), select);
+  for (const item of SUPPORT_ITEMS) select.add(new Option(item.name, item.id));
+  select.value = ['duplo', 'reparo', 'saltoVento'][i];
+  $('items').append(label);
+}
+const emit = payload => window.arcoGodotReceive?.(JSON.stringify(payload));
+const seconds = () => Math.max(0, ((state?.unlockAt || 0) + 20000 - (Date.now() + timeOffset)) / 1000);
+function mayPlay() {
+  return connection && state?.phase === 'game' && state.arena?.outcome === null &&
+    state.arena.turn === state.seat && !state.pause?.active &&
+    (Date.now() + timeOffset >= (state.unlockAt || 0)) &&
+    (Date.now() + timeOffset < (state.deadline || 0));
+}
+function publish() {
+  if (!state?.arena) return;
+  const text = state.arena.outcome !== null ? 'Partida encerrada' :
+    state.pause?.active ? 'Aguardando reconexão' : !connection ? 'Reconectando' :
+    ['fire', 'pass'].includes(pending) ? 'Aguardando o servidor' : state.arena.turn === state.seat ? 'Sua vez online' : 'Vez do adversário';
+  emit({type: 'state', state, ready: mayPlay(), pending: ['fire', 'pass'].includes(pending), remaining: seconds(), text});
+}
+function drawLobby() {
+  $('entry').hidden = Boolean(table && state);
+  $('room').hidden = !state;
+  if (!state) return;
+  $('room-code').textContent = table.code;
+  $('players').textContent = (state.players || []).map((p, i) =>
+    p.name + (state.loadoutReady?.[i] ? ' · pronto' : '')).join(' × ') || 'Aguardando amigo';
+  $('loadout').hidden = state.phase !== 'lobby';
+  $('start').hidden = state.phase !== 'lobby' || !table.isLeader;
+  $('start').disabled = Boolean(pending) || !state.loadoutReady?.every(Boolean) || state.players.length !== 2;
+  $('ready').disabled = Boolean(pending);
+}
+function resetPending() { pending = ''; drawLobby(); }
+function command(value) {
+  pending = value.type;
+  drawLobby();
+  if (table?.send(value)) {
+    if (value.type !== 'charge') publish();
+    return true;
+  }
+  resetPending();
+  failure('A conexão ainda não está pronta. Tente reconectar.');
+  return false;
+}
+function confirmLoadout(value) {
+  if (!table?.connected || pending) return;
+  loadoutRequest = value;
+  retriedLoadout = false;
+  command(value);
+}
+function failure(text) {
+  const retry = pending === 'kit' && loadoutRequest && !retriedLoadout;
+  joining = false;
+  resetPending();
+  chargeId = '';
+  held = null;
+  status(text);
+  emit({type:'error', text});
+  publish();
+  if (retry) {
+    retriedLoadout = true;
+    table?.reconnect();
+    const current = table;
+    setTimeout(() => {
+      if (table === current && loadoutRequest && state?.phase === 'lobby' && !state.loadoutReady?.[state.seat] && !pending)
+        command(loadoutRequest);
+    }, 1800);
+  }
+}
+function onState(value) {
+  if (value.removed || value.phase === 'closed') {
+    leave();
+    status('A sala foi encerrada.');
+    return;
+  }
+  const previous = state;
+  state = value;
+  joining = false;
+  timeOffset = Number(value.now || Date.now()) - Date.now();
+  if (value.loadoutReady?.[value.seat]) loadoutRequest = null;
+  if (pending === 'kit' && value.loadoutReady?.[value.seat] ||
+      pending === 'start' && value.arena ||
+      ['fire', 'pass'].includes(pending) && (value.matchId !== match || value.arena?.shot !== shot)) resetPending();
+  if (pending === 'charge' && value.chargeId === chargeId) {
+    resetPending();
+    if (held?.fire) sendFire(held.fire);
+  }
+  if (match !== value.matchId || shot !== (value.arena?.shot ?? -1)) {
+    shot = value.arena?.shot ?? -1;
+    match = value.matchId;
+    chargeId = '';
+    held = null;
+  }
+  drawLobby();
+  if (value.phase === 'lobby') status(value.players.length < 2 ? 'Aguardando amigo' : 'Confirme a sua combinação.');
+  if (value.arena?.outcome != null && !pending) status('Partida encerrada. Saia da sala para jogar novamente.');
+  if (state.arena && (!previous?.arena || previous.matchId !== value.matchId)) togglePanel(false);
+  publish();
+}
+function open(create, code = '') {
+  if (joining) return;
+  const name = $('name').value.trim();
+  if (!name) { $('name').focus(); status('Informe seu nome para entrar.'); return; }
+  if (!create && !validCode.test(code)) { status('Confira o código. Ele começa com arco-.'); $('code').focus(); return; }
+  if (!globalThis.isSecureContext) { status('O multiplayer exige HTTPS.'); return; }
+  table?.close();
+  joining = true;
+  state = null;
+  togglePanel(true);
+  drawLobby();
+  table = connectCloudTable({
+    prefix:'arco', endpoint:'arco', create, name, roomCode:code || undefined,
+    config:{map:$('map').value, loadout:true},
+    saved: !create ? readCloudSession('arco', code) : null,
+    onStatus(text) { if (text) status(text); },
+    onState, onError:failure,
+    onConnection(value) { connection = value; if (!value) status('Reconectando…'); publish(); },
+    onRoom(room) { history.replaceState(null, '', '#' + room); },
+  });
+}
+function leave() {
+  table?.leave();
+  table = null;
+  state = null;
+  joining = false;
+  connection = false;
+  pending = '';
+  loadoutRequest = null;
+  match = '';
+  shot = -1;
+  held = null;
+  chargeId = '';
+  history.replaceState(null, '', location.pathname + location.search);
+  emit({type:'leave'});
+  togglePanel(true);
+  drawLobby();
+}
+function sendFire(value) {
+  if (!mayPlay()) { failure('Aguarde sua vez.'); return; }
+  if (pending === 'charge' && held) { held.fire = value; return; }
+  if (pending) return;
+  const special = value.special;
+  command({type:'fire', round:state.matchId, angle:value.angle, power:value.power,
+    move:value.move, skill:skills.has(special), item: special && special !== 'pow' && !skills.has(special) ? alias[special] || special : null,
+    pow:special === 'pow', ...(chargeId ? {chargeId} : {})});
+}
+function reserveCharge() {
+  if (!held || chargeId || pending || !mayPlay() || seconds() >= 4.15 || seconds() <= 0) return;
+  chargeId = crypto.randomUUID();
+  command({type:'charge', chargeId, round:state.matchId});
+}
+window.arcoGodotSend = payload => {
+  const value = JSON.parse(payload);
+  switch (value.type) {
+    case 'open': togglePanel(true); if (table) drawLobby(); else $('name').focus(); break;
+    case 'beginCharge': if (mayPlay()) { held = {}; reserveCharge(); } break;
+    case 'cancelCharge':
+      held = null;
+      if (chargeId && table) {
+        const id = chargeId;
+        chargeId = '';
+        table.send({type:'cancelCharge', chargeId:id, round:state.matchId});
+        resetPending();
+      }
+      break;
+    case 'pass': if (mayPlay() && !pending) command({type:'pass', round:state.matchId}); break;
+    case 'fire': sendFire(value); if (pending !== 'charge') held = null; break;
+  }
+};
+let lastCanPlay = false;
+setInterval(() => {
+  if (!state?.arena) return;
+  reserveCharge();
+  const active = mayPlay();
+  if (active !== lastCanPlay) { lastCanPlay = active; publish(); }
+}, 120);
+$('entry').addEventListener('submit', event => { event.preventDefault(); open(true); });
+$('join').onclick = () => open(false, $('code').value.trim().toLowerCase());
+$('ready').onclick = () => {
+  const supportItems = [...$('items').querySelectorAll('select')].map(select => select.value);
+  if (new Set(supportItems).size !== 3) { status('Escolha três itens diferentes.'); return; }
+  confirmLoadout({type:'kit', kit:$('kit').value, power:$('power').value, weapon:$('weapon').value, supportItems, confirmed:true});
+};
+$('start').onclick = () => command({type:'start'});
+$('hide').onclick = () => togglePanel(false);
+$('leave').onclick = leave;
+$('retry').onclick = () => table?.reconnect();
+$('share').onclick = async () => {
+  try { if (navigator.share) await navigator.share({title:'Convite para o Arco', url:roomUrl()});
+    else { await navigator.clipboard.writeText(roomUrl()); status('Convite copiado.'); }
+  } catch (error) { if (error.name !== 'AbortError') status('Use o código da sala para convidar.'); }
+};
+$('copy').onclick = async () => {
+  try { await navigator.clipboard.writeText(roomUrl()); status('Convite copiado.'); }
+  catch { status('Copie o código da sala.'); }
+};
+const initialInvite = inviteFromUrl();
+if (validCode.test(initialInvite)) {
+  $('code').value = initialInvite;
+  status('Você recebeu um convite. Informe seu nome e entre na sala.');
+  const saved = readCloudSession('arco', initialInvite);
+  if (saved?.name) $('name').value = saved.name;
+  togglePanel(true);
+}

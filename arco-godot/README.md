@@ -45,6 +45,12 @@ Para conferir, use Calmaria ou Contravento e observe a guia azul. Use Casulo e r
 
 O botão **Som** controla a trilha e os efeitos sintetizados. A trilha começa com a primeira carga ou disparo para respeitar o gesto exigido pelo navegador. Os efeitos distinguem os disparos e impactos das oito armas, além dos eventos de combate. A preferência é salva no navegador.
 
+## Duelo online
+
+Na beta de navegador, abra **Online**, informe seu nome e crie uma sala. Compartilhe o link ou copie o código. Depois que o convidado entrar, cada jogador escolhe personagem, habilidade, arma e três itens diferentes. Ao confirmar as duas combinações, quem criou a sala pode iniciar.
+
+O cliente Web usa a conexão Supabase já existente do Prisma. O servidor do Arco decide as jogadas, o relógio e o estado do terreno. O Godot reproduz os pontos do voo retornados pelo servidor e aplica o estado confirmado no impacto. Para testar com dois jogadores no mesmo computador, use perfis de navegador separados.
+
 Para gerar novamente, instale os templates de exportação do Godot 4.5.1, crie a pasta `arco-beta/` na raiz e execute
 
 ```powershell

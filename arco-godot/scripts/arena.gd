@@ -80,6 +80,22 @@ var badge_color := Color.WHITE
 var impact_color := Color.WHITE
 var impact_weapon := ""
 var impact_pow := false
+var online := false
+var online_seat := -1
+var online_ready := false
+var online_pending := false
+var online_state: Dictionary = {}
+var online_match := ""
+var online_shot := -1
+var online_paths: Array = []
+var online_path_index := 0
+var online_path_time := 0.0
+var online_final: Dictionary = {}
+var online_started_at := 0
+var online_callback: JavaScriptObject
+var lobby_controls: Array[Control] = []
+var online_kits: Array[Texture2D] = []
+var online_move := 0
 
 func _ready() -> void:
 	maps = JSON.parse_string(FileAccess.get_file_as_string("res://assets/dados/mapas.json"))
@@ -108,6 +124,10 @@ func _ready() -> void:
 	world.add_child(actors)
 	build_ui()
 	select_map(0)
+	if OS.has_feature("web"):
+		online_callback = JavaScriptBridge.create_callback(receive_online)
+		var browser := JavaScriptBridge.get_interface("window")
+		browser.arcoGodotReceive = online_callback
 
 func build_ui() -> void:
 	var bar := PanelContainer.new()
@@ -132,7 +152,9 @@ func build_ui() -> void:
 	effect.custom_minimum_size.x = 137
 	effect.item_selected.connect(func(_index: int): update_readout())
 	selectors.add_child(effect)
-	add_button(selectors, "Reiniciar", func(): select_map(picker.selected))
+	add_button(selectors, "Reiniciar", func():
+		if not online:
+			select_map(picker.selected))
 	add_button(selectors, "Passar", pass_turn)
 	var mode := OptionButton.new()
 	mode.add_item("Duelo local")
@@ -141,6 +163,9 @@ func build_ui() -> void:
 		computer_enabled = index == 1
 		select_map(picker.selected))
 	selectors.add_child(mode)
+	lobby_controls.assign([picker, weapon, mode])
+	if OS.has_feature("web"):
+		add_button(selectors, "Online", func(): bridge_send({"type": "open"}))
 	var sound := CheckButton.new()
 	sound.text = "Som"
 	sound.button_pressed = audio.enabled
@@ -242,6 +267,10 @@ func refresh_specials() -> void:
 	effect.select(0)
 
 func pass_turn() -> void:
+	if online:
+		if can_play_online() and not charging and not shot_live:
+			send_online({"type": "pass"})
+		return
 	if not outcome and not computer_turn() and not shot_live and next_launch <= 0 and not charging and not falls.has(true):
 		end_shot("%s passou a vez." % FIGHTER_NAMES[turn])
 
@@ -262,6 +291,19 @@ func toggle_collision() -> void:
 	terrain_view.queue_redraw()
 
 func move_fighter(delta: float) -> void:
+	if online:
+		if not can_play_online() or charging:
+			return
+		var fighter: Dictionary = online_state.arena.fighters[online_seat]
+		var limit := 36 if selected_special() == "impulso" else (15 if fighter.kit == "casca" else (21 if fighter.kit == "salto" else 18))
+		var next_move := clampi(online_move + roundi(delta), -limit, limit)
+		var x := clampf(float(fighter.x) + next_move, 8, model.WIDTH - 8)
+		var floor_y := model.support(x, 0)
+		if is_finite(floor_y):
+			online_move = next_move
+			fighters[online_seat] = Vector2(x, floor_y)
+			actors.queue_redraw()
+		return
 	if computer_turn() or shot_live or next_launch > 0 or charging or outcome or falls[turn]:
 		return
 	var available := 36 if selected_special() == "impulso" else 18
@@ -278,13 +320,13 @@ func move_fighter(delta: float) -> void:
 	actors.queue_redraw()
 
 func change_angle(delta: float) -> void:
-	if computer_turn():
+	if computer_turn() or (online and not can_play_online()):
 		return
 	angle = clampf(angle + delta, 5, 85)
 	update_readout()
 
 func change_power(delta: float) -> void:
-	if not computer_turn() and not charging:
+	if not computer_turn() and not charging and (not online or can_play_online()):
 		power = clampf(power + delta, 10, 100)
 	update_readout()
 
@@ -308,18 +350,25 @@ func _input(event: InputEvent) -> void:
 			KEY_RIGHT: move_fighter(4)
 			KEY_UP: change_angle(1)
 			KEY_DOWN: change_angle(-1)
-			KEY_ESCAPE: charging = false
+			KEY_ESCAPE:
+				if online and charging:
+					bridge_send({"type": "cancelCharge"})
+				charging = false
 			KEY_F3: toggle_collision()
 			_: return
 		get_viewport().set_input_as_handled()
 
 func begin_charge() -> void:
+	if online and not can_play_online():
+		return
 	if computer_turn() or shot_live or next_launch > 0 or charging or outcome or remaining <= 0 or falls.has(true):
 		return
 	audio.start_music()
 	charge_time = 0.0
 	power = 0.0
 	charging = true
+	if online:
+		bridge_send({"type": "beginCharge"})
 	update_readout()
 
 func release_charge() -> void:
@@ -328,6 +377,12 @@ func release_charge() -> void:
 		fire(true)
 
 func fire(finished_charge: bool = false) -> void:
+	if online:
+		if can_play_online() and not shot_live:
+			var fighter: Dictionary = online_state.arena.fighters[online_seat]
+			var limit := 36 if selected_special() == "impulso" else (15 if fighter.kit == "casca" else (21 if fighter.kit == "salto" else 18))
+			send_online({"type": "fire", "angle": clampi(roundi(angle), 8, 85), "power": maxi(10, roundi(power)), "move": clampi(online_move, -limit, limit), "special": selected_special()})
+		return
 	if computer_turn() or shot_live or next_launch > 0 or outcome or charging or (remaining <= 0 and not finished_charge) or falls.has(true):
 		return
 	power = maxf(10, power)
@@ -382,6 +437,9 @@ func launch_next() -> void:
 
 func _process(delta: float) -> void:
 	if model == null:
+		return
+	if online:
+		tick_online(delta)
 		return
 	var was_animating := shot_live or marker_time > 0 or falls.has(true) or badge_time > 0 or pose_time > 0
 	pose_time = maxf(0, pose_time - delta)
@@ -585,6 +643,10 @@ func update_readout() -> void:
 	var clock := " · %ds" % ceili(remaining) if not computer_turn() else " · IA"
 	aim_label.text = "%s%s · %d° · %d%%%s · Vento %+d%s · Vida %d/%d · POW %d/60" % [
 		FIGHTER_NAMES[turn], clock, angle, power, last, wind, old_wind, hp[0], hp[1], pow_charge[turn]]
+	if online and online_state.has("players") and online_state.players.size() == 2:
+		var player: Dictionary = online_state.players[turn]
+		aim_label.text = "%s%s · %d° · %d%%%s · Vento %+d%s · Vida %d/%d · POW %d/60" % [
+			player.name, clock, angle, power, last, wind, old_wind, hp[0], hp[1], pow_charge[online_seat]]
 	force_meter.value = power
 	aim_points.clear()
 	if charging and power >= 8:
@@ -599,17 +661,234 @@ func update_readout() -> void:
 			aim_points.append(point)
 	actors.queue_redraw()
 
+func bridge_send(value: Dictionary) -> void:
+	if OS.has_feature("web"):
+		var browser := JavaScriptBridge.get_interface("window")
+		if browser.arcoGodotSend != null:
+			browser.arcoGodotSend(JSON.stringify(value))
+
+func can_play_online() -> bool:
+	return online_ready and not online_pending and not outcome and turn == online_seat and online_paths.is_empty()
+
+func send_online(command: Dictionary) -> void:
+	online_pending = true
+	bridge_send(command)
+	update_readout()
+
+func receive_online(args: Array) -> void:
+	if args.is_empty():
+		return
+	var message: Variant = JSON.parse_string(str(args[0]))
+	if not message is Dictionary:
+		return
+	match str(message.get("type", "")):
+		"leave":
+			online = false
+			online_paths.clear()
+			online_final.clear()
+			online_match = ""
+			online_state.clear()
+			for control in lobby_controls:
+				control.disabled = false
+			select_map(picker.selected)
+		"error":
+			online_pending = false
+			charging = false
+			status.text = str(message.get("text", "A conexão falhou."))
+			update_readout()
+		"state":
+			apply_online(message)
+
+func apply_online(message: Dictionary) -> void:
+	var state: Dictionary = message.state
+	var snapshot: Dictionary = state.arena
+	var match_id := str(state.matchId)
+	var number := int(snapshot.shot)
+	var new_match := not online or online_match != match_id
+	online_pending = bool(message.pending)
+	online_ready = bool(message.ready)
+	online_seat = int(state.seat)
+	if new_match:
+		for i in range(maps.size()):
+			if maps[i].id == snapshot.map:
+				select_map(i)
+				break
+		online = true
+		online_match = match_id
+		computer_enabled = false
+		online_paths.clear()
+		for control in lobby_controls:
+			control.disabled = true
+		for i in range(2):
+			if snapshot.fighters[i].kit == "brisa":
+				online_kits.resize(2)
+				online_kits[i] = FIGHTER_ART[0]
+			elif snapshot.fighters[i].kit == "casca":
+				online_kits.resize(2)
+				online_kits[i] = FIGHTER_ART[1]
+			else:
+				online_kits.resize(2)
+				online_kits[i] = load("res://assets/personagens/" + str(snapshot.fighters[i].kit) + ".png")
+		online_shot = number
+		online_state = state
+		apply_online_snapshot(snapshot)
+	elif number > online_shot:
+		charging = false
+		var last: Variant = snapshot.get("last")
+		if number == online_shot + 1 and last is Dictionary and last.get("points") is Array and not last.points.is_empty() and online_paths.is_empty():
+			online_paths = last.get("projectiles", [last]).duplicate()
+			online_final = snapshot
+			online_path_time = 0
+			online_path_index = 0
+			var seat := int(last.seat)
+			if last.get("x") != null:
+				fighters[seat].x = float(last.x)
+			turn = seat
+			for entry: Dictionary in weapons:
+				if entry.id == snapshot.fighters[seat].weapon:
+					shot_weapon = entry
+					break
+			shot_effect = 2 if last.get("special", "") == "pow" else 0
+			projectile = online_point(online_paths[0].points[0])
+			trace = PackedVector2Array([projectile])
+			shot_live = true
+			audio.start_music()
+			audio.play_cue("tiro", shot_weapon.id)
+		else:
+			online_paths.clear()
+			shot_live = false
+			apply_online_snapshot(snapshot)
+		online_shot = number
+	online_state = state
+	if online_paths.is_empty():
+		turn = int(snapshot.turn)
+	remaining = float(message.get("remaining", 0))
+	online_started_at = Time.get_ticks_msec()
+	status.text = "Disparo online" if not online_paths.is_empty() else str(message.get("text", ""))
+	update_readout()
+
+func apply_online_snapshot(snapshot: Dictionary) -> void:
+	online_move = 0
+	model.profile = PackedFloat32Array(snapshot.terrain)
+	model.shot = int(snapshot.shot)
+	turn = int(snapshot.turn)
+	wind = int(snapshot.wind)
+	outcome = snapshot.get("outcome") != null
+	for i in range(2):
+		var fighter: Dictionary = snapshot.fighters[i]
+		var x := float(fighter.x)
+		var y := model.faces_at(x).x
+		if fighter.get("platform", "") == "island":
+			y = model.moving_island().position.y
+		fighters[i] = Vector2(x, float(fighter.y) if fighter.get("y") != null else (y if is_finite(y) else model.HEIGHT))
+		hp[i] = int(fighter.hp)
+		shields[i] = int(fighter.get("shield", 0))
+		pow_charge[i] = int(fighter.get("pow", 0))
+	var last: Variant = snapshot.get("last")
+	if last is Dictionary:
+		if last.get("power") != null:
+			last_power = float(last.power)
+		if last.get("turnWind") != null:
+			has_previous_wind = true
+			previous_wind = int(last.turnWind)
+	terrain_view.rebuild()
+	refresh_online_specials()
+
+func refresh_online_specials() -> void:
+	effect.clear()
+	var fighter: Dictionary = online_state.arena.fighters[online_seat]
+	var skills := {"brisa": "calmaria", "duna": "escavacao", "casca": "casulo", "salto": "impulso", "lumo": "pulso", "nevoa": "contravento"}
+	var available_items: Array = fighter.get("supportItems", ["duplo", "reparo", "saltoVento"])
+	var used: Dictionary = fighter.get("items", {})
+	for option: Array in Combat.OPTIONS:
+		var id: String = option[0]
+		var label: String = option[1]
+		var server_id := "saltoVento" if id == "salto" else ("tiroForte" if id == "dano20" else id)
+		var enabled := id.is_empty()
+		if id == "pow":
+			enabled = int(fighter.pow) >= 60
+			label += " %d/60" % int(fighter.pow)
+		elif id in skills.values():
+			enabled = id == skills.get(fighter.get("power", fighter.kit)) and not fighter.get("used", false)
+		elif server_id in available_items:
+			enabled = not used.get(server_id, false) and int(fighter.get("turns", 0)) + 1 >= int(option[2])
+		effect.add_item(label)
+		effect.set_item_disabled(effect.item_count - 1, not enabled)
+	effect.select(0)
+
+func online_point(pair: Array) -> Vector2:
+	return Vector2(float(pair[0]), float(pair[1]))
+
+func tick_online(delta: float) -> void:
+	if charging:
+		charge_time += delta
+		power = minf(100, charge_time * 100.0 / 3.8)
+		if not online_ready:
+			charging = false
+		elif power >= 100:
+			release_charge()
+		update_readout()
+	elif can_play_online() and remaining > 0:
+		var seconds := ceili(remaining)
+		remaining = maxf(0, remaining - delta)
+		if seconds != ceili(remaining):
+			update_readout()
+	if not online_paths.is_empty():
+		var current: Dictionary = online_paths[0]
+		var points: Array = current.points
+		online_path_time += delta * maxf(42.0, points.size() / 1.45)
+		var reached := mini(points.size() - 1, floori(online_path_time))
+		while online_path_index < reached:
+			online_path_index += 1
+			projectile = online_point(points[online_path_index])
+			trace.append(projectile)
+			if trace.size() > 16:
+				trace.remove_at(0)
+		if reached == points.size() - 1 and online_path_time >= points.size() + 5:
+			if current.get("impact") is Array:
+				marker = online_point(current.impact)
+				marker_time = 0.5
+				impact_weapon = str(shot_weapon.id)
+				impact_color = Combat.COLORS.get(impact_weapon, Color("#ffd280"))
+				impact_pow = shot_effect == 2
+				audio.play_cue("impacto", impact_weapon)
+				var damage := int(current.get("damage", 0))
+				if damage > 0:
+					show_badge(fighters[1 - turn], "−%d" % damage, Color("#ffae9b"))
+			if current.get("after") is Dictionary:
+				for patch: Array in current.after.get("terrainPatch", []):
+					model.profile[int(patch[0])] = float(patch[1])
+				for i in range(2):
+					hp[i] = int(current.after.fighters[i].hp)
+				terrain_view.rebuild()
+			online_paths.pop_front()
+			online_path_index = 0
+			online_path_time = 0
+			trace.clear()
+			if online_paths.is_empty():
+				shot_live = false
+				apply_online_snapshot(online_final)
+				status.text = "Impacto confirmado." if not outcome else "Partida encerrada."
+				update_readout()
+			else:
+				audio.play_cue("tiro", shot_weapon.id)
+	marker_time = maxf(0, marker_time - delta)
+	badge_time = maxf(0, badge_time - delta)
+	actors.queue_redraw()
+
 func draw_actors() -> void:
 	for i in range(fighters.size()):
 		if hp[i] <= 0:
 			continue
 		var p := fighters[i]
-		var art: Texture2D = FIGHTER_ART[i]
+		var art: Texture2D = online_kits[i] if online and online_kits.size() == 2 else FIGHTER_ART[i]
 		var size := Vector2(39.0 * art.get_width() / art.get_height(), 39)
 		var recoil := Vector2((-1 if i == 0 else 1) * pose_time * 18, 0) if i == turn else Vector2.ZERO
 		actors.draw_texture_rect(art, Rect2(p + recoil - Vector2(size.x * 0.5, size.y), size), false)
 		if i == turn:
 			var equipped := str(shot_weapon.get("id", "tijolo")) if shot_live else str(weapons[weapon.selected].id)
+			if online and not shot_live and online_state.has("arena"):
+				equipped = online_state.arena.fighters[i].weapon
 			if computer_turn():
 				equipped = "tijolo"
 			var sprite: Texture2D = weapon_art.get(equipped)
@@ -624,7 +903,7 @@ func draw_actors() -> void:
 			actors.draw_arc(p - Vector2(0, 21), 19, 0, TAU, 24, Color(0.4, 1.0, 0.75, 0.73), 1.5, true)
 		actors.draw_rect(Rect2(p + Vector2(-13, -46), Vector2(26, 3)), Color("#223228"))
 		actors.draw_rect(Rect2(p + Vector2(-13, -46), Vector2(26.0 * hp[i] / 100.0, 3)), Color("#bcf29d"))
-	if not computer_turn() and not shot_live and next_launch <= 0 and not outcome and not falls[turn]:
+	if not computer_turn() and not shot_live and next_launch <= 0 and not outcome and not falls[turn] and (not online or can_play_online()):
 		var start := fighters[turn] - Vector2(0, 16)
 		var sign_x := 1.0 if turn == 0 else -1.0
 		var radians := deg_to_rad(angle)
