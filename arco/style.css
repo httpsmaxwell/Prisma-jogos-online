@@ -106,6 +106,7 @@ main.playing {
 .result-player-stats h3 { margin: 0 0 .35rem; font-size: .95rem; overflow-wrap: anywhere }
 .result-player-stats dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .45rem; margin: 0 }
 .result-player-stats dl > div { min-width: 0 }
+.result-player-stats dl > div:last-child { grid-column: 1 / -1 }
 .result-player-stats dt { color: var(--muted); font-size: .8125rem; overflow-wrap: anywhere }
 .result-player-stats dd { margin: .08rem 0 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere }
 #result-dialog:has(details[open]) #result-poses { display: none }

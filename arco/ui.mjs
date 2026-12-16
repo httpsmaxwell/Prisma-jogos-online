@@ -1,12 +1,12 @@
 import {connectCloudTable, clearCloudSession, readCloudSession} from '../blackjack/cloud-client.mjs';
 import {connectionStatusText, playerPresenceLabel} from '../prisma-connection.mjs';
-import {KITS, POWERS, WEAPONS, WEAPON_POW, MAPS, WIDTH, HEIGHT, aim, chooseComputerShot, fire, shotFeedback, moveLimit, newArena,
+import {KITS, POWERS, WEAPONS, WEAPON_POW, MAPS, WIDTH, HEIGHT, aim, chooseComputerShot, fire, shotFeedback, moveLimit, movementTarget, newArena,
   passTurn, turnDuration, turnPresentation, chargeWindow, SHOT_MODIFIERS, modifierUsed,
   SUPPORT_ITEMS, DEFAULT_SUPPORT_ITEMS} from './game.mjs';
 import {drawCharacter, loadCharacters} from './characters.mjs';
 import {wireBattleControls} from './controls.mjs';
 import {landscapeFrame, drawFighterBadge, groundColor, loadLandscape, previewMap, drawShadow, drawMiniMap} from './scene.mjs';
-import {arenaViewport, arenaVisualHeight, blendCamera, focusCamera} from './camera.mjs';
+import {arenaViewport, arenaVisualHeight, blendCamera, cameraFrame, focusCamera} from './camera.mjs';
 import {impactDuration, impactFrame, drawImpact, drawDamage, drawFinalBurst, drawHitResponse, drawPowerEffect, drawFighterPower, hitLabel} from './impact.mjs';
 import {drawMuzzle, drawProjectile, drawShotWake, flightDuration, loadWeaponArt, specialProfile, weaponArtUrl, weaponProfile} from './arsenal.mjs';
 import {wireArcoAudio} from './audio.mjs';
@@ -254,8 +254,8 @@ function updateTurnClock(arena, match, animating) {
 
   const {paused, preparing, timed, seconds, remaining} = clock;
   const ownTurn = local ? !local.computer || arena.turn === 0 : arena.turn === state.seat;
-  const label = local && !local.computer ? 'Vez de ' + playerName(arena.turn) :
-    ownTurn ? 'Sua vez' : local ? 'Vez do computador' : 'Vez de ' + playerName(arena.turn);
+  const character = combatName(arena, arena.turn);
+  const label = ownTurn && (!local || local.computer) ? 'Sua vez · ' + character : 'Vez de ' + character;
   const holding = Boolean(activeCharge);
   const reserved = !local && state.chargeId && !clock.expired;
   const closing = !seconds && (holding || reserved);
@@ -269,7 +269,7 @@ function updateTurnClock(arena, match, animating) {
   }
   const status = animating ? 'Disparo em andamento' :
     paused ? local ? 'Pausa' : !connected ? 'Reconectando…' : 'Aguardando reconexão' :
-    preparing ? 'A seguir: ' + playerName(arena.turn) :
+    preparing ? 'A seguir: ' + character :
     pending ? 'Confirmando…' : closing && holding ? 'Solte para disparar' :
     reserved && !holding ? 'Finalizando carga' :
     !seconds ? 'Tempo encerrado' : label;
@@ -551,10 +551,6 @@ function shotOptions() {
     move: movement, skill: $('skill').checked && !$('skill').disabled, item, pow};
 }
 
-function playerName(seat) {
-  return practice ? (seat ? 'Alvo' : 'Você') : local ? local.names[seat] : state.players[seat].name;
-}
-
 function combatName(arena, seat) {
   const kit = arena.fighters[seat].kit;
   const name = KITS[kit].name;
@@ -728,7 +724,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
     const hop = active && projectile?.special === 'salto' && projectile.stride
       ? 8 * spriteY * Math.sin(Math.PI * projectile.stride) : 0;
     const y = (impact?.fighters[i].y ?? arena.terrain[Math.round(x / 4)]) - hop;
-    const margin = 24 * unitX;
+    const margin = projectile ? 44 * spriteX : 24 * unitX;
     const displayX = camera ? Math.min(WIDTH - margin, Math.max(margin, x)) : x;
     return {active, x: displayX, y, hp: impact?.fighters[i].hp ?? fighter.hp};
   });
@@ -1154,8 +1150,10 @@ function renderGame(arena, previous) {
     cancelAnimationFrame(flight);
     const profile = weaponProfile(arena.last?.special === 'saltoVento' ? 'cometa' : weaponId);
     const start = performance.now();
-    let camera = visibleAim?.view ?? visibleArena();
+    const windupCamera = visibleAim?.view ?? visibleArena();
+    let camera = windupCamera;
     const centered = arenaViewport({x: 0, y: 0}, arena.map);
+    const fullArena = cameraFrame(0, 0, 1, 1);
     const zoom = touchScreen.matches ? 1.06 : 1.12;
     let lastCameraTime = start, recoveryCamera;
     const easeCamera = (target, now) => {
@@ -1222,14 +1220,14 @@ function renderGame(arena, previous) {
       if (elapsed < 0 && !reduced.matches) {
         const progress = 1 + elapsed / moveDuration;
         const muzzleX = Math.round(fromX + (toX - fromX) * progress);
-        const target = focusCamera([muzzleX, previous.terrain[Math.round(muzzleX / 4)] - 20], arena.map, zoom, .7);
+        camera = blendCamera(windupCamera, fullArena, progress * progress * (3 - 2 * progress));
         if (weaponPow && !windupPlayed) {
           windupPlayed = true;
           playWeaponSound.event('weapon-pow-windup', {weapon: weaponId, position: audioPosition(seat, previous)});
         }
         drawArena(previous, {muzzleX, stride: fromX === toX ? null : progress, angle: arena.last.angle, elapsed, special: arena.last.special, profile,
           powWindup: weaponPow ? elapsed + moveDuration : undefined,
-          direction: Math.sign(toX - fromX)}, null, null, null, easeCamera(target, now));
+          direction: Math.sign(toX - fromX)}, null, null, null, camera);
         flight = requestAnimationFrame(animate);
         return;
       }
@@ -1309,9 +1307,11 @@ function renderGame(arena, previous) {
         });
         playWeaponSound.flightProgress(Math.hypot(next[0] - point[0], next[1] - point[1]),
           1 - dot[1] / HEIGHT, {x: dot[0] / WIDTH});
+        camera = fullArena;
+        lastCameraTime = now;
         drawArena(before, {point: dot, tail: path[Math.max(0, Math.floor(index) - 1)], repair: clipIndex === 0 ? repair : 0,
           profile, path, index, special: shot.special, muzzleX: toX, angle: shot.angle, elapsed, compact, rays},
-          null, null, null, easeCamera(focusCamera(dot, arena.map, zoom, .56), now));
+          null, null, null, camera);
       }
       flight = requestAnimationFrame(animate);
     };
@@ -1428,6 +1428,7 @@ function scheduleAmbient() {
       (practice || local?.arena || state?.arena)?.outcome !== null) return;
   const stepping = actorLayers.some(layer => layer.step);
   const mobile = touchScreen.matches;
+  const charging = $('shot-form').hasAttribute('data-charging');
   ambientFrame = setTimeout(() => {
     const arena = practice || local?.arena || state?.arena;
     if (arena && canAnimateScene()) {
@@ -1439,10 +1440,6 @@ function scheduleAmbient() {
           playWeaponSound(null, 'ambience', null, arena.map);
           air.nextSound = air.time + 9 + Math.random() * 5;
         }
-      }
-      for (const layer of actorLayers) {
-        if (layer.node.hidden || !layer.options) continue;
-        paintActor(layer, now);
       }
     }
     scheduleAmbient();
@@ -1503,13 +1500,25 @@ function renderResult(arena, seat) {
     const data = fighter.stats || {};
     const hits = data.hits || 0;
     const shots = data.shots || 0;
+    const used = {...data.specials};
+    const equipped = fighter.power || fighter.kit;
+    if (fighter.used) used[equipped] ??= 1;
+    for (const {id} of SUPPORT_ITEMS) {
+      if (fighter.items?.[id]) used[id] ??= 1;
+    }
+    if (arena.lastBySeat?.[i]?.special === 'pow') used.pow ??= 1;
+    const specials = Object.entries(used).map(([id, count]) => {
+      const label = id === 'pow' ? weaponPowName(fighter.weapon || 'tijolo')
+        : POWERS[id]?.name ?? SUPPORT_ITEMS.find(item => item.id === id)?.name ?? id;
+      return count > 1 ? label + ' ×' + count : label;
+    });
     const values = [
       ['Turnos', fighter.turns || 0],
       ['Acertos', hits],
       ['Erros', Math.max(0, shots - hits)],
       ['Dano causado', data.damageDealt || 0],
       ['Vida restante', fighter.hp],
-      ['Poder usado', fighter.used ? POWERS[fighter.power || fighter.kit].name : 'Nenhum'],
+      ['Especiais usados', specials.join(', ') || 'Nenhum'],
     ];
     const list = document.createElement('dl');
     for (const [label, value] of values) {
@@ -1657,11 +1666,11 @@ function showAim(redraw = true) {
   text('angle-value', options.angle + '°');
   $('angle-needle').style.transform = 'rotate(' + -options.angle + 'deg)';
   showPower(options.power);
-  const displacement = enabled ? aim(arena, options).x - fighter.x : 0;
-  text('move-value', displacement ? (displacement < 0 ? '← ' : '→ ') + Math.abs(displacement) : '0');
+  const displacement = enabled ? movementTarget(arena, movement) - fighter.x : 0;
+  text('move-value', (displacement < 0 ? '← ' : displacement > 0 ? '→ ' : '') + Math.abs(displacement) + ' m');
   for (const [id, direction] of [['move-left', -1], ['move-right', 1]]) {
     const next = Math.max(-range, Math.min(range, movement + direction * 6));
-    $(id).disabled = !enabled || aim(arena, {...options, move: next}).x - fighter.x === displacement;
+    $(id).disabled = !enabled || movementTarget(arena, next) - fighter.x === displacement;
   }
   const previous = previousShots[aimSeat];
   $('aim-history').hidden = previous?.angle == null || previous?.power == null;
@@ -2675,7 +2684,7 @@ for (const modifier of SHOT_MODIFIERS) {
     const state = input.parentElement.dataset.state;
     return [modifier.name + '.', modifier.detail,
       state === 'used' ? 'Já usado.' : state === 'locked' ? input.parentElement.dataset.badge + ' seus.'
-        : input.checked ? 'Toque de novo para desmarcar.' : modifier.bonus ? 'Escolha um bônus por duelo.' : 'Um uso por duelo.'].join(' ');
+        : input.checked ? 'Toque de novo para desmarcar.' : 'Um uso por duelo.'].join(' ');
   };
 }
 let specialHintTimer = null;

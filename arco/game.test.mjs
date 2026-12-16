@@ -1,10 +1,44 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {aim, bridgeBottom, fire, HEIGHT, islandSpans, KITS, POWERS, newArena, arcoAdapter, chooseComputerShot, passTurn, shotFeedback, turnDuration, turnPresentation, chargeDuration, chargeWindow} from './game.mjs';
+import {aim, bridgeBottom, fire, HEIGHT, islandSpans, KITS, POWERS, newArena, arcoAdapter, chooseComputerShot, passTurn, shotFeedback, turnDuration, turnPresentation, chargeDuration, chargeWindow, SHOT_MODIFIERS, modifierUsed} from './game.mjs';
 import {persistentEngine} from '../blackjack/server-common.mjs';
 import {withDuelPause} from '../supabase/functions/_shared/duel-pause.mjs';
 
 const shot = {angle: 45, power: 78, move: 0, skill: false};
+
+test('Salto de Vento preserva a origem e libera passos dos dois lados no turno seguinte', () => {
+  const arena = newArena(['brisa', 'casca'], 0, 0);
+  const teleport = Array.from({length: 91}, (_, i) =>
+    fire(arena, {...shot, power: i + 10, item: 'saltoVento'}, 0))
+    .find(next => next.last.teleport.moved && next.fighters[0].x > 310);
+  assert.ok(teleport);
+  const next = passTurn(teleport, 'pass', 0);
+  const x = next.fighters[0].x;
+  assert.equal(aim(next, shot).x, x);
+  assert.equal(aim(next, {...shot, move: -6}).x, x - 6);
+  assert.equal(aim(next, {...shot, move: 6}).x, x + 6);
+});
+
+test('cada bônus de dano tem consumo próprio e o histórico registra especiais separados', () => {
+  let arena = newArena(['brisa', 'casca'], 0, 0);
+  arena.fighters[0].turns = 4;
+  arena.fighters[0].pow = 60;
+  arena.fighters[0].supportItems = ['dano30', 'dano40', 'reparo'];
+  const use = options => {
+    arena = passTurn(fire(arena, {...shot, power: 10, ...options}, 0), 'pass', 0);
+  };
+  use({item: 'dano30'});
+  assert.deepEqual(SHOT_MODIFIERS.filter(modifier => modifierUsed(arena.fighters[0], modifier)).map(({id}) => id), ['dano30']);
+  assert.throws(() => fire(arena, {...shot, item: 'dano30'}, 0), /disponível/);
+  use({item: 'dano40'});
+  use({item: 'reparo'});
+  use({pow: true});
+  use({skill: true});
+  use({});
+  assert.deepEqual(arena.fighters[0].stats.specials, {dano30: 1, dano40: 1, reparo: 1, pow: 1, brisa: 1});
+  assert.equal(arena.fighters[1].stats.specials, undefined);
+  assert.equal(newArena(['brisa', 'casca']).fighters[0].stats.specials, undefined);
+});
 
 test('o Tiro Duplo recalcula o segundo impacto após a primeira cratera e só passa a vez uma vez', () => {
   const arena = newArena(['brisa', 'duna'], 0, 0);

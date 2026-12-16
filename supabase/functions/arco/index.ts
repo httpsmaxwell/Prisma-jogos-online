@@ -497,20 +497,30 @@ function newArena(kits, first = 0, breeze = wind(), powers = kits, mapId = "coli
     }))
   };
 }
+function movementTarget(arena, move) {
+  const actor = arena.fighters[arena.turn];
+  const rival = arena.fighters[1 - arena.turn];
+  let min = arena.turn ? Math.max(332, rival.x + 24) : 12;
+  let max = arena.turn ? WIDTH - 12 : Math.min(308, rival.x - 24);
+  if (actor.x < min || actor.x > max) {
+    min = actor.x > rival.x ? Math.min(actor.x, rival.x + 24) : 12;
+    max = actor.x <= rival.x ? Math.max(actor.x, rival.x - 24) : WIDTH - 12;
+  }
+  const spans = arena.map === "ponte" ? bridgeSpans : arena.map === "ilhas" ? islandSpans(arena.terrain) : [];
+  const support = spans.find(([first, last]) => actor.x >= first * 4 - 2 && actor.x <= last * 4 + 2);
+  if (support) {
+    min = Math.max(min, Math.min(actor.x, support[0] * 4));
+    max = Math.min(max, Math.max(actor.x, support[1] * 4));
+  }
+  return clamp(actor.x + move, min, max);
+}
 function aim(arena, { angle, power, move = 0, skill = false, pow = false }) {
   const actor = arena.fighters[arena.turn];
   const rival = arena.fighters[1 - arena.turn];
   const active = skill && !actor.used;
-  const intendedX = clamp(
-    actor.x + move,
-    arena.turn ? Math.max(332, rival.x + 24) : 12,
-    arena.turn ? WIDTH - 12 : Math.min(308, rival.x - 24)
-  );
+  const x = movementTarget(arena, move);
   const islands = arena.map === "ilhas" ? islandSpans(arena.terrain) : [];
   const bridge = arena.map === "ponte";
-  const spans = bridge ? bridgeSpans : islands;
-  const support = spans.find(([first, last]) => actor.x >= first * 4 - 2 && actor.x <= last * 4 + 2);
-  const x = support ? clamp(intendedX, support[0] * 4, support[1] * 4) : intendedX;
   const y = groundAt(arena.terrain, x) - 16;
   const radians = angle * Math.PI / 180;
   const powSpec = pow ? WEAPON_POW[actor.weapon] ?? WEAPON_POW.tijolo : null;
@@ -580,7 +590,7 @@ var SUPPORT_ITEMS = [
 ];
 var validSupportItems = (items) => Array.isArray(items) && items.length === 3 && new Set(items).size === 3 && items.every((id) => SUPPORT_ITEMS.some((item) => item.id === id));
 function modifierUsed(fighter, modifier) {
-  return Boolean(fighter.items?.[modifier.id] || modifier.bonus && SHOT_MODIFIERS.some((entry) => entry.bonus && fighter.items?.[entry.id]));
+  return Boolean(fighter.items?.[modifier.id]);
 }
 function fire(arena, shot, nextWind = wind()) {
   const { angle, power, move, skill, item = null, pow = false } = shot;
@@ -601,6 +611,11 @@ function fire(arena, shot, nextWind = wind()) {
     actor.delay = (actor.delay || 0) + 100 + Math.abs(move) + (item ? 45 : 0) + (skill ? 40 : 0) + (pow ? 60 : 0);
   }
   if (item) (actor.items ??= {})[item] = true;
+  const special = item ?? (pow ? "pow" : skill ? powerOf(actor) : null);
+  if (special) {
+    const used = actor.stats.specials ??= {};
+    used[special] = (used[special] || 0) + 1;
+  }
   if (item === "reparo") actor.hp = Math.min(100, actor.hp + 15);
   if (pow) actor.pow = 0;
   const trajectory = aim(arena, shot);
