@@ -1,4 +1,5 @@
 import {HEIGHT, WIDTH, bridgeBottom, bridgeSpans, gentleTerrainRise, islandDepth, islandSpans, newArena, terrainSlopeHalfWidth} from './game.mjs';
+import {arenaVisualHeight} from './camera.mjs';
 
 // Índice na folha de texturas, sombra, luz e material do impacto.
 const materials = {
@@ -135,6 +136,19 @@ function texture(ctx, atlas, index, base, section, visualHeight) {
   }
 }
 
+// Um único plano cobre toda a largura. A cratera e os degraus recortam
+// a pintura fixa, sem deslocar ou reiniciar os estratos em cada coluna.
+function worldTexture(ctx, atlas, index, base, trimTop) {
+  const w = atlas.naturalWidth / 3, h = atlas.naturalHeight / 3;
+  const inset = 2;
+  const sourceTop = h * trimTop + inset;
+  const top = Math.min(...base) - 12;
+  ctx.drawImage(atlas,
+    index % 3 * w + inset, Math.floor(index / 3) * h + sourceTop,
+    w - inset * 2, h - sourceTop - inset,
+    0, top, WIDTH, arenaVisualHeight - top);
+}
+
 function stroke(ctx, path, color, width) {
   ctx.strokeStyle = color;
   ctx.lineWidth = width;
@@ -238,7 +252,12 @@ export function paintTerrain(ctx, terrain, map, theme, atlas, dark, visualHeight
     ctx.fillStyle = theme.ground;
     ctx.fill(solid);
     if (atlas) {
-      texture(ctx, atlas, material[0], base, section, extendsDown ? visualHeight : HEIGHT);
+      if (map === 'dunas' || map === 'lagoa') {
+        // A margem superior da célula de areia tem uma imagem de dunas distantes.
+        worldTexture(ctx, atlas, material[0], base, map === 'dunas' ? .14 : 0);
+      } else {
+        texture(ctx, atlas, material[0], base, section, extendsDown ? visualHeight : HEIGHT);
+      }
       if (extendsDown && visualHeight > HEIGHT) shadeDepth(ctx, material[1], visualHeight);
     }
     else stroke(ctx, edge, theme.band, 20);
