@@ -18,11 +18,22 @@ const POW_SCORES := {
 	"sino": [[311.0, 475.0, 0.02], [620.0, 400.0, 0.02], [680.0, 660.0, 0.01]],
 }
 const POW_CUES := ["pow_ativar", "pow_tiro", "pow_impacto"]
+const MATERIAL_SOUNDS := {
+	"grass": [150.0, 78.0, 0.52, 0.24], "sand": [390.0, 125.0, 0.84, 0.29],
+	"granite": [236.0, 92.0, 0.38, 0.27], "wood": [360.0, 123.0, 0.34, 0.23],
+	"shell": [595.0, 366.0, 0.50, 0.26], "crystal": [1046.0, 784.0, 0.09, 0.43],
+	"sandstone": [180.0, 66.0, 0.69, 0.30], "slate": [420.0, 151.0, 0.27, 0.31],
+	"roots": [201.0, 90.0, 0.44, 0.27],
+}
 var enabled := true
 var voices: Array[AudioStreamPlayer] = []
 var sounds: Dictionary = {}
 var next_voice := 0
 var music: AudioStreamPlayer
+var ambience: AudioStreamPlayer
+var active_map := ""
+var music_started := false
+var duck := 0.0
 
 func _ready() -> void:
 	for i in range(5):
@@ -32,6 +43,9 @@ func _ready() -> void:
 	music = AudioStreamPlayer.new()
 	music.volume_db = -23
 	add_child(music)
+	ambience = AudioStreamPlayer.new()
+	ambience.volume_db = -23
+	add_child(ambience)
 	var config := ConfigFile.new()
 	if config.load("user://arco-audio.cfg") == OK:
 		enabled = bool(config.get_value("audio", "enabled", true))
@@ -43,8 +57,11 @@ func set_enabled(value: bool) -> void:
 	config.save("user://arco-audio.cfg")
 	if not enabled:
 		music.stop()
+		ambience.stop()
 		for voice in voices:
 			voice.stop()
+	elif music_started:
+		start_music()
 
 func play_cue(cue: String, id: String = "tijolo") -> void:
 	if not enabled or voices.is_empty():
@@ -67,10 +84,32 @@ func basic_cue(cue: String, id: String) -> AudioStreamWAV:
 	var notes := profile.duplicate()
 	match cue:
 		"tiro": notes = [profile[0] * 1.48, profile[0] * 0.52, profile[2] * 0.6, 0.16]
-		"terra": notes = [101.0, 46.0, 0.85, 0.17]
+		"terra": return material_tone(id)
 		"queda": notes = [270.0, 46.0, 0.27, 0.28]
 		"pow": notes = [profile[0] * 0.69, profile[1] * 1.4, 0.45, 0.44]
 	return tone(notes)
+
+func material_tone(id: String) -> AudioStreamWAV:
+	var profile: Array = MATERIAL_SOUNDS.get(id, MATERIAL_SOUNDS.grass)
+	var wave := tone(profile)
+	var bytes := wave.data
+	var samples := bytes.size() / 2
+	var duration: float = profile[3]
+	for i in range(samples):
+		var time := i / float(SAMPLE_RATE)
+		var texture := 1.0
+		if id == "sand" or id == "sandstone":
+			texture = 0.47 + 0.53 * absf(sin(time * 197))
+		elif id == "wood" or id == "roots":
+			texture = 0.62 + 0.38 * pow(absf(sin(time * 83 + time * time * 210)), 5)
+		var ring := 0.0
+		if id in ["granite", "slate", "shell", "crystal"]:
+			var frequency := float(profile[0]) * (1.4 if id == "crystal" else 2.37)
+			ring = sin(TAU * frequency * time) * exp(-time * 19) * minf(1, time * 450) * 3800
+		var value := roundi(bytes.decode_s16(i * 2) * texture + ring * (1.0 - time / duration))
+		bytes.encode_s16(i * 2, clampi(value, -32000, 32000))
+	wave.data = bytes
+	return wave
 
 func pow_tone(id: String, stage: int) -> AudioStreamWAV:
 	var note: Array = POW_SCORES[id][stage]
@@ -94,37 +133,41 @@ func pow_tone(id: String, stage: int) -> AudioStreamWAV:
 	wave.data = data
 	return wave
 
+func select_map(map_id: String) -> void:
+	if active_map == map_id:
+		return
+	active_map = map_id
+	music.stop()
+	ambience.stop()
+	music.stream = load_loop("trilha", map_id)
+	ambience.stream = load_loop("ambiente", map_id)
+	if music_started and enabled:
+		start_music()
+
+func load_loop(layer: String, map_id: String) -> AudioStream:
+	return ResourceLoader.load("res://assets/audio/%s-%s.wav" % [layer, map_id], "", ResourceLoader.CACHE_MODE_IGNORE) as AudioStreamWAV
+
 func start_music() -> void:
 	if not enabled or music.playing:
 		return
-	if music.stream == null:
-		music.stream = make_music()
-	music.play()
+	music_started = true
+	if music.stream:
+		music.play()
+	if ambience.stream:
+		ambience.play()
 
-func make_music() -> AudioStreamWAV:
-	const BEAT := 0.46
-	const MELODY := [76, 79, 81, 79, 74, 77, 81, 77, 72, 76, 79, 76, 74, 76, 77, 74]
-	const BASS := [48, 45, 41, 43]
-	var length := roundi(BEAT * MELODY.size() * SAMPLE_RATE)
-	var data := PackedByteArray()
-	data.resize(length * 2)
-	for i in range(length):
-		var time := i / float(SAMPLE_RATE)
-		var step := mini(MELODY.size() - 1, floori(time / BEAT))
-		var phase := fmod(time, BEAT)
-		var melody := TAU * 440.0 * pow(2.0, (MELODY[step] - 69) / 12.0) * phase
-		var bass := TAU * 440.0 * pow(2.0, (BASS[step / 4] - 69) / 12.0) * phase
-		var envelope := minf(1.0, phase * 80.0) * pow(1.0 - phase / BEAT, 2)
-		var sample := ((sin(melody) * 0.48 + sin(melody * 2.0) * 0.12) * envelope +
-			sin(bass) * envelope * 0.38)
-		data.encode_s16(i * 2, roundi(sample * 18000))
-	var wav := AudioStreamWAV.new()
-	wav.format = AudioStreamWAV.FORMAT_16_BITS
-	wav.mix_rate = SAMPLE_RATE
-	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	wav.loop_end = length
-	wav.data = data
-	return wav
+func play_material(id: String) -> void:
+	if not enabled:
+		return
+	duck = 0.28
+	play_cue("terra", id)
+
+func _process(delta: float) -> void:
+	if not enabled or not music_started:
+		return
+	duck = maxf(0, duck - delta)
+	music.volume_db = move_toward(music.volume_db, -21.0 if duck > 0 else -16.0, delta * 20)
+	ambience.volume_db = move_toward(ambience.volume_db, -26.0 if duck > 0 else -22.0, delta * 20)
 
 func tone(profile: Array) -> AudioStreamWAV:
 	var length := roundi(float(profile[3]) * SAMPLE_RATE)

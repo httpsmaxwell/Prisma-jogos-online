@@ -53,6 +53,12 @@ O botão **Som** controla a trilha e os efeitos sintetizados. A trilha começa c
 
 No **Treino**, selecione uma arma e procure **POW livre** na faixa de poderes. As oito armas têm ativação, disparo, rastro, impacto e três sons próprios. Tijolo solta fragmentos de alvenaria, Cesto espalha frutas, Ventosa abre anéis de pressão, Arco-Íris abre um prisma, Trovão desenha um raio, Kit Médico emite cruzes de cura, Cometa espalha brasas e Sino solta ondas douradas. Fora do Treino, acumule 60 pontos para liberar o POW.
 
+## Materiais, ambientes e trilhas dos mapas
+
+Escavar a terra solta fragmentos do material removido. Experimente a areia das Dunas, as conchas da Praia, os cristais da Caverna e as lascas do tabuleiro da Ponte. Acertos sem escavação usam o som da arma. A música e o ambiente mudam com o mapa, e o volume de fundo baixa brevemente quando o terreno quebra. O botão **Som** controla as três camadas.
+
+As trilhas em `assets/audio/` são versões mono das composições originais do Arco web, com os andamentos calmos, e a ambiência é sintetizada separadamente. Para reproduzir os arquivos, execute `node arco-godot/tools/render_map_audio.mjs` a partir da raiz do Prisma. A exportação usa os recursos de áudio já renderizados.
+
 ## Duelo online
 
 Na beta de navegador, abra **Online**, informe seu nome e crie uma sala. Compartilhe o link ou copie o código. Depois que o convidado entrar, cada jogador escolhe personagem, habilidade, arma e três itens diferentes. Ao confirmar as duas combinações, quem criou a sala pode iniciar.

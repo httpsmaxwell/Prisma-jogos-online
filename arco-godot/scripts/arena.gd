@@ -7,6 +7,7 @@ const Combat = preload("res://scripts/combat_options.gd")
 const CombatAudio = preload("res://scripts/combat_audio.gd")
 const ArenaJoystick = preload("res://scripts/arena_joystick.gd")
 const WeaponPow = preload("res://scripts/weapon_pow.gd")
+const MaterialEffects = preload("res://scripts/material_effects.gd")
 const STAGE_SIZE := Vector2(960, 516)
 const SCALE := 1.5
 const FIGHTER_ART := [preload("res://assets/personagens/brisa.png"), preload("res://assets/personagens/casca.png")]
@@ -131,6 +132,8 @@ var pow_impact_point := Vector2.ZERO
 var pow_impact_id := ""
 var pow_impact_major := false
 var pow_button: Button
+var material_bursts: Array[Dictionary] = []
+var compact_effects := false
 
 func _ready() -> void:
 	maps = JSON.parse_string(FileAccess.get_file_as_string("res://assets/dados/mapas.json"))
@@ -356,6 +359,8 @@ func selected_weapon_for(seat: int) -> Dictionary:
 func select_map(index: int) -> void:
 	picker.select(index)
 	model = TerrainModel.new(maps[index])
+	audio.select_map(model.map.id)
+	material_bursts.clear()
 	terrain_view.configure(model)
 	var picture := load("res://assets/" + str(model.map.background)) as Texture2D
 	backdrop.texture = picture
@@ -632,6 +637,12 @@ func launch_next() -> void:
 func _process(delta: float) -> void:
 	if model == null:
 		return
+	compact_effects = get_viewport().get_visible_rect().size.y <= 530 or DisplayServer.window_get_size().y <= 530
+	for i in range(material_bursts.size() - 1, -1, -1):
+		material_bursts[i].time -= delta
+		if material_bursts[i].time <= 0:
+			material_bursts.remove_at(i)
+		actors.queue_redraw()
 	var animate_environment: bool = model.high_tide() or model.map.id == "lagoa"
 	if animate_environment:
 		environment_time += delta
@@ -901,7 +912,7 @@ func impact(point: Vector2, material: String, barrel_index: int = -1) -> void:
 		model.excavate(point, roundi(radius), depth)
 		if before != model.profile:
 			terrain_view.rebuild()
-			audio.play_cue("terra", model.map.id)
+			show_material(before, model.profile, point)
 	finish_projectile("Impacto · %d de dano." % volley_damage +
 		(" · Casulo absorveu %d." % volley_absorbed if volley_absorbed > 0 else ""))
 
@@ -912,6 +923,18 @@ func show_pow_impact(point: Vector2, major: bool) -> void:
 	pow_impact_major = major
 	marker_time = 0
 	audio.play_cue("pow_impacto", pow_impact_id)
+
+func show_material(before: PackedFloat32Array, current: PackedFloat32Array, at: Vector2) -> void:
+	var burst := MaterialEffects.removed(model, before, current, at)
+	if burst.is_empty():
+		return
+	burst["time"] = MaterialEffects.DURATION
+	burst["wind"] = wind
+	while material_bursts.size() >= 3:
+		material_bursts.pop_front()
+	material_bursts.append(burst)
+	audio.play_material(burst.material)
+	actors.queue_redraw()
 
 func finish_projectile(message: String) -> void:
 	if resolving_fan:
@@ -1225,10 +1248,13 @@ func tick_online(delta: float) -> void:
 			if flight.get("impact") is Array and previous < flight.points.size() and online_path_time >= flight.points.size():
 				fan_flashes.append({"point": online_point(flight.impact), "time": 0.38, "color": Combat.COLORS.get(shot_weapon.id, Color("#ffd280"))})
 		if online_path_time >= longest + 5:
+			var before := model.profile
+			var material_target := Vector2.INF
 			for flight: Dictionary in online_paths:
 				if flight.get("impact") is Array:
 					marker = online_point(flight.impact)
 					marker_time = 0.5
+					material_target = marker
 			impact_weapon = str(shot_weapon.id)
 			impact_color = Combat.COLORS.get(impact_weapon, Color("#ffd280"))
 			impact_pow = false
@@ -1237,6 +1263,8 @@ func tick_online(delta: float) -> void:
 			online_fan = false
 			shot_live = false
 			apply_online_snapshot(online_final)
+			if material_target.is_finite():
+				show_material(before, model.profile, material_target)
 			status.text = "Impactos confirmados." if not outcome else "Partida encerrada."
 			update_readout()
 	elif not online_paths.is_empty():
@@ -1251,8 +1279,11 @@ func tick_online(delta: float) -> void:
 			if trace.size() > 16:
 				trace.remove_at(0)
 		if reached == points.size() - 1 and online_path_time >= points.size() + 5:
+			var before := model.profile.duplicate()
+			var material_target := Vector2.INF
 			if current.get("impact") is Array:
 				marker = online_point(current.impact)
+				material_target = marker
 				marker_time = 0.5
 				impact_weapon = str(shot_weapon.id)
 				impact_color = Combat.COLORS.get(impact_weapon, Color("#ffd280"))
@@ -1281,12 +1312,16 @@ func tick_online(delta: float) -> void:
 				update_readout()
 			else:
 				audio.play_cue("tiro", shot_weapon.id)
+			if material_target.is_finite():
+				show_material(before, model.profile, material_target)
 	marker_time = maxf(0, marker_time - delta)
 	badge_time = maxf(0, badge_time - delta)
 	actors.queue_redraw()
 
 func draw_actors() -> void:
 	draw_map_objects()
+	for burst: Dictionary in material_bursts:
+		MaterialEffects.draw(actors, burst, compact_effects)
 	for i in range(fighters.size()):
 		if hp[i] <= 0:
 			continue
