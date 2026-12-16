@@ -1,0 +1,59 @@
+#arco-pregame {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  background: var(--bg);
+  touch-action: pan-y;
+  user-select: auto;
+}
+#arco-pregame[hidden], #arco-pregame [hidden] { display: none; }
+body.arco-preparing #canvas { visibility: hidden; }
+#arco-pregame .prisma-pregame { max-width: 510px; padding: 16px; }
+#arco-pregame :is(button, select) { min-height: 44px; }
+#arco-pregame .nav-row { margin-bottom: 12px; }
+.ab-preferences { display: flex; gap: 6px; }
+.ab-preferences button { padding: 7px 9px; font-size: .875rem; white-space: nowrap; }
+.ab-cover {
+  position: relative;
+  height: clamp(106px, 18dvh, 155px);
+  overflow: hidden;
+  border-radius: 13px;
+  isolation: isolate;
+  display: flex;
+  align-items: end;
+  padding: 12px;
+  color: white;
+  background: #263a2c;
+}
+.ab-cover img, .ab-cover::after { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ab-cover img { object-fit: cover; object-position: center 48%; z-index: -2; }
+.ab-cover::after { content: ""; background: linear-gradient(transparent 35%, #101511dc); z-index: -1; }
+#ab-menu .ab-cover h1 { margin: 0; text-align: left; font-size: 1.7rem; }
+.ab-primary { width: 100%; background: #ffd477; color: #2d2110; margin-top: 10px; }
+.ab-loading { margin-top: 4px; text-align: center; }
+.ab-modes { margin-top: 10px; gap: 7px; }
+#arco-pregame .ab-modes .mc { min-height: 53px; padding: 7px 11px; }
+#arco-pregame .ab-modes .d { font-size: .875rem; }
+.ab-secondary { display: flex; gap: 8px; margin-top: 10px; }
+.ab-secondary button { flex: 1 1 0; padding-inline: 6px; }
+.ab-help { margin-top: 10px; width: 100%; }
+.ab-loadout { min-width: 0; border: 1px solid var(--line); border-radius: 12px; padding: 5px 8px 8px; margin-bottom: 10px; }
+.ab-loadout legend { padding-inline: 4px; font-weight: 650; }
+.ab-fields { display: grid; gap: 5px 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ab-fields label { min-width: 0; color: var(--muted); font-size: .875rem; }
+.ab-fields label:last-child { grid-column: 1 / -1; }
+#arco-pregame .ab-fields select { display: block; margin-top: 3px; padding-inline: 7px; }
+#ab-rule-detail { margin-top: 7px; }
+.ab-play { position: sticky; bottom: 0; z-index: 1; padding-bottom: 3px; background: var(--card); }
+.ab-instructions { display: grid; gap: 11px; line-height: 1.5; }
+.ab-score { margin-block: 10px 4px; font-size: 1.16rem; font-weight: 650; }
+@media (orientation: landscape) and (max-height: 480px) {
+  #arco-pregame #ab-menu { max-width: 705px; }
+  .ab-cover { height: 76px; }
+  .ab-modes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #ab-players { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr)); gap: 8px; }
+  #arco-pregame .prisma-pregame { padding: 11px 14px; }
+}

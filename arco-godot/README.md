@@ -35,7 +35,7 @@ Experimente **Ilhas do Céu** e **Ponte Suspensa**. Observe se o tiro atravessa 
 
 ## Versão de navegador
 
-A rota `/arco-beta/index.html` serve a exportação Web do Godot 4.5.1, com renderizador Compatibility e template Web sem threads. O menu abre a Partida rápida, o duelo contra o computador, o modo de dois jogadores no mesmo aparelho, o Treino e a entrada online. Em celular, configure em retrato e jogue em paisagem. A entrada em partida solicita tela cheia nos navegadores compatíveis. Use o botão Disparar por toque e arraste o mapa na vertical. O cronômetro permite soltar a carga depois do zero se ela começou dentro do tempo. O Arco atual continua em sua rota de produção durante a validação da migração.
+A rota `/arco/index.html` serve a versão oficial do Arco no Godot 4.5.1, com renderizador Compatibility e template Web sem threads. A rota `/arco-beta/index.html` recebe a exportação de teste. O menu abre a Partida rápida, o duelo contra o computador, o modo de dois jogadores no mesmo aparelho, o Treino e a entrada online. Em celular, configure em retrato e jogue em paisagem. A entrada em partida solicita tela cheia nos navegadores compatíveis. Use o botão Disparar por toque e arraste o mapa na vertical. O cronômetro permite soltar a carga depois do zero se ela começou dentro do tempo.
 
 **Partida rápida** sorteia o mapa, os dois personagens, as armas e as habilidades em um toque, com o oponente no Fácil. **Treino** permite testar os especiais desde o início, sem cronômetro ou troca de vez, e repetir o último tiro na arena atual.
 
@@ -78,6 +78,8 @@ Para gerar novamente, instale os templates de exportação do Godot 4.5.1, crie 
 ```powershell
 godot --headless --path arco-godot --export-release Web ../arco-beta/index.html
 ```
+
+Após validar a beta, execute `node scripts/promote-arco.mjs` na raiz para atualizar a versão oficial, incluindo a miniatura de compartilhamento. Os convites das duas rotas usam a mesma sala no Supabase.
 
 Para repetir a validação com Godot instalado no PATH
 
