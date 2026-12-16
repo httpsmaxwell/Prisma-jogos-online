@@ -8,13 +8,13 @@ Os fundos atuais cobrem a janela móvel da câmera. Nesta revisão, o terreno pa
 
 | Célula | Complemento do prompt |
 | --- | --- |
-| 0 · Colinas | Grama verde sob luz diurna, terra castanha e raízes irregulares que ficam mais finas e desaparecem na sombra. |
+| 0 · Colinas | Pintura dedicada integrada. |
 | 1 · Dunas | Areia ocre e cobre em estratos suaves, luz quente, pequenas variações granuladas e interior escuro sem ondas idênticas. |
 | 2 · Ilhas | Concluída com seis pinturas próprias. Veja a entrega abaixo. |
-| 3 · Convés | Madeira naval castanha, poucos veios e nós assimétricos, interior do casco sombreado. Tábua superior legível em recorte estreito. |
+| 3 · Convés | Pintura dedicada integrada. |
 | 4 · Praia | Areia bege e dourada com poucas conchas discretas e variadas. Transição para areia úmida, sem linhas repetidas de espuma dentro do solo. |
-| 5 · Caverna | Rocha violeta e azul, cristais em concentrações variadas, luz fria. Preservar áreas de rocha sem cristais entre veios. |
-| 6 · Cânion | Arenito vermelho, ferrugem e cobre, estratos soltos em inclinações diferentes, com interior vinho em sombra. |
+| 5 · Caverna | Pintura dedicada integrada. |
+| 6 · Cânion | Pintura dedicada integrada. |
 | 7 · Lagoa | Ardósia lavanda, cinza-azulada e violeta sob luz de fim de tarde. Veios suaves e espaçados para tolerar as margens em degraus. |
 | 8 · Ponte | Raízes e terra sob grama, com raízes finas e assimétricas. O tabuleiro usa a célula de madeira do Convés. |
 
@@ -22,8 +22,20 @@ Se uma nova composição pedir troca de fundo, mantenha `arco/art/arena-<id>-mob
 
 ## Ilhas do Céu
 
-Seis pinturas em um atlas WebP de 1536 × 1024 px para desktop e outro de 960 × 640 px para celular. Cada plataforma usa uma célula própria. A sexta pintura acompanha a ilha móvel.
+As cinco ilhas fixas usam pinturas próprias no atlas WebP de 1536 × 1024 px para desktop e de 960 × 640 px para celular. A ilha móvel passou a usar uma pintura transparente própria, com musgo, ardósia e cristais lilás.
 
 **Prompt usado na geração**
 
 > Create one high resolution LANDSCAPE 3:2 game texture atlas, a perfectly aligned 3-column 2-row contact sheet of SIX equal square edge-to-edge material paintings for an original side-view fantasy artillery game. Crisp painterly illustrated game environment, green moss over blue-grey layered slate/basalt, misty sky islands mood. Each exact square cell is FULLY FILLED from edge to edge with its own continuous rock face painting, no outline or transparent regions, no separate objects, no islands silhouette, no sky, no perspective, no border or gutters, no text. The top 14 percent of every square is a thin deep-green moss band with irregular roots below. Rest of each square is a different hand-painted cross section of slate layers with subtle horizontal and diagonal varied strata, crisp readable features and no repeated motifs, chevron, zigzag, or mirrored patterns. Order: top-left cool blue slate with dark lateral strata, top-mid deep gray fine shelves, top-right layered large blue-gray slabs, bottom-left varied violet slate flecks, bottom-mid rich grey cliffs with dark roots, bottom-right unique teal-stone slate and soft turquoise mineral grain for a moving platform. All rocks cohesive in hue, depth and illumination. Max available output resolution, sharp details, intended to be cropped at exact thirds horizontally and halves vertically.
+
+**Prompt usado para a ilha móvel**
+
+> Create an original transparent-background 2D side-view terrain sprite for Ilhas do Céu, a polished painterly fantasy artillery game. A SINGLE small horizontal floating island, wide and squat, active silhouette ratio 2.5:1 width to height. The upper edge is an exactly flat walkable strip of lush green moss with just tiny organic speckles and roots below; entire left-to-right strip readable at a tiny 40x16 pixel scale. The bottom edge is naturally irregular like a chipped wedge, with just three large rocky shapes and deep teal-blue layered slate. A couple of bright chunky lilac crystal facets embedded in the left and right flanks below the moss, to distinguish this moving platform. Front-on side-view flat cross-section only. Crisp illustrated game terrain asset, full rich painted material detail, use silhouette and clear shapes over noise. Center it and leave transparent margins around it. No framed rectangle, no metallic trim, no light bars, no UI or outline stroke, no text, no drop shadow, no particles, no background.
+
+## Colinas, Convés, Caverna e Cânion
+
+Quatro pinturas em WebP de 1536 × 1024 px para desktop e 960 × 640 px para celular. O recorte proporcional fica ancorado no relevo original e segue a máscara atual da cratera.
+
+**Prompt usado para as quatro pinturas**
+
+> Create one max resolution landscape 3:2 game terrain material atlas, exact 2 columns and 2 rows of four rectangular edge-to-edge continuous side-view cross-section paintings. Every quadrant fully filled, no grid marks, no borders or whitespace, no sky, no silhouettes, no objects or lettering. Original detailed painterly fantasy game art, high clarity at small scales, natural irregular variation. TOP LEFT Colinas: fertile warm chestnut soil, prominent curving roots, lively thin grass at top. TOP RIGHT Convés: weathered nautical honey-walnut timber along horizontal layers, subtle irregular seams and occasional woodworking join, no metal. BOTTOM LEFT Caverna: blue-violet fractured rock, a few irregular naturally embedded cyan and purple mineral clusters amid deep indigo planes. BOTTOM RIGHT Cânion: rust and ochre sandstone strata, crack detail, copper cliffs with warm patina, thin darker stone layers. Each exact quarter is its own different cohesive painting. The top 8 percent of each of the four cells transitions naturally from that material's finished surface into its interior; shading becomes deeper gradually. Distinct materials, no repeated tiling, no mirrored forms. Intended to crop at exact halves of canvas.

@@ -731,17 +731,19 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
     ctx.restore();
   }
   const separate = !projectile && !impact && arena.outcome === null;
+  const feature = arena.map === 'ilhas' ? mapFeature(arena) : null;
   const positions = arena.fighters.map((fighter, i) => {
     const active = i === arena.turn && arena.outcome === null;
     const x = active ? projectile?.muzzleX ?? guide?.x ?? fighter.x : fighter.x;
     const hop = active && projectile?.special === 'salto' && projectile.stride
       ? 12 * spriteY * Math.sin(Math.PI * projectile.stride) : 0;
-    const y = (impact?.fighters[i].y ?? fighterGround(arena, fighter, x)) - hop;
+    const y = (impact?.fighters[i].y ?? fighterGround(arena, fighter, x, feature)) - hop;
     const margin = projectile ? 44 * spriteX : 24 * unitX;
     const displayX = camera ? Math.min(WIDTH - margin, Math.max(margin, x)) : x;
-    return {active, x: displayX, y, hp: impact?.fighters[i].hp ?? fighter.hp};
+    const platform = fighter.platform === 'island' && feature && Math.abs(x - feature.x) <= feature.width / 2 ? feature : null;
+    return {active, x: displayX, y, platform, hp: impact?.fighters[i].hp ?? fighter.hp};
   });
-  for (const {x} of positions) drawShadow(ctx, arena.terrain, x, spriteX, spriteY);
+  for (const {x, platform} of positions) drawShadow(ctx, arena.terrain, x, spriteX, spriteY, platform);
   if (impact) {
     const point = arena.last.impact;
     const compact = powerView.compact || impact.compact;

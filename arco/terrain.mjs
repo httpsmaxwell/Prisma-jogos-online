@@ -14,6 +14,12 @@ const materials = {
   ponte:   [8, '#3a231e', '#ffcf80', 'roots'],
 };
 
+const terrainArtCells = new Map([['colinas', 0], ['conves', 1], ['caverna', 2], ['canyon', 3]]);
+
+export function hasRevisedTerrain(map) {
+  return terrainArtCells.has(map);
+}
+
 // O tiro pode acertar o personagem acima do chão ou a face inferior da ponte.
 // Só há detritos onde o motor realmente removeu material.
 export function terrainHit(previous, arena) {
@@ -151,7 +157,7 @@ function worldTexture(ctx, atlas, index, base, trimTop) {
 
 // Cada ilha usa uma pintura própria em escala uniforme. O dano recorta
 // a pintura sem mover ou redimensionar a área amostrada.
-function paintIslandPatch(ctx, atlas, index, columns, rows, x, y, width, height) {
+function paintTerrainPatch(ctx, atlas, index, columns, rows, x, y, width, height) {
   const cellWidth = atlas.naturalWidth / columns, cellHeight = atlas.naturalHeight / rows;
   const inset = 2;
   const insideWidth = cellWidth - 2 * inset, insideHeight = cellHeight - 2 * inset;
@@ -176,8 +182,8 @@ function paintIslandTerrain(ctx, atlas, islandAtlas, section, terrain, base, mat
   }
   const y = originalTop - 2, width = right - left;
   const artBottom = Math.min(HEIGHT, Math.ceil(originalBottom) + 24);
-  if (islandAtlas) paintIslandPatch(ctx, islandAtlas, index, 3, 2, left, y, width, artBottom - y);
-  else if (atlas) paintIslandPatch(ctx, atlas, material[0], 3, 3, left, y, width, artBottom - y);
+  if (islandAtlas) paintTerrainPatch(ctx, islandAtlas, index, 3, 2, left, y, width, artBottom - y);
+  else if (atlas) paintTerrainPatch(ctx, atlas, material[0], 3, 3, left, y, width, artBottom - y);
   if (bottom.some(([, floor]) => floor > artBottom)) {
     // O fundo de uma escavação extrema continua rochoso sem ampliar a arte.
     const fade = ctx.createLinearGradient(0, artBottom - 16, 0, artBottom);
@@ -204,35 +210,60 @@ function paintIslandTerrain(ctx, atlas, islandAtlas, section, terrain, base, mat
   stroke(ctx, moss, '#9db767', 2.6);
 }
 
+function paintMovingIslandRock(ctx, left, y, width, depth) {
+  // A face escura sustenta o recorte transparente da pintura abaixo do topo.
+  const shade = ctx.createLinearGradient(left, y, left + width * .4, y + depth);
+  shade.addColorStop(0, '#406775');
+  shade.addColorStop(.68, '#314c5b');
+  shade.addColorStop(1, '#202d40');
+  ctx.fillStyle = shade;
+  ctx.beginPath();
+  ctx.moveTo(left, y);
+  ctx.lineTo(left + width, y);
+  ctx.lineTo(left + width * .94, y + depth * .72);
+  ctx.lineTo(left + width * .8, y + depth * .83);
+  ctx.lineTo(left + width * .6, y + depth);
+  ctx.lineTo(left + width * .44, y + depth * .91);
+  ctx.lineTo(left + width * .3, y + depth * .94);
+  ctx.lineTo(left + width * .16, y + depth * .79);
+  ctx.lineTo(left + width * .06, y + depth * .64);
+  ctx.closePath();
+  ctx.fill();
+}
+
 const movingIslandSprites = new WeakMap();
 
-export function paintMovingIsland(ctx, feature, islandAtlas) {
+export function paintMovingIsland(ctx, feature, sprite) {
   const {x, y, width, depth} = feature;
   const left = x - width / 2;
-  if (islandAtlas) {
-    let sprite = movingIslandSprites.get(islandAtlas);
-    if (!sprite) {
-      sprite = document.createElement('canvas');
-      sprite.width = 240;
-      sprite.height = 96;
-      const pen = sprite.getContext('2d');
-      paintIslandPatch(pen, islandAtlas, 5, 3, 2, 0, 0, sprite.width, sprite.height);
-      movingIslandSprites.set(islandAtlas, sprite);
+  if (sprite) {
+    let finished = movingIslandSprites.get(sprite);
+    if (!finished) {
+      finished = document.createElement('canvas');
+      finished.width = sprite.naturalWidth;
+      const rockDepth = finished.width * depth / width;
+      finished.height = Math.ceil(Math.max(sprite.naturalHeight, rockDepth));
+      const pen = finished.getContext('2d');
+      paintMovingIslandRock(pen, 0, 0, finished.width, rockDepth);
+      pen.drawImage(sprite, 0, 0);
+      movingIslandSprites.set(sprite, finished);
     }
-    ctx.drawImage(sprite, left, y, width, depth);
-  } else {
-    ctx.fillStyle = '#405360';
-    ctx.fillRect(left, y, width, depth);
+    ctx.drawImage(finished, left, y, width, width * finished.height / finished.width);
+    return;
   }
-  // Frisos violetas distinguem a ilha móvel mesmo em escala pequena.
-  ctx.fillStyle = '#273347';
-  ctx.fillRect(left, y, width, 1.4);
-  ctx.fillRect(left, y + depth - 1.4, width, 1.4);
-  ctx.fillStyle = '#bdd179';
-  ctx.fillRect(left + 1, y + 1.4, width - 2, 1.9);
-  ctx.fillStyle = '#e7b7ff';
-  ctx.fillRect(left + 2, y + depth - 3.4, 5, 1.8);
-  ctx.fillRect(left + width - 7, y + depth - 3.4, 5, 1.8);
+
+  paintMovingIslandRock(ctx, left, y, width, depth);
+  ctx.fillStyle = '#95aa63';
+  ctx.fillRect(left, y, width, 1.6);
+  ctx.fillStyle = '#d2b2ef';
+  ctx.beginPath();
+  ctx.moveTo(left + width * .19, y + depth * .65);
+  ctx.lineTo(left + width * .26, y + depth * .29);
+  ctx.lineTo(left + width * .33, y + depth * .64);
+  ctx.moveTo(left + width * .71, y + depth * .73);
+  ctx.lineTo(left + width * .78, y + depth * .33);
+  ctx.lineTo(left + width * .85, y + depth * .65);
+  ctx.fill();
 }
 
 function stroke(ctx, path, color, width) {
@@ -317,9 +348,10 @@ function exposedEdges(ctx, section, terrain, base, material) {
   stroke(ctx, rim, shadow, 2);
 }
 
-export function paintTerrain(ctx, terrain, map, theme, atlas, dark, visualHeight = HEIGHT, islandAtlas) {
+export function paintTerrain(ctx, terrain, map, theme, atlas, dark, visualHeight = HEIGHT, islandAtlas, revisedAtlas) {
   const base = originalSurface(map);
   const material = materials[map] || materials.colinas;
+  const revisedCell = terrainArtCells.get(map);
   for (const section of terrainSections(map, terrain)) {
     const {top, bottom, deck} = section;
     const edge = section.linear ? pathThrough(top) : roundedRim(top);
@@ -339,6 +371,10 @@ export function paintTerrain(ctx, terrain, map, theme, atlas, dark, visualHeight
     ctx.fill(solid);
     if (map === 'ilhas') {
       paintIslandTerrain(ctx, atlas, islandAtlas, section, terrain, base, material);
+    } else if (revisedAtlas && revisedCell !== undefined) {
+      const artTop = Math.min(...base) - 6;
+      paintTerrainPatch(ctx, revisedAtlas, revisedCell, 2, 2, 0, artTop, WIDTH, visualHeight - artTop);
+      if (visualHeight > HEIGHT) shadeDepth(ctx, material[1], visualHeight);
     } else if (atlas) {
       if (map === 'dunas' || map === 'lagoa') {
         // A margem superior da célula de areia tem uma imagem de dunas distantes.

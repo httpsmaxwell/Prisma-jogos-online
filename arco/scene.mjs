@@ -1,5 +1,5 @@
 import {HEIGHT, WIDTH, MAPS, bridgeBottom, bridgeSpans, fighterGround, groundAt, mapFeature} from './game.mjs';
-import {originalSurface, paintMovingIsland, paintTerrain, terrainSections} from './terrain.mjs';
+import {hasRevisedTerrain, originalSurface, paintMovingIsland, paintTerrain, terrainSections} from './terrain.mjs';
 import {drawPennant, drawUpdraftLanterns} from './ambience.mjs';
 import {arenaVisualHeight} from './camera.mjs';
 import {paintBeachTide} from './tide-visual.mjs';
@@ -174,7 +174,7 @@ export function drawMapFeatures(ctx, arena, elapsed = Infinity, renderAmbient = 
     ctx.strokeStyle = '#d5f6ff';
     ctx.fillStyle = '#87dfea';
     if (kind === 'island') {
-      paintMovingIsland(ctx, feature, islandAtlas);
+      paintMovingIsland(ctx, feature, movingIslandArt);
     } else if (kind === 'tide') {
       if (!renderAmbient) paintBeachTide(ctx, arena, feature, 0, true);
     } else if (kind === 'updraft') {
@@ -262,12 +262,23 @@ export function previewMap(canvas, map) {
   });
 }
 
-export function drawShadow(ctx, terrain, x, scaleX, scaleY) {
+export function drawShadow(ctx, terrain, x, scaleX, scaleY, platform) {
   const column = Math.round(x / 4);
   const ground = terrain[column];
   const radius = 16 * scaleX;
   ctx.save();
   ctx.fillStyle = '#160f25';
+  if (platform) {
+    ctx.beginPath();
+    ctx.rect(platform.x - platform.width / 2, platform.y, platform.width, platform.depth);
+    ctx.clip();
+    ctx.globalAlpha = .38;
+    ctx.beginPath();
+    ctx.ellipse(x, platform.y, radius, 2.5 * scaleY, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+    return;
+  }
   for (let i = Math.floor((x - radius) / 4); i <= Math.ceil((x + radius) / 4); i++) {
     const y = terrain[i];
     const weight = 1 - ((i * 4 - x) / radius) ** 2;
@@ -328,13 +339,46 @@ function drawSuspensionBridge(ctx, terrain) {
 
 let terrainAtlas;
 let islandAtlas;
+let revisedTerrainAtlas;
+let movingIslandArt;
 const backdrops = new Map();
 const backdropRequests = new Set();
+const revisedTerrainRequests = new Set();
 const islandAtlasRequests = new Set();
+const movingIslandRequests = new Set();
 let landscapeReady;
 let landscapeCache;
 
+function requestRevisedTerrain(hd) {
+  if (revisedTerrainRequests.has(hd)) return;
+  revisedTerrainRequests.add(hd);
+  const image = new Image();
+  image.decoding = 'async';
+  image.onload = () => {
+    if (revisedTerrainAtlas && !hd) return;
+    revisedTerrainAtlas = image;
+    landscapeReady?.();
+  };
+  if (hd) image.onerror = () => requestRevisedTerrain(false);
+  const file = hd ? 'terrenos-revisados-hd.webp' : 'terrenos-revisados-mobile.webp';
+  image.src = new URL('./art/' + file, import.meta.url);
+}
+
+function requestMovingIsland(hd) {
+  if (movingIslandRequests.has(hd)) return;
+  movingIslandRequests.add(hd);
+  const image = new Image();
+  image.decoding = 'async';
+  image.onload = () => {
+    if (hd || !movingIslandArt) movingIslandArt = image;
+    landscapeReady?.('ilhas');
+  };
+  if (hd) image.onerror = () => requestMovingIsland(false);
+  image.src = new URL(hd ? './art/ilha-movel-hd.webp' : './art/ilha-movel-mobile.webp', import.meta.url);
+}
+
 function requestIslandAtlas(hd) {
+  requestMovingIsland(hd);
   if (islandAtlasRequests.has(hd)) return;
   islandAtlasRequests.add(hd);
   const image = new Image();
@@ -352,6 +396,7 @@ function requestBackdrop(map, renderWidth) {
   if (!assets) return;
   const hd = renderWidth > 1000 && !matchMedia('(pointer: coarse)').matches;
   if (map === 'ilhas') requestIslandAtlas(hd);
+  if (hasRevisedTerrain(map)) requestRevisedTerrain(hd);
   const key = map + (hd ? ':hd' : ':mobile');
   if (backdropRequests.has(key)) return;
   backdropRequests.add(key);
@@ -373,7 +418,8 @@ function requestBackdrop(map, renderWidth) {
 
 export function landscapeFrame({width, height, terrain, map, dark}) {
   requestBackdrop(map, width);
-  const key = [width, height, terrain, map, dark, backdrops.get(map), terrainAtlas, map === 'ilhas' ? islandAtlas : null];
+  const key = [width, height, terrain, map, dark, backdrops.get(map), terrainAtlas,
+    map === 'ilhas' ? islandAtlas : null, hasRevisedTerrain(map) ? revisedTerrainAtlas : null];
   if (landscapeCache?.key.every((value, i) => value === key[i])) return landscapeCache.canvas;
 
   const canvas = landscapeCache?.canvas || document.createElement('canvas');
@@ -520,7 +566,7 @@ function drawLandscape(ctx, terrain, mapId, dark, visualHeight = HEIGHT) {
     ctx.fillRect(0, HEIGHT, WIDTH, visualHeight - HEIGHT);
   }
   ctx.filter = 'none';
-  paintTerrain(ctx, terrain, mapId, theme, terrainAtlas, dark, visualHeight, mapId === 'ilhas' ? islandAtlas : null);
+  paintTerrain(ctx, terrain, mapId, theme, terrainAtlas, dark, visualHeight, islandAtlas, revisedTerrainAtlas);
   ctx.restore();
 }
 
