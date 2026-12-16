@@ -150,7 +150,13 @@
         <select id="setup-mode">
           <option value="todos">Todos contra todos · 2 a 4 jogadores</option>
           <option value="duplas">Duplas · 2×2</option>
+          <option value="coop">Cooperativo · 2 a 4 jogadores</option>
         </select>
+      </div>
+      <div id="setup-mission-wrap" hidden>
+        <label class="fld" for="setup-mission">Missão</label>
+        <select id="setup-mission" aria-describedby="setup-mission-objective"></select>
+        <p id="setup-mission-objective" class="hint"></p>
       </div>
       <fieldset id="setup-kit-wrap" class="arena-loadout">
         <legend id="setup-kit-title">Sua escolha</legend>
@@ -169,10 +175,12 @@
       </fieldset>
       <details id="setup-settings" class="prisma-settings-details">
         <summary><span class="prisma-settings-label">Personalizar partida <small id="setup-settings-summary"></small></span><span class="prisma-settings-chevron" aria-hidden="true">⌄</span></summary>
-        <label class="fld" for="setup-map">Mapa</label>
-        <div class="map-choice">
-          <select id="setup-map"><option value="random">Aleatório</option></select>
-          <canvas id="map-preview" width="256" height="144" aria-hidden="true"></canvas>
+        <div id="setup-map-wrap">
+          <label class="fld" for="setup-map">Mapa</label>
+          <div class="map-choice">
+            <select id="setup-map"><option value="random">Aleatório</option></select>
+            <canvas id="map-preview" width="256" height="144" aria-hidden="true"></canvas>
+          </div>
         </div>
         <label class="fld" for="setup-rule">Regra</label>
         <select id="setup-rule" aria-describedby="setup-rule-detail">
@@ -193,6 +201,7 @@
     <div class="nav-row"><button id="leave-lobby" class="ghost" type="button">← Sair da sala</button><span id="room-status" class="prisma-room-status" role="status"></span></div>
     <h1 id="lobby-title">Aguardando jogadores</h1>
     <p id="lobby-match-summary" class="sub" hidden></p>
+    <p id="lobby-mission-objective" class="hint" hidden></p>
     <div class="prisma-invite-actions">
       <button id="share-link" class="wa" type="button">Compartilhar convite</button>
       <button id="copy-link" class="sec" type="button">Copiar link</button>
@@ -277,6 +286,11 @@
         <div id="timeline" class="arena-timeline" hidden>
           <span id="timeline-label"></span>
           <ol id="timeline-order" aria-labelledby="timeline-label"></ol>
+        </div>
+        <div id="mission-status" class="arena-mission" role="group" hidden>
+          <strong id="mission-title"></strong>
+          <span id="mission-progress"></span>
+          <span id="mission-alert"></span>
         </div>
       </div>
     </div>
@@ -381,6 +395,7 @@
   <details class="aim-hint"><summary>Controles e tempo</summary><p>No celular, arraste o joystick para os lados para andar e na vertical para olhar o mapa. No computador, use ← e → ou A e D para andar, ↑ e ↓ para mirar e segure Espaço para carregar. Solte fora do botão ou pressione Esc para cancelar.</p><p>Comece a carregar dentro dos 20 segundos. Se já estiver carregando quando o tempo zerar, ainda pode soltar ou chegar a 100%. Na força manual, dispare antes de zerar. Use Passar para ceder a vez. O Treino é livre.</p><p>A guia amarela mostra o ângulo desde a mira. Ao segurar para carregar, a guia azul mostra o início da trajetória com a força atual e o vento.</p></details>
   <details class="aim-hint"><summary>Habilidades, itens e POW</summary><p>Qualquer personagem pode usar qualquer habilidade, uma vez por duelo. No celular, toque no ícone de habilidades para abrir a paleta. O ícone junto à barra de vida mostra o que ficou preparado para o tiro.</p><p>No online, cada pessoa escolhe três itens de apoio. Você pode usar um especial por disparo. Selecione Impulso antes de mover para ampliar o alcance do passo. O Reparo fica disponível no seu 5º turno e recupera até 15 de vida ao disparar. Se o baú aparecer, acerte-o com o projétil para receber o bônus indicado. Com o medidor em 60, selecione POW para usar o super da arma.</p></details>
   <details class="aim-hint"><summary>Como vencer e regras da sala</summary><p>No online, jogue em todos contra todos de 2 a 4 pessoas ou em Duplas com quatro. Com 3 ou 4, use a seta ao lado do ângulo para virar a mira. Cada pessoa começa com 100 de vida. Quem for eliminado acompanha a partida e fica fora dos turnos.</p><p>Vence o jogador ou a dupla que sobrar ou acumular mais vida no limite de turnos. Cair no vazio tira até 15 de vida no modo padrão e elimina na Demolição. O terreno pode ceder sob qualquer jogador, mesmo com dano entre aliados desligado.</p><p>Na Linha do Tempo, movimento e especiais aumentam o atraso. A ordem mostrada durante sua mira estima quem jogaria em seguida se você disparasse com as escolhas atuais. Com Mira clássica, a guia azul fica oculta.</p></details>
+  <details class="aim-hint"><summary>Missões cooperativas</summary><p>Escolha uma missão ao criar a sala. De duas a quatro pessoas compartilham o objetivo e jogam em turnos. Acerte os alvos marcados e saia da faixa vermelha antes da próxima ofensiva. As crateras ainda podem derrubar aliados. Após a vitória ou derrota, a equipe pode aceitar a revanche na mesma sala.</p></details>
   <div class="prisma-dialog-actions"><button id="close-help" type="button">Entendi</button></div>
 </dialog>
 <dialog id="exit-dialog" class="prisma-dialog" aria-labelledby="exit-title">

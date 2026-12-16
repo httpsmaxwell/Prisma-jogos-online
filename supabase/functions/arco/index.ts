@@ -293,7 +293,8 @@ function persistentEngine(adapter) {
           }
           if (command.revision !== state.revision && !adapter.acceptPreviousRevision?.(state, index, command)) throw Error("A partida foi atualizada. Aguarde a sincronização e tente novamente.");
           if (command.type === "rematch") {
-            if (!adapter.over(state) || !state.players.every((x) => !x.left && (state.ready || []).includes(x.id))) throw Error("Aguarde seu amigo aceitar a revanche.");
+            const participants = adapter.rematchPlayers?.(state) ?? state.players;
+            if (participants.length < 2 || !adapter.over(state) || !participants.every((x) => !x.left && (state.ready || []).includes(x.id))) throw Error("Aguarde a confirmação da revanche.");
             state.ready = [];
           }
           adapter.command(state, index, command, time);
@@ -313,11 +314,138 @@ function persistentEngine(adapter) {
   return { create: ({ leader, now, config }) => run({ players: [{ ...leader, online: true, left: false }], leaderId: leader.id, phase: "lobby", revision: 0, events: [], ready: [], data: adapter.create(config, now) }), restore: run };
 }
 
+// arco/missions.mjs
+var target = (name, x, y, hp, phase = 0, drift = 0) => ({ name, x, y, hp, phase, drift });
+var MISSIONS = {
+  colinas: {
+    name: "Vigias do Vale",
+    objective: "Derrubem as três sentinelas antes que o vale fique sem defesa.",
+    limit: 22,
+    interval: 4,
+    targets: [
+      target("Vigia oeste", 176, 190, 48),
+      target("Vigia central", 320, 134, 66),
+      target("Vigia leste", 465, 178, 48)
+    ]
+  },
+  dunas: {
+    name: "Patrulha de Areia",
+    objective: "Interceptem os três batedores. Eles mudam de posição a cada turno.",
+    limit: 24,
+    interval: 4,
+    targets: [
+      target("Batedor oeste", 170, 153, 45, 0, 23),
+      target("Batedor central", 320, 107, 65, 0, 32),
+      target("Batedor leste", 468, 164, 45, 0, 23)
+    ]
+  },
+  ilhas: {
+    name: "Balizas do Céu",
+    objective: "Apaguem as balizas suspensas. A dupla mais alta só se expõe depois da primeira.",
+    limit: 26,
+    interval: 5,
+    targets: [
+      target("Baliza oeste", 190, 153, 42),
+      target("Baliza leste", 450, 151, 42),
+      target("Baliza alta oeste", 258, 92, 54, 1),
+      target("Baliza alta leste", 382, 86, 54, 1)
+    ]
+  },
+  conves: {
+    name: "Motor à Deriva",
+    objective: "Destruam os propulsores e depois o motor. Os barris do convés ainda podem explodir.",
+    limit: 24,
+    interval: 4,
+    targets: [
+      target("Propulsor de bombordo", 205, 159, 46),
+      target("Propulsor de estibordo", 435, 149, 46),
+      target("Motor", 320, 143, 104, 1)
+    ]
+  },
+  praia: {
+    name: "Farol da Maré",
+    objective: "Protejam o farol enquanto derrubam as três sondas que se aproximam pela costa.",
+    limit: 25,
+    interval: 4,
+    protection: { name: "Farol", x: 313 },
+    targets: [
+      target("Sonda costeira oeste", 172, 151, 40, 0, 16),
+      target("Sonda costeira leste", 483, 159, 40, 0, 16),
+      target("Sonda de comando", 411, 102, 78, 1)
+    ]
+  },
+  caverna: {
+    name: "Coração de Quartzo",
+    objective: "Quebrem os cristais de proteção e atinjam o coração exposto.",
+    limit: 27,
+    interval: 4,
+    targets: [
+      target("Cristal de proteção oeste", 210, 192, 52),
+      target("Cristal de proteção leste", 433, 185, 52),
+      target("Coração de Quartzo", 322, 149, 116, 1)
+    ]
+  },
+  canyon: {
+    name: "Correio da Rajada",
+    objective: "Derrubem os dois postos e interceptem o mensageiro que atravessa o cânion.",
+    limit: 24,
+    interval: 4,
+    targets: [
+      target("Posto alto", 192, 134, 48),
+      target("Posto do mirante", 432, 189, 48),
+      target("Mensageiro", 320, 115, 84, 1, 39)
+    ]
+  },
+  lagoa: {
+    name: "Última Lanterna",
+    objective: "Defendam a lanterna e desativem os coletores nas bordas da corrente de ar.",
+    limit: 25,
+    interval: 4,
+    protection: { name: "Lanterna", x: 322 },
+    targets: [
+      target("Coletor baixo", 214, 186, 44),
+      target("Coletor alto", 425, 111, 52),
+      target("Coletor mestre", 350, 136, 73, 1, 20)
+    ]
+  },
+  ponte: {
+    name: "Guarda do Tabuleiro",
+    objective: "Mantenham o centro da ponte de pé por 12 turnos. Derrubem os invasores para parar os ataques.",
+    limit: 12,
+    interval: 3,
+    protection: { name: "Tabuleiro central", x: 320, deck: true },
+    hold: true,
+    targets: [target("Invasor oeste", 206, 137, 65, 0, 12), target("Invasor leste", 437, 127, 65, 0, 12)]
+  }
+};
+function createMission(id, playerCount) {
+  const spec = MISSIONS[id];
+  const hp = spec.targets.map((entry) => entry.hp + (playerCount - 2) * 8);
+  return {
+    id,
+    hp,
+    limit: spec.limit + (spec.hold ? 0 : (playerCount - 2) * 3),
+    ...spec.protection ? { integrity: 100 } : {}
+  };
+}
+function missionTargets(arena) {
+  if (!arena.mission) return [];
+  const spec = MISSIONS[arena.mission.id];
+  const phase = spec.targets.find((_, i) => arena.mission.hp[i] > 0)?.phase;
+  return spec.targets.flatMap((entry, id) => {
+    const hp = arena.mission.hp[id];
+    if (!hp || entry.phase !== phase) return [];
+    const x = entry.x + Math.round(entry.drift * Math.sin((arena.shot + id) * Math.PI / 3));
+    const maxHp = entry.hp + (arena.fighters.length - 2) * 8;
+    return [{ id, name: entry.name, x, y: entry.y, hp, maxHp, radius: entry.hp >= 78 ? 19 : 15 }];
+  });
+}
+
 // arco/game.mjs
 var WIDTH = 640;
 var HEIGHT = 360;
 var turnDuration = 2e4;
-var turnLimit = (arena) => arena.fighters.length * 15;
+var turnLimit = (arena) => arena.mission?.limit ?? arena.fighters.length * 15;
 var turnPresentation = 4e3;
 var chargeDuration = 3800;
 var chargeWindow = 4500;
@@ -636,26 +764,28 @@ function timelineOrder(arena, shot) {
   })).sort((a, b) => a.delay - b.delay || a.seat - b.seat);
 }
 function shotDirection(arena, direction, seat = arena.turn) {
-  if (arena.fighters.length === 2) return seat ? -1 : 1;
+  if (!arena.mission && arena.fighters.length === 2) return seat ? -1 : 1;
   if (direction === -1 || direction === 1) return direction;
   const { x } = arena.fighters[seat];
-  const rivals = arena.fighters.filter((fighter, i) => i !== seat && fighter.hp > 0 && !sameTeam(arena, seat, i));
+  const rivals = arena.mission ? missionTargets(arena) : arena.fighters.filter((fighter, i) => i !== seat && fighter.hp > 0 && !sameTeam(arena, seat, i));
   const closest = rivals.reduce((best, fighter) => !best || Math.abs(fighter.x - x) < Math.abs(best.x - x) ? fighter : best, null);
   return Math.sign((closest?.x ?? WIDTH / 2) - x) || 1;
 }
-var activeCombatants = ({ players, data }) => players.filter((player, seat) => !player.left && (!data.arena || data.arena.fighters.length === 2 || data.arena.fighters[seat].hp > 0));
+var activeCombatants = ({ players, data }) => players.filter((player, seat) => !player.left && (!data.arena || !data.arena.mission && data.arena.fighters.length === 2 || data.arena.fighters[seat].hp > 0));
 function newArena(kits, first = 0, breeze = wind(), powers = kits, mapId = "colinas", weapons = ["tijolo", "tijolo"], rule = "padrao", mapSeed = Math.abs(breeze), { mode, classicAim, friendlyFire } = {}) {
   const resolvedMap = Object.hasOwn(MAPS, mapId) ? mapId : "colinas";
   const terrain = buildTerrain(resolvedMap);
   const resolvedRule = ["demolicao", "ventoForte", "delay"].includes(rule) ? rule : "padrao";
   const teams = mode === "duplas" && kits.length === 4;
-  return {
+  const mission = mode === "coop" ? createMission(resolvedMap, kits.length) : null;
+  const arena = {
     map: resolvedMap,
     mapSeed,
     mapState: {},
     terrainRevision: 2,
     rule: resolvedRule,
     ...teams ? { mode: "duplas", friendlyFire: friendlyFire === true } : {},
+    ...mission ? { mode: "coop", mission } : {},
     ...classicAim === true ? { classicAim: true } : {},
     terrain,
     wind: mapWind(resolvedMap, breeze, resolvedRule),
@@ -683,6 +813,8 @@ function newArena(kits, first = 0, breeze = wind(), powers = kits, mapId = "coli
       };
     })
   };
+  if (mission) scheduleMissionStrike(arena);
+  return arena;
 }
 function movementTarget(arena, move) {
   const actor = arena.fighters[arena.turn];
@@ -693,7 +825,7 @@ function movementTarget(arena, move) {
   if (feature?.kind === "island" && actor.platform === "island")
     return clamp(actor.x + move, Math.ceil(feature.x - feature.width / 2), Math.floor(feature.x + feature.width / 2));
   let min = 12, max = WIDTH - 12;
-  if (arena.fighters.length === 2) {
+  if (!arena.mission && arena.fighters.length === 2) {
     min = arena.turn ? Math.max(332, rival.x + 24) : 12;
     max = arena.turn ? WIDTH - 12 : Math.min(308, rival.x - 24);
     if (actor.x < min || actor.x > max) {
@@ -717,7 +849,8 @@ function movementTarget(arena, move) {
 }
 function aim(arena, { angle, power, move = 0, skill = false, pow = false, direction }) {
   const actor = arena.fighters[arena.turn];
-  const rivals = arena.fighters.filter((fighter, seat) => seat !== arena.turn && (arena.fighters.length === 2 || fighter.hp > 0) && (arena.friendlyFire || !sameTeam(arena, arena.turn, seat)));
+  const rivals = arena.mission ? [] : arena.fighters.filter((fighter, seat) => seat !== arena.turn && (arena.fighters.length === 2 || fighter.hp > 0) && (arena.friendlyFire || !sameTeam(arena, arena.turn, seat)));
+  const targets = missionTargets(arena);
   const active = skill && !actor.used;
   const x = movementTarget(arena, move);
   const islandMap = arena.map === "ilhas";
@@ -757,6 +890,12 @@ function aim(arena, { angle, power, move = 0, skill = false, pow = false, direct
     obstacle = obstacleAt(arena, feature, spec, px, py);
     if (obstacle !== void 0) {
       impact = points.at(-1);
+      break;
+    }
+    const target2 = targets.find((entry) => Math.hypot(px - entry.x, py - entry.y) <= entry.radius);
+    if (target2) {
+      impact = points.at(-1);
+      obstacle = "mission-target";
       break;
     }
     if (px < 0 || px > WIDTH || (bridge || islandMap) && py > HEIGHT) break;
@@ -815,7 +954,7 @@ function modifierUsed(fighter, modifier) {
 function fire(arena, shot, nextWind = turnWind(arena)) {
   const { angle, power, move, skill, item = null, pow = false } = shot;
   const shooter = arena.fighters[arena.turn];
-  const group = arena.fighters.length > 2;
+  const group = Boolean(arena.mission) || arena.fighters.length > 2;
   if (group && !shooter.hp) throw Error("O jogador foi eliminado.");
   if (shot.direction !== void 0 && shot.direction !== -1 && shot.direction !== 1)
     throw Error("Confira a direção do disparo.");
@@ -883,23 +1022,25 @@ function fire(arena, shot, nextWind = turnWind(arena)) {
     actor.used = true;
     if (powerOf(actor) === "casca") actor.shield = 15;
   }
-  const fan = item === "leque" ? [-7, 7].map((delta) => aim(arena, { ...shot, angle: clamp(angle + delta, 8, 85) })) : [];
+  const fanAngles = item === "leque" ? [-7, 7].map((delta) => clamp(angle + delta, 8, 85)) : [];
+  const fan = next.mission ? [] : fanAngles.map((rayAngle) => aim(arena, { ...shot, angle: rayAngle }));
   const count = item === "duplo" ? 2 : item === "triplo" || item === "leque" ? 3 : 1;
   const shots = [];
   let beforeTerrain = arena.terrain;
   for (let index = 0; index < count; index++) {
-    const path = index === 0 ? trajectory : fan[index - 1] ? { ...fan[index - 1], x: actor.x } : aim(next, { ...shot, direction: trajectory.facing, move: 0 });
+    const path = index === 0 ? trajectory : fan[index - 1] ? { ...fan[index - 1], x: actor.x } : aim(next, { ...shot, angle: fanAngles[index - 1] ?? angle, direction: trajectory.facing, move: 0 });
     const projectile = applyProjectile(next, shot, path);
     shots.push(projectile);
     if (group && next.rule === "demolicao") {
       for (const fall of projectile.falls ?? []) if (fall.voidFall) next.fighters[fall.seat].hp = 0;
     }
-    if (index === count - 1 || group && (!actor.hp || survivingWinner(next) !== null) || !group && item !== "leque" && next.rule === "demolicao" && (projectile.falls?.some((f) => f.voidFall) || !next.fighters[0].hp || !next.fighters[1].hp)) break;
+    if (index === count - 1 || group && (!actor.hp || !next.mission && survivingWinner(next) !== null) || !group && item !== "leque" && next.rule === "demolicao" && (projectile.falls?.some((f) => f.voidFall) || !next.fighters[0].hp || !next.fighters[1].hp)) break;
     projectile.after = {
       fighters: next.fighters.map(({ x, hp, pow: pow2, shield }) => ({ x, hp, pow: pow2, shield })),
       terrainPatch: next.terrain.flatMap((height, column) => height === beforeTerrain[column] ? [] : [[column, height]]),
       chest: next.chest ?? null,
-      ...next.mapState ? { mapState: structuredClone(next.mapState) } : {}
+      ...next.mapState ? { mapState: structuredClone(next.mapState) } : {},
+      ...next.mission ? { mission: structuredClone(next.mission) } : {}
     };
     beforeTerrain = next.terrain;
   }
@@ -909,12 +1050,12 @@ function fire(arena, shot, nextWind = turnWind(arena)) {
   if (summary.damage) summary.feedback = "damage";
   if (group && shots.length > 1) {
     const targets = /* @__PURE__ */ new Map();
-    for (const target of shots.flatMap((entry) => entry.targets)) {
-      const total = targets.get(target.seat) ?? { seat: target.seat, damage: 0 };
-      total.damage += target.damage;
-      if (target.absorbedDamage !== void 0)
-        total.absorbedDamage = (total.absorbedDamage ?? 0) + target.absorbedDamage;
-      targets.set(target.seat, total);
+    for (const target2 of shots.flatMap((entry) => entry.targets)) {
+      const total = targets.get(target2.seat) ?? { seat: target2.seat, damage: 0 };
+      total.damage += target2.damage;
+      if (target2.absorbedDamage !== void 0)
+        total.absorbedDamage = (total.absorbedDamage ?? 0) + target2.absorbedDamage;
+      targets.set(target2.seat, total);
     }
     summary.targets = [...targets.values()];
   }
@@ -927,6 +1068,10 @@ function fire(arena, shot, nextWind = turnWind(arena)) {
   if (falls.length) summary.falls = falls;
   const mapEvents = shots.flatMap((entry) => entry.mapEvents ?? []);
   if (mapEvents.length) summary.mapEvents = mapEvents;
+  if (next.mission) {
+    summary.missionHits = shots.flatMap((entry) => entry.missionHits);
+    summary.protectionDamage = shots.reduce((sum, entry) => sum + entry.protectionDamage, 0);
+  }
   if (shots.some((entry) => entry.absorbedDamage !== void 0)) {
     summary.absorbedDamage = shots.reduce((total, entry) => total + (entry.absorbedDamage ?? 0), 0);
   }
@@ -992,8 +1137,8 @@ function settleFighter(next, seat) {
 function applyProjectile(next, shot, { x, points, impact, wind: effectiveWind, obstacle, charged, facing }) {
   const { angle, power, skill, item = null, pow = false } = shot;
   const actor = next.fighters[next.turn];
-  const group = next.fighters.length > 2;
-  const targets = next.fighters.flatMap((fighter, seat) => {
+  const group = Boolean(next.mission) || next.fighters.length > 2;
+  const targets = next.mission ? [] : next.fighters.flatMap((fighter, seat) => {
     const teammate = sameTeam(next, next.turn, seat);
     return fighter !== actor && (!group || fighter.hp > 0) && (!teammate || next.friendlyFire) ? [{ fighter, seat, teammate, damage: 0 }] : [];
   });
@@ -1008,6 +1153,8 @@ function applyProjectile(next, shot, { x, points, impact, wind: effectiveWind, o
   actor.stats.shots = (actor.stats.shots || 0) + 1;
   let damage = 0;
   let enemyDamage = 0, enemyAbsorbed = 0;
+  let protectionDamage = 0;
+  const missionHits = [];
   let absorbedDamage = 0;
   const mapEvents = [];
   const spec = MAPS[next.map];
@@ -1035,28 +1182,45 @@ function applyProjectile(next, shot, { x, points, impact, wind: effectiveWind, o
       }
     }
     if (charged) mapEvents.push({ kind: "crystal", x: ix, y: iy });
-    for (const target of targets) {
-      const rival = target.fighter;
+    if (next.mission) {
+      for (const target2 of missionTargets(next)) {
+        const distance = Math.hypot(ix - target2.x, iy - target2.y);
+        const dealt = Math.min(target2.hp, Math.max(0, Math.round(cap * (1 - Math.max(0, distance - target2.radius) / damageRadius))));
+        if (!dealt) continue;
+        next.mission.hp[target2.id] -= dealt;
+        missionHits.push({ name: target2.name, x: target2.x, y: target2.y, damage: dealt, destroyed: !next.mission.hp[target2.id] });
+        enemyDamage += dealt;
+        actor.stats.damageDealt = (actor.stats.damageDealt || 0) + dealt;
+      }
+      const protection = MISSIONS[next.mission.id].protection;
+      if (protection) {
+        const distance = Math.hypot(ix - protection.x, iy - arenaGroundAt(next, protection.x) + 18);
+        protectionDamage = Math.min(next.mission.integrity, Math.max(0, Math.round(cap * 0.35 * (1 - distance / 35))));
+        next.mission.integrity -= protectionDamage;
+      }
+    }
+    for (const target2 of targets) {
+      const rival = target2.fighter;
       const distance = Math.hypot(ix - rival.x, iy - fighterGround(next, rival) + 12);
       let rawDamage = Math.max(0, Math.round(cap * (1 - distance / damageRadius)));
       if (skill && powerOf(actor) === "duna" && rawDamage > 0) rawDamage += 5;
       if (powSpec?.directBonus && distance < 14 && rawDamage > 0) rawDamage += powSpec.directBonus;
       if (distance < barrelRadius) rawDamage += barrelDamage;
-      if (!target.teammate && rival.shield > 0) {
-        target.absorbedDamage = Math.min(rival.shield, Math.round(rawDamage * 0.5));
-        absorbedDamage += target.absorbedDamage;
-        rawDamage -= target.absorbedDamage;
+      if (!target2.teammate && rival.shield > 0) {
+        target2.absorbedDamage = Math.min(rival.shield, Math.round(rawDamage * 0.5));
+        absorbedDamage += target2.absorbedDamage;
+        rawDamage -= target2.absorbedDamage;
       }
       const previousHp = rival.hp;
-      target.damage = group || ["duplo", "triplo", "leque"].includes(item) ? Math.min(previousHp, rawDamage) : rawDamage;
-      rival.hp = Math.max(0, rival.hp - target.damage);
-      damage += target.damage;
-      if (!target.teammate) {
-        enemyDamage += target.damage;
-        enemyAbsorbed += target.absorbedDamage ?? 0;
+      target2.damage = group || ["duplo", "triplo", "leque"].includes(item) ? Math.min(previousHp, rawDamage) : rawDamage;
+      rival.hp = Math.max(0, rival.hp - target2.damage);
+      damage += target2.damage;
+      if (!target2.teammate) {
+        enemyDamage += target2.damage;
+        enemyAbsorbed += target2.absorbedDamage ?? 0;
         actor.stats.damageDealt = (actor.stats.damageDealt || 0) + previousHp - rival.hp;
       }
-      if (target.damage > 0) rival.pow = Math.min(60, (rival.pow || 0) + target.damage);
+      if (target2.damage > 0) rival.pow = Math.min(60, (rival.pow || 0) + target2.damage);
     }
     if (enemyDamage + enemyAbsorbed > 0) actor.stats.hits = (actor.stats.hits || 0) + 1;
     if (enemyDamage > 0 && !pow) actor.pow = Math.min(60, (actor.pow || 0) + enemyDamage);
@@ -1072,7 +1236,7 @@ function applyProjectile(next, shot, { x, points, impact, wind: effectiveWind, o
     const [spread, penetration] = revised ? craterMaterial[next.map] ?? [1, 1] : [1, 1];
     const radius = Math.round((skill && powerOf(actor) === "duna" ? 55 : 28) * craterScale * spread);
     const craterBase = Math.max(iy, arenaGroundAt(next, ix));
-    if (obstacle !== "ceiling" && obstacle !== "island" && obstacle !== "mast") next.terrain = terrain.map((height, i) => {
+    if (obstacle !== "ceiling" && obstacle !== "island" && obstacle !== "mast" && (obstacle !== "mission-target" || craterBase - iy < damageRadius * 0.45)) next.terrain = terrain.map((height, i) => {
       if (next.map === "ponte" && height >= bridgeBottom(i)) return height;
       const offset = Math.abs(i * 4 - ix);
       if (offset >= radius) return height;
@@ -1097,7 +1261,7 @@ function applyProjectile(next, shot, { x, points, impact, wind: effectiveWind, o
         if (first === last) next.terrain[first] = HEIGHT;
       }
     }
-    if (spec.ledge && Math.abs(ix - spec.ledge.x) < spec.ledge.width / 2 && !next.mapState?.collapsed) {
+    if (spec.ledge && next.terrain !== terrain && Math.abs(ix - spec.ledge.x) < spec.ledge.width / 2 && !next.mapState?.collapsed) {
       const state = next.mapState ??= {};
       state.ledgeHp = Math.max(0, (state.ledgeHp ?? spec.ledge.hp) - radius);
       if (!state.ledgeHp) {
@@ -1109,7 +1273,7 @@ function applyProjectile(next, shot, { x, points, impact, wind: effectiveWind, o
         mapEvents.push({ kind: "ledge", x: ix, y: iy });
       }
     }
-    if (spec.planks && ix >= bridgeDeck[0] * 4 && ix <= bridgeDeck[1] * 4) {
+    if (spec.planks && next.terrain !== terrain && ix >= bridgeDeck[0] * 4 && ix <= bridgeDeck[1] * 4) {
       const state = next.mapState ??= {};
       const health = state.planks ??= Array(spec.planks.count).fill(spec.planks.hp);
       const span = bridgeDeck[1] - bridgeDeck[0] + 1;
@@ -1154,10 +1318,10 @@ function applyProjectile(next, shot, { x, points, impact, wind: effectiveWind, o
       next.chest = null;
     }
   }
-  for (const target of targets) {
-    if (target.teammate) continue;
-    if (target.fighter.shield > 0) target.absorbedDamage ??= 0;
-    target.fighter.shield = 0;
+  for (const target2 of targets) {
+    if (target2.teammate) continue;
+    if (target2.fighter.shield > 0) target2.absorbedDamage ??= 0;
+    target2.fighter.shield = 0;
   }
   const falls = standing.flatMap((wasStanding, seat) => wasStanding ? [settleFighter(next, seat)].filter(Boolean) : []);
   if (next.chest && !eligibleForChest()) next.chest = null;
@@ -1184,7 +1348,8 @@ function applyProjectile(next, shot, { x, points, impact, wind: effectiveWind, o
     ...falls.length ? { falls } : {},
     ...mapEvents.length ? { mapEvents } : {},
     ...hadShield ? { absorbedDamage } : {},
-    ...group ? { facing, targets: targets.filter((target) => target.damage || target.absorbedDamage !== void 0).map(({ seat, damage: damage2, absorbedDamage: absorbedDamage2 }) => ({ seat, damage: damage2, ...absorbedDamage2 === void 0 ? {} : { absorbedDamage: absorbedDamage2 } })) } : {}
+    ...next.mission ? { missionHits, protectionDamage } : {},
+    ...group ? { facing, targets: targets.filter((target2) => target2.damage || target2.absorbedDamage !== void 0).map(({ seat, damage: damage2, absorbedDamage: absorbedDamage2 }) => ({ seat, damage: damage2, ...absorbedDamage2 === void 0 ? {} : { absorbedDamage: absorbedDamage2 } })) } : {}
   };
 }
 function turnWind(arena) {
@@ -1227,8 +1392,59 @@ function finishGroupTurn(arena) {
     arena.turn = arena.rule === "delay" ? timelineOrder(arena)[0].seat : seats.find((seat) => seat > arena.turn) ?? seats[0];
   }
 }
+function scheduleMissionStrike(arena) {
+  const { mission } = arena;
+  const spec = MISSIONS[mission.id];
+  const standing = aliveSeats(arena);
+  if (!standing.length || !mission.hp.some(Boolean)) {
+    delete mission.strike;
+    return;
+  }
+  const seat = standing[((arena.mapSeed ?? 0) + Math.floor(arena.shot / spec.interval)) % standing.length];
+  mission.strike = { x: arena.fighters[seat].x, radius: 43, turn: arena.shot + spec.interval };
+}
+function missionOutcome(arena) {
+  const { mission } = arena;
+  const spec = MISSIONS[mission.id];
+  if (!aliveSeats(arena).length) return ["missionLost", "A equipe inteira foi eliminada."];
+  if (spec.protection && (mission.integrity <= 0 || spec.protection.deck && arenaGroundAt(arena, spec.protection.x) >= HEIGHT))
+    return ["missionLost", "A defesa do objetivo falhou."];
+  if (spec.hold ? arena.shot >= mission.limit : !mission.hp.some(Boolean))
+    return ["missionWon", spec.hold ? "O centro da ponte resistiu." : "Todos os alvos da missão foram derrubados."];
+  if (arena.shot >= mission.limit) return ["missionLost", "Os turnos da missão acabaram."];
+  return [null, null];
+}
+function nextMissionPlayer(arena) {
+  const standing = aliveSeats(arena);
+  arena.turn = arena.rule === "delay" ? timelineOrder(arena)[0].seat : standing.find((seat) => seat > arena.turn) ?? standing[0];
+}
+function finishMissionTurn(arena) {
+  const { mission } = arena;
+  const protection = MISSIONS[mission.id].protection;
+  if (protection?.deck && arenaGroundAt(arena, protection.x) >= HEIGHT) mission.integrity = 0;
+  const strike = mission.strike;
+  if (!mission.hp.some(Boolean)) delete mission.strike;
+  else if (strike && arena.shot >= strike.turn) {
+    const hits = [];
+    arena.fighters.forEach((fighter, seat) => {
+      if (!fighter.hp || Math.abs(fighter.x - strike.x) > strike.radius) return;
+      const absorbed = Math.min(fighter.shield, 9);
+      const damage = Math.min(fighter.hp, 18 - absorbed);
+      fighter.shield = 0;
+      fighter.hp -= damage;
+      hits.push({ seat, damage, absorbed });
+    });
+    const protectionDamage = mission.integrity === void 0 ? 0 : Math.min(mission.integrity, MISSIONS[mission.id].hold ? 27 : 17);
+    if (protectionDamage) mission.integrity -= protectionDamage;
+    arena.last.missionStrike = { ...strike, hits, protectionDamage };
+    scheduleMissionStrike(arena);
+  }
+  [arena.outcome, arena.outcomeReason] = missionOutcome(arena);
+  if (arena.outcome === null) nextMissionPlayer(arena);
+  else delete mission.strike;
+}
 function finishTurn(next, nextWind) {
-  const group = next.fighters.length > 2;
+  const group = Boolean(next.mission) || next.fighters.length > 2;
   const oldFeature = mapFeature(next);
   next.shot++;
   const nextFeature = mapFeature(next);
@@ -1237,7 +1453,8 @@ function finishTurn(next, nextWind) {
       if (fighter.platform === "island") fighter.x += nextFeature.x - oldFeature.x;
     }
   }
-  if (group) finishGroupTurn(next);
+  if (next.mission) finishMissionTurn(next);
+  else if (group) finishGroupTurn(next);
   else if (next.rule === "demolicao") {
     const falls = next.last?.falls ?? [];
     const out0 = falls.some((f) => f.seat === 0 && f.voidFall);
@@ -1319,9 +1536,12 @@ var arcoAdapter = {
   },
   create(config) {
     const kit = validKit(config?.kit) ? config.kit : "brisa";
-    const map = Object.hasOwn(MAPS, config?.map) ? config.map : "colinas";
+    const coop = config?.mode === "coop";
+    const requestedMap = coop ? config.mission : config?.map;
+    const map = Object.hasOwn(MAPS, requestedMap) ? requestedMap : "colinas";
     const weapon = Object.hasOwn(WEAPONS, config?.weapon) ? config.weapon : "tijolo";
-    const rule = ["demolicao", "ventoForte", "delay"].includes(config?.rule) ? config.rule : "padrao";
+    const rules = coop ? ["ventoForte", "delay"] : ["demolicao", "ventoForte", "delay"];
+    const rule = rules.includes(config?.rule) ? config.rule : "padrao";
     return {
       kits: [kit, null],
       powers: [validPower(config?.power) ? config.power : kit, null],
@@ -1331,10 +1551,12 @@ var arcoAdapter = {
       arena: null,
       matchId: null,
       ...config?.mode === "duplas" ? { mode: "duplas", friendlyFire: config.friendlyFire === true, teamScore: [0, 0] } : {},
+      ...coop ? { mode: "coop" } : {},
       ...config?.classicAim === true ? { classicAim: true } : {},
       ...config?.loadout === true ? { loadout: true, supportItems: [null, null], loadoutReady: [false, false] } : {}
     };
   },
+  rematchPlayers: (state) => state.data.mode === "coop" ? state.players.filter((player) => !player.left) : state.players,
   join(state, _time, previousPlayers) {
     const seats = state.players.map((player) => previousPlayers.findIndex((previous) => previous.id === player.id));
     assignLobbySeats(state.data, seats);
@@ -1344,7 +1566,13 @@ var arcoAdapter = {
     const { arena } = data;
     if (state.phase === "lobby" || !arena || arena.outcome !== null) return true;
     const wasTurn = arena.turn === seat;
-    if (arena.fighters.length === 2) arena.outcome = "abandoned";
+    if (arena.mission) {
+      arena.fighters[seat].hp = 0;
+      arena.fighters[seat].shield = 0;
+      [arena.outcome, arena.outcomeReason] = missionOutcome(arena);
+      if (arena.outcome === null && wasTurn) nextMissionPlayer(arena);
+      else if (arena.outcome !== null) delete arena.mission.strike;
+    } else if (arena.fighters.length === 2) arena.outcome = "abandoned";
     else {
       const fighter = arena.fighters[seat];
       fighter.hp = 0;

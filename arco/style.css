@@ -128,6 +128,24 @@ main.playing {
 .arena-timeline li span { max-width: 9ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .arena-timeline strong { font-variant-numeric: tabular-nums }
 .arena-timeline[hidden], .arco-option[hidden] { display: none }
+.arena-mission {
+  grid-column: 1 / -1;
+  justify-self: center;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: .15rem .6rem;
+  max-width: min(100%, 36rem);
+  padding: .25rem .55rem;
+  border: 1px solid #789a89;
+  border-radius: .45rem;
+  background: #182b25ed;
+  color: #fff3d5;
+  text-align: center;
+  font-size: clamp(.7rem, 2.5dvh, .84rem);
+}
+.arena-mission[hidden] { display: none }
+#mission-alert { color: #ffc1a5 }
 #result-details summary { padding: .7rem 0; cursor: pointer; text-align: center; font-weight: 600 }
 #result-stats { display: grid; gap: .55rem }
 .result-player-stats + .result-player-stats { border-top: 1px solid var(--line); padding-top: .55rem }

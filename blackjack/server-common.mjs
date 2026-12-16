@@ -140,7 +140,8 @@ export function persistentEngine(adapter){
           }
           if(command.revision!==state.revision&&!adapter.acceptPreviousRevision?.(state,index,command))throw Error('A partida foi atualizada. Aguarde a sincronização e tente novamente.');
           if(command.type==='rematch'){
-            if(!adapter.over(state)||!state.players.every(x=>!x.left&&(state.ready||[]).includes(x.id)))throw Error('Aguarde seu amigo aceitar a revanche.');
+            const participants=adapter.rematchPlayers?.(state)??state.players;
+            if(participants.length<2||!adapter.over(state)||!participants.every(x=>!x.left&&(state.ready||[]).includes(x.id)))throw Error('Aguarde a confirmação da revanche.');
             state.ready=[];
           }
           adapter.command(state,index,command,time);state.revision++;return {ok:true};

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {aim, bridgeBottom, fire, fighterGround, HEIGHT, islandSpans, KITS, MAPS, mapFeature, movementTarget, POWERS, newArena, arcoAdapter, chooseComputerShot, passTurn, shotFeedback, turnDuration, turnPresentation, chargeDuration, chargeWindow, SHOT_MODIFIERS, modifierUsed, timelineOrder, turnLimit, wonMatch} from './game.mjs';
 import {persistentEngine} from '../blackjack/server-common.mjs';
 import {withDuelPause} from '../supabase/functions/_shared/duel-pause.mjs';
+import {MISSIONS, missionTargets} from './missions.mjs';
 
 const shot = {angle: 45, power: 78, move: 0, skill: false};
 
@@ -258,6 +259,30 @@ test('todos começam com a mesma vida e podem acertar o outro lado', () => {
     const [a, b, partnerA, partnerB] = arena.fighters;
     assert.ok(a.x < partnerA.x && partnerA.x < b.x && b.x < partnerB.x);
     assert.ok(arena.fighters.every(fighter => fighterGround(arena, fighter) < HEIGHT && fighter.hp === 100));
+    const coop = newArena(['brisa', 'duna'], 0, 0, undefined, map, undefined, 'padrao', 0, {mode: 'coop'});
+    for (const [index, definition] of MISSIONS[map].targets.entries()) {
+      const target = missionTargets(coop).find(candidate => candidate.id === index);
+      assert.ok(target, map + ' · ' + definition.name);
+      let hit;
+      for (const seat of [0, 1]) {
+        coop.turn = seat;
+        const direction = Math.sign(target.x - coop.fighters[seat].x) || 1;
+        for (let angle = 8; angle <= 85 && !hit; angle += 3) {
+          for (let power = 10; power <= 100 && !hit; power += 3) {
+            const candidate = {...shot, angle, power, direction};
+            const path = aim(coop, candidate);
+            if (path.obstacle === 'mission-target' && Math.hypot(path.impact[0] - target.x, path.impact[1] - target.y) < target.radius + 1)
+              hit = candidate;
+          }
+        }
+        if (hit) break;
+      }
+      assert.ok(hit, 'Alvo alcançável em ' + map + ' · ' + definition.name);
+      const next = fire(coop, hit, 0);
+      assert.ok(next.mission.hp[index] < coop.mission.hp[index]);
+      assert.ok(next.fighters.every(fighter => fighter.hp === 100));
+      coop.mission.hp[index] = 0;
+    }
   }
   for (const kit of Object.keys(KITS)) {
     for (const seat of [0, 1]) {
@@ -751,21 +776,21 @@ test('ilhas têm plataformas em alturas diferentes e permitem acertar dos dois l
 
 test('a sala mantém mapa, armas e regras na revanche e aceita configurações antigas', () => {
   const factory = persistentEngine(arcoAdapter);
-  for (const mode of [undefined, 'duplas']) {
-    const config = {map: 'ilhas', weapon: 'arcoiris', ...(mode ? {mode, rule: 'delay', classicAim: true} : {})};
-    const players = mode ? ['a', 'b', 'c', 'd'] : ['a', 'b'];
+  for (const mode of [undefined, 'duplas', 'coop']) {
+    const config = {map: 'ilhas', mission: 'ilhas', weapon: 'arcoiris', ...(mode ? {mode, rule: 'delay', classicAim: true} : {})};
+    let players = mode ? ['a', 'b', 'c', 'd'] : ['a', 'b'];
     const room = factory.create({leader: {id: 'a', name: 'Ana'}, now: 0, config});
     const send = (id, type, fields) => room.dispatch(id, {type, revision: room.view(id).revision, ...fields}, 0);
     for (const id of players.slice(1)) {
       assert.ok(room.dispatch(id, {type: 'join', name: id}, 0).ok);
       assert.ok(send(id, 'kit', {kit: 'duna', weapon: 'trovao'}).ok);
-      if (mode && id === 'b') assert.equal(send('a', 'start').ok, false);
+      if (mode === 'duplas' && id === 'b') assert.equal(send('a', 'start').ok, false);
     }
     assert.ok(send('a', 'start').ok);
     const before = room.view('a').arena;
     const state = room.checkpoint();
     let restored = factory.restore(state);
-    if (mode) {
+    if (mode === 'duplas') {
       const arena = state.data.arena;
       const next = fire(arena, shot, 0);
       assert.equal(next.turn, timelineOrder(arena, shot)[0].seat);
@@ -778,6 +803,20 @@ test('a sala mantém mapa, armas e regras na revanche e aceita configurações a
       assert.deepEqual(ended.teamScore, [1, 0]);
       assert.equal(wonMatch(ended.arena, 2), true);
       assert.equal(wonMatch(ended.arena, 1), false);
+    } else if (mode === 'coop') {
+      const arena = state.data.arena;
+      const strike = arena.mission.strike;
+      arena.shot = strike.turn - 1;
+      const raided = passTurn(arena, 'pass', 0);
+      assert.ok(raided.last.missionStrike.hits.some(hit => hit.damage > 0));
+      assert.equal(raided.outcome, null);
+      arena.mission.hp.fill(0);
+      const actor = players[arena.turn];
+      restored = factory.restore(state);
+      assert.ok(restored.dispatch(actor, {type: 'pass', revision: restored.view(actor).revision, round: state.data.matchId}, 0).ok);
+      assert.equal(restored.view('a').arena.outcome, 'missionWon');
+      assert.ok(restored.dispatch('d', {type: 'leave'}, 0).ok);
+      players = players.slice(0, 3);
     } else {
       state.data.arena.outcome = 0;
       restored = factory.restore(state);
@@ -791,8 +830,12 @@ test('a sala mantém mapa, armas e regras na revanche e aceita configurações a
     assert.equal(replay.mode, mode);
     assert.equal(replay.rule, before.rule);
     assert.equal(replay.classicAim, before.classicAim);
-    assert.deepEqual(replay.fighters.map(fighter => fighter.weapon), before.fighters.map(fighter => fighter.weapon));
-    if (mode) assert.deepEqual(restored.view('a').teamScore, [1, 0]);
+    assert.deepEqual(replay.fighters.map(fighter => fighter.weapon), before.fighters.slice(0, players.length).map(fighter => fighter.weapon));
+    if (mode === 'duplas') assert.deepEqual(restored.view('a').teamScore, [1, 0]);
+    if (mode === 'coop') {
+      assert.equal(replay.mission.id, before.mission.id);
+      assert.ok(replay.mission.hp.every(hp => hp > 0));
+    }
   }
   assert.equal(arcoAdapter.create({map: 'inexistente'}).map, 'colinas');
   assert.equal(newArena(['brisa', 'casca']).map, 'colinas');

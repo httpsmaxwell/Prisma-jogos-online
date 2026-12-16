@@ -1,12 +1,13 @@
 import {connectCloudTable, clearCloudSession, readCloudSession} from '../blackjack/cloud-client.mjs';
 import {connectionStatusText, playerPresenceLabel} from '../prisma-connection.mjs';
+import {MISSIONS, missionTargets} from './missions.mjs';
 import {KITS, POWERS, WEAPONS, WEAPON_POW, MAPS, WIDTH, HEIGHT, aim, chooseComputerShot, fire, shotFeedback, moveLimit, movementTarget, fighterGround, arenaGroundAt, newArena,
   passTurn, turnDuration, turnPresentation, chargeWindow, SHOT_MODIFIERS, modifierUsed, mapFeature,
   SUPPORT_ITEMS, DEFAULT_SUPPORT_ITEMS, shotDirection, turnLimit, activeCombatants, teamForSeat, teamLife, wonMatch,
   timelineOrder, shotDelay} from './game.mjs';
 import {drawCharacter, loadCharacters} from './characters.mjs';
 import {wireBattleControls} from './controls.mjs';
-import {landscapeFrame, drawFighterBadge, groundColor, loadLandscape, previewMap, drawShadow, drawMiniMap, drawMapFeatures, teamColors} from './scene.mjs';
+import {landscapeFrame, drawFighterBadge, groundColor, loadLandscape, previewMap, drawShadow, drawMiniMap, drawMapFeatures, drawMissionObjectives, teamColors} from './scene.mjs';
 import {arenaViewport, arenaVisualHeight, blendCamera, cameraFrame, focusCamera} from './camera.mjs';
 import {impactDuration, impactFrame, drawImpact, drawDamage, drawFinalBurst, drawHitResponse, drawHealing,
   drawPowerEffect, drawFighterPower, hitLabel, repairFeedbackDuration} from './impact.mjs';
@@ -127,6 +128,7 @@ function soundShotLanding(arena, previous, weapon, hit, shieldBlocked, healed = 
     arena.fighters.every(fighter => fighter.hp >= 20) ? previous.chest.reward : null);
   const chestCollected = Boolean(chestReward);
   const gain = last.chestGain;
+  const missionHit = last.missionHits?.[0];
   if (chestCollected) announceSupply(combatName(arena, last.seat) + ' ' + ({
     hp: gain > 0 ? `recuperou +${gain} de vida no baú`
       : gain === 0 ? 'coletou o baú com a vida cheia' : 'coletou um bônus de vida',
@@ -139,13 +141,13 @@ function soundShotLanding(arena, previous, weapon, hit, shieldBlocked, healed = 
     weapon,
     special: last.special,
     position: {x: Math.max(0, Math.min(1, impactX / WIDTH))},
-    damagePosition: audioPosition(primaryTarget(last)?.seat ?? last.seat, arena),
+    damagePosition: missionHit ? {x: missionHit.x / WIDTH} : audioPosition(primaryTarget(last)?.seat ?? last.seat, arena),
     fallPosition: fallen ? {x: Math.max(0, Math.min(1, fallen.x / WIDTH))} : undefined,
     healPosition: audioPosition(last.seat, arena),
     chestPosition: previous.chest ? {x: Math.max(0, Math.min(1, previous.chest.x / WIDTH))} : undefined,
     radius,
     impact: Boolean(last.impact),
-    damage: last.damage || 0,
+    damage: missionHit ? last.missionHits.reduce((sum, target) => sum + target.damage, 0) : last.damage || 0,
     absorbedDamage: shieldBlocked ? last.absorbedDamage || 0 : 0,
     surface: hit?.material,
     nearMiss: !last.damage && ['short', 'long'].includes(last.feedback),
@@ -518,7 +520,9 @@ function renderLobby() {
   const confirmedSeats = !state?.loadout || seats.every(seat => state.loadoutReady[seat]);
   text('lobby-title', players.length < 2 ? 'Aguardando jogadores' : 'Preparar partida');
   const teams = state?.mode === 'duplas';
-  const format = teams ? 'Duplas 2×2' : 'Todos contra todos';
+  const mission = state?.mode === 'coop' ? MISSIONS[state.map] : null;
+  const format = mission ? 'Cooperativo' : teams ? 'Duplas 2×2' : 'Todos contra todos';
+  note('lobby-mission-objective', mission ? mission.name + ' · ' + mission.objective : '');
   note('lobby-match-summary', state?.map ? `${MAPS[state.map]?.name || state.map} · ${ruleName(state.rule)} · ${format} · ${players.length} de 4 jogadores` +
     (state.classicAim ? ' · Mira clássica' : '') + (teams && state.friendlyFire ? ' · Dano entre aliados' : '') : '');
   const rows = players.map((player, i) => {
@@ -704,6 +708,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   const unitX = WIDTH / (box.width * scaleX);
   const unitY = HEIGHT / (box.height * scaleY);
   const powerView = {unitX, unitY, compact: touchScreen.matches || box.height < 460 || performanceCompact, reducedMotion: reduced.matches};
+  drawMissionObjectives(ctx, arena, unitX, unitY, impact);
   const openedChest = impact?.openedChest;
   if (arena.chest || (openedChest && impact.elapsed < 580)) {
     const {x: cx, y: cy, reward} = arena.chest ?? openedChest;
@@ -771,7 +776,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
     const platform = fighter.platform === 'island' && feature && Math.abs(x - feature.x) <= feature.width / 2 ? feature : null;
     return {active, x: displayX, y, platform, hp: impact?.fighters[i].hp ?? fighter.hp};
   });
-  const group = arena.fighters.length > 2;
+  const group = Boolean(arena.mission) || arena.fighters.length > 2;
   const targets = impact ? shotTargets(arena.last) : [];
   const facing = shotDirection(arena, projectile?.facing ?? guide?.facing);
   const visibleFighter = i => !group || positions[i].hp > 0 ||
@@ -846,7 +851,8 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
       const drop = impact?.fighters[i].drop || 0;
       const settles = drop > 10 ? Math.min(1, impact.elapsed / 530) : 0;
       const recoil = active && projectile?.elapsed >= 0 ? Math.max(0, 1 - projectile.elapsed / 215) ** 2 : 0;
-      const result = typeof arena.outcome === 'number' && (!impact || impact.elapsed > 400) ? (wonMatch(arena, i) ? 1 : -1) : 0;
+      const decided = typeof arena.outcome === 'number' || arena.outcome === 'missionWon' || arena.outcome === 'missionLost';
+    const result = decided && (!impact || impact.elapsed > 400) ? (didWin(arena, i) ? 1 : -1) : 0;
       drawCharacter(ctx, {...fighter, x}, y, {...options, now: performance.now(),
         stride: active ? projectile?.stride : null, direction: projectile?.direction,
         recoil,
@@ -990,6 +996,11 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
         elapsed: impact.elapsed, amount: fall.damage, unitX, unitY});
     }
   }
+  if (impact) {
+    for (const hit of arena.last.missionHits ?? []) {
+      drawDamage(ctx, {x: hit.x, y: hit.y - 25 * unitY, elapsed: impact.elapsed, amount: hit.damage, unitX, unitY});
+    }
+  }
   for (const {seat: victimSeat, damage} of targets) {
     if (!(damage > 0)) continue;
     const victim = positions[victimSeat];
@@ -1068,7 +1079,7 @@ function renderGame(arena, previous) {
     : connected && !state.pause?.active && !pending &&
       activeCombatants({players: state.players, data: state}).every(p => p.online) && own.hp > 0 && arena.turn === seat));
   battleHud.hidden = !canFire;
-  $('aim-direction').hidden = arena.fighters.length <= 2;
+  $('aim-direction').hidden = !arena.mission && arena.fighters.length <= 2;
   $('aim-direction').disabled = !canFire || Boolean(activeCharge);
   moveStick.hidden = animating || arena.outcome !== null;
   moveStick.setAttribute('aria-label', canFire
@@ -1285,6 +1296,7 @@ function renderGame(arena, previous) {
         const terrain = before.terrain.slice();
         for (const [column, height] of shot.after.terrainPatch) terrain[column] = height;
         after = {...before, terrain, chest: shot.after.chest, mapState: shot.after.mapState ?? before.mapState,
+          mission: shot.after.mission ?? before.mission,
           fighters: before.fighters.map((fighter, i) => ({...fighter, ...shot.after.fighters[i]}))};
       }
       const landed = {...after, last: shot};
@@ -1451,7 +1463,13 @@ function syncPowReadiness(arena, match, seat) {
   });
 }
 
+function didWin(arena, seat) {
+  return arena.outcome === 'missionWon' || wonMatch(arena, seat);
+}
+
 function resultCue(arena, seat, againstComputer = false) {
+  if (arena.outcome === 'missionWon') return 'victory';
+  if (arena.outcome === 'missionLost') return 'defeat';
   if (arena.outcome === 'draw' || arena.outcome === 'abandoned') return 'game-over';
   if (typeof arena.outcome !== 'number') return '';
   if (againstComputer) return arena.outcome === 0 ? 'victory' : 'defeat';
@@ -1463,9 +1481,28 @@ function shotHealing(arena, before) {
   return Math.max(0, arena.fighters[seat].hp - before.fighters[seat].hp);
 }
 
+function renderMissionStatus(arena) {
+  const card = $('mission-status');
+  const {mission} = arena;
+  card.hidden = !mission;
+  if (!mission) return;
+  const spec = MISSIONS[mission.id];
+  const destroyed = mission.hp.filter(hp => !hp).length;
+  const targets = missionTargets(arena);
+  const progress = spec.hold ? 'Defesa ' + Math.min(mission.limit, arena.shot) + '/' + mission.limit + ' turnos'
+    : 'Alvos derrubados ' + destroyed + '/' + mission.hp.length;
+  text('mission-title', spec.name);
+  text('mission-progress', progress + (spec.protection ? ' · ' + spec.protection.name + ' ' + mission.integrity + '%' : ''));
+  const alert = arena.outcome ? arena.outcomeReason : mission.strike
+    ? 'Ofensiva em ' + Math.max(1, mission.strike.turn - arena.shot) + ' turno(s) · faixa vermelha' : '';
+  text('mission-alert', alert);
+  card.setAttribute('aria-label', [spec.name, spec.objective, progress,
+    ...targets.map(target => target.name + ' com ' + target.hp + ' PV'), alert].filter(Boolean).join('. '));
+}
+
 function showShotReadout(arena, seat, shieldSpent = false, healed) {
   const fighters = arena.fighters;
-  const group = fighters.length > 2;
+  const group = Boolean(arena.mission) || fighters.length > 2;
   const lowestLife = Math.min(...fighters.filter(fighter => !group || fighter.hp > 0).map(fighter => fighter.hp));
   playWeaponSound.setTension(arena.outcome === null ? Math.max(0, Math.min(1, (42 - lowestLife) / 42)) : 0);
   fighterReadout = fighters.map((fighter, i) => {
@@ -1480,7 +1517,7 @@ function showShotReadout(arena, seat, shieldSpent = false, healed) {
   let count = practice ? 'Disparos: ' + arena.shot : 'Turno ' + shotNumber + ' de ' + limit;
   if (!practice && group && arena.outcome === null && !fighters[seat].hp)
     count += ' · Você foi eliminado';
-  if (!practice && arena.outcome === null && arena.shot >= limit - 5) {
+  if (!practice && !arena.mission && arena.outcome === null && arena.shot >= limit - 5) {
     const teams = arena.mode === 'duplas';
     const life = teams ? teamLife(arena) : fighters.map(fighter => fighter.hp);
     const best = Math.max(...life);
@@ -1489,6 +1526,7 @@ function showShotReadout(arena, seat, shieldSpent = false, healed) {
       (teams ? teamNames[leaders[0]] : combatName(arena, leaders[0])) + ' vencendo';
   }
   text('shot-count', arena.mode === 'duplas' ? '2×2 · ' + count : count);
+  renderMissionStatus(arena);
   const last = arena.last;
   const actor = last && combatName(arena, last.seat);
   const targetName = i => i === seat && (!local || local.computer || practice) ? 'você' : combatName(arena, i);
@@ -1509,7 +1547,12 @@ function showShotReadout(arena, seat, shieldSpent = false, healed) {
       if (target.absorbedDamage === 0) return owner + ' terminou sem absorver dano.';
       return owner + (target.damage > 0 ? ' reduziu o dano.' : ' terminou.');
     }).join(' ');
-  const activePower = shieldActive ? 'Casulo ativo até o próximo tiro rival.' : '';
+  const activePower = shieldActive ? (arena.mission ? 'Casulo ativo até receber um ataque.' : 'Casulo ativo até o próximo tiro rival.') : '';
+  const missionHits = last?.missionHits?.map(hit => hit.name + (hit.destroyed ? ' derrubado' : ' perdeu ' + hit.damage + ' PV')).join(' · ');
+  const strike = last?.missionStrike;
+  const raidFeedback = strike ? ['Ofensiva inimiga', ...strike.hits.map(hit => combatName(arena, hit.seat) + ' perdeu ' + hit.damage + ' PV'),
+    strike.protectionDamage ? 'Objetivo perdeu ' + strike.protectionDamage + ' de integridade' : ''].filter(Boolean).join(' · ') : '';
+  const protectionFeedback = last?.protectionDamage ? 'Objetivo perdeu ' + last.protectionDamage + ' de integridade' : '';
   const fallFeedback = last?.falls?.filter(fall => fall.voidFall).map(fall =>
     `${combatName(arena, fall.seat)} ${group && arena.rule === 'demolicao'
       ? 'foi eliminado ao cair.' : 'caiu e perdeu ' + fall.damage + ' de vida.'}`).join(' ');
@@ -1526,7 +1569,7 @@ function showShotReadout(arena, seat, shieldSpent = false, healed) {
   const feature = mapFeature(arena);
   const warning = arena.outcome === null && (feature?.kind === 'gust' && feature.active ? 'Rajada neste turno'
     : MAPS[arena.map].windScale ? 'Atenção às rajadas do cânion' : '');
-  text('shot-status', [usedPower, highlight, feedback, fallFeedback, healing, shieldFeedback, activePower, warning].filter(Boolean).join(' · '));
+  text('shot-status', [usedPower, highlight, missionHits || feedback, fallFeedback, healing, shieldFeedback, activePower, protectionFeedback, raidFeedback, warning].filter(Boolean).join(' · '));
 }
 
 function announceImpact() {
@@ -1585,7 +1628,7 @@ reduced.addEventListener('change', () => {
 function drawResultPoses(arena, now = 240) {
   const node = $('result-poses');
   const draw = arena.outcome === 'draw';
-  node.hidden = typeof arena.outcome !== 'number' && !draw;
+  node.hidden = typeof arena.outcome !== 'number' && !draw && !arena.mission;
   if (node.hidden) return;
   const pen = node.getContext('2d');
   pen.clearRect(0, 0, node.width, node.height);
@@ -1595,7 +1638,7 @@ function drawResultPoses(arena, now = 240) {
   arena.fighters.forEach((fighter, i) => {
     const group = arena.fighters.length > 2;
     const x = group ? (i + .5) * 160 / arena.fighters.length : i ? 114 : 46;
-    if (!draw) paintCombatArt(pen, wonMatch(arena, i) ? 'victory' : 'defeat', x, 20, {size: group ? 29 : 38});
+    if (!draw) paintCombatArt(pen, didWin(arena, i) ? 'victory' : 'defeat', x, 20, {size: group ? 29 : 38});
     pen.save();
     pen.translate(x, 70);
     const scale = group ? .68 : 1;
@@ -1603,7 +1646,7 @@ function drawResultPoses(arena, now = 240) {
     drawCharacter(pen, {...fighter, x: 0}, 0, {seat: i, now,
       facing: group ? (x < 80 ? 1 : -1) : undefined,
       variant: arena.fighters.slice(0, i).some(other => other.kit === fighter.kit),
-      result: draw ? 0 : wonMatch(arena, i) ? 1 : -1, reduced: reduced.matches, showWeapon: false});
+      result: draw ? 0 : didWin(arena, i) ? 1 : -1, reduced: reduced.matches, showWeapon: false});
     pen.restore();
   });
   pen.restore();
@@ -1618,7 +1661,7 @@ function renderResult(arena, seat) {
   }
   if (!dialog.open) {
     drawResultPoses(arena);
-    if (!reduced.matches && typeof arena.outcome === 'number') {
+    if (!reduced.matches && (typeof arena.outcome === 'number' || arena.outcome === 'missionWon')) {
       const start = performance.now();
       const cheer = () => {
         if (!dialog.open || reduced.matches || document.hidden) return;
@@ -1672,7 +1715,10 @@ function renderResult(arena, seat) {
     return section;
   }));
   const teams = arena.mode === 'duplas';
-  if (teams) {
+  if (arena.mission) {
+    const destroyed = arena.mission.hp.filter(hp => !hp).length;
+    text('result-score', arena.outcomeReason + ' · ' + destroyed + '/' + arena.mission.hp.length + ' alvos derrubados');
+  } else if (teams) {
     const life = teamLife(arena);
     const score = state.teamScore ?? [0, 0];
     text('result-score', teamNames.map((name, i) => name + ' · ' + life[i] + ' PV · ' +
@@ -1691,22 +1737,27 @@ function renderResult(arena, seat) {
     }
     return;
   }
-  text('result-title', arena.outcome === 'draw' ? 'Empate' : arena.outcome === 'abandoned' ? 'Duelo encerrado'
+  text('result-title', arena.outcome === 'missionWon' ? 'Missão concluída' : arena.outcome === 'missionLost' ? 'Missão encerrada'
+    : arena.outcome === 'draw' ? 'Empate' : arena.outcome === 'abandoned' ? 'Duelo encerrado'
     : (teams ? teamName(arena.outcome) : names[arena.outcome]) + ' venceu!');
   const accepted = state.ready?.includes(identity?.id);
-  const waiting = state.players.filter(player => !state.ready?.includes(player.id));
+  const participants = rematchParticipants();
+  const waiting = participants.filter(player => !state.ready?.includes(player.id));
   const departed = state.players.some(player => player.left);
   const everyoneReady = waiting.length === 0;
-  text('rematch', everyoneReady ? 'Começar revanche' : 'Jogar novamente');
+  text('rematch', everyoneReady ? (arena.mission ? 'Começar missão' : 'Começar revanche')
+    : arena.mission ? 'Refazer missão' : 'Jogar novamente');
   $('rematch').hidden = arena.outcome === 'abandoned';
-  $('rematch').disabled = !connected || Boolean(pending) || state.players.some(p => !p.online || p.left) || Boolean(accepted && !everyoneReady);
+  $('rematch').disabled = !connected || Boolean(pending) || participants.length < 2 ||
+    participants.some(p => !p.online || p.left) || Boolean(accepted && !everyoneReady);
   text('result-hint', arena.outcome === 'abandoned' ? 'O outro jogador saiu.'
-    : departed ? 'A revanche precisa de todos os participantes da partida.'
+    : participants.length < 2 ? 'É preciso ter duas pessoas para refazer a missão.'
+      : departed && !arena.mission ? 'A revanche precisa de todos os participantes da partida.'
       : accepted && !everyoneReady ? 'Aguardando ' + waiting.map(player => player.name).join(', ') + '.' : '');
   if (state.matchId !== resultId && !$('exit-dialog').open && !$('help-dialog').open) {
     resultId = state.matchId;
     const cue = resultCue(arena, seat);
-    if (cue) playWeaponSound.event(cue, {character: arena.fighters[cue === 'defeat' ? arena.outcome : seat]?.kit});
+    if (cue) playWeaponSound.event(cue, {character: arena.fighters[cue === 'defeat' && !arena.mission ? arena.outcome : seat]?.kit});
     if (!dialog.open) dialog.showModal();
   }
 }
@@ -2103,7 +2154,7 @@ function openSetup(create, invite = '', editInvite = false) {
     try { localStorage.setItem('prisma_player_name', name); } catch {}
     openTable({create, roomCode, name,
       config: create ? {loadout: true, kit: $('setup-kit').value, power: $('setup-power').value,
-        weapon: $('setup-weapon').value, ...resolveMatchSettings(), mode: $('setup-mode').value,
+        weapon: $('setup-weapon').value, ...resolveMatchSettings(), mode: $('setup-mode').value, mission: $('setup-mission').value,
         friendlyFire: $('setup-friendly-fire').checked} : undefined,
       saved: create ? null : readCloudSession('arco', roomCode)});
   };
@@ -2387,13 +2438,17 @@ $('leave-game').onclick = () => {
 };
 $('exit-dialog').addEventListener('close', () => { if (local) { render(); scheduleComputer(); } });
 $('exit-cancel').onclick = () => $('exit-dialog').close();
+function rematchParticipants() {
+  return state.mode === 'coop' ? state.players.filter(player => !player.left) : state.players;
+}
+
 $('rematch').onclick = () => {
   playWeaponSound.chargeEnd(false);
   playWeaponSound.flightStop();
   playWeaponSound.setBattleActive(false);
   if (local?.quick) { startConfiguredMatch(true, 'easy', true); return; }
   if (local) { startLocal(true); return; }
-  if (state.players.every(player => state.ready.includes(player.id))) send('rematch');
+  if (rematchParticipants().every(player => state.ready.includes(player.id))) send('rematch');
   else send('message', {message: {type: 'prisma-rematch-ready', round: state.matchId}});
 };
 $('copy-code').onclick = () => window.PrismaCopy(code, {success: 'Código copiado!'});
@@ -2657,24 +2712,35 @@ function resolveMatchSettings() {
 }
 
 function syncSetupMode() {
-  $('setup-friendly-fire-wrap').hidden = $('setup-mode-wrap').hidden || $('setup-mode').value !== 'duplas';
+  const online = !$('setup-mode-wrap').hidden;
+  const coop = online && $('setup-mode').value === 'coop';
+  $('setup-mission-wrap').hidden = !coop;
+  $('setup-map-wrap').hidden = coop;
+  const demolition = $('setup-rule').querySelector('[value=demolicao]');
+  demolition.disabled = coop;
+  if (coop && $('setup-rule').value === 'demolicao') $('setup-rule').value = 'padrao';
+  $('setup-friendly-fire-wrap').hidden = !online || $('setup-mode').value !== 'duplas';
+  updateMapPreview();
 }
 
 function updateMapPreview() {
   const map = $('setup-map'), rule = $('setup-rule').value;
+  const mission = !$('setup-mission-wrap').hidden ? MISSIONS[$('setup-mission').value] : null;
+  text('setup-mission-objective', mission?.objective || '');
   const demolition = rule === 'demolicao';
   for (const option of map.options) {
     option.disabled = demolition && option.value !== 'random' && !demolitionMaps.includes(option.value);
   }
   if (map.selectedOptions[0]?.disabled) map.value = 'ilhas';
   text('setup-rule-detail', ruleDetails[rule]);
-  text('setup-settings-summary', `${MAPS[map.value]?.name || 'Mapa aleatório'} · ${ruleName(rule)}` +
+  text('setup-settings-summary', `${mission?.name || MAPS[map.value]?.name || 'Mapa aleatório'} · ${ruleName(rule)}` +
     ($('setup-classic-aim').checked ? ' · Mira clássica' : ''));
-  if (!$('setup-settings').hidden && $('setup-settings').open) {
+  if (!mission && !$('setup-settings').hidden && $('setup-settings').open) {
     previewMap($('map-preview'), demolition && map.value === 'random' ? 'ilhas' : map.value);
   }
 }
 $('setup-mode').addEventListener('change', syncSetupMode);
+$('setup-mission').addEventListener('change', updateMapPreview);
 $('setup-classic-aim').addEventListener('change', updateMapPreview);
 $('setup-map').addEventListener('change', updateMapPreview);
 $('setup-rule').addEventListener('change', updateMapPreview);
@@ -2803,6 +2869,10 @@ for (const [key, item] of Object.entries(MAPS)) {
   opt.value = key;
   opt.textContent = item.name;
   $('setup-map').appendChild(opt);
+  const mission = document.createElement('option');
+  mission.value = key;
+  mission.textContent = MISSIONS[key].name + ' · ' + item.name;
+  $('setup-mission').appendChild(mission);
   $('practice-map').appendChild(opt.cloneNode(true));
 }
 

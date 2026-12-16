@@ -3,6 +3,7 @@ import {originalSurface, paintArtwork, paintMovingIsland, paintTerrain, terrainS
 import {drawPennant, drawUpdraftLanterns} from './ambience.mjs';
 import {arenaVisualHeight} from './camera.mjs';
 import {paintBeachTide} from './tide-visual.mjs';
+import {MISSIONS, missionTargets} from './missions.mjs';
 
 function oval(ctx, x, y, width, height, rotation = 0) {
   ctx.beginPath();
@@ -113,6 +114,11 @@ export function drawMiniMap(node, arena, movingX) {
   });
   const feature = mapFeature(arena);
   const spec = MAPS[arena.map];
+  for (const target of missionTargets(arena)) {
+    pen.fillStyle = '#ffab74';
+    pen.fillRect(mx(target.x) - 2, my(target.y) - 2, 5, 5);
+    labels.push(target.name + ' a ' + Math.round(target.x / WIDTH * 100) + '% da esquerda');
+  }
   if (feature) {
     pen.fillStyle = feature.kind === 'island' ? '#e7b7ff' : feature.active === false ? '#a9c4c4' : '#83e4f4';
     pen.fillRect(mx(feature.x) - 5, Math.max(1, my(feature.y) - 3), 10, 5);
@@ -164,6 +170,70 @@ export function drawMiniMap(node, arena, movingX) {
       : reward === 'pow' ? 'Até 30 de POW' : 'Recarga de item'));
   }
   node.setAttribute('aria-label', labels.join('. '));
+}
+
+export function drawMissionObjectives(ctx, arena, unitX, unitY, impact) {
+  if (!arena.mission) return;
+  const {mission} = arena;
+  const spec = MISSIONS[mission.id];
+  const strike = (impact && arena.last?.missionStrike) || mission.strike;
+  if (strike) {
+    const left = strike.x - strike.radius;
+    const width = strike.radius * 2;
+    ctx.save();
+    ctx.fillStyle = impact && arena.last?.missionStrike ? '#ec744b44' : '#eb69412c';
+    ctx.fillRect(left, 0, width, HEIGHT);
+    ctx.lineWidth = 1.5 * unitX;
+    ctx.strokeStyle = '#ff987a9c';
+    ctx.setLineDash([5 * unitY, 5 * unitY]);
+    ctx.strokeRect(left, 0, width, HEIGHT);
+    ctx.restore();
+  }
+  if (spec.protection && mission.integrity > 0) {
+    const {x} = spec.protection;
+    ctx.save();
+    ctx.translate(x, arenaGroundAt(arena, x) - 23);
+    ctx.scale(unitX, unitY);
+    ctx.fillStyle = '#16392f';
+    ctx.strokeStyle = '#92edd0';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, -13);
+    ctx.lineTo(11, -6);
+    ctx.lineTo(8, 8);
+    ctx.lineTo(0, 14);
+    ctx.lineTo(-8, 8);
+    ctx.lineTo(-11, -6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+  for (const target of missionTargets(arena)) {
+    ctx.save();
+    ctx.translate(target.x, target.y);
+    ctx.fillStyle = '#582f35dd';
+    ctx.strokeStyle = '#ffc293';
+    ctx.lineWidth = 2 * unitX;
+    ctx.beginPath();
+    ctx.arc(0, 0, target.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.scale(unitX, unitY);
+    ctx.fillStyle = '#fff0bb';
+    ctx.beginPath();
+    ctx.moveTo(0, -8);
+    ctx.lineTo(8, 0);
+    ctx.lineTo(0, 8);
+    ctx.lineTo(-8, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#213029';
+    ctx.fillRect(-17, -target.radius / unitY - 9, 34, 5);
+    ctx.fillStyle = '#ff9d75';
+    ctx.fillRect(-17, -target.radius / unitY - 9, 34 * target.hp / target.maxHp, 5);
+    ctx.restore();
+  }
 }
 
 export function drawMapFeatures(ctx, arena, elapsed = Infinity, renderAmbient = false) {
