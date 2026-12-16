@@ -1623,6 +1623,21 @@ function paintShotPreview(trajectory) {
   previewCtx.setTransform(width / WIDTH * scaleX, 0, 0, height / HEIGHT * scaleY,
     -view.x * width / WIDTH * scaleX, -view.y * height / HEIGHT * scaleY);
   const start = 30, end = 180, spacing = 12;
+  const facing = seat ? -1 : 1;
+  const radians = guide.angle * Math.PI / 180;
+  const dx = Math.cos(radians) * facing * spriteX / unitX;
+  const dy = -Math.sin(radians) * spriteY / unitY;
+  const originX = (guide.x + facing * 10 * spriteX) / unitX;
+  const originY = (guide.y + 16 - 17 * spriteY) / unitY;
+  const muzzle = 23;
+  const tip = muzzle + (points.length ? 34 : 66) / Math.hypot(dx, dy);
+  const angleStartX = originX + dx * muzzle;
+  const angleStartY = originY + dy * muzzle;
+  const angleEndX = originX + dx * tip;
+  const angleEndY = originY + dy * tip;
+  const angleDX = angleEndX - angleStartX;
+  const angleDY = angleEndY - angleStartY;
+  const angleLengthSquared = angleDX ** 2 + angleDY ** 2;
   let length = 0, nextDot = start;
   previewCtx.save();
   previewCtx.scale(unitX, unitY);
@@ -1630,8 +1645,13 @@ function paintShotPreview(trajectory) {
   previewCtx.strokeStyle = '#172b2d';
   previewCtx.lineWidth = 2;
   const dot = (x, y) => {
+    const sx = x / unitX, sy = y / unitY;
+    const projection = ((sx - angleStartX) * angleDX + (sy - angleStartY) * angleDY) / angleLengthSquared;
+    const nearest = Math.max(0, Math.min(1, projection));
+    // Keep the visible trajectory on its real path and skip marks touching the angle guide.
+    if (Math.hypot(sx - angleStartX - nearest * angleDX, sy - angleStartY - nearest * angleDY) < 10) return;
     previewCtx.beginPath();
-    previewCtx.arc(x / unitX, y / unitY, 2.7, 0, 2 * Math.PI);
+    previewCtx.arc(sx, sy, 2.7, 0, 2 * Math.PI);
     previewCtx.stroke();
     previewCtx.fill();
   };
@@ -1652,19 +1672,11 @@ function paintShotPreview(trajectory) {
   }
   if (nextDot === start && length > 0) dot(...points.at(-1));
   previewCtx.globalAlpha = 1;
-  const facing = seat ? -1 : 1;
-  const radians = guide.angle * Math.PI / 180;
-  const dx = Math.cos(radians) * facing * spriteX / unitX;
-  const dy = -Math.sin(radians) * spriteY / unitY;
-  const originX = (guide.x + facing * 10 * spriteX) / unitX;
-  const originY = (guide.y + 16 - 17 * spriteY) / unitY;
-  const muzzle = 23;
-  const tip = muzzle + 66 / Math.hypot(dx, dy);
   previewCtx.setLineDash([7, 5]);
   previewCtx.lineCap = 'round';
   previewCtx.beginPath();
-  previewCtx.moveTo(originX + dx * muzzle, originY + dy * muzzle);
-  previewCtx.lineTo(originX + dx * tip, originY + dy * tip);
+  previewCtx.moveTo(angleStartX, angleStartY);
+  previewCtx.lineTo(angleEndX, angleEndY);
   previewCtx.strokeStyle = '#142923';
   previewCtx.lineWidth = 5;
   previewCtx.stroke();
@@ -1676,10 +1688,9 @@ function paintShotPreview(trajectory) {
 
 function refreshAimGuides(arena, options = shotOptions()) {
   let trajectory;
-  if (arena && aimFrame?.guide && !$('fire').disabled && aimSeat === arena.turn) {
-    const changingPower = $('shot-form').hasAttribute('data-charging') || adjBox.checked;
-    const power = changingPower ? options.power : rememberedAim[aimSeat]?.power ?? defaults.power;
-    trajectory = aim(arena, {...options, power: Math.max(10, power)});
+  if (arena && aimFrame?.guide && !$('fire').disabled && aimSeat === arena.turn &&
+      $('shot-form').hasAttribute('data-charging')) {
+    trajectory = aim(arena, {...options, power: Math.max(10, options.power)});
   }
   paintShotPreview(trajectory);
 }
