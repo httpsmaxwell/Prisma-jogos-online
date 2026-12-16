@@ -33,6 +33,14 @@ const validCode = code => /^arco-[a-z0-9]{7}$/.test(code);
 const screens = ['menu', 'setup', 'lobby', 'game'];
 const sliders = ['angle', 'power'];
 const defaults = {angle: 45, power: 78};
+const ruleDetails = {
+  padrao: 'Vence quem zerar a vida do rival ou terminar com mais vida.',
+  demolicao: 'Uma queda para fora da arena encerra o duelo. Disponível nas Ilhas do Céu e na Ponte Suspensa.',
+  ventoForte: 'O vento tem o dobro da intensidade normal.',
+  delay: 'Andar ou usar itens aumenta seu atraso. Quem acumular menos atraso joga primeiro.',
+};
+const demolitionMaps = ['ilhas', 'ponte'];
+const choiceRefreshers = {};
 const rememberedAim = [null, null];
 const previousShots = [null, null];
 let movement = 0, aimSeat = null, aimMatch = null;
@@ -424,26 +432,22 @@ for (const id of ['lobby-kit', 'lobby-power']) {
   $(id).options[0].disabled = true;
 }
 $('opponent-kit').value = $('opponent-power').value = 'casca';
-try {
-  const saved = JSON.parse(localStorage.getItem('arco_quick_choice') || '{}');
-  if (Object.hasOwn(KITS, saved.kit)) $('setup-kit').value = saved.kit;
-  if (Object.hasOwn(POWERS, saved.power)) $('setup-power').value = saved.power;
-} catch {}
-
-function powerDetail(scope) {
-  text(scope + '-power-detail', POWERS[$(scope + '-power').value]?.detail || '');
-}
-$('opponent-power').onchange = () => powerDetail('opponent');
-powerDetail('opponent');
+let quickChoice = {};
+try { quickChoice = JSON.parse(localStorage.getItem('arco_quick_choice') || '{}') || {}; } catch {}
+if (Object.hasOwn(KITS, quickChoice.kit)) $('setup-kit').value = quickChoice.kit;
+if (Object.hasOwn(POWERS, quickChoice.power)) $('setup-power').value = quickChoice.power;
 
 function renderLobby() {
   show('lobby');
   const ready = Boolean(state && code && connected);
   text('room-code', code || '—');
-  text('room-status', ready ? 'Sala pronta' : state ? 'Reconectando…' : 'Conectando à sala…');
+  text('room-status', ready ? 'Conectado' : state ? 'Reconectando…' : 'Conectando à sala…');
   $('room-status').dataset.state = ready ? 'ready' : 'pending';
   for (const id of ['copy-code', 'share-link', 'copy-link']) $(id).disabled = !ready;
   const players = state?.players.filter(p => !p.left) || [];
+  text('lobby-title', players.length < 2 ? 'Aguardando amigo' :
+    state?.loadoutReady?.every(Boolean) ? 'Tudo pronto' : 'Configurar duelo');
+  note('lobby-match-summary', state?.map ? `${MAPS[state.map]?.name || state.map} · ${ruleName(state.rule)}` : '');
   const rows = players.map((player, i) => {
     const row = document.createElement('li');
     row.className = 'lobby-player';
@@ -466,7 +470,6 @@ function renderLobby() {
   });
   $('roster').replaceChildren(...rows);
   const lead = state?.leaderId === identity?.id;
-  $('start').hidden = !lead;
   const hasLoadout = Boolean(state?.loadout);
   const confirmed = hasLoadout && state.loadoutReady[state.seat];
   const kit = state?.kits[state.seat] || (hasLoadout ? 'brisa' : '');
@@ -474,8 +477,11 @@ function renderLobby() {
     weapon: state?.weapons?.[state.seat] || 'tijolo',
     supportItems: state?.supportItems?.[state.seat] || DEFAULT_SUPPORT_ITEMS};
   const choices = hasLoadout && !confirmed ? (lobbyDraft ??= {...saved, supportItems: [...saved.supportItems]}) : saved;
-  $('start').disabled = !ready || Boolean(pending) || players.length !== 2
-    || players.some(p => !p.online) || !state?.kits.every(Boolean) || hasLoadout && !state.loadoutReady.every(Boolean);
+  const readyToStart = ready && players.length === 2 && players.every(p => p.online) &&
+    state.kits.every(Boolean) && (!hasLoadout || state.loadoutReady.every(Boolean));
+  const showStart = lead && (!hasLoadout || readyToStart);
+  $('start').hidden = !showStart;
+  $('start').disabled = !readyToStart || Boolean(pending);
   $('lobby-kit').value = choices.kit;
   $('lobby-power').value = choices.power;
   $('lobby-weapon').value = choices.weapon;
@@ -483,10 +489,12 @@ function renderLobby() {
   $('lobby-kit').disabled = $('lobby-loadout').disabled;
   $('lobby-power').disabled = $('lobby-kit').disabled || !choices.kit;
   $('lobby-weapon').disabled = $('lobby-power').disabled;
+  choiceRefreshers.lobby();
   $('lobby-support').hidden = !hasLoadout;
   $('lobby-confirm').hidden = !hasLoadout;
   $('lobby-confirm').disabled = !ready || Boolean(pending) || !confirmed && choices.supportItems.length !== 3;
   text('lobby-confirm', confirmed ? 'Editar escolhas' : 'Confirmar escolhas');
+  $('lobby-confirm').classList.toggle('sec', Boolean(confirmed));
   for (const input of $('lobby-items').querySelectorAll('input')) {
     input.checked = choices.supportItems.includes(input.value);
     input.disabled = !input.checked && choices.supportItems.length >= 3;
@@ -494,7 +502,6 @@ function renderLobby() {
   text('lobby-support-count', choices.supportItems.length + ' de 3');
   note('lobby-support-summary', hasLoadout ? SUPPORT_ITEMS.filter(item => choices.supportItems.includes(item.id))
     .map(item => item.name).join(' · ') : '');
-  powerDetail('lobby');
   text('start-hint', !ready ? '' : players.length < 2 ? 'Convide um amigo para começar.'
     : players.some(p => !p.online) ? 'Aguarde a reconexão.'
     : hasLoadout && !state.loadoutReady.every(Boolean) ? 'Os dois jogadores precisam confirmar suas escolhas.'
@@ -1747,7 +1754,7 @@ function openTable(options) {
         clearCloudSession('arco', invite);
         closeSession();
         setRoomHash();
-        openSetup(false, invite);
+        openSetup(false, invite, true);
       } else {
         $('retry').hidden = false;
         render();
@@ -1758,37 +1765,44 @@ function openTable(options) {
   });
 }
 
-function openSetup(create, invite = '') {
+function clearCodeError() {
+  note('join-code-error');
+  $('join-code').removeAttribute('aria-invalid');
+}
+$('join-code').addEventListener('input', clearCodeError);
+
+function openSetup(create, invite = '', editInvite = false) {
   note('notice');
+  clearCodeError();
   $('name-wrap').hidden = false;
   $('name').required = true;
   $('setup-opponent-wrap').hidden = true;
   $('difficulty-wrap').hidden = true;
   text('setup-kit-title', 'Sua escolha');
-  $('code-field').hidden = create || Boolean(invite);
+  $('code-field').hidden = create || (Boolean(invite) && !editInvite);
   $('join-code').required = !create;
   $('join-code').value = invite;
   $('setup-kit-wrap').hidden = !create;
+  $('setup-settings').hidden = !create;
+  $('setup-settings').open = false;
   text('setup-title', create ? 'Partida online' : 'Entrar na sala');
   text('room-submit', create ? 'Criar sala' : 'Entrar na sala');
   $('room-form').onsubmit = event => {
     event.preventDefault();
     const roomCode = $('join-code').value.trim().toLowerCase();
     if (!create && !validCode(roomCode)) {
-      note('notice', 'Confira o código. Ele começa com arco-.');
+      note('join-code-error', 'Confira o código. Ele começa com arco-.');
+      $('join-code').setAttribute('aria-invalid', 'true');
+      $('join-code').focus();
       return;
     }
     const name = $('name').value.trim();
     if (!name) { $('name').focus(); return; }
     try { localStorage.setItem('prisma_player_name', name); } catch {}
-    if (create) saveQuickChoice();
-    const map = $('setup-map').value || 'colinas';
-    const rule = ['demolicao', 'ventoForte', 'delay'].includes($('setup-rule')?.value) ? $('setup-rule').value : 'padrao';
     openTable({create, roomCode, name,
-      config: {loadout: true, kit: $('setup-kit').value, power: $('setup-power').value, weapon: $('setup-weapon').value,
-        map: create && map === 'random' ? randomKey(MAPS) : map},
+      config: create ? {loadout: true, kit: $('setup-kit').value, power: $('setup-power').value,
+        weapon: $('setup-weapon').value, ...resolveMatchSettings()} : undefined,
       saved: create ? null : readCloudSession('arco', roomCode)});
-    if (!create) enterArenaFullscreen();
   };
   show('setup');
 }
@@ -1822,6 +1836,8 @@ function openLocalSetup(computer) {
   $('name-wrap').hidden = $('code-field').hidden = true;
   $('name').required = $('join-code').required = false;
   $('setup-kit-wrap').hidden = false;
+  $('setup-settings').hidden = false;
+  $('setup-settings').open = false;
   $('setup-opponent-wrap').hidden = computer;
   $('difficulty-wrap').hidden = !computer;
   text('setup-title', computer ? 'Contra o computador' : '2 jogadores');
@@ -1836,9 +1852,10 @@ function openLocalSetup(computer) {
   show('setup');
 }
 
-function saveQuickChoice() {
+function saveQuickChoice(choices) {
+  quickChoice = choices;
   try {
-    localStorage.setItem('arco_quick_choice', JSON.stringify({kit: $('setup-kit').value, power: $('setup-power').value}));
+    localStorage.setItem('arco_quick_choice', JSON.stringify(choices));
   } catch {}
 }
 
@@ -1847,15 +1864,24 @@ function randomKey(options) {
   return keys[Math.floor(Math.random() * keys.length)];
 }
 
-function startConfiguredMatch(computer, difficulty) {
-  saveQuickChoice();
+function startConfiguredMatch(computer, difficulty, quick = false) {
+  const chosen = quick ? {
+    kit: Object.hasOwn(KITS, quickChoice.kit) ? quickChoice.kit : 'brisa',
+    power: Object.hasOwn(POWERS, quickChoice.power) ? quickChoice.power : 'brisa',
+    weapon: Object.hasOwn(WEAPONS, quickChoice.weapon) ? quickChoice.weapon : 'tijolo',
+    map: Object.hasOwn(MAPS, quickChoice.map) ? quickChoice.map : randomKey(MAPS), rule: 'padrao',
+  } : {kit: $('setup-kit').value, power: $('setup-power').value, weapon: $('setup-weapon').value,
+    ...resolveMatchSettings()};
+  if (computer) saveQuickChoice({kit: chosen.kit, power: chosen.power, weapon: chosen.weapon, map: chosen.map});
   closeSession();
   setRoomHash();
   local = {
     computer, difficulty, first: 0,
     names: computer ? ['Você', 'Computador'] : ['Jogador 1', 'Jogador 2'],
-    kits: [$('setup-kit').value, computer ? randomKey(KITS) : $('opponent-kit').value],
-    powers: [$('setup-power').value, computer ? randomKey(POWERS) : $('opponent-power').value],
+    kits: [chosen.kit, computer ? randomKey(KITS) : $('opponent-kit').value],
+    powers: [chosen.power, computer ? randomKey(POWERS) : $('opponent-power').value],
+    weapons: [chosen.weapon, computer ? randomKey(WEAPONS) : $('opponent-weapon').value],
+    map: chosen.map, rule: chosen.rule,
   };
   startLocal();
 }
@@ -1873,12 +1899,7 @@ function startLocal(replay = false) {
   performanceMatch = local.id;
   performanceCompact = false;
   $('performance-note').hidden = true;
-  const mapChoice = $('setup-map')?.value;
-  if (!replay) {
-    local.map = mapChoice && mapChoice !== 'random' ? mapChoice : randomKey(MAPS);
-    local.weapons = [$('setup-weapon').value, local.computer ? randomKey(WEAPONS) : $('opponent-weapon').value];
-  }
-  local.arena = newArena(local.kits, local.first, undefined, local.powers, local.map, local.weapons);
+  local.arena = newArena(local.kits, local.first, undefined, local.powers, local.map, local.weapons, local.rule);
   if (local.computer && local.difficulty === 'easy') local.arena.practiceAssist = true;
   render();
   scheduleComputer();
@@ -1912,7 +1933,6 @@ function updateLobbyChoice() {
   const choices = {kit, power: $('lobby-power').value || kit, weapon: $('lobby-weapon').value};
   if (state?.loadout && lobbyDraft) {
     Object.assign(lobbyDraft, choices);
-    powerDetail('lobby');
   } else send('kit', choices);
 }
 
@@ -1946,14 +1966,25 @@ $('lobby-confirm').onclick = () => {
   }
 };
 
-$('quick-play').onclick = () => { startConfiguredMatch(true, 'easy'); enterArenaFullscreen(); };
+$('quick-play').onclick = () => { startConfiguredMatch(true, 'easy', true); enterArenaFullscreen(); };
 $('computer-menu').onclick = () => openLocalSetup(true);
 $('local-menu').onclick = () => openLocalSetup(false);
 $('create-menu').onclick = () => openSetup(true);
 $('join-menu').onclick = () => openSetup(false);
-$('practice').onclick = () => { closeSession(); setRoomHash(); resetPractice(); enterArenaFullscreen(); };
+function startPractice() {
+  closeSession();
+  setRoomHash();
+  practiceSnapshot = null;
+  resetPractice();
+  enterArenaFullscreen();
+}
+$('practice').onclick = startPractice;
 $('practice-kit').onchange = $('practice-power').onchange = $('practice-map').onchange =
   $('practice-weapon').onchange = () => { practiceSnapshot = null; resetPractice(); };
+for (const id of ['practice-kit', 'practice-power', 'practice-map', 'practice-weapon']) {
+  $(id).setAttribute('aria-describedby', 'practice-settings-help');
+  $(id).title = $('practice-settings-help').textContent;
+}
 $('reset').onclick = () => { practiceSnapshot = null; resetPractice(true); };
   if ($('repeat-shot')) {
     $('repeat-shot').onclick = () => {
@@ -1966,7 +1997,7 @@ $('reset').onclick = () => { practiceSnapshot = null; resetPractice(true); };
     };
   }
 $('lobby-kit').onchange = updateLobbyChoice;
-$('lobby-power').onchange = () => { powerDetail('lobby'); updateLobbyChoice(); };
+$('lobby-power').onchange = updateLobbyChoice;
 $('lobby-weapon').onchange = updateLobbyChoice;
 $('start').onclick = () => { send('start'); enterArenaFullscreen(); };
 $('leave-lobby').onclick = $('result-back').onclick = $('exit-confirm').onclick = exit;
@@ -2039,8 +2070,16 @@ $('share-link').onclick = () => window.PrismaInvite.share({url: inviteUrl(), tit
   text: 'Vamos jogar Arco?', copy: () => window.PrismaCopy(inviteUrl())});
 $('retry').onclick = () => { if (state) table?.reconnect(); else if (attempt) openTable(attempt); };
 for (const button of document.querySelectorAll('.back-menu')) button.onclick = exit;
-for (const button of document.querySelectorAll('.how-to')) button.onclick = () => $('help-dialog').showModal();
-$('close-help').onclick = () => $('help-dialog').close();
+const helpDialog = $('help-dialog');
+let helpOpener;
+for (const button of document.querySelectorAll('.how-to')) button.onclick = () => {
+  helpOpener = button;
+  helpDialog.showModal();
+  helpDialog.scrollTop = 0;
+};
+helpDialog.addEventListener('close', () => { if (activeScreen !== 'game') helpOpener?.focus(); });
+$('close-help').onclick = () => helpDialog.close();
+$('help-practice').onclick = () => { helpDialog.close(); startPractice(); };
 $('angle').oninput = () => {
   const {angle, power} = shotOptions();
   rememberedAim[aimSeat] = {angle, power: adjBox.checked ? power : (rememberedAim[aimSeat] || defaults).power};
@@ -2266,30 +2305,36 @@ function openLocationInvite() {
   if (saved) openTable({name: saved.name, roomCode: invite, create: false, saved});
   else openSetup(false, invite);
 }
-openLocationInvite();
-addEventListener('hashchange', openLocationInvite);
 function refreshArt() { if (activeScreen === 'game' && !flight) render(); }
 loadCharacters(refreshArt);
 loadWeaponArt(refreshArt);
+function ruleName(rule) {
+  return Array.from($('setup-rule').options).find(option => option.value === rule)?.textContent || 'Duelo padrão';
+}
+
+function resolveMatchSettings() {
+  const rule = $('setup-rule').value;
+  const choices = rule === 'demolicao' ? demolitionMaps : Object.keys(MAPS);
+  const selected = $('setup-map').value;
+  return {rule, map: choices.includes(selected) ? selected : choices[Math.floor(Math.random() * choices.length)]};
+}
+
 function updateMapPreview() {
-  if (!$('setup-kit-wrap').hidden) previewMap($('map-preview'), $('setup-map').value);
+  const map = $('setup-map'), rule = $('setup-rule').value;
+  const demolition = rule === 'demolicao';
+  for (const option of map.options) {
+    option.disabled = demolition && option.value !== 'random' && !demolitionMaps.includes(option.value);
+  }
+  if (map.selectedOptions[0]?.disabled) map.value = 'ilhas';
+  text('setup-rule-detail', ruleDetails[rule]);
+  text('setup-settings-summary', `${MAPS[map.value]?.name || 'Mapa aleatório'} · ${ruleName(rule)}`);
+  if (!$('setup-settings').hidden && $('setup-settings').open) {
+    previewMap($('map-preview'), demolition && map.value === 'random' ? 'ilhas' : map.value);
+  }
 }
 $('setup-map').addEventListener('change', updateMapPreview);
-$('setup-rule')?.addEventListener('change', () => {
-  const val = $('setup-rule').value;
-  const isDemo = val === 'demolicao';
-  text('setup-rule-detail', isDemo
-    ? 'Demolição: derrubar o rival para fora da arena vence a rodada (Ilhas do Céu ou Ponte Suspensa).'
-    : val === 'ventoForte'
-      ? 'Vento Forte: rajadas dobradas a cada turno em qualquer mapa.'
-      : val === 'delay'
-        ? 'Delay: andar ou usar itens aumenta seu atraso e pode dar turno extra ao rival.'
-        : 'Duelo padrão: vence quem zerar a vida do rival.');
-  if (isDemo && !['ilhas', 'ponte'].includes($('setup-map').value)) {
-    $('setup-map').value = 'ilhas';
-    updateMapPreview();
-  }
-});
+$('setup-rule').addEventListener('change', updateMapPreview);
+$('setup-settings').addEventListener('toggle', updateMapPreview);
 loadLandscape(map => {
   if (activeScreen === 'setup' && (!map || $('setup-map').value === map || $('setup-map').value === 'random')) updateMapPreview();
   if (!map || (practice || local?.arena || state?.arena)?.map === map) refreshArt();
@@ -2334,63 +2379,72 @@ function initSetupChoices() {
   dialog.addEventListener('close', () => trigger?.focus());
   const categories = [
     {id: 'kit', label: 'Personagem', items: KITS},
-    {id: 'power', label: 'Poder', items: POWERS},
+    {id: 'power', label: 'Habilidade', items: POWERS},
     {id: 'weapon', label: 'Arma', items: WEAPONS},
   ];
-  for (const {id, label, items} of categories) {
-    const select = $('setup-' + id);
-    const row = document.createElement('div');
-    row.className = 'setup-choice';
-    const summary = document.createElement('span');
-    summary.className = 'setup-choice-text';
-    const caption = document.createElement('small');
-    caption.textContent = label;
-    const name = document.createElement('strong');
-    summary.append(caption, name);
-    const change = document.createElement('button');
-    change.type = 'button';
-    change.className = 'sec';
-    change.setAttribute('aria-haspopup', 'dialog');
-    change.textContent = 'Trocar';
-    row.append(summary, change);
+  for (const scope of ['setup', 'opponent', 'lobby']) {
+    const refreshers = [];
+    for (const {id, label, items} of categories) {
+      const select = $(scope + '-' + id);
+      const row = document.createElement('div');
+      row.className = 'setup-choice';
+      const summary = document.createElement('span');
+      summary.className = 'setup-choice-text';
+      const caption = document.createElement('small');
+      caption.textContent = label;
+      const name = document.createElement('strong');
+      summary.append(caption, name);
+      const change = document.createElement('button');
+      change.type = 'button';
+      change.className = 'sec';
+      change.setAttribute('aria-haspopup', 'dialog');
+      change.textContent = 'Trocar';
+      row.append(summary, change);
 
-    function sync() {
-      const item = items[select.value];
-      if (!item) return;
-      row.querySelector('.setup-card-art')?.remove();
-      row.prepend(setupArt(id, select.value, item));
-      name.textContent = item.name;
-      change.setAttribute('aria-label', 'Trocar ' + label.toLowerCase() + ' · ' + item.name);
-    }
-    change.onclick = () => {
-      trigger = change;
-      text('setup-picker-title', 'Escolher ' + label.toLowerCase());
-      list.replaceChildren();
-      for (const [key, item] of Object.entries(items)) {
-        const option = document.createElement('button');
-        option.type = 'button';
-        option.className = 'setup-card';
-        option.setAttribute('aria-pressed', String(select.value === key));
-        const title = document.createElement('span');
-        title.className = 'setup-card-head';
-        title.textContent = item.name;
-        const description = document.createElement('span');
-        description.className = 'setup-card-desc';
-        description.textContent = id === 'kit' ? CARD_NOTES[key] : item.detail;
-        option.append(setupArt(id, key, item), title, description);
-        option.onclick = () => {
-          select.value = key;
-          select.dispatchEvent(new Event('change', {bubbles: true}));
-          dialog.close();
-        };
-        list.append(option);
+      let displayed;
+      function sync() {
+        const item = items[select.value];
+        change.disabled = select.disabled;
+        if (displayed === select.value) return;
+        displayed = select.value;
+        row.querySelector('.setup-card-art')?.remove();
+        if (item) row.prepend(setupArt(id, select.value, item));
+        name.textContent = item?.name || 'Escolha';
+        change.setAttribute('aria-label', 'Trocar ' + label.toLowerCase() + (item ? ' · ' + item.name : ''));
       }
-      dialog.showModal();
-      list.querySelector('[aria-pressed="true"]')?.focus();
-    };
-    select.addEventListener('change', sync);
-    $('setup-choices').append(row);
-    sync();
+      change.onclick = () => {
+        trigger = change;
+        text('setup-picker-title', 'Escolher ' + label.toLowerCase());
+        list.replaceChildren();
+        for (const [key, item] of Object.entries(items)) {
+          const option = document.createElement('button');
+          option.type = 'button';
+          option.className = 'setup-card';
+          option.setAttribute('aria-pressed', String(select.value === key));
+          const title = document.createElement('span');
+          title.className = 'setup-card-head';
+          title.textContent = item.name;
+          const description = document.createElement('span');
+          description.className = 'setup-card-desc';
+          description.textContent = id === 'kit' ? CARD_NOTES[key] : item.detail;
+          option.append(setupArt(id, key, item), title, description);
+          option.onclick = () => {
+            if (select.disabled) { dialog.close(); return; }
+            select.value = key;
+            select.dispatchEvent(new Event('change', {bubbles: true}));
+            dialog.close();
+          };
+          list.append(option);
+        }
+        dialog.showModal();
+        list.querySelector('[aria-pressed="true"]')?.focus();
+      };
+      select.addEventListener('change', sync);
+      $(scope + '-choices').append(row);
+      refreshers.push(sync);
+      sync();
+    }
+    choiceRefreshers[scope] = () => refreshers.forEach(refresh => refresh());
   }
 }
 
@@ -2411,7 +2465,11 @@ for (const [key, item] of Object.entries(WEAPONS)) {
   $('opponent-weapon').appendChild(opt.cloneNode(true));
   $('practice-weapon').appendChild(opt.cloneNode(true));
 }
+if (Object.hasOwn(WEAPONS, quickChoice.weapon)) $('setup-weapon').value = quickChoice.weapon;
+if (Object.hasOwn(MAPS, quickChoice.map)) $('setup-map').value = quickChoice.map;
 initSetupChoices();
+openLocationInvite();
+addEventListener('hashchange', openLocationInvite);
 
 const modifierControls = new Map();
 for (const [index, modifier] of SHOT_MODIFIERS.entries()) {

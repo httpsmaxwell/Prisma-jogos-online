@@ -41,7 +41,8 @@
     <div class="nav-row"><a class="back" href="../index.html">← Página inicial</a><button id="sound-btn" class="sec prisma-menu-sound" type="button" aria-label="Som do jogo">🔊</button><button class="sec theme-toggle" type="button" aria-label="Alternar tema">◐</button></div>
     <h1>Arco</h1>
     <p class="sub">Duelos de pontaria por turnos.</p>
-    <button id="quick-play" class="full" type="button">Partida rápida · Fácil</button>
+    <button id="quick-play" class="full" type="button" aria-describedby="quick-play-help">Partida rápida · Fácil</button>
+    <p id="quick-play-help" class="hint quick-play-help">Contra o computador no Duelo padrão. Reusa sua combinação e o último mapa.</p>
     <div class="prisma-mode-menu">
       <button id="create-menu" class="mc" type="button"><span class="mc-txt"><strong>Online</strong><span class="d">Duele com um amigo por convite</span></span><span class="chev" aria-hidden="true">›</span></button>
       <button id="computer-menu" class="mc" type="button"><span class="mc-txt"><strong>Contra o computador</strong><span class="d">Duele no navegador, sem criar sala</span></span><span class="chev" aria-hidden="true">›</span></button>
@@ -49,6 +50,7 @@
       <button id="practice" class="mc" type="button"><span class="mc-txt"><strong>Treino</strong><span class="d">Experimente a mira e os personagens</span></span><span class="chev" aria-hidden="true">›</span></button>
     </div>
     <button id="join-menu" class="lk" type="button">Entrar com código</button>
+    <button class="pt-trigger how-to" type="button">ⓘ Tutorial · Como jogar</button>
     <details class="audio-options">
       <summary>Configurar áudio</summary>
       <div class="audio-levels">
@@ -114,50 +116,53 @@
         </div>
       </details>
     </details>
-    <button class="pt-trigger how-to" type="button">ⓘ Tutorial · Como jogar</button>
   </section>
   <section id="setup" class="card prisma-pregame prisma-step" hidden>
     <div class="nav-row"><button class="ghost back-menu" type="button">← Voltar</button></div>
     <h1 id="setup-title" class="setup-title">Partida online</h1>
     <form id="room-form">
-      <div id="code-field" hidden><label class="fld" for="join-code">Código da sala</label><input id="join-code" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false"></div>
+      <div id="code-field" hidden><label class="fld" for="join-code">Código da sala</label><input id="join-code" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" aria-describedby="join-code-error"><p id="join-code-error" class="hint field-error" role="alert" hidden></p></div>
       <div id="name-wrap"><label class="fld" for="name">Seu nome</label>
       <input id="name" maxlength="20" autocomplete="nickname" autocorrect="off" spellcheck="false" required></div>
       <fieldset id="setup-kit-wrap" class="arena-loadout">
         <legend id="setup-kit-title">Sua escolha</legend>
         <select id="setup-kit" aria-label="Personagem" hidden></select>
-        <select id="setup-power" aria-label="Poder" hidden></select>
+        <select id="setup-power" aria-label="Habilidade" hidden></select>
         <select id="setup-weapon" aria-label="Arma" hidden></select>
         <div id="setup-choices" class="setup-choices"></div>
+      </fieldset>
+      <div id="difficulty-wrap" hidden><label class="fld" for="difficulty">Dificuldade</label><select id="difficulty"><option value="easy">Fácil</option><option value="normal">Normal</option></select></div>
+      <fieldset id="setup-opponent-wrap" class="arena-loadout" hidden>
+        <legend id="setup-opponent-title">Jogador 2</legend>
+        <select id="opponent-kit" hidden></select>
+        <select id="opponent-power" hidden></select>
+        <select id="opponent-weapon" hidden></select>
+        <div id="opponent-choices" class="setup-choices"></div>
+      </fieldset>
+      <details id="setup-settings" class="prisma-settings-details">
+        <summary><span class="prisma-settings-label">Personalizar partida <small id="setup-settings-summary"></small></span><span class="prisma-settings-chevron" aria-hidden="true">⌄</span></summary>
         <label class="fld" for="setup-map">Mapa</label>
         <div class="map-choice">
           <select id="setup-map"><option value="random">Aleatório</option></select>
+          <canvas id="map-preview" width="256" height="144" aria-hidden="true"></canvas>
+        </div>
         <label class="fld" for="setup-rule">Regra</label>
         <select id="setup-rule" aria-describedby="setup-rule-detail">
           <option value="padrao" selected>Duelo padrão</option>
           <option value="demolicao">Demolição</option>
           <option value="ventoForte">Vento Forte</option>
-          <option value="delay">Delay (Linha do Tempo)</option>
+          <option value="delay">Linha do Tempo</option>
         </select>
-        <p id="setup-rule-detail" class="hint">Duelo padrão: vence quem zerar a vida do rival.</p>
-          <canvas id="map-preview" width="256" height="144" aria-hidden="true"></canvas>
-        </div>
-      </fieldset>
-      <div id="difficulty-wrap" hidden><label class="fld" for="difficulty">Dificuldade</label><select id="difficulty"><option value="easy">Fácil</option><option value="normal">Normal</option></select></div>
-      <fieldset id="setup-opponent-wrap" class="arena-loadout" hidden>
-        <legend id="setup-opponent-title">Jogador 2</legend>
-        <label class="fld" for="opponent-kit">Personagem</label><select id="opponent-kit"></select>
-        <label class="fld" for="opponent-power">Poder</label><select id="opponent-power" aria-describedby="opponent-power-detail"></select>
-        <p id="opponent-power-detail" class="hint"></p>
-        <label class="fld" for="opponent-weapon">Arma</label><select id="opponent-weapon"></select>
-      </fieldset>
+        <p id="setup-rule-detail" class="hint"></p>
+      </details>
       <div class="setup-submit"><button id="room-submit" class="full" type="submit">Criar sala</button></div>
     </form>
     <button class="pt-trigger how-to" type="button">ⓘ Tutorial · Como jogar</button>
   </section>
   <section id="lobby" class="card prisma-pregame prisma-lobby" hidden>
     <div class="nav-row"><button id="leave-lobby" class="ghost" type="button">← Sair da sala</button><span id="room-status" class="prisma-room-status" role="status"></span></div>
-    <h1>Aguardando amigo</h1>
+    <h1 id="lobby-title">Aguardando amigo</h1>
+    <p id="lobby-match-summary" class="sub" hidden></p>
     <div class="prisma-invite-actions">
       <button id="share-link" class="wa" type="button">Compartilhar convite</button>
       <button id="copy-link" class="sec" type="button">Copiar link</button>
@@ -167,13 +172,10 @@
     <ul id="roster" class="prisma-lobby-roster" aria-label="Participantes"></ul>
     <fieldset id="lobby-loadout" class="arena-loadout">
     <legend>Sua combinação</legend>
-    <label class="fld" for="lobby-kit">Seu personagem</label>
-    <select id="lobby-kit"></select>
-    <label class="fld" for="lobby-power">Sua habilidade</label>
-    <select id="lobby-power" aria-describedby="lobby-power-detail"></select>
-    <p id="lobby-power-detail" class="hint"></p>
-    <label class="fld" for="lobby-weapon">Sua arma</label>
-    <select id="lobby-weapon"></select>
+    <select id="lobby-kit" hidden></select>
+    <select id="lobby-power" hidden></select>
+    <select id="lobby-weapon" hidden></select>
+    <div id="lobby-choices" class="setup-choices"></div>
     <details id="lobby-support" hidden>
       <summary>Itens de apoio <span id="lobby-support-count"></span></summary>
       <p class="hint" id="lobby-support-help">Escolha três itens. Para trocar, desmarque um primeiro.</p>
@@ -181,9 +183,11 @@
     </details>
     <p class="hint" id="lobby-support-summary" hidden></p>
     </fieldset>
-    <button id="lobby-confirm" class="full" type="button" hidden>Confirmar escolhas</button>
-    <button id="start" class="full" type="button">Iniciar partida</button>
-    <p id="start-hint" class="hint" role="status"></p>
+    <div class="setup-submit" id="lobby-submit">
+      <p id="start-hint" class="hint" role="status"></p>
+      <button id="lobby-confirm" class="full" type="button" hidden>Confirmar escolhas</button>
+      <button id="start" class="full" type="button">Iniciar partida</button>
+    </div>
   </section>
   <section id="game" class="card arena-table" aria-label="Arena do Arco" hidden>
     <button id="leave-game" class="sec" type="button" aria-label="Sair da partida" title="Sair da partida">×</button>
@@ -251,6 +255,7 @@
           <button id="reset" class="sec" type="button" hidden>Reiniciar treino</button>
           <button id="repeat-shot" class="sec" type="button" hidden>Repetir tiro</button>
           <span id="practice-last-ref" class="hint" hidden></span>
+          <span class="arena-visually-hidden" id="practice-settings-help">Trocar mapa, personagem, habilidade ou arma reinicia o Treino.</span>
         </div>
         <div class="arena-specials" role="group" aria-label="Poderes e itens equipados">
           <p id="special-hint" class="arena-special-hint" role="status" aria-live="polite" hidden></p>
@@ -329,19 +334,15 @@
 </dialog>
 <dialog id="help-dialog" class="prisma-dialog" aria-labelledby="help-title">
   <h2 id="help-title">Como jogar</h2>
-  <details class="aim-hint"><summary>Dica de mira</summary><p>O ângulo aponta a direção e a força muda o alcance. O vento empurra na direção da seta. Compare o marcador do minimapa e a marca vermelha da força anterior.</p></details>
-  <ul>
-    <li>Segure Disparar e solte sobre o botão na força desejada. Solte fora ou pressione Esc para cancelar. A marca vermelha mostra a força do último disparo. Os quadrados acima da barra ativam a força manual ou um dos especiais disponíveis.</li>
-    <li>No computador, use ← e → ou A e D para mover. As setas ↑ e ↓ movem a guia de direção. Segure Espaço para ajustar a força do lançamento.</li>
-    <li>No celular, arraste a bolinha para os lados para mover o personagem. Arraste para cima ou para baixo para olhar o mapa.</li>
-    <li>A guia reta mostra o ângulo. Durante a carga ou na força manual, a curva pontilhada leva em conta o vento. Ela é mais longa no Fácil e no Treino.</li>
-    <li>Se aparecer um baú no mapa, acerte-o com um disparo para receber o bônus indicado.</li>
-    <li>Cada pessoa começa com 100 de vida e tem a mesma força de disparo. Qualquer personagem pode equipar qualquer poder, com uma ativação por duelo. Vocês podem repetir personagem e poder.</li>
-    <li>Você tem 20 segundos para começar a carregar. Se o tempo acabar durante a carga, solte para disparar ou espere chegar a 100%. Cancelar depois do prazo passa a vez.</li>
-    <li>No modo manual, dispare antes de zerar. Para ceder a vez, toque em Passar. No Treino, não há relógio.</li>
-    <li>Se o chão sob um personagem for destruído, ele cai até a superfície abaixo; cair no vazio aplica 15 de dano e o recoloca em área segura.</li>
-    <li>Ganha quem zerar a vida rival ou tiver mais vida depois de 30 turnos. Vidas iguais empatam.</li>
-  </ul>
+  <ol class="arco-help-steps">
+    <li><strong>Mire.</strong> Ajuste o ângulo e observe a direção do vento.</li>
+    <li><strong>Carregue.</strong> Segure Disparar. Quanto mais força, mais longe o projétil vai.</li>
+    <li><strong>Solte.</strong> Solte sobre o botão. A marca vermelha guarda a força do último tiro.</li>
+  </ol>
+  <button id="help-practice" class="sec full" type="button">Experimentar no Treino</button>
+  <details class="aim-hint"><summary>Controles e tempo</summary><p>No celular, arraste o joystick para os lados para andar e na vertical para olhar o mapa. No computador, use ← e → ou A e D para andar, ↑ e ↓ para mirar e segure Espaço para carregar. Solte fora do botão ou pressione Esc para cancelar.</p><p>Comece a carregar dentro dos 20 segundos. Se já estiver carregando quando o tempo zerar, ainda pode soltar ou chegar a 100%. Na força manual, dispare antes de zerar. Use Passar para ceder a vez. O Treino é livre.</p><p>A guia reta mostra o ângulo. A curva pontilhada usa o vento durante a carga ou na força manual e é mais longa no Fácil e no Treino.</p></details>
+  <details class="aim-hint"><summary>Habilidades, itens e POW</summary><p>Qualquer personagem pode usar qualquer habilidade, uma vez por duelo. No celular, toque no ícone de habilidades para abrir a paleta. O ícone junto à barra de vida mostra o que ficou preparado para o tiro.</p><p>No online, cada pessoa escolhe três itens de apoio e confirma a combinação. Na arena, você seleciona um especial por disparo. Com o medidor em 60, selecione POW para usar o super da arma. Acerte os baús para ganhar o bônus indicado.</p></details>
+  <details class="aim-hint"><summary>Como vencer e regras da sala</summary><p>Cada pessoa começa com 100 de vida. Vence quem zerar a vida rival ou terminar com mais vida após 30 turnos. Vidas iguais empatam. No Duelo padrão, cair no vazio tira até 15 de vida e recoloca o personagem no terreno.</p><p>Na Demolição, cair para fora da arena pode encerrar o duelo. Vento Forte dobra a intensidade do vento. Na Linha do Tempo, movimento e itens aumentam o atraso, que decide quem joga a seguir.</p></details>
   <div class="prisma-dialog-actions"><button id="close-help" type="button">Entendi</button></div>
 </dialog>
 <dialog id="exit-dialog" class="prisma-dialog" aria-labelledby="exit-title">

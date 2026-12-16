@@ -656,7 +656,7 @@ main.playing {
 #lobby-items { display: grid; gap: .35rem; margin-top: .5rem }
 #lobby-items label {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: 1rem 36px minmax(0, 1fr);
   align-items: center;
   gap: .65rem;
   min-height: 44px;
@@ -665,10 +665,14 @@ main.playing {
   border-radius: .5rem;
   cursor: pointer;
 }
+#lobby #lobby-items input[type=checkbox] { width: 1rem; min-width: 1rem; height: 1rem; min-height: 1rem; margin: 0; padding: 0 }
 #lobby-items label:has(:checked) { border-color: currentColor }
 #lobby-items label:has(:disabled):not(:has(:checked)) { opacity: .65 }
 #lobby-items :is(strong, small) { display: block; overflow-wrap: anywhere }
 #lobby-items small { font-size: .875rem }
+.quick-play-help { margin: .35rem 0 .85rem; font-size: .875rem }
+#setup-settings-summary { display: block }
+#setup .field-error { margin: .3rem 0 0; text-align: start }
 .map-choice { display: grid; grid-template-columns: minmax(0, 1fr) 31%; align-items: center; gap: .55rem }
 .map-choice select { min-width: 0; width: 100% }
 #map-preview { width: 100%; height: auto; border-radius: .55rem; border: 1px solid var(--line) }
@@ -790,22 +794,28 @@ main.playing {
 .setup-choice-text strong { color: var(--fg); font-size: .95rem }
 .setup-choice button { min-height: 44px; padding-inline: .7rem }
 .setup-choice .setup-card-art { grid-row: auto; width: 2.5rem; height: 2.5rem }
-#setup .setup-submit { padding-block: .4rem; background: var(--card) }
+#setup .setup-submit, #lobby-submit { padding-block: .4rem; background: var(--card) }
+#lobby-submit .full { margin-top: .4rem }
+#lobby-submit .full:disabled { opacity: .65 }
 #setup .setup-submit #room-submit { margin: 0 }
 @media (max-width: 600px) {
-  #setup .setup-submit {
+  #setup .setup-submit, #lobby-submit {
     position: sticky;
     z-index: 1;
     bottom: 0;
     padding-bottom: max(.4rem, env(safe-area-inset-bottom));
   }
 }
-#setup .how-to {
+#menu .how-to, #setup .how-to {
   background: transparent;
   border-color: transparent;
   color: var(--fg);
   box-shadow: none;
 }
+.arco-help-steps { text-align: start; padding-inline-start: 1.35rem; margin-block: .75rem }
+.arco-help-steps li { margin-block: .45rem }
+#help-dialog .aim-hint { text-align: start; margin-block: .4rem }
+#help-dialog .aim-hint p { line-height: 1.45 }
 .setup-cards {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
