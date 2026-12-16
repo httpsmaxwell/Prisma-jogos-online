@@ -1,0 +1,123 @@
+.arco-stage-pane { display: contents; }
+.arco-stage-nav,
+.arco-support-total { display: none; }
+
+.arco-compact-steps .arco-stage-pane:not([data-current]) { display: none; }
+.arco-compact-steps .arco-stage-nav {
+  display: grid;
+  grid-template-columns: auto minmax(7.5rem, 1fr) auto;
+  align-items: center;
+  gap: .45rem;
+  margin: 0;
+}
+.arco-compact-steps .arco-stage-nav > * {
+  margin: 0;
+  min-height: 44px;
+  font-size: .875rem;
+}
+.arco-compact-steps .arco-stage-nav > button { padding: .32rem .6rem; }
+.arco-compact-steps .arco-stage-nav > select { width: 100%; min-width: 0; }
+.arco-compact-steps .arco-stage-nav > :focus-visible {
+  outline: 2px solid var(--arco-gold);
+  outline-offset: 2px;
+}
+
+#setup.arco-compact-steps #setup-settings,
+#lobby.arco-compact-steps #lobby-support {
+  display: contents;
+}
+#setup.arco-compact-steps #setup-settings > summary,
+#lobby.arco-compact-steps #lobby-support > summary {
+  display: none;
+}
+#setup.arco-compact-steps #setup-settings > .arco-stage-pane {
+  margin: 0;
+  padding: 0;
+}
+#setup.arco-compact-steps .setup-submit,
+#lobby.arco-compact-steps #lobby-submit {
+  position: static;
+  margin-top: .5rem;
+  padding: 0;
+}
+#setup.arco-compact-steps .setup-submit {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+#setup.arco-compact-steps .setup-submit #room-submit { width: auto; flex: 1 0 auto; min-height: 44px; }
+#setup.arco-compact-steps .setup-submit .arco-stage-nav { flex: 1 1 auto; }
+#setup.arco-compact-steps .how-to { min-height: 44px; margin-block: .35rem 0; }
+#setup.arco-compact-steps [data-stage="advanced"][data-current] { display: grid; gap: .35rem; }
+#setup.arco-compact-steps [data-stage="advanced"] .arco-option { margin: 0; min-height: 44px; }
+#setup.arco-compact-steps #map-preview { max-height: 22dvh; object-fit: contain; }
+
+#lobby.arco-compact-steps .arena-loadout {
+  display: contents;
+}
+#lobby.arco-compact-steps .arena-loadout > legend {
+  display: none;
+}
+#lobby.arco-compact-steps:not([data-lobby-stage="support"]) :is(#lobby-support-help, #lobby-support-summary) {
+  display: none;
+}
+#lobby.arco-compact-steps .arco-support-total {
+  display: inline;
+  margin-inline-start: .6rem;
+  color: var(--fg);
+  font-weight: 700;
+}
+#lobby.arco-compact-steps .arco-stage-nav { margin-top: .6rem; }
+#lobby.arco-compact-steps [data-stage="support"][data-current] { display: grid; gap: .35rem; }
+#lobby.arco-compact-steps #lobby-items:has(> [data-current]) { gap: 0; margin: 0; }
+#lobby.arco-compact-steps #lobby-items label { min-height: 44px; }
+
+@media (max-height: 600px) {
+  main:has(#menu[hidden]):not(.playing) > :is(#setup, #lobby).arco-compact-steps {
+    padding: .55rem clamp(.65rem, 2vw, 1.2rem);
+  }
+  :is(#setup, #lobby).arco-compact-steps .nav-row { margin-bottom: .2rem; }
+  main:not(.playing) > :is(#setup, #lobby).arco-compact-steps h1 {
+    margin: 0 0 .4rem;
+    font-size: clamp(1.32rem, 4vh, 1.7rem);
+  }
+  :is(#setup, #lobby).arco-compact-steps .fld { margin: .3rem 0 .15rem; }
+  :is(#setup, #lobby).arco-compact-steps .arena-loadout { margin: .2rem 0; }
+  :is(#setup, #lobby).arco-compact-steps .setup-choices { margin: .2rem 0; }
+  #lobby.arco-compact-steps .prisma-invite-actions { margin-block: .3rem; }
+  #lobby.arco-compact-steps #roster > li { padding: .3rem .4rem; }
+  #lobby.arco-compact-steps .sub { margin: 0 0 .3rem; }
+  #lobby.arco-compact-steps #lobby-mission-objective { margin: 0 0 .3rem; }
+  #lobby.arco-compact-steps #lobby-support-help { margin: 0 0 .35rem; }
+  #lobby.arco-compact-steps #lobby-support-summary { margin: .35rem 0 0; }
+
+  @media (min-width: 510px) {
+    #setup.arco-compact-steps [data-stage="identity"][data-current],
+    #setup.arco-compact-steps [data-stage="advanced"][data-current] {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: .4rem;
+      align-items: start;
+    }
+    :is(#setup, #lobby).arco-compact-steps .setup-choices {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    :is(#setup, #lobby).arco-compact-steps .setup-choice[data-choice="kit"] {
+      grid-column: auto;
+      grid-template-columns: 2.75rem minmax(0, 1fr) auto;
+      padding: .28rem;
+    }
+    :is(#setup, #lobby).arco-compact-steps .setup-choice[data-choice="kit"] .setup-card-art {
+      border-radius: .25rem;
+      height: 2.75rem;
+    }
+    #lobby.arco-compact-steps [data-stage="support"][data-current] {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    #lobby.arco-compact-steps .prisma-invite-actions {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+}

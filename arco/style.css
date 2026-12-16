@@ -501,12 +501,9 @@ main.playing {
   align-items: center;
   gap: .3rem .6rem;
 }
-#practice-kit-wrap select { width: auto; min-height: 36px; padding-block: .2rem }
 #shot-form[data-charging] #practice-kit-wrap { visibility: hidden }
-#practice-kit-wrap .fld { margin: 0; color: var(--arena-muted) }
 @media (max-height: 460px) and (min-width: 560px) {
   #practice-kit-wrap { gap: .25rem .4rem }
-  #practice-kit-wrap select { min-width: 0; max-width: 29vw }
   #practice-kit-wrap #reset { flex: none; padding-inline: .55rem }
 }
 .arena-angle, .arena-power { min-width: 0 }

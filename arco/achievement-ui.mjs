@@ -1,4 +1,5 @@
 import {ACHIEVEMENTS, equipAchievement, readAchievements, unlockAchievement} from './achievements.mjs';
+import {screenPager} from './screen-pages.mjs';
 
 const storageKey = 'arco_achievements_v1';
 const $ = id => document.getElementById(id);
@@ -41,6 +42,7 @@ export function wireAchievements() {
   const dialog = $('achievements-dialog');
   const opener = $('open-achievements');
   const list = $('achievement-list');
+  const pager = screenPager(list, {size: 3, label: 'Páginas de conquistas'});
   const tabs = [...dialog.querySelectorAll('[data-achievement-kind]')];
   let progress = load();
   let kind = 'mission';
@@ -64,7 +66,7 @@ export function wireAchievements() {
     showCount();
   }
 
-  function renderList(focusId = list.contains(document.activeElement) ? document.activeElement.dataset.reward : undefined) {
+  function renderList(focusId = list.contains(document.activeElement) ? document.activeElement.dataset.reward : undefined, keepPage = dialog.open) {
     for (const tab of tabs) tab.setAttribute('aria-pressed', String(tab.dataset.achievementKind === kind));
     let focus;
     const entries = Object.values(ACHIEVEMENTS).filter(reward => reward.kind === kind);
@@ -103,6 +105,7 @@ export function wireAchievements() {
       row.append(action);
       return row;
     }));
+    pager.show(list.children, {keepPage, reveal: focus?.closest('li')});
     focus?.focus();
   }
 
@@ -114,7 +117,7 @@ export function wireAchievements() {
   };
   $('close-achievements').onclick = () => dialog.close();
   dialog.addEventListener('close', () => opener.focus());
-  for (const tab of tabs) tab.onclick = () => { kind = tab.dataset.achievementKind; renderList(); };
+  for (const tab of tabs) tab.onclick = () => { kind = tab.dataset.achievementKind; renderList(undefined, false); };
   window.addEventListener('storage', event => {
     if (event.key !== storageKey) return;
     refreshFromStorage();

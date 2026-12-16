@@ -23,20 +23,23 @@
   <meta name="twitter:image" content="https://prisma-io.netlify.app/img/capas/arco.png">
   <meta name="twitter:image:alt" content="Capa do jogo Arco">
   <link rel="icon" href="../img/favicon-32.png?v=4">
-  <link rel="preload" as="image" href="art/menu/ilhas-abertura.jpg" media="(width > 680px)">
-  <link rel="preload" as="image" href="art/menu/ilhas-abertura-mobile.jpg" media="(width <= 680px)">
+  <link rel="preload" as="image" href="art/menu/ilhas-abertura.jpg" media="(width > 680px), (orientation: landscape)">
+  <link rel="preload" as="image" href="art/menu/ilhas-abertura-mobile.jpg" media="(max-width: 680px) and (orientation: portrait)">
   <link rel="stylesheet" href="../tabuleiro/prisma.css">
   <link rel="stylesheet" href="../prisma-qr.css">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="../prisma-pregame.css">
   <link rel="stylesheet" href="pregame.css">
   <link rel="stylesheet" href="picker.css">
+  <link rel="stylesheet" href="pregame-steps.css">
+  <link rel="stylesheet" href="screen-pages.css">
   <script src="../prisma-controls.js"></script>
   <script src="../prisma-dialogs.js"></script>
   <script src="../prisma-copy.js"></script>
   <script src="../prisma-invite.js" data-room-prefix="arco"></script>
   <script src="../prisma-qr.js" defer></script>
   <script type="module" src="ui.mjs"></script>
+  <script type="module" src="pregame-steps.mjs"></script>
 </head>
 <body>
 <main>
@@ -54,8 +57,9 @@
         <button class="full" type="button">Retomar partida <small data-resume-game hidden></small></button>
         <p class="arco-resume-status" role="status"></p>
       </div>
-      <details id="arco-play-menu" class="arco-play-menu">
-        <summary>Jogar <span aria-hidden="true">›</span></summary>
+      <details id="arco-play-menu" class="arco-play-menu" name="arco-menu-screen">
+        <summary><span class="arco-closed-label">Jogar</span><span class="arco-open-label">← Menu</span><span class="arco-play-arrow" aria-hidden="true">›</span></summary>
+        <h2>Jogar</h2>
         <div class="prisma-mode-menu">
           <button id="create-menu" class="mc" type="button"><span class="mc-txt"><strong>Online</strong><span class="d">Todos contra todos, Duplas ou Cooperativo</span></span><span class="chev" aria-hidden="true">›</span></button>
           <button id="computer-menu" class="mc" type="button"><span class="mc-txt"><strong>Contra o computador</strong></span><span class="chev" aria-hidden="true">›</span></button>
@@ -69,15 +73,16 @@
         <button id="open-achievements" type="button" aria-haspopup="dialog" aria-controls="achievements-dialog">Conquistas <span id="achievement-count"></span></button>
         <button class="pt-trigger how-to" type="button">Tutorial</button>
       </div>
-      <details class="audio-options">
-      <summary>Configurações de som</summary>
+      <details class="audio-options" name="arco-menu-screen">
+      <summary><span class="arco-closed-label">Configurações de som</span><span class="arco-open-label">← Menu</span></summary>
+      <h2>Configurações de som</h2>
       <div class="audio-levels">
         <label class="audio-level" for="effects-volume"><span>Efeitos</span><input id="effects-volume" type="range" min="0" max="100" step="1" value="75"><output id="effects-volume-value" for="effects-volume">75%</output></label>
         <label class="audio-level" for="music-volume"><span>Música</span><input id="music-volume" type="range" min="0" max="100" step="1" value="45"><output id="music-volume-value" for="music-volume">45%</output></label>
         <label class="audio-level" for="ambience-volume"><span>Ambiente</span><input id="ambience-volume" type="range" min="0" max="100" step="1" value="24"><output id="ambience-volume-value" for="ambience-volume">24%</output></label>
       </div>
       <details class="audio-preview-options">
-        <summary>Testar sons</summary>
+        <summary><span class="arco-closed-label">Testar sons</span><span class="arco-open-label">← Volumes</span></summary>
         <div id="audio-previews" class="audio-preview-groups">
           <section class="audio-preview-group" aria-labelledby="audio-weapons-title">
             <h3 id="audio-weapons-title">Armas</h3>
@@ -331,16 +336,7 @@
     <div class="arena-actions">
       <form id="shot-form">
         <div id="practice-kit-wrap" hidden>
-          <label class="fld" for="practice-mode">Treino</label>
-          <select id="practice-mode">
-            <option value="free">Livre</option>
-            <option value="precision">Desafio de precisão</option>
-          </select>
-          <label class="fld" for="practice-map">Mapa</label><select id="practice-map"></select>
-          <label class="arco-practice-aim"><input id="practice-classic-aim" type="checkbox"> Mira clássica</label>
-          <label class="fld practice-free" for="practice-kit">Personagem</label><select class="practice-free" id="practice-kit"></select>
-          <label class="fld practice-free" for="practice-power">Poder</label><select class="practice-free" id="practice-power"></select>
-          <label class="fld practice-free" for="practice-weapon">Arma</label><select class="practice-free" id="practice-weapon"></select>
+          <button id="practice-config-open" class="sec" type="button" aria-haspopup="dialog" aria-controls="practice-config-dialog">Configurar treino</button>
           <button id="reset" class="sec" type="button" hidden>Reiniciar treino</button>
           <button id="repeat-shot" class="sec" type="button" hidden>Repetir tiro</button>
           <span id="practice-last-ref" class="hint" hidden></span>
@@ -413,6 +409,18 @@
     <button id="move-stick" type="button" aria-label="Joystick de movimento. Arraste para os lados para mover ou na vertical para olhar o mapa.">
       <span aria-hidden="true">↔</span>
     </button>
+    <dialog id="practice-config-dialog" class="prisma-dialog" aria-labelledby="practice-config-title">
+      <h2 id="practice-config-title">Configurar treino</h2>
+      <div class="arco-practice-fields">
+        <label>Atividade<select id="practice-mode"><option value="free">Livre</option><option value="precision">Desafio de precisão</option></select></label>
+        <label>Mapa<select id="practice-map"></select></label>
+        <label class="arco-practice-aim"><input id="practice-classic-aim" type="checkbox"> Mira clássica</label>
+        <label class="practice-free">Personagem<select id="practice-kit"></select></label>
+        <label class="practice-free">Poder<select id="practice-power"></select></label>
+        <label class="practice-free">Arma<select id="practice-weapon"></select></label>
+      </div>
+      <div class="prisma-dialog-actions"><button id="practice-config-close" type="button">Voltar ao treino</button></div>
+    </dialog>
   </section>
   <p id="connection-status" class="hint" role="status" hidden></p>
   <p id="notice" class="hint" role="alert" hidden></p>
@@ -425,17 +433,16 @@
 </dialog>
 <dialog id="help-dialog" class="prisma-dialog" aria-labelledby="help-title">
   <h2 id="help-title">Como jogar</h2>
-  <ol class="arco-help-steps">
+  <ol class="arco-help-steps" aria-label="Primeiro disparo">
     <li><strong>Mire.</strong> Ajuste o ângulo e observe a direção do vento.</li>
     <li><strong>Carregue.</strong> Segure Disparar. Quanto mais força, mais longe o projétil vai.</li>
     <li><strong>Solte.</strong> Solte sobre o botão. A marca vermelha guarda a força do último tiro.</li>
   </ol>
-  <button id="help-practice" class="sec full" type="button">Experimentar no Treino</button>
   <details class="aim-hint"><summary>Controles e tempo</summary><p>No celular, arraste o joystick para os lados para andar e na vertical para olhar o mapa. No computador, use ← e → ou A e D para andar, ↑ e ↓ para mirar e segure Espaço para carregar. Solte fora do botão ou pressione Esc para cancelar.</p><p>Comece a carregar dentro dos 20 segundos. Se já estiver carregando quando o tempo zerar, ainda pode soltar ou chegar a 100%. Na força manual, dispare antes de zerar. Use Passar para ceder a vez. O Treino é livre.</p><p>A guia amarela mostra o ângulo desde a mira. Ao segurar para carregar, a guia azul mostra o início da trajetória com a força atual e o vento.</p></details>
   <details class="aim-hint"><summary>Armas, habilidades, itens e POW</summary><p>No lobby online, cada arma tem duas especializações. Leia o efeito e confirme sua escolha junto com os itens de apoio. A especialização vale durante toda a partida e continua na revanche.</p><p>Qualquer personagem pode usar qualquer habilidade, uma vez por duelo. No celular, toque no ícone de habilidades para abrir a paleta. O ícone junto à barra de vida mostra o que ficou preparado para o tiro.</p><p>No online, cada pessoa escolhe três itens de apoio. Nas salas 2×2 e cooperativas com combinações ativadas, dá para usar até dois apoios compatíveis. O Salto de Vento combina com Reparo. Escolha um tipo de rajada por turno. Poder e POW ocupam o turno inteiro.</p><p>Selecione Impulso antes de mover para ampliar o alcance do passo. O Reparo fica disponível no seu 5º turno e recupera até 15 de vida ao disparar. Se o baú aparecer, acerte-o com o projétil para receber o bônus indicado. Com o medidor em 60, selecione POW para usar o super da arma.</p></details>
   <details class="aim-hint"><summary>Como vencer e regras da sala</summary><p>No online, jogue em todos contra todos de 2 a 4 pessoas ou em Duplas com quatro. Com 3 ou 4, use a seta ao lado do ângulo para virar a mira. Cada pessoa começa com 100 de vida. Quem for eliminado acompanha a partida e fica fora dos turnos.</p><p>Vence o jogador ou a dupla que sobrar ou acumular mais vida no limite de turnos. Cair no vazio tira até 15 de vida no modo padrão e elimina na Demolição. O terreno pode ceder sob qualquer jogador, mesmo com dano entre aliados desligado.</p><p>Na Linha do Tempo, movimento e especiais aumentam o atraso. A ordem mostrada durante sua mira estima quem jogaria em seguida se você disparasse com as escolhas atuais. Com Mira clássica, a guia azul fica oculta.</p></details>
   <details class="aim-hint"><summary>Missões cooperativas</summary><p>Escolha uma missão ao criar a sala. De duas a quatro pessoas compartilham o objetivo e jogam em turnos. Acerte os alvos para expor o chefe. O painel identifica o ataque e mostra quantos turnos faltam. As faixas marcam perigo e as setas indicam empurrão ou sucção. Nas Ilhas, a plataforma móvel serve de abrigo contra os pulsos.</p><p>As crateras podem derrubar aliados. Depois da vitória ou derrota, a equipe pode aceitar a revanche na mesma sala.</p></details>
-  <div class="prisma-dialog-actions"><button id="close-help" type="button">Entendi</button></div>
+  <div class="prisma-dialog-actions"><button id="help-practice" class="sec full" type="button">Experimentar no Treino</button><button id="close-help" type="button">Entendi</button></div>
 </dialog>
 <dialog id="exit-dialog" class="prisma-dialog" aria-labelledby="exit-title">
   <h2 id="exit-title">Sair da partida?</h2><p id="exit-description">A partida será encerrada para os dois jogadores.</p>

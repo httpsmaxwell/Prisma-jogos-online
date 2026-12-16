@@ -117,8 +117,7 @@ main:not(.playing) > :is(#setup, #lobby) {
 
 #menu .arco-play-menu > summary::-webkit-details-marker { display: none; }
 #menu .arco-play-menu > summary:focus-visible { outline: 2px solid var(--arco-paper); outline-offset: 4px; }
-#menu .arco-play-menu > summary span { font-size: 1.6rem; line-height: 1; }
-#menu .arco-play-menu[open] > summary span { transform: rotate(90deg); }
+#menu .arco-play-menu > summary .arco-play-arrow { font-size: 1.6rem; line-height: 1; }
 #menu #arco-menu-resume { margin-bottom: .6rem; }
 #menu #arco-menu-resume > button { background: var(--bg); color: var(--fg); }
 .arco-resume-status { font-size: .875rem; margin: .35rem 0 0; }
@@ -235,7 +234,7 @@ main:not(.playing) > :is(#setup, #lobby) .full:not(.sec) {
   color: var(--arco-ink);
 }
 
-@media (max-width: 680px) {
+@media (max-width: 680px) and (orientation: portrait) {
   main:not(.playing) { --arco-art: url('art/menu/ilhas-abertura-mobile.jpg'); }
   main:not(.playing)::before {
     background: linear-gradient(0deg, #0b2028 2%, #0b2028bf 39%, #0b202812 82%),

@@ -1,0 +1,117 @@
+.arco-page-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .25rem .5rem;
+  margin-block: .35rem;
+}
+
+.arco-page-controls button { min-height: 44px; margin: 0; }
+.arco-page-controls span { font-size: .9rem; font-variant-numeric: tabular-nums; }
+.arco-page-select { display: flex; align-items: center; gap: .55rem; text-align: start; }
+.arco-page-select select { flex: 1; width: auto; min-width: 0; min-height: 44px; margin: 0; }
+
+#menu details:not([open]) > summary .arco-open-label,
+#menu details[open] > summary .arco-closed-label,
+#menu details[open] > summary .arco-play-arrow { display: none; }
+
+#menu:has(.arco-intro > details[open]) .arco-intro > :is(h1, .sub, #arco-menu-resume, .arco-shortcuts, details:not([open])) {
+  display: none !important;
+}
+
+#menu:has(.arco-intro > details[open]) .arco-intro { width: min(100%, 40rem); }
+#menu .arco-intro > details[open] > summary {
+  width: fit-content;
+  min-height: 44px;
+  padding: .45rem .8rem;
+  border: 1px solid var(--line);
+  border-radius: .55rem;
+  color: var(--fg);
+  background: #10272df7;
+  font-size: 1rem;
+}
+#menu .arco-intro > details > h2 { color: var(--fg); margin: .6rem 0 .4rem; }
+#menu .audio-options > summary::after { content: none; }
+#menu .arco-play-menu > summary .arco-closed-label { font: inherit; }
+#menu .arco-play-menu > summary .arco-open-label { font: inherit; }
+#menu .audio-options:has(.audio-preview-options[open]) > :is(summary, h2, .audio-levels) { display: none; }
+#menu .audio-preview-options { padding: .5rem; border: 1px solid var(--line); border-radius: .65rem; }
+#menu .audio-preview-options > summary { display: flex; align-items: center; color: var(--fg); }
+#menu .audio-preview-options:not([open]) { border: 0; background: transparent; padding: 0; }
+#menu .audio-preview-options[open] h3 { display: none; }
+#menu .audio-preview-button { min-height: 44px; font-size: .9rem; }
+
+.arco-help-content { text-align: start; }
+.arco-help-content p { margin: .6rem 0; line-height: 1.4; }
+#help-dialog .prisma-dialog-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#achievements-dialog .achievement-list > li { min-height: 54px; }
+
+.arco-practice-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .45rem .75rem;
+  text-align: start;
+}
+.arco-practice-fields > label { min-width: 0; }
+.arco-practice-fields select { width: 100%; min-height: 44px; margin: .2rem 0 0; }
+.arco-practice-fields .arco-practice-aim { min-height: 44px; color: var(--fg); }
+#practice-config-open { min-height: 44px; }
+
+@media (min-width: 520px) {
+  #menu .prisma-mode-menu { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: .65rem; }
+  #menu .audio-preview-grid, .arco-practice-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (max-height: 600px) {
+  #menu {
+    padding-block: max(.3rem, env(safe-area-inset-top)) max(.4rem, env(safe-area-inset-bottom));
+  }
+  #menu .arco-intro { margin-block: auto; padding-block: .4rem; }
+  #menu #arco-title { font-size: clamp(2.75rem, 16dvh, 5rem); }
+  #menu .arco-intro > .sub { margin: .3rem 0 .55rem; }
+  #menu .arco-shortcuts { margin-top: .2rem; }
+  #menu .arco-intro > details[open] > h2 { font-size: 1.2rem; margin-block: .25rem; }
+  #menu:has(.arco-intro > details[open]) .arco-top { display: none; }
+  #menu .audio-preview-options, #menu .audio-preview-groups { padding-block: .2rem; }
+  #menu .audio-levels { gap: .3rem; padding-block: .3rem; }
+
+  html body :is(#help-dialog, #achievements-dialog, #practice-config-dialog, #result-dialog) {
+    width: min(calc(100% - 1.2rem), 46rem);
+    max-width: none;
+    max-height: calc(100dvh - .6rem);
+    padding: .55rem .75rem;
+  }
+  html body :is(#help-dialog, #achievements-dialog, #practice-config-dialog, #result-dialog) > h2 {
+    margin-block: 0 .35rem;
+    font-size: 1.2rem;
+  }
+  html body :is(#help-dialog, #achievements-dialog, #practice-config-dialog, #result-dialog) > .prisma-dialog-actions {
+    gap: .35rem;
+    margin-top: .35rem;
+  }
+  #achievements-dialog > .hint { margin-block: .25rem; }
+  #achievements-dialog .achievement-tabs { margin-block: .25rem; }
+  #achievements-dialog .achievement-list > li { padding-block: .2rem; }
+  #result-dialog .prisma-dialog-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #result-dialog:has(#result-details[open]) #result-emblem { display: none; }
+  #result-details summary { display: grid; align-items: center; min-height: 44px; padding: .25rem; }
+}
+
+@media (max-height: 600px) and (min-width: 620px) {
+  #achievements-dialog .achievement-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #achievements-dialog .achievement-list > li { grid-template-columns: auto minmax(0, 1fr); }
+  #achievements-dialog .achievement-list > li > :last-child { grid-column: 2; justify-self: start; }
+}
+
+@media (max-height: 390px) and (min-width: 500px) {
+  #menu .arco-intro:has(#arco-menu-resume:not([hidden])):not(:has(> details[open])) {
+    display: grid;
+    width: min(100%, 31rem);
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+    gap: .3rem .55rem;
+  }
+  #menu .arco-intro > :is(h1, .sub, .arco-shortcuts, .audio-options) { grid-column: 1 / -1; }
+  #menu #arco-menu-resume { margin: 0; }
+}

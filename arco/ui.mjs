@@ -23,9 +23,13 @@ import {advanceAir, drawPennant, paintAir} from './ambience.mjs';
 import {paintWeaponArt, paintPowerArt, paintCombatArt, paintCombatImpact, paintFlightArt, paintImpactReadout, paintWeaponGesture} from './battle-art.mjs';
 import {drawWeaponPowActivation, drawWeaponPowImpact, isWeaponPow, weaponPowActivationDuration} from './weapon-pow.mjs';
 import {powerIcon, setPowerIcon} from './power-icons.mjs';
+import {mountPickerPages} from './picker-pages.mjs';
+import {screenPager, wireHelpPages, wireSoundPages} from './screen-pages.mjs';
 
 const $ = id => document.getElementById(id);
 const achievements = wireAchievements();
+const resultStats = $('result-stats');
+const resultStatsPages = screenPager(resultStats, {size: 1, label: 'Estatísticas por jogador'});
 const text = (id, value) => { if ($(id).textContent !== value) $(id).textContent = value; };
 const canvas = $('arena'), ctx = canvas.getContext('2d');
 const battleHud = $('shot-form').closest('.arena-actions');
@@ -36,6 +40,7 @@ const touchScreen = matchMedia('(pointer: coarse)');
 const mobilePowers = matchMedia('(hover: none) and (pointer: coarse)');
 const desktopPowerRail = matchMedia('(min-width: 900px) and (min-height: 440px) and (hover: hover) and (pointer: fine)');
 const playWeaponSound = wireArcoAudio($('sound-btn'));
+wireSoundPages();
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const validCode = code => /^arco-[a-z0-9]{7}$/.test(code);
 const screens = ['menu', 'setup', 'lobby', 'game'];
@@ -1813,7 +1818,7 @@ function renderResult(arena, seat) {
     }
   }
   const names = arena.fighters.map((_, i) => combatName(arena, i));
-  $('result-stats').replaceChildren(...arena.fighters.map((fighter, i) => {
+  resultStats.replaceChildren(...arena.fighters.map((fighter, i) => {
     const section = document.createElement('section');
     section.className = 'result-player-stats';
     const heading = document.createElement('h3');
@@ -1856,6 +1861,7 @@ function renderResult(arena, seat) {
     section.append(heading, list);
     return section;
   }));
+  resultStatsPages.show(resultStats.children, {keepPage: dialog.open});
   const teams = arena.mode === 'duplas';
   if (arena.mission) {
     const destroyed = arena.mission.hp.filter(hp => !hp).length;
@@ -2273,6 +2279,12 @@ function soundInvalidInput() {
 }
 $('room-form').addEventListener('invalid', soundInvalidInput, true);
 
+function focusSetupField(id) {
+  const input = $(id);
+  $('room-form').dispatchEvent(new CustomEvent('arco:show-field', {detail: input}));
+  input.focus();
+}
+
 function openSetup(create, invite = '', editInvite = false) {
   note('notice');
   clearCodeError();
@@ -2298,11 +2310,11 @@ function openSetup(create, invite = '', editInvite = false) {
       soundInvalidInput();
       note('join-code-error', 'Confira o código. Ele começa com arco-.');
       $('join-code').setAttribute('aria-invalid', 'true');
-      $('join-code').focus();
+      if (!$('code-field').hidden) focusSetupField('join-code');
       return;
     }
     const name = $('name').value.trim();
-    if (!name) { soundInvalidInput(); $('name').focus(); return; }
+    if (!name) { soundInvalidInput(); focusSetupField('name'); return; }
     try { localStorage.setItem('prisma_player_name', name); } catch {}
     openTable({create, roomCode, name,
       config: create ? {loadout: true, kit: $('setup-kit').value, power: $('setup-power').value,
@@ -2508,6 +2520,10 @@ function startPractice() {
   enterArenaFullscreen();
 }
 $('practice').onclick = startPractice;
+const practiceConfigDialog = $('practice-config-dialog');
+$('practice-config-open').onclick = () => practiceConfigDialog.showModal();
+$('practice-config-close').onclick = () => practiceConfigDialog.close();
+practiceConfigDialog.addEventListener('close', () => $('practice-config-open').focus());
 $('practice-mode').onchange = $('practice-kit').onchange = $('practice-power').onchange = $('practice-map').onchange =
   $('practice-weapon').onchange = () => {
     playWeaponSound.event('ui-select');
@@ -2648,9 +2664,11 @@ $('share-link').onclick = () => window.PrismaInvite.share({url: inviteUrl(), tit
 $('retry').onclick = () => { if (state) table?.reconnect(); else if (attempt) openTable(attempt); };
 for (const button of document.querySelectorAll('.back-menu')) button.onclick = exit;
 const helpDialog = $('help-dialog');
+const resetHelpPages = wireHelpPages(helpDialog);
 let helpOpener;
 for (const button of document.querySelectorAll('.how-to')) button.onclick = () => {
   helpOpener = button;
+  resetHelpPages();
   helpDialog.showModal();
   helpDialog.scrollTop = 0;
 };
@@ -2703,7 +2721,7 @@ function resetStick() {
 function applyStick() {
   if (!stick || activeScreen !== 'game' || moveStick.hidden || $('shot-form').inert ||
       $('shot-form').hasAttribute('data-charging') || $('exit-dialog').open ||
-      $('help-dialog').open || $('result-dialog').open || document.hidden) {
+      $('help-dialog').open || $('result-dialog').open || practiceConfigDialog.open || document.hidden) {
     resetStick();
     return;
   }
@@ -2761,7 +2779,7 @@ const cancelCharge = wireBattleControls({
   form: $('shot-form'), fire: $('fire'), angle: $('angle'), power: $('power'), powerFill: $('power-fill'),
   moveLeft: $('move-left'), moveRight: $('move-right'), angleDown: $('angle-down'), angleUp: $('angle-up'),
   canPlay: () => activeScreen === 'game' && !$('shot-form').inert && !$('fire').disabled && $('fire').getClientRects().length > 0 &&
-    !$('exit-dialog').open && !$('result-dialog').open && !$('help-dialog').open,
+    !$('exit-dialog').open && !$('result-dialog').open && !$('help-dialog').open && !practiceConfigDialog.open,
   onChargeStart: startCharge, onChargeCancel: discardCharge,
   isAdjustable: () => Boolean($('adjustable-power')?.checked),
   refresh: refreshPowerPreview
@@ -3006,6 +3024,7 @@ function setupArt(category, key, item) {
 function initSetupChoices() {
   const dialog = $('setup-picker');
   const list = $('setup-picker-cards');
+  const pickerPages = mountPickerPages(dialog, list);
   let trigger;
   $('setup-picker-close').onclick = () => dialog.close();
   dialog.addEventListener('close', () => trigger?.focus());
@@ -3073,6 +3092,7 @@ function initSetupChoices() {
           };
           list.append(option);
         }
+        pickerPages.reset();
         dialog.showModal();
         list.querySelector('[aria-pressed="true"]')?.focus();
       };
@@ -3365,7 +3385,7 @@ for (const id of specialBoxes) {
   });
 }
 document.addEventListener('keydown', event => {
-  if (activeScreen !== 'game' || event.ctrlKey || event.altKey || event.metaKey) return;
+  if (activeScreen !== 'game' || practiceConfigDialog.open || event.ctrlKey || event.altKey || event.metaKey) return;
   if (mobilePowers.matches && event.key === 'Escape' && $('mobile-powers-panel').hasAttribute('data-open')) {
     setMobilePowers(false);
     return;
