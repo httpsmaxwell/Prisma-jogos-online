@@ -1,0 +1,42 @@
+# Arco no Godot
+
+Abra `arco-godot/project.godot` no gerenciador do Godot 4.5.1 e pressione **F5**. A arena tem nove mapas, Brisa e Casca, oito armas e seleção de tiro normal, Escavação ou POW. O seletor da barra alterna entre **Duelo local** e **Contra a IA**.
+
+## Onde está cada parte
+
+| Arquivo | Responsabilidade |
+| --- | --- |
+| `project.godot` | Cena inicial, resolução lógica de apresentação e escala uniforme da janela. |
+| `scenes/arena.tscn` e `scripts/arena.gd` | Cena, câmera, fundo decorativo, seleção dos mapas, disparo e queda. |
+| `assets/dados/mapas.json` | Cadastro dos nove mapas com caminho para cada fundo e terreno, 161 alturas iniciais, spawns e plataformas. |
+| `scripts/terrain_model.gd` | Geometria de 640 × 360, amostras a cada 4 unidades, contato dos tiros, apoio e crateras. |
+| `scripts/terrain_view.gd` | Malha da superfície, textura, partes móveis, cordas decorativas e visualização de colisão. |
+| `scripts/duel_ai.gd` | Simulação compartilhada do tiro e busca de ângulo e força para a IA. |
+| `assets/fundos/` | Um JPG por mapa, sem colisão. |
+| `assets/terrenos/` | PNGs individuais numerados de `terreno_01_colinas.png` a `terreno_09_ponte.png`. Ilhas e tabuleiro têm peças próprias. |
+| `tests/terrain_checks.gd` | Verificação dos mapas, colisão, cratera e queda. |
+
+Nenhum arquivo de terreno Godot preexistia. O Arco web forneceu as alturas, pinturas, fundos e referências visuais. Os PNGs foram exportados individualmente das pinturas originais do Arco. O projeto Godot carrega os PNGs diretamente e não usa atlas. As imagens principais de terreno têm 764 × 508 px, à exceção das peças das Ilhas, que têm 508 × 508 px, e do tabuleiro de 1280 × 160 px.
+
+A textura de cada malha é ancorada na posição e no relevo original, com a mesma escala nos dois eixos. Uma cratera reconstrói somente os vértices e seus UVs. As amostras mutáveis são compartilhadas pelo desenho, pelo contato dos projéteis e pelo teste de apoio. A base das ilhas fixas fica ancorada no relevo original nesta versão para que a face inferior não desça a cada tiro. A ponte mantém espessura finita e cordas decorativas. O limite visual inferior é 536 unidades.
+
+## Como conferir
+
+- Selecione um mapa na barra. Use as setas para mover e mirar, segure **Espaço** ou o botão de disparo para carregar e solte para atirar. Use **Disparo manual** para repetir uma força.
+- Arraste a arena na vertical, use a roda do mouse ou os botões de câmera para conferir o subsolo.
+- Pressione **F3** ou **Colisão**. Verde indica o topo dos sólidos; azul indica as faces inferiores ou o retângulo físico da ilha móvel. A sobreposição usa a geometria própria do Arco, por isso aparece pelo controle da cena e não no depurador de corpos 2D do editor.
+- Na Ponte Suspensa, dispare no tabuleiro várias vezes e confirme que a abertura revela o fundo. Em janelas estreitas, o Godot conserva a proporção e usa barras quando necessário.
+
+## Duelo contra a IA
+
+Selecione **Contra a IA** e dispare com Brisa. Casca usa Tijolo e espera o fim de qualquer queda antes de mirar. A busca testa ângulos e forças em pequenos lotes por quadro, usando o vento atual e o primeiro contato com personagens, terreno ou obstáculos. A IA procura um tiro que cause dano. Se só encontrar trajetórias bloqueadas, prefere acertar o chão perto do alvo para abrir espaço na jogada seguinte.
+
+Experimente **Ilhas do Céu** e **Ponte Suspensa**. Observe se o tiro atravessa os vãos livres e para ao atingir uma face sólida. Confirme que Casca dá um disparo por vez, que a mira humana volta quando Brisa reassume o turno e que **Reiniciar** cancela uma resposta pendente.
+
+Para repetir a validação com Godot instalado no PATH
+
+```powershell
+godot --headless --path arco-godot --editor --import
+godot --headless --path arco-godot --script res://tests/terrain_checks.gd
+godot --headless --path arco-godot --script res://tests/duel_ai_checks.gd
+```

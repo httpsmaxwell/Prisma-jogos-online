@@ -1,0 +1,148 @@
+[
+  {
+    "name": "Tijolo",
+    "icon": "🧱",
+    "detail": "Equilibrado: dano e cratera médios.",
+    "damageScale": 1,
+    "craterScale": 1,
+    "id": "tijolo",
+    "pow": {
+      "damageScale": 1.55,
+      "directBonus": 8,
+      "splashScale": 0.9,
+      "craterScale": 1.1,
+      "craterDepth": 1,
+      "speedScale": 1,
+      "healOnHit": 0,
+      "summary": "Impacto concentrado com +8 de dano no acerto direto."
+    }
+  },
+  {
+    "name": "Cesto de Frutas",
+    "icon": "🧺",
+    "detail": "Projétil de frutas que abre uma cratera maior.",
+    "damageScale": 0.9,
+    "craterScale": 1.35,
+    "id": "cesto",
+    "pow": {
+      "damageScale": 1.25,
+      "directBonus": 0,
+      "splashScale": 1.45,
+      "craterScale": 1.15,
+      "craterDepth": 1,
+      "speedScale": 1,
+      "healOnHit": 0,
+      "summary": "Respingo amplo (+45% de área), com dano menor no centro."
+    }
+  },
+  {
+    "name": "Ventosa",
+    "icon": "🪠",
+    "detail": "Deixa uma cratera pequena.",
+    "damageScale": 0.9,
+    "craterScale": 0.35,
+    "id": "ventosa",
+    "pow": {
+      "damageScale": 1.35,
+      "directBonus": 0,
+      "splashScale": 1,
+      "craterScale": 0.72,
+      "craterDepth": 1.75,
+      "speedScale": 1,
+      "healOnHit": 0,
+      "summary": "Cratera estreita e funda para derrubar o alvo."
+    }
+  },
+  {
+    "name": "Canhão Arco-Íris",
+    "icon": "🌈",
+    "detail": "Cratera bem maior, dano direto menor.",
+    "damageScale": 0.88,
+    "craterScale": 1.45,
+    "id": "arcoiris",
+    "pow": {
+      "damageScale": 1.35,
+      "directBonus": 0,
+      "splashScale": 1.05,
+      "craterScale": 1.65,
+      "craterDepth": 0.6,
+      "speedScale": 1,
+      "healOnHit": 0,
+      "summary": "Cratera larga e rasa para tirar apoio em área maior."
+    }
+  },
+  {
+    "name": "Trovão",
+    "icon": "⚡",
+    "detail": "Cratera mais estreita e dano direto maior.",
+    "damageScale": 1.05,
+    "craterScale": 0.85,
+    "id": "trovao",
+    "pow": {
+      "damageScale": 1.85,
+      "directBonus": 0,
+      "splashScale": 0.75,
+      "craterScale": 1,
+      "craterDepth": 1,
+      "speedScale": 1,
+      "healOnHit": 0,
+      "summary": "Descarga concentrada: dano alto no centro, queda rápida fora."
+    }
+  },
+  {
+    "name": "Kit Médico",
+    "icon": "🩺",
+    "detail": "Cura +5 de vida ao acertar (até 2x).",
+    "damageScale": 0.88,
+    "craterScale": 0.9,
+    "id": "kitmedico",
+    "pow": {
+      "damageScale": 1.15,
+      "directBonus": 0,
+      "splashScale": 1,
+      "craterScale": 1,
+      "craterDepth": 1,
+      "speedScale": 1,
+      "healOnHit": 18,
+      "summary": "Recupera até 18 de vida ao acertar (teto 100), com dano menor."
+    }
+  },
+  {
+    "name": "Cometa de Papel",
+    "icon": "🪁",
+    "detail": "Voa mais longe com a mesma força. Causa menos dano.",
+    "damageScale": 0.84,
+    "craterScale": 0.85,
+    "speedScale": 1.14,
+    "id": "cometa",
+    "pow": {
+      "damageScale": 1.4,
+      "directBonus": 0,
+      "splashScale": 1,
+      "craterScale": 1.1,
+      "craterDepth": 1,
+      "speedScale": 1.18,
+      "healOnHit": 0,
+      "summary": "Alcance +18% com o mesmo ângulo e força."
+    }
+  },
+  {
+    "name": "Sino de Bolso",
+    "icon": "🔔",
+    "detail": "O impacto alcança mais longe e abre uma cratera rasa.",
+    "damageScale": 0.8,
+    "craterScale": 0.58,
+    "splashScale": 1.24,
+    "id": "sino",
+    "pow": {
+      "damageScale": 1.35,
+      "directBonus": 0,
+      "splashScale": 1.55,
+      "craterScale": 0.45,
+      "craterDepth": 0.7,
+      "speedScale": 1,
+      "healOnHit": 0,
+      "summary": "Onda ampla (+55% de alcance) com pouca escavação."
+    }
+  }
+]
