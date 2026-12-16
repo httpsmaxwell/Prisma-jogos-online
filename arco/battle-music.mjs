@@ -39,7 +39,7 @@ const phrases = [
 ];
 
 function percussion(name) {
-  const duration = {kick: .31, snare: .22, hat: .08, openHat: .23, tom: .27, clap: .17}[name];
+  const duration = {kick: .31, snare: .22, hat: .08, tom: .27, clap: .17}[name];
   const sound = new Float32Array(Math.ceil(SAMPLE_RATE * duration));
   let seed = 0x6b5d1f, smooth = 0, dark = 0;
   for (let i = 0; i < sound.length; i++) {
@@ -67,7 +67,7 @@ function percussion(name) {
         break;
       default: {
         const shimmer = .14 * (sine(2431 * t) + sine(3133 * t) + sine(5186 * t));
-        value = ((noise - smooth) * .76 + shimmer) * Math.exp(-t * (name === 'hat' ? 66 : 23));
+        value = ((noise - smooth) * .76 + shimmer) * Math.exp(-t * 66);
       }
     }
     sound[i] = value * attack * Math.min(1, (duration - t) * 65);
@@ -157,12 +157,13 @@ async function renderMusic(context, score, menu, signal) {
     if (signal.aborted || context.state === 'closed') throw Error('Music render stopped');
   };
   checkActive();
-  const step = 60 / score.bpm / 4;
+  const bpm = menu ? score.bpm : Math.round(score.bpm * .86);
+  const step = 60 / bpm / 4;
   const length = Math.round(SAMPLE_RATE * 16 * score.chords.length * step);
   const buffer = context.createBuffer(2, length, SAMPLE_RATE);
   const left = buffer.getChannelData(0), right = buffer.getChannelData(1);
   const sampleCache = new Map();
-  const percussionSamples = Object.fromEntries(['kick', 'snare', 'hat', 'openHat', 'tom', 'clap'].map(name => [name, percussion(name)]));
+  const percussionSamples = Object.fromEntries(['kick', 'snare', 'hat', 'tom', 'clap'].map(name => [name, percussion(name)]));
   const scale = scales[score.mode];
   const note = (degree, octave = 0) => score.key + scale[degree % 7] + Math.floor(degree / 7) * 12 + octave * 12;
   const groove = grooves[score.groove];
@@ -176,16 +177,14 @@ async function renderMusic(context, score, menu, signal) {
     const events = [];
     const collect = (...event) => events.push(event);
     if (!menu) {
-      for (const at of bridge ? [0, 6, 10] : groove.kick) collect('kick', at, at % 4 === 0 ? .54 : .37, 0);
-      for (const at of groove.snare) collect('snare', at, (at % 4 === 0 ? .36 : .12) * (bridge ? .72 : 1), .08);
-      for (const at of groove.hat) collect(at === 14 && !bridge ? 'openHat' : 'hat', at, at % 4 === 2 ? .19 : .13, -.25);
-      if (section === 1 || section === 3) {
-        collect('clap', 4.05, .24, .34);
-        collect('clap', 12.07, .21, .25);
-      }
+      for (const at of bridge ? [0, 10] : groove.kick) collect('kick', at, at % 4 === 0 ? .43 : .23, 0);
+      for (const at of groove.snare) collect('snare', at, (at % 4 === 0 ? .25 : .08) * (bridge ? .72 : 1), .08);
+      groove.hat.forEach((at, index) => {
+        if (index % 2 === bar % 2) collect('hat', at, at % 4 === 2 ? .13 : .08, -.25);
+      });
+      if (section === 3) collect('clap', 12.07, .13, .25);
       if (bar % 4 === 3) {
-        collect('tom', 13, .33, -.32);
-        collect('tom', 15, .39, .33);
+        collect('tom', 15, .22, .25);
       }
     } else {
       collect('kick', 0, .19, 0);
