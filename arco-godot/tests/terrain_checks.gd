@@ -37,7 +37,7 @@ func run() -> void:
 		for piece: Dictionary in arena.terrain_view.patches:
 			check(piece.mesh.get_surface_count() == 1, "Terreno visível: " + str(model.map.id))
 		arena.shift_camera(500)
-		check(arena.camera_y + Model.HEIGHT == Model.VIEW_BOTTOM, "Limite inferior da câmera")
+		check(is_equal_approx(arena.camera_y + arena.CAMERA_VIEW_HEIGHT, Model.VIEW_BOTTOM), "Limite inferior da câmera")
 		check(arena.world.scale.x == arena.world.scale.y, "Escala uniforme")
 		if model.map.id == "ponte":
 			test_bridge(arena, model)

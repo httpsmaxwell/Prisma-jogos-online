@@ -8,6 +8,7 @@ var island_art := preload("res://assets/terrenos/terreno_03_ilha_movel.png")
 var bridge_art := preload("res://assets/terrenos/terreno_09_tabuleiro.png")
 var edges := PackedVector2Array()
 var show_collision := false
+var revision := 0
 
 func configure(terrain: TerrainModel) -> void:
 	model = terrain
@@ -38,6 +39,7 @@ func configure(terrain: TerrainModel) -> void:
 	rebuild()
 
 func rebuild() -> void:
+	revision += 1
 	edges.clear()
 	for patch in patches:
 		var points := PackedVector2Array()

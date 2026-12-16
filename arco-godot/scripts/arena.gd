@@ -6,19 +6,19 @@ const DuelAI = preload("res://scripts/duel_ai.gd")
 const Combat = preload("res://scripts/combat_options.gd")
 const CombatAudio = preload("res://scripts/combat_audio.gd")
 const ArenaJoystick = preload("res://scripts/arena_joystick.gd")
+const ArenaHud = preload("res://scripts/arena_hud.gd")
+const ArenaMinimap = preload("res://scripts/arena_minimap.gd")
 const WeaponPow = preload("res://scripts/weapon_pow.gd")
 const MaterialEffects = preload("res://scripts/material_effects.gd")
-const STAGE_SIZE := Vector2(960, 516)
+const STAGE_SIZE := Vector2(960, 658)
 const SCALE := 1.5
 const CAMERA_HOME := 60.0
 const CAMERA_VIEW_HEIGHT := STAGE_SIZE.y / SCALE
-const CAMERA_MAX_Y := TerrainModel.VIEW_BOTTOM - TerrainModel.HEIGHT
 const FALL_ACCELERATION := 570.0
 const LOCAL_TURN_LIMIT := 30
 const VOID_FALL_DAMAGE := 15
 const LOCAL_RULES := ["padrao", "demolicao", "ventoForte", "delay"]
 const FIGHTER_ART := [preload("res://assets/personagens/brisa.png"), preload("res://assets/personagens/casca.png")]
-const FIGHTER_NAMES := ["Brisa", "Casca"]
 const KITS := ["brisa", "duna", "casca", "salto", "lumo", "nevoa"]
 const KIT_NAMES := ["Brisa", "Duna", "Casca", "Salto", "Lumo", "Névoa"]
 const SKILLS := ["calmaria", "escavacao", "casulo", "impulso", "pulso", "contravento"]
@@ -27,6 +27,7 @@ var maps: Array
 var weapons: Array
 var model: TerrainModel
 var terrain_view: TerrainView
+var stage: Control
 var world: Node2D
 var actors: Node2D
 var backdrop: Sprite2D
@@ -40,6 +41,8 @@ var power := 60.0
 var wind := 2
 var turn := 0
 var camera_y := CAMERA_HOME
+var camera_view_height := CAMERA_VIEW_HEIGHT
+var scene_size := STAGE_SIZE
 var camera_active := false
 var camera_returning := false
 var camera_takeoff := 0.0
@@ -54,7 +57,7 @@ var shot_frames := 0
 var flight_budget := 0.0
 var outcome := false
 var status: Label
-var aim_label: Label
+var hud: ArenaHud
 var picker: OptionButton
 var effect: OptionButton
 var weapon: OptionButton
@@ -69,9 +72,9 @@ var dragging_camera := false
 var computer_enabled := false
 var computer_delay := 0.0
 var computer_search: DuelAI
-var force_meter: ProgressBar
 var remaining := 20.0
 var last_power := -1.0
+var last_angle := 45.0
 var previous_wind := 0
 var has_previous_wind := false
 var aim_points := PackedVector2Array()
@@ -103,6 +106,7 @@ var impact_pow := false
 var online := false
 var online_seat := -1
 var online_ready := false
+var online_charge_ready := false
 var online_pending := false
 var online_state: Dictionary = {}
 var online_match := ""
@@ -111,7 +115,6 @@ var online_paths: Array = []
 var online_path_index := 0
 var online_path_time := 0.0
 var online_final: Dictionary = {}
-var online_started_at := 0
 var online_callback: JavaScriptObject
 var lobby_controls: Array[Control] = []
 var online_kits: Array[Texture2D] = []
@@ -145,7 +148,6 @@ var pow_impact_time := 0.0
 var pow_impact_point := Vector2.ZERO
 var pow_impact_id := ""
 var pow_impact_major := false
-var pow_button: Button
 var material_bursts: Array[Dictionary] = []
 var compact_effects := false
 var local_rule := "padrao"
@@ -173,7 +175,7 @@ func _ready() -> void:
 		weapon_art[entry.id] = load("res://assets/combate/weapon-" + str(entry.id) + ".png")
 	audio = CombatAudio.new()
 	add_child(audio)
-	var stage := Control.new()
+	stage = Control.new()
 	stage.size = STAGE_SIZE
 	stage.clip_contents = true
 	stage.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -192,6 +194,8 @@ func _ready() -> void:
 	world.add_child(actors)
 	build_ui()
 	select_map(0)
+	get_viewport().size_changed.connect(layout_arena)
+	layout_arena()
 	if OS.has_feature("web"):
 		online_callback = JavaScriptBridge.create_callback(receive_online)
 		var browser := JavaScriptBridge.get_interface("window")
@@ -199,17 +203,13 @@ func _ready() -> void:
 		notify_local_web({"type": "ready"})
 
 func build_ui() -> void:
+	hud = ArenaHud.new()
+	add_child(hud)
+	hud.place(STAGE_SIZE)
 	joystick = ArenaJoystick.new()
-	joystick.position = Vector2(13, STAGE_SIZE.y - 106)
-	add_child(joystick)
-	var bar := PanelContainer.new()
-	bar.position = Vector2(0, STAGE_SIZE.y)
-	bar.size.x = STAGE_SIZE.x
-	add_child(bar)
-	var rows := VBoxContainer.new()
-	bar.add_child(rows)
-	var selectors := HBoxContainer.new()
-	rows.add_child(selectors)
+	joystick.position = Vector2(8, 48)
+	hud.footer.add_child(joystick)
+	var selectors := hud.practice_tools
 	var quick_button := add_button(selectors, "Partida rápida", start_quick)
 	picker = OptionButton.new()
 	for entry: Dictionary in maps:
@@ -228,7 +228,8 @@ func build_ui() -> void:
 	var restart := add_button(selectors, "Reiniciar", func():
 		if not online:
 			select_map(picker.selected))
-	pass_button = add_button(selectors, "Passar", func():
+	pass_button = hud.pass_button
+	pass_button.pressed.connect(func():
 		if practice:
 			repeat_practice_shot()
 		else:
@@ -245,7 +246,9 @@ func build_ui() -> void:
 		quick_button.hide()
 		mode.hide()
 		web_config_controls.assign([picker, weapon, restart])
-		add_button(selectors, "Menu", func():
+		var menu := hud.add_menu_button()
+		menu.tooltip_text = "Menu da partida"
+		menu.pressed.connect(func():
 			if online:
 				bridge_send({"type": "open"})
 			else:
@@ -257,34 +260,30 @@ func build_ui() -> void:
 		audio.set_enabled(enabled)
 		notify_local_web({"type": "sound", "enabled": enabled}))
 	selectors.add_child(sound_control)
-	var inputs := HBoxContainer.new()
-	rows.add_child(inputs)
-	var practice_button := add_button(inputs, "Treino", func(): change_mode(2))
-	practice_button.visible = not OS.has_feature("web")
-	add_button(inputs, "Ângulo −", func(): change_angle(-2))
-	add_button(inputs, "Ângulo +", func(): change_angle(2))
-	add_button(inputs, "Força −", func(): change_power(-5))
-	add_button(inputs, "Força +", func(): change_power(5))
-	power_toggle = add_button(inputs, "Poderes", toggle_power_strip)
-	power_toggle.custom_minimum_size.x = 112
-	charge_button = Button.new()
-	charge_button.text = "Disparar"
-	charge_button.custom_minimum_size = Vector2(135, 62)
-	charge_button.button_down.connect(begin_charge)
+	sound_control.visible = not OS.has_feature("web")
+	hud.down_button.pressed.connect(func(): change_angle(-2))
+	hud.up_button.pressed.connect(func(): change_angle(2))
+	hud.adjust_down.pressed.connect(func(): change_power(-5))
+	hud.adjust_up.pressed.connect(func(): change_power(5))
+	hud.manual_button.pressed.connect(func():
+		hud.set_manual(not hud.manual)
+		if hud.manual:
+			power = maxf(10, power)
+		update_readout())
+	power_toggle = hud.power_button
+	power_toggle.pressed.connect(toggle_power_strip)
+	hud.selected_button.pressed.connect(clear_special)
+	charge_button = hud.fire_button
+	charge_button.button_down.connect(func():
+		if not hud.manual:
+			begin_charge())
 	charge_button.button_up.connect(release_charge)
-	inputs.add_child(charge_button)
-	add_button(inputs, "Disparo manual", fire)
-	pow_button = add_button(inputs, "POW", func(): choose_power(Combat.OPTIONS.size() - 1))
-	pow_button.custom_minimum_size = Vector2(86, 62)
-	force_meter = ProgressBar.new()
-	force_meter.show_percentage = false
-	force_meter.custom_minimum_size.y = 8
-	rows.add_child(force_meter)
-	aim_label = Label.new()
-	rows.add_child(aim_label)
+	charge_button.pressed.connect(func():
+		if hud.manual:
+			fire())
 	status = Label.new()
-	status.add_theme_font_size_override("font_size", 13)
-	rows.add_child(status)
+	status.hide()
+	add_child(status)
 	build_power_strip()
 	sync_web_controls()
 
@@ -298,8 +297,8 @@ func add_button(row: HBoxContainer, title: String, action: Callable) -> Button:
 
 func build_power_strip() -> void:
 	power_strip = PanelContainer.new()
-	power_strip.position = Vector2(335, STAGE_SIZE.y - 111)
-	power_strip.size = Vector2(613, 98)
+	power_strip.position = Vector2(146, STAGE_SIZE.y - 195)
+	power_strip.size = Vector2(668, 73)
 	var surface := StyleBoxFlat.new()
 	surface.bg_color = Color(0.08, 0.15, 0.12, 0.96)
 	surface.set_corner_radius_all(13)
@@ -308,22 +307,17 @@ func build_power_strip() -> void:
 	add_child(power_strip)
 	var row := HBoxContainer.new()
 	power_strip.add_child(row)
-	add_button(row, "‹", func(): power_scroll.scroll_horizontal -= 310).custom_minimum_size.x = 72
+	add_button(row, "‹", func(): power_scroll.scroll_horizontal -= 290).custom_minimum_size.x = 66
 	power_scroll = ScrollContainer.new()
 	power_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	power_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	row.add_child(power_scroll)
 	power_slots = HBoxContainer.new()
 	power_scroll.add_child(power_slots)
-	add_button(row, "›", func(): power_scroll.scroll_horizontal += 310).custom_minimum_size.x = 72
+	add_button(row, "›", func(): power_scroll.scroll_horizontal += 290).custom_minimum_size.x = 66
 	power_strip.hide()
 
 func toggle_power_strip() -> void:
-	if not selected_special().is_empty():
-		effect.select(0)
-		power_strip.hide()
-		update_readout()
-		return
 	if power_strip.visible:
 		power_strip.hide()
 	elif can_choose_special():
@@ -331,18 +325,29 @@ func toggle_power_strip() -> void:
 		power_scroll.scroll_horizontal = 0
 		power_strip.show()
 
+func clear_special() -> void:
+	if can_choose_special():
+		effect.select(0)
+		power_strip.hide()
+		update_readout()
+
 func can_choose_special() -> bool:
-	return not outcome and not shot_live and next_launch <= 0 and not charging and not falls.has(true) and not computer_turn() and (not online or can_play_online())
+	return can_show_controls() and not charging
 
 func rebuild_power_strip() -> void:
 	for child in power_slots.get_children():
 		power_slots.remove_child(child)
 		child.queue_free()
 	for i in range(effect.item_count):
-		if online and i > 0 and effect.is_item_disabled(i):
+		if i == 0:
+			continue
+		var id: String = Combat.OPTIONS[i][0]
+		if effect.is_item_disabled(i) and id != "pow" and (online or (Combat.is_skill(id) and (local_loadout or quick))):
 			continue
 		var slot := add_button(power_slots, effect.get_item_text(i), func(): choose_power(i))
-		slot.custom_minimum_size = Vector2(112, 78)
+		slot.custom_minimum_size = Vector2(102, 54)
+		slot.add_theme_stylebox_override("normal", hud.surface(ArenaHud.BUTTON, 10))
+		slot.add_theme_stylebox_override("hover", hud.surface(ArenaHud.BUTTON.lightened(0.12), 10, ArenaHud.GOLD))
 		slot.disabled = effect.is_item_disabled(i)
 		slot.toggle_mode = true
 		slot.button_pressed = i == effect.selected
@@ -439,6 +444,28 @@ func sync_web_controls() -> void:
 	for control in web_config_controls:
 		control.visible = practice and not online
 
+func layout_arena() -> void:
+	var view := get_viewport_rect().size.max(STAGE_SIZE)
+	scene_size = Vector2(view.x, minf(view.y, STAGE_SIZE.y))
+	stage.size = scene_size
+	var scale_factor := maxf(SCALE, scene_size.x / TerrainModel.WIDTH)
+	world.scale = Vector2.ONE * scale_factor
+	world.position.x = maxf(0, scene_size.x - TerrainModel.WIDTH * scale_factor) * 0.5
+	camera_view_height = scene_size.y / scale_factor
+	hud.place(scene_size)
+	power_strip.position = Vector2((scene_size.x - power_strip.size.x) * 0.5, scene_size.y - 195)
+	update_backdrop_layout()
+	set_camera_y(camera_y)
+
+func update_backdrop_layout() -> void:
+	if not backdrop.texture:
+		return
+	var height := maxf(TerrainModel.VIEW_BOTTOM, camera_view_height)
+	var picture := backdrop.texture
+	var cover := maxf(TerrainModel.WIDTH / picture.get_width(), height / picture.get_height())
+	backdrop.scale = Vector2.ONE * cover
+	backdrop.position = (Vector2(TerrainModel.WIDTH, height) - picture.get_size() * cover) * 0.5
+
 func fighter_name(seat: int) -> String:
 	return KIT_NAMES[selected_kits[seat]]
 
@@ -461,9 +488,7 @@ func select_map(index: int) -> void:
 	terrain_view.configure(model)
 	var picture := load("res://assets/" + str(model.map.background)) as Texture2D
 	backdrop.texture = picture
-	var cover := maxf(model.WIDTH / picture.get_width(), model.VIEW_BOTTOM / picture.get_height())
-	backdrop.scale = Vector2.ONE * cover
-	backdrop.position = (Vector2(model.WIDTH, model.VIEW_BOTTOM) - picture.get_size() * cover) * 0.5
+	update_backdrop_layout()
 	fighters.clear()
 	for x: float in model.map.spawns:
 		fighters.append(Vector2(x, model.support(x, 0)))
@@ -496,6 +521,8 @@ func select_map(index: int) -> void:
 	pass_button.text = "Repetir tiro" if practice else "Passar"
 	power_strip.hide()
 	last_power = -1.0
+	last_angle = 45.0
+	hud.set_manual(false)
 	turn = local_first
 	angle = 45.0
 	power = 60.0
@@ -561,8 +588,11 @@ func shift_camera(delta: float) -> void:
 	set_camera_y(camera_y + delta)
 
 func set_camera_y(value: float) -> void:
-	camera_y = clampf(value, 0, CAMERA_MAX_Y)
-	world.position.y = -camera_y * SCALE
+	camera_y = clampf(value, 0, camera_bottom_limit())
+	world.position.y = -camera_y * world.scale.y
+
+func camera_bottom_limit() -> float:
+	return maxf(0, TerrainModel.VIEW_BOTTOM - camera_view_height)
 
 func reset_camera() -> void:
 	camera_active = false
@@ -590,13 +620,13 @@ func tick_camera(delta: float) -> void:
 	if camera_active:
 		if camera_hold > 0:
 			camera_hold = maxf(0.0, camera_hold - delta)
-			target = camera_impact_y - CAMERA_VIEW_HEIGHT * 0.61
+			target = camera_impact_y - camera_view_height * 0.61
 		elif (camera_takeoff > 0 and shot_live) or pow_windup > 0 or next_launch > 0:
-			target = fighters[turn].y - CAMERA_VIEW_HEIGHT * 0.68
+			target = fighters[turn].y - camera_view_height * 0.68
 		elif shot_live:
-			target = flight_focus_y() - CAMERA_VIEW_HEIGHT * 0.51
+			target = flight_focus_y() - camera_view_height * 0.51
 		elif falls.has(true) or not online_falls.is_empty():
-			target = maxf(fighter_visual_position(0).y, fighter_visual_position(1).y) - CAMERA_VIEW_HEIGHT * 0.78
+			target = maxf(fighter_visual_position(0).y, fighter_visual_position(1).y) - camera_view_height * 0.78
 		else:
 			camera_active = false
 			camera_returning = true
@@ -612,8 +642,8 @@ func tick_camera(delta: float) -> void:
 		var feet := fighter_visual_position(seat).y
 		top = minf(top, feet - 54.0)
 		bottom = maxf(bottom, feet + 9.0)
-	var low := clampf(bottom - CAMERA_VIEW_HEIGHT, 0.0, CAMERA_MAX_Y)
-	var high := clampf(top, low, CAMERA_MAX_Y)
+	var low := clampf(bottom - camera_view_height, 0.0, camera_bottom_limit())
+	var high := clampf(top, low, camera_bottom_limit())
 	target = clampf(target, low, high)
 	var eased := lerpf(camera_y, target, 1.0 - exp(-delta * (7.5 if camera_active else 6.0)))
 	# The easing stays inside the frame that can contain both fighters.
@@ -634,9 +664,9 @@ func drag_camera(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		dragging_camera = event.pressed
 	elif event is InputEventMouseMotion and dragging_camera and (event.button_mask & MOUSE_BUTTON_MASK_LEFT) != 0:
-		shift_camera(-event.relative.y / SCALE)
+		shift_camera(-event.relative.y / world.scale.y)
 	elif event is InputEventScreenDrag:
-		shift_camera(-event.relative.y / SCALE)
+		shift_camera(-event.relative.y / world.scale.y)
 
 func toggle_collision() -> void:
 	terrain_view.show_collision = not terrain_view.show_collision
@@ -655,6 +685,7 @@ func move_fighter(delta: float) -> void:
 			online_move = next_move
 			fighters[online_seat] = Vector2(x, floor_y)
 			actors.queue_redraw()
+			update_hud_minimap()
 		return
 	if computer_turn() or shot_live or next_launch > 0 or charging or outcome or falls.has(true):
 		return
@@ -669,16 +700,19 @@ func move_fighter(delta: float) -> void:
 	falls[turn] = is_inf(support) or support > current.y + 4.0
 	if not falls[turn]:
 		fighters[turn].y = support
+	else:
+		update_readout()
 	actors.queue_redraw()
+	update_hud_minimap()
 
 func change_angle(delta: float) -> void:
-	if computer_turn() or (online and not can_play_online()) or charging or shot_live:
+	if not can_choose_special():
 		return
 	angle = clampf(angle + delta, 5, 85)
 	update_readout()
 
 func change_power(delta: float) -> void:
-	if not computer_turn() and not charging and (not online or can_play_online()):
+	if can_choose_special():
 		power = clampf(power + delta, 10, 100)
 	update_readout()
 
@@ -695,7 +729,10 @@ func _input(event: InputEvent) -> void:
 	if event.keycode == KEY_SPACE and not event.echo:
 		get_viewport().set_input_as_handled()
 		if event.pressed:
-			begin_charge()
+			if hud.manual:
+				fire()
+			else:
+				begin_charge()
 		else:
 			release_charge()
 	elif event.pressed:
@@ -711,6 +748,7 @@ func _input(event: InputEvent) -> void:
 					if online:
 						bridge_send({"type": "cancelCharge"})
 					charging = false
+					update_readout()
 				elif not online and not outcome:
 					notify_local_web({"type": "exit"})
 			KEY_F3: toggle_collision()
@@ -738,7 +776,7 @@ func release_charge() -> void:
 
 func fire(finished_charge: bool = false) -> void:
 	if online:
-		if can_play_online() and not shot_live:
+		if (can_play_online() or (finished_charge and online_charge_ready)) and not shot_live:
 			var fighter: Dictionary = online_state.arena.fighters[online_seat]
 			var limit := 36 if selected_special() == "impulso" else (15 if fighter.kit == "casca" else (21 if fighter.kit == "salto" else 18))
 			send_online({"type": "fire", "angle": clampi(roundi(angle), 8, 85), "power": maxi(10, roundi(power)), "move": clampi(online_move, -limit, limit), "special": selected_special()})
@@ -751,6 +789,8 @@ func fire(finished_charge: bool = false) -> void:
 		special = ""
 	if steps_used[turn] > 18 and special != "impulso":
 		status.text = "Selecione Impulso para usar o movimento extra."
+		show_badge(fighters[turn], status.text, Color("#ffcfad"))
+		update_readout()
 		return
 	start_shot(angle, maxf(10.0, power), selected_weapon_for(turn), 2 if special == "pow" else (1 if special == "escavacao" else 0), special)
 
@@ -765,6 +805,7 @@ func start_shot(shot_angle: float, shot_power: float, selected_weapon: Dictionar
 	shot_breeze = Combat.wind_for(special, wind)
 	shot_angle_value = shot_angle
 	shot_power_value = shot_power
+	last_angle = shot_angle
 	last_power = shot_power
 	shot_weapon = selected_weapon
 	volley_damage = 0
@@ -786,8 +827,10 @@ func start_shot(shot_angle: float, shot_power: float, selected_weapon: Dictionar
 			show_badge(fighters[turn], "+%d HP" % gain, Combat.COLORS.reparo)
 	if shot_effect == 2:
 		shot_live = true
+		update_readout()
 		return
 	launch_next()
+	update_readout()
 
 func show_pow_activation() -> void:
 	pow_windup = WeaponPow.WINDUP
@@ -887,6 +930,7 @@ func _process(delta: float) -> void:
 		marker_time = maxf(0.0, marker_time - delta)
 	if falls.has(true):
 		tick_local_falls(delta)
+		update_hud_minimap()
 	tick_camera(delta)
 	if redraw:
 		actors.queue_redraw()
@@ -951,13 +995,8 @@ func settle_void_fall(seat: int) -> void:
 		hp[seat] = 0
 
 func tick_joystick(delta: float) -> void:
-	var can_move := not outcome and not charging and not shot_live and next_launch <= 0
+	var can_move := can_show_controls() and not charging
 	joystick.set_active(can_move)
-	if power_strip.visible and not can_choose_special():
-		power_strip.hide()
-	power_toggle.disabled = not can_choose_special()
-	var pow_index := Combat.OPTIONS.size() - 1
-	pow_button.disabled = not can_choose_special() or effect.is_item_disabled(pow_index)
 	if not joystick.held:
 		joystick_time = 0
 		return
@@ -1265,27 +1304,32 @@ func finish_match() -> void:
 	update_readout()
 
 func update_readout() -> void:
-	var last := " · Último %d%%" % last_power if last_power >= 0 else ""
-	var old_wind := " (%+d anterior)" % previous_wind if has_previous_wind else ""
-	var clock := " · Treino livre" if practice else (" · %ds" % ceili(remaining) if not computer_turn() else " · IA")
-	if not online and not practice:
-		clock += " · Turno %d/30" % mini(model.shot + 1, LOCAL_TURN_LIMIT)
-	aim_label.text = "%s%s · %d° · %d%%%s · Vento %+d%s · Vida %d/%d · POW %d/60" % [
-		fighter_name(turn), clock, angle, power, last, wind, old_wind, hp[0], hp[1], pow_charge[turn]]
-	if online and online_state.has("players") and online_state.players.size() == 2:
-		var player: Dictionary = online_state.players[turn]
-		aim_label.text = "%s%s · %d° · %d%%%s · Vento %+d%s · Vida %d/%d · POW %d/60" % [
-			player.name, clock, angle, power, last, wind, old_wind, hp[0], hp[1], pow_charge[online_seat]]
-	force_meter.value = power
-	var special_name := Combat.label_for(selected_special())
-	power_toggle.text = "Poderes" if selected_special().is_empty() else special_name + " ×"
-	pow_button.text = "POW livre" if practice else "POW %d/60" % pow_charge[online_seat if online else turn]
-	if selected_special() == "pow":
-		pow_button.text = "POW ×"
+	var show_controls := can_show_controls()
+	hud.set_controls(show_controls, charging)
+	if not show_controls or charging:
+		power_strip.hide()
+	hud.turn_label.text = "Treino livre" if practice else ("Sua vez · " if show_controls else "Vez de ") + hud_fighter_name(turn)
+	if shot_live or next_launch > 0 or (online and online_pending):
+		hud.turn_label.text = "Disparo em andamento" if shot_live or next_launch > 0 else "Aguardando servidor"
+	elif online and not outcome and not online_ready and turn == online_seat and online_paths.is_empty():
+		hud.turn_label.text = "A seguir · " + hud_fighter_name(turn)
+	elif outcome:
+		hud.turn_label.text = "Partida encerrada"
+	elif falls.has(true) or not online_falls.is_empty():
+		hud.turn_label.text = "Queda em andamento"
+	hud.count_label.text = "Treino" if practice else "Turno %d/%d" % [mini(model.shot + 1, LOCAL_TURN_LIMIT), LOCAL_TURN_LIMIT]
+	hud.wind_label.text = "Vento %s" % wind_text(wind)
+	if has_previous_wind:
+		hud.wind_label.text += "\nAnt. %s" % wind_text(previous_wind)
+	hud.timer_label.text = "—" if practice or not show_controls else str(ceili(remaining))
+	hud.timer_label.modulate = Color("#ffac93") if not practice and show_controls and remaining <= 5 else Color.WHITE
+	hud.set_aim(angle, power if charging or hud.manual else 0, last_angle, last_power)
+	var special := selected_special()
+	hud.set_selection(Combat.label_for(special) if not special.is_empty() else "")
+	update_hud_minimap()
 	aim_points.clear()
 	if charging and power >= 8:
 		var muzzle := fighters[turn] - Vector2(0, 16)
-		var special := selected_special()
 		var aim_velocity := DuelAI.launch(angle, power, 1.0 if turn == 0 else -1.0, selected_weapon_for(turn), 2 if special == "pow" else 0)
 		var lift := 0.0
 		var previous := muzzle
@@ -1299,6 +1343,24 @@ func update_readout() -> void:
 				aim_points.append(point)
 			previous = point
 	actors.queue_redraw()
+
+func hud_fighter_name(seat: int) -> String:
+	if online and online_state.has("players") and online_state.players.size() == 2:
+		return str(online_state.players[seat].name)
+	return fighter_name(seat)
+
+func wind_text(value: int) -> String:
+	if value == 0:
+		return "0"
+	return "%s %d" % ["→" if value > 0 else "←", absi(value)]
+
+func can_show_controls() -> bool:
+	if not web_arena_active or web_overlay or outcome or shot_live or next_launch > 0 or falls.has(true) or computer_turn():
+		return false
+	return not online or (can_play_online() or (charging and turn == online_seat))
+
+func update_hud_minimap() -> void:
+	hud.minimap.sync(terrain_view, fighters, hp, turn)
 
 func bridge_send(value: Dictionary) -> void:
 	if OS.has_feature("web"):
@@ -1348,6 +1410,7 @@ func receive_online(args: Array) -> void:
 				if online:
 					bridge_send({"type": "cancelCharge"})
 				charging = false
+			update_readout()
 		"soundLocal":
 			sound_control.set_pressed_no_signal(bool(message.get("enabled", true)))
 			audio.set_enabled(sound_control.button_pressed)
@@ -1368,6 +1431,7 @@ func receive_online(args: Array) -> void:
 			online_pending = false
 			charging = false
 			status.text = str(message.get("text", "A conexão falhou."))
+			show_badge(fighters[turn], status.text, Color("#ffcfad"))
 			update_readout()
 		"state":
 			apply_online(message)
@@ -1380,6 +1444,7 @@ func apply_online(message: Dictionary) -> void:
 	var new_match := not online or online_match != match_id
 	online_pending = bool(message.pending)
 	online_ready = bool(message.ready)
+	online_charge_ready = bool(message.get("chargeReady", false))
 	online_seat = int(state.seat)
 	if new_match:
 		web_arena_active = true
@@ -1448,7 +1513,6 @@ func apply_online(message: Dictionary) -> void:
 	if online_paths.is_empty():
 		turn = int(snapshot.turn)
 	remaining = float(message.get("remaining", 0))
-	online_started_at = Time.get_ticks_msec()
 	status.text = "Disparo online" if not online_paths.is_empty() else str(message.get("text", ""))
 	update_readout()
 
@@ -1480,6 +1544,7 @@ func apply_online_snapshot(snapshot: Dictionary, animate_falls := false) -> void
 	if last is Dictionary:
 		if last.get("power") != null:
 			last_power = float(last.power)
+			last_angle = float(last.get("angle", last_angle))
 		if last.get("turnWind") != null:
 			has_previous_wind = true
 			previous_wind = int(last.turnWind)
@@ -1558,7 +1623,7 @@ func tick_online(delta: float) -> void:
 	if charging:
 		charge_time += delta
 		power = minf(100, charge_time * 100.0 / 3.8)
-		if not online_ready:
+		if not online_ready and not online_charge_ready:
 			charging = false
 		elif power >= 100:
 			release_charge()
@@ -1681,15 +1746,17 @@ func draw_actors() -> void:
 				actors.draw_set_transform(Vector2.ZERO)
 		if shields[i] > 0:
 			actors.draw_arc(p - Vector2(0, 21), 19, 0, TAU, 24, Color(0.4, 1.0, 0.75, 0.73), 1.5, true)
-		actors.draw_rect(Rect2(p + Vector2(-13, -46), Vector2(26, 3)), Color("#223228"))
-		actors.draw_rect(Rect2(p + Vector2(-13, -46), Vector2(26.0 * hp[i] / 100.0, 3)), Color("#bcf29d"))
-	if not computer_turn() and not shot_live and next_launch <= 0 and not outcome and not falls[turn] and (not online or can_play_online()):
+		draw_health(p, hp[i], i)
+	if can_show_controls():
 		var start := fighters[turn] - Vector2(0, 16)
 		var sign_x := 1.0 if turn == 0 else -1.0
 		var radians := deg_to_rad(angle)
 		var aim := Vector2(cos(radians) * sign_x, -sin(radians))
-		for i in range(5):
-			actors.draw_line(start + aim * (7 + i * 5), start + aim * (10 + i * 5), Color("#ffe49b"), 1.4, true)
+		for i in range(4 if charging else 6):
+			var a := start + aim * (7 + i * 5)
+			var b := start + aim * (10 + i * 5)
+			actors.draw_line(a, b, Color("#332710"), 3.5, true)
+			actors.draw_line(a, b, Color("#ffe49b"), 1.9, true)
 	if pow_windup > 0:
 		var id: String = shot_weapon.id
 		WeaponPow.activation(actors, id, fighters[turn] - Vector2(0, 21), pow_windup, projectile_art.get(id))
@@ -1720,7 +1787,8 @@ func draw_actors() -> void:
 			actors.draw_circle(projectile, 3.2, tint)
 	elif charging:
 		for point in aim_points:
-			actors.draw_circle(point, 1.5, Color("#9fe8ff"))
+			actors.draw_circle(point, 2.5, Color("#253a47"), true, -1, true)
+			actors.draw_circle(point, 1.6, Color("#9fe8ff"), true, -1, true)
 	if marker_time > 0:
 		var progress := 1.0 - marker_time * 2
 		var width := 24.0 if impact_pow else 14.0
@@ -1742,6 +1810,15 @@ func draw_actors() -> void:
 		var pos := Vector2(clampf(badge_point.x - length * 0.5, 4, model.WIDTH - length - 4), badge_point.y - 48 - (0.9 - badge_time) * 15)
 		actors.draw_string_outline(font, pos, badge, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 3, Color("#202326"))
 		actors.draw_string(font, pos, badge, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, badge_color)
+
+func draw_health(point: Vector2, life: int, seat: int) -> void:
+	var left := clampf(point.x - 18, 3, model.WIDTH - 39)
+	var top := point.y - 54
+	var color: Color = ArenaMinimap.SIDES[seat]
+	actors.draw_rect(Rect2(left, top, 36, 13), Color(0.04, 0.095, 0.08, 0.89))
+	actors.draw_rect(Rect2(left + 2, top + 9, 32, 2.5), Color("#38534a"))
+	actors.draw_rect(Rect2(left + 2, top + 9, 32.0 * life / 100, 2.5), color)
+	actors.draw_string(ThemeDB.fallback_font, Vector2(left, top + 8), str(life), HORIZONTAL_ALIGNMENT_CENTER, 36, 9, Color("#fff4dd"))
 
 func draw_flight(trail: PackedVector2Array, point: Vector2) -> void:
 	var tint: Color = Combat.COLORS.get(shot_weapon.id, Color("#ffd280"))

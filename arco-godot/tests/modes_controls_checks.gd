@@ -31,7 +31,7 @@ func run() -> void:
 	check(arena.power_strip.visible, "Abre faixa de poderes")
 	arena.choose_power(2)
 	check(not arena.power_strip.visible and arena.selected_special() == "escavacao", "Selar e fechar faixa")
-	arena.toggle_power_strip()
+	arena.clear_special()
 	check(arena.selected_special().is_empty(), "Cancela pelo selo")
 	var pos: Vector2 = arena.fighters[0]
 	arena.joystick.held = true

@@ -19,7 +19,7 @@ config/features=PackedStringArray("4.5")
 window/size/viewport_width=960
 window/size/viewport_height=658
 window/stretch/mode="canvas_items"
-window/stretch/aspect="keep"
+window/stretch/aspect="expand"
 
 [input_devices]
 

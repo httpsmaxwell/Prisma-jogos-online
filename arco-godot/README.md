@@ -41,7 +41,9 @@ A rota `/arco-beta/index.html` serve a exportação Web do Godot 4.5.1, com rend
 
 Na configuração local, cada pessoa escolhe personagem, arma e habilidade. Contra o computador, a dificuldade Fácil dá mais tolerância ao impacto do jogador e mais margem de erro à IA. No Duelo padrão, cair no vão custa até 15 de vida e recoloca quem ainda tem vida. Em Demolição, uma queda encerra a rodada. Vento Forte dobra o vento e Linha do Tempo usa o atraso acumulado para ordenar as jogadas. Após 30 turnos, vence quem tem mais vida. Vida igual dá empate. **Jogar novamente** reinicia a arena, mantém as escolhas e alterna quem começa no modo de dois jogadores.
 
-O joystick anda quando arrastado para o lado e move a câmera quando arrastado na vertical. **Poderes** abre uma faixa horizontal acima dos controles. Deslize ou use as setas da faixa para ver os demais itens. A faixa fecha após selecionar. Toque no selo com **×** para cancelar a escolha.
+O botão redondo **Disparar**, o joystick e a régua de força ficam sobre o mapa. O minimapa mostra o terreno e a posição dos jogadores. Durante o voo e na vez do adversário, a faixa de controles some. Entre disparos, arraste a arena na vertical para olhar o terreno. O modo de dois jogadores no mesmo aparelho mantém os controles disponíveis para quem assume a vez.
+
+O joystick anda quando arrastado para o lado e move a câmera quando arrastado na vertical. **Poderes** começa fechado e abre uma faixa horizontal acima dos controles. Deslize ou use as setas da faixa para ver os demais itens. A faixa fecha após selecionar. Toque no selo com **×** para cancelar a escolha.
 
 ## Habilidades, itens e som
 

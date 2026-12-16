@@ -76,17 +76,23 @@ for (let i = 0; i < 3; i++) {
 const emit = payload => window.arcoGodotReceive?.(JSON.stringify(payload));
 const seconds = () => Math.max(0, ((state?.unlockAt || 0) + 20000 - (Date.now() + timeOffset)) / 1000);
 function mayPlay() {
-  return connection && state?.phase === 'game' && state.arena?.outcome === null &&
-    state.arena.turn === state.seat && !state.pause?.active &&
+  return ownsTurn() &&
     (Date.now() + timeOffset >= (state.unlockAt || 0)) &&
     (Date.now() + timeOffset < (state.deadline || 0));
+}
+function ownsTurn() {
+  return connection && state?.phase === 'game' && state.arena?.outcome === null &&
+    state.arena.turn === state.seat && !state.pause?.active;
+}
+function mayFinishCharge() {
+  return Boolean(held && chargeId && ownsTurn());
 }
 function publish() {
   if (!state?.arena) return;
   const text = state.arena.outcome !== null ? 'Partida encerrada' :
     state.pause?.active ? 'Aguardando reconexão' : !connection ? 'Reconectando' :
     ['fire', 'pass'].includes(pending) ? 'Aguardando o servidor' : state.arena.turn === state.seat ? 'Sua vez online' : 'Vez do adversário';
-  emit({type: 'state', state, ready: mayPlay(), pending: ['fire', 'pass'].includes(pending), remaining: seconds(), text});
+  emit({type: 'state', state, ready: mayPlay(), chargeReady: mayFinishCharge(), pending: ['fire', 'pass'].includes(pending), remaining: seconds(), text});
 }
 document.addEventListener('arco-engine-ready', publish);
 function drawLobby() {
@@ -238,7 +244,7 @@ function leave() {
   drawLobby();
 }
 function sendFire(value) {
-  if (!mayPlay()) { failure('Aguarde sua vez.'); return; }
+  if (!mayPlay() && !mayFinishCharge()) { failure('Aguarde sua vez.'); return; }
   if (pending === 'charge' && held) { held.fire = value; return; }
   if (pending) return;
   const special = value.special;
