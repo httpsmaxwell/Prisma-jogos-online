@@ -7,6 +7,12 @@ const safely = callback => {
 const powPreviewWeapons = ['tijolo', 'cesto', 'ventosa', 'arcoiris', 'trovao', 'kitmedico', 'cometa', 'sino'];
 const chestCues = {hp: 'chest-health', pow: 'chest-energy', kit: 'chest-restock', salto: 'chest-restock', forte: 'chest-restock'};
 
+function impactPosition(position, listenerX) {
+  const x = typeof position === 'number' ? position : position?.x;
+  if (!Number.isFinite(listenerX) || !Number.isFinite(x)) return position;
+  return {x, distance: Math.min(1, Math.abs(x - listenerX))};
+}
+
 function preference(key, fallback) {
   try {
     const stored = localStorage.getItem(key);
@@ -179,11 +185,16 @@ export function wireArcoAudio(button, options = {}) {
   play.flightStop = immediate => callEngine('stopProjectileWind', Boolean(immediate));
   play.landing = ({weapon, special, impact, position, damagePosition, fallPosition, healPosition,
     radius, damage = 0, absorbedDamage = 0, surface, nearMiss = false, feedback, craterFall = false,
-    healed = 0, chest = false, chestReward, chestPosition} = {}) => {
+    healed = 0, chest = false, chestReward, chestPosition, listenerX} = {}) => {
     if (!enabled || document.hidden) return;
+    position = impactPosition(position, listenerX);
+    damagePosition = impactPosition(damagePosition, listenerX);
+    fallPosition = impactPosition(fallPosition, listenerX);
+    healPosition = impactPosition(healPosition, listenerX);
     const focus = damage > 0 ? 'hit' : absorbedDamage > 0 ? 'shield' : healed > 0 ? 'repair'
       : impact || surface || radius > 0 ? 'ground' : null;
     if (focus) callEngine('focusCombatAudio', focus);
+    if (impact || surface || damage > 0 || absorbedDamage > 0) callEngine('playImpactTail', position);
     if (surface) callEngine('playSurfaceImpact', surface, position);
     if (special === 'pow') {
       if (impact || radius > 0 || damage > 0 || absorbedDamage > 0) {
@@ -215,7 +226,7 @@ export function wireArcoAudio(button, options = {}) {
       case 'support-repair':
       case 'support-shield':
         callEngine('focusCombatAudio', name === 'support-repair' ? 'repair' : 'shield');
-        cue(name, detail);
+        cue(name, {...detail, position: impactPosition(detail.position, detail.listenerX)});
         break;
       case 'ui-click': callEngine('playUIClick', detail.position); break;
       case 'character-reaction': callEngine('playVoice', detail.character, detail.cue, detail.position); break;

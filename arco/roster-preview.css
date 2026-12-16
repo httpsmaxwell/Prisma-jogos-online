@@ -1,0 +1,69 @@
+#lobby .roster-preview-open {
+  min-height: 44px;
+  width: fit-content;
+  margin: .2rem 0 0;
+}
+
+#roster-preview-dialog {
+  --stage-ink: #0d262c;
+  --stage-edge: #527278;
+  --stage-paper: #fff2d8;
+  --stage-accent: #f2cd85;
+  color: var(--stage-paper);
+  background: var(--stage-ink);
+  border-color: var(--stage-edge);
+  padding: clamp(.6rem, 2vh, 1rem);
+}
+
+#roster-preview-dialog h2 { color: var(--stage-paper); margin: 0 0 .4rem; }
+.roster-preview-stage {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  height: clamp(5rem, 37dvh, 14rem);
+  overflow: hidden;
+  touch-action: none;
+  cursor: grab;
+  border: 1px solid var(--stage-edge);
+  border-radius: .7rem;
+  background: radial-gradient(ellipse at 50% 38%, #466b62, #163338 66%, var(--stage-ink));
+  perspective: 28rem;
+}
+.roster-preview-stage[data-dragging] { cursor: grabbing; }
+.roster-preview-stage > * { grid-area: 1 / 1; pointer-events: none; }
+.roster-preview-floor {
+  align-self: end;
+  width: 55%;
+  height: 16%;
+  margin-bottom: 6px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, #061719, transparent 72%);
+  transform: translateX(var(--floor-shift, 0px));
+}
+.roster-preview-character, .roster-preview-weapon { height: 90%; width: 100%; object-fit: contain; }
+.roster-preview-character { transform: scaleX(var(--character-width, 1)) skewY(var(--character-lean, 0deg)); }
+.roster-preview-weapon {
+  height: 41%;
+  width: 31%;
+  margin: 6% 0 0 56%;
+  filter: drop-shadow(0 3px 3px #08191bd9);
+  transform: translateX(var(--weapon-position, 0px)) rotateY(var(--weapon-yaw, 0deg));
+}
+#roster-preview-dialog .roster-preview-gear { margin: .45rem 0; color: var(--stage-paper); text-align: center; }
+#roster-preview-dialog .roster-preview-actions {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .35rem;
+  margin: .35rem 0 0;
+}
+#roster-preview-dialog .roster-preview-actions button { min-width: 0; min-height: 44px; margin: 0; }
+#roster-preview-dialog .roster-preview-actions .full { grid-column: 1 / -1; }
+#roster-preview-dialog .roster-preview-actions :focus-visible { outline-color: var(--stage-accent); }
+
+@media (orientation: landscape) and (max-height: 520px) and (min-width: 460px) {
+  #roster-preview-dialog .roster-preview-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #roster-preview-dialog .roster-preview-actions .full { grid-column: auto; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .roster-preview-stage:not([data-dragging]) > * { transition: transform 130ms ease-out; }
+}

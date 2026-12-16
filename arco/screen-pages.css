@@ -35,7 +35,7 @@
 #menu .audio-options > summary::after { content: none; }
 #menu .arco-play-menu > summary .arco-closed-label { font: inherit; }
 #menu .arco-play-menu > summary .arco-open-label { font: inherit; }
-#menu .audio-options:has(.audio-preview-options[open]) > :is(summary, h2, .audio-levels) { display: none; }
+#menu .audio-options:has(.audio-preview-options[open]) > :is(summary, h2, .audio-levels, #haptics-option) { display: none; }
 #menu .audio-preview-options { padding: .5rem; border: 1px solid var(--line); border-radius: .65rem; }
 #menu .audio-preview-options > summary { display: flex; align-items: center; color: var(--fg); }
 #menu .audio-preview-options:not([open]) { border: 0; background: transparent; padding: 0; }

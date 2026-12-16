@@ -74,7 +74,10 @@ const MAP_THEMES = {
 };
 export const groundColor = map => (MAP_THEMES[map] || MAP_THEMES.colinas).ground;
 
-export function drawMiniMap(node, arena, movingX) {
+const miniMapFrames = new WeakMap();
+export function drawMiniMap(node, arena, movingX, {always = false} = {}) {
+  if (!always && miniMapFrames.get(node)?.arena === arena && miniMapFrames.get(node).movingX === movingX) return;
+  miniMapFrames.set(node, {arena, movingX});
   const pen = node.getContext('2d');
   const mx = x => 9 + x * (node.width - 18) / WIDTH;
   const my = y => node.height - (HEIGHT - y) * .23;
@@ -299,11 +302,68 @@ export function drawMissionObjectives(ctx, arena, unitX, unitY, impact) {
   }
 }
 
-export function drawMapFeatures(ctx, arena, elapsed = Infinity, renderAmbient = false) {
+function paintCrystalVolume(ctx, feature, angle) {
+  const {x, y, radius} = feature;
+  const halfWidth = radius * .56;
+  const halfHeight = radius * .8;
+  const seam = x + angle * halfWidth * .65;
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = '#d5f6ff';
+  ctx.fillStyle = '#649bbb';
+  ctx.beginPath();
+  ctx.moveTo(x, y - halfHeight);
+  ctx.lineTo(x + halfWidth, y);
+  ctx.lineTo(x, y + halfHeight);
+  ctx.lineTo(x - halfWidth, y);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#c9f3fa';
+  ctx.beginPath();
+  ctx.moveTo(x, y - halfHeight);
+  ctx.lineTo(seam, y);
+  ctx.lineTo(x - halfWidth, y);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#396687';
+  ctx.beginPath();
+  ctx.moveTo(x + halfWidth, y);
+  ctx.lineTo(seam, y);
+  ctx.lineTo(x, y + halfHeight);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#e1f8fa';
+  oval(ctx, seam, y, 1.4, 1.4);
+}
+
+function paintIslandRim(ctx, {x, y, width, depth}, angle) {
+  ctx.lineWidth = 1.15;
+  ctx.strokeStyle = '#d5e39a';
+  ctx.beginPath();
+  ctx.moveTo(x - width * .46, y + 1);
+  ctx.lineTo(x + width * (.19 + angle * .21), y + 1);
+  ctx.stroke();
+  ctx.strokeStyle = '#19263866';
+  ctx.beginPath();
+  ctx.moveTo(x - width * .38, y + depth * .22);
+  ctx.quadraticCurveTo(x - width * .02, y + depth * .48, x + width * .4, y + depth * .34);
+  ctx.stroke();
+}
+
+export function drawMapFeatures(ctx, arena, elapsed = Infinity, renderAmbient = false, view) {
   if (arena.mapSeed == null) return;
   const spec = MAPS[arena.map];
   const feature = mapFeature(arena);
+  const cameraCenter = view ? view.x + WIDTH / (2 * view.scaleX) : WIDTH / 2;
+  const angle = feature ? Math.max(-1, Math.min(1, (cameraCenter - feature.x) / 180)) : 0;
   ctx.save();
+  if (spec.mast && view && renderAmbient) {
+    const {x, y, width, depth} = spec.mast;
+    const lightAngle = Math.max(-1, Math.min(1, (cameraCenter - x) / 135));
+    const visibleDepth = Math.max(0, Math.min(depth, arenaGroundAt(arena, x) - y) - 6);
+    ctx.fillStyle = '#f4d39f36';
+    ctx.fillRect(x + lightAngle * width * .32 - .55, y + 6, 1.1, visibleDepth);
+  }
   if (feature) {
     const {kind, x, y, active} = feature;
     ctx.lineWidth = 2;
@@ -312,20 +372,13 @@ export function drawMapFeatures(ctx, arena, elapsed = Infinity, renderAmbient = 
     if (kind === 'island') {
       const art = mapArtwork.get('ilhas');
       paintMovingIsland(ctx, feature, currentImage(art?.island, art?.variant));
+      paintIslandRim(ctx, feature, angle);
     } else if (kind === 'tide') {
       if (!renderAmbient) paintBeachTide(ctx, arena, feature, 0, true);
     } else if (kind === 'updraft') {
       if (!renderAmbient) drawUpdraftLanterns(ctx, feature, 0, true);
     } else if (kind === 'crystal') {
-      ctx.globalAlpha = .9;
-      ctx.beginPath();
-      ctx.moveTo(x, y - 13);
-      ctx.lineTo(x + 8, y);
-      ctx.lineTo(x, y + 13);
-      ctx.lineTo(x - 8, y);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
+      paintCrystalVolume(ctx, feature, angle);
     } else if (kind === 'ledge' || active) {
       ctx.fillStyle = '#ffd18b';
       ctx.beginPath();
@@ -714,8 +767,21 @@ function drawTerrainLayer(ctx, terrain, mapId, art, theme, dark, visualHeight, p
   if (dark) ctx.filter = 'brightness(.78) saturate(.8)';
   if (mapId === 'conves') {
     const {x, y, width, depth} = MAPS.conves.mast;
-    ctx.fillStyle = '#5c3c24';
-    ctx.fillRect(x - width / 2, y, width, depth);
+    const left = x - width / 2;
+    const wood = ctx.createLinearGradient(left, y, left + width, y);
+    wood.addColorStop(0, '#523526');
+    wood.addColorStop(.37, '#b28356');
+    wood.addColorStop(.58, '#825231');
+    wood.addColorStop(1, '#432b24');
+    ctx.fillStyle = wood;
+    ctx.fillRect(left, y, width, depth);
+    for (const ring of [.18, .48, .78]) {
+      const height = y + ring * depth;
+      ctx.fillStyle = '#493a2e';
+      ctx.fillRect(left, height, width, 2);
+      ctx.fillStyle = '#c9a674';
+      ctx.fillRect(left + width * .2, height, width * .42, 1);
+    }
     ctx.fillStyle = '#eda543';
     oval(ctx, x, y, 4.5, 4.5);
   }

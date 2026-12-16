@@ -26,6 +26,10 @@ import {drawWeaponPowActivation, drawWeaponPowImpact, isWeaponPow, weaponPowActi
 import {powerIcon, setPowerIcon} from './power-icons.mjs';
 import {mountPickerPages} from './picker-pages.mjs';
 import {screenPager, wireHelpPages, wireSoundPages} from './screen-pages.mjs';
+import {mountTacticalMap} from './tactical-map.mjs';
+import {mountRosterPreview} from './roster-preview.mjs';
+import {mountShotReplay} from './shot-replay.mjs';
+import {wireArcoHaptics} from './haptics.mjs';
 
 const $ = id => document.getElementById(id);
 const achievements = wireAchievements();
@@ -41,6 +45,17 @@ const touchScreen = matchMedia('(pointer: coarse)');
 const mobilePowers = matchMedia('(hover: none) and (pointer: coarse)');
 const desktopPowerRail = matchMedia('(min-width: 900px) and (min-height: 440px) and (hover: hover) and (pointer: fine)');
 const playWeaponSound = wireArcoAudio($('sound-btn'));
+const haptics = wireArcoHaptics($('haptics-enabled'));
+$('haptics-option').hidden = typeof navigator.vibrate !== 'function';
+const rosterPreview = mountRosterPreview($('lobby-preview'));
+const shotReplay = mountShotReplay($('open-shot-replay'), $('shot-replay'));
+const tacticalMap = mountTacticalMap({
+  getArena: () => practice || local?.arena || state?.arena,
+  getSeat: () => aimSeat,
+  nameFor: combatName,
+  onFrame: point => frameAim(point),
+  onReset: () => frameAim(),
+});
 wireSoundPages();
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const validCode = code => /^arco-[a-z0-9]{7}$/.test(code);
@@ -68,6 +83,7 @@ let setupMenuTrigger, disposeMenuResume;
 let performanceCompact = false, performanceMatch = '';
 let fullscreenUnavailable = false, fullscreenPending = false, fullscreenSession = false;
 let viewportOffset = {x: 0, y: 0}, mapDrag;
+let tacticalZoom = 1, tacticalTransition, tacticalFrame = 0;
 let aimFrame;
 let airborneArena, ambientFrame, practiceSnapshot = null, supplyTimer, combatCueTimer;
 const precisionBests = new Map();
@@ -120,11 +136,17 @@ function primaryTarget(shot) {
 function soundShotLanding(arena, previous, weapon, hit, shieldBlocked, healed = 0) {
   const last = arena.last;
   if (!last || !previous) return;
+  const listenerX = audioPosition(aimSeat, arena).x;
   if (last.support) {
     const position = audioPosition(last.support.seat ?? last.seat, arena);
-    playWeaponSound.event(last.support.healed > 0 ? 'support-repair' : last.support.shield > 0 ? 'support-shield' : 'support-miss', {position});
+    const effect = last.support.healed > 0 ? 'repair' : last.support.shield > 0 ? 'shield' : 'miss';
+    playWeaponSound.event('support-' + effect, {position, listenerX});
+    haptics.pulse(effect);
     return;
   }
+  if (shieldBlocked) haptics.pulse('shield');
+  else if (healed > 0) haptics.pulse('repair');
+  else if (last.impact) haptics.pulse('impact');
   const impactX = last.impact?.[0] ?? last.landing?.[0] ?? WIDTH / 2;
   let left = Infinity, right = -Infinity;
   for (let i = 0; i < arena.terrain.length; i++) {
@@ -159,6 +181,7 @@ function soundShotLanding(arena, previous, weapon, hit, shieldBlocked, healed = 
   playWeaponSound.landing({
     weapon,
     special: last.special,
+    listenerX,
     position: {x: Math.max(0, Math.min(1, impactX / WIDTH))},
     damagePosition: missionHit ? {x: missionHit.x / WIDTH} : audioPosition(primaryTarget(last)?.seat ?? last.seat, arena),
     fallPosition: fallen ? {x: Math.max(0, Math.min(1, fallen.x / WIDTH))} : undefined,
@@ -390,11 +413,14 @@ const powerReadyText = {
 
 function show(screen) {
   const previousScreen = activeScreen;
+  if (screen !== 'lobby' && previousScreen === 'lobby') rosterPreview.close();
   if (screen === 'setup' && previousScreen !== 'setup') {
     setupMenuTrigger = previousScreen === 'menu' && $('menu').contains(document.activeElement)
       ? document.activeElement : null;
   }
   if (screen !== 'game' && activeScreen === 'game') {
+    tacticalMap.close();
+    resetTacticalCamera();
     $('game').removeAttribute('data-flight');
     playWeaponSound.chargeEnd(false);
     playWeaponSound.flightStop();
@@ -645,6 +671,7 @@ function renderLobby() {
     specialization: state?.specializations?.[state.seat] ?? null,
     supportItems: state?.supportItems?.[state.seat] || DEFAULT_SUPPORT_ITEMS};
   const choices = hasLoadout && !confirmed ? (lobbyDraft ??= {...saved, supportItems: [...saved.supportItems]}) : saved;
+  rosterPreview.update({kit: choices.kit, weapon: choices.weapon});
   const readyToStart = ready && players.length >= (teams ? 4 : 2) && players.every(p => p.online) && chosen && confirmedSeats;
   const showStart = lead && (!hasLoadout || confirmed);
   text('start', 'Iniciar partida');
@@ -794,7 +821,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   ctx.translate(-view.x, -view.y);
   drawLandscapeLayers(ctx, landscape, view, {depth: !reduced.matches && !performanceCompact});
   const hideAir = reduced.matches || performanceCompact || (arena.outcome !== null && !impact);
-  drawMapFeatures(ctx, arena, impact?.elapsed, !hideAir);
+  drawMapFeatures(ctx, arena, impact?.elapsed, !hideAir, hideAir ? undefined : view);
   // A camada de ambiente acompanha o mapa por CSS, sem recalcular as partículas.
   if (air.scale !== scaleX || air.scaleY !== scaleY || air.x !== view.x || air.y !== view.y) {
     airCanvas.style.transform = `scale(${scaleX},${scaleY}) translate(${-view.x / WIDTH * 100}%,${-view.y / HEIGHT * 100}%)`;
@@ -1190,6 +1217,8 @@ function renderGame(arena, previous) {
     : shotTargets(arena.last).some(target => previous.fighters[target.seat].shield > 0));
   if (newShot) shieldFeedbackShot = shieldSpent ? shotKey : '';
   const animating = Boolean(animateShot || flight);
+  tacticalMap.setDisabled(animating || arena.outcome !== null || activeCharge != null);
+  tacticalMap.sync();
   const turnAvailable = updateTurnClock(arena, match, animating);
   const seat = practice ? 0 : local ? (local.computer ? 0 : arena.turn) : state.seat;
   const own = arena.fighters[seat];
@@ -1301,6 +1330,8 @@ function renderGame(arena, previous) {
   }
   for (const id of [...sliders, 'fire', 'angle-down', 'angle-up']) $(id).disabled = !canFire;
   if (aimMatch !== match) {
+    shotReplay.set(null);
+    resetTacticalCamera();
     viewportOffset = {x: 0, y: 0};
     if (!local && !practice) rememberedAim.fill(null);
     clearTimeout(supplyTimer);
@@ -1312,6 +1343,9 @@ function renderGame(arena, previous) {
     clearTimeout(mapBannerTimer);
     note('map-banner', MAPS[arena.map]?.name || '');
     mapBannerTimer = setTimeout(() => note('map-banner'), 1800);
+  }
+  if (!practice && newShot && arena.outcome !== null) {
+    shotReplay.set({before: previous, after: arena, name: combatName(arena, arena.last.seat)});
   }
   if (previous && !previous.chest && arena.chest && !animateShot) announceChest(arena.chest);
   arena.fighters.forEach((_, playerSeat) => {
@@ -1384,6 +1418,7 @@ function renderGame(arena, previous) {
     $('static-damage').hidden = true;
     clearTimeout(ambientFrame);
     const visibleAim = aimFrame;
+    resetTacticalCamera();
     aimFrame = null;
     previewCanvas.hidden = true;
     cancelAnimationFrame(flight);
@@ -1981,9 +2016,40 @@ function renderResult(arena, seat) {
   }
 }
 
+function resetTacticalCamera() {
+  cancelAnimationFrame(tacticalFrame);
+  tacticalFrame = 0;
+  tacticalTransition = null;
+  tacticalZoom = 1;
+}
+
+function frameAim(point) {
+  const arena = practice || local?.arena || state?.arena;
+  if (!arena || flight) return;
+  const from = visibleArena();
+  resetTacticalCamera();
+  const center = arenaViewport({x: 0, y: 0}, arena.map);
+  tacticalZoom = point ? 1.2 : 1;
+  const framed = point ? focusCamera(point, arena.map, tacticalZoom) : center;
+  viewportOffset = {x: framed.x - center.x, y: framed.y - center.y};
+  if (reduced.matches || performanceCompact) { paintAim(arena); return; }
+  tacticalTransition = {from, start: performance.now()};
+  function settle() {
+    if (activeScreen !== 'game' || flight) { resetTacticalCamera(); return; }
+    paintAim(practice || local?.arena || state?.arena || arena);
+    tacticalFrame = tacticalTransition ? requestAnimationFrame(settle) : 0;
+  }
+  tacticalFrame = requestAnimationFrame(settle);
+}
+
 function visibleArena() {
   const map = (practice || local?.arena || state?.arena)?.map;
-  return arenaViewport(viewportOffset, map);
+  const center = arenaViewport({x: 0, y: 0}, map);
+  const target = cameraFrame(center.x + viewportOffset.x, center.y + viewportOffset.y, center.scaleX * tacticalZoom);
+  if (!tacticalTransition) return target;
+  const progress = Math.min(1, (performance.now() - tacticalTransition.start) / 190);
+  if (progress === 1 || reduced.matches) { tacticalTransition = null; return target; }
+  return blendCamera(tacticalTransition.from, target, 1 - (1 - progress) ** 3);
 }
 
 function paintShotPreview(trajectory) {
@@ -2207,6 +2273,10 @@ function send(type, fields = {}) {
 }
 
 function closeSession(leave = false) {
+  resetTacticalCamera();
+  tacticalMap.close();
+  shotReplay.set(null);
+  haptics.reset();
   hideCombatCue();
   clearTimeout(staticDamageTimer);
   clearTimeout(staticRepairTimer);
@@ -2413,6 +2483,7 @@ function exit() {
 }
 
 function resetPractice(resetAim = false) {
+  resetTacticalCamera();
   hideCombatCue();
   clearTimeout(staticRepairTimer);
   staticRepair = null;
@@ -2805,7 +2876,7 @@ function resetStick() {
 function applyStick() {
   if (!stick || activeScreen !== 'game' || moveStick.hidden || $('shot-form').inert ||
       $('shot-form').hasAttribute('data-charging') || $('exit-dialog').open ||
-      $('help-dialog').open || $('result-dialog').open || practiceConfigDialog.open || document.hidden) {
+      $('help-dialog').open || $('result-dialog').open || practiceConfigDialog.open || tacticalMap.open || document.hidden) {
     resetStick();
     return;
   }
@@ -2863,7 +2934,7 @@ const cancelCharge = wireBattleControls({
   form: $('shot-form'), fire: $('fire'), angle: $('angle'), power: $('power'), powerFill: $('power-fill'),
   moveLeft: $('move-left'), moveRight: $('move-right'), angleDown: $('angle-down'), angleUp: $('angle-up'),
   canPlay: () => activeScreen === 'game' && !$('shot-form').inert && !$('fire').disabled && $('fire').getClientRects().length > 0 &&
-    !$('exit-dialog').open && !$('result-dialog').open && !$('help-dialog').open && !practiceConfigDialog.open,
+    !$('exit-dialog').open && !$('result-dialog').open && !$('help-dialog').open && !practiceConfigDialog.open && !tacticalMap.open,
   onChargeStart: startCharge, onChargeCancel: discardCharge,
   isAdjustable: () => Boolean($('adjustable-power')?.checked),
   refresh: refreshPowerPreview
@@ -2871,8 +2942,9 @@ const cancelCharge = wireBattleControls({
 const adjBox = $('adjustable-power');
 function refreshPowerPreview(power) {
   showPower(power);
-  if ($('shot-form').hasAttribute('data-charging')) playWeaponSound.chargeProgress(power);
   const arena = practice || local?.arena || state?.arena;
+  tacticalMap.setDisabled(Boolean(flight || $('shot-form').hasAttribute('data-charging') || arena?.outcome != null));
+  if ($('shot-form').hasAttribute('data-charging')) playWeaponSound.chargeProgress(power);
   if (flight) return;
   const layer = actorLayers[aimSeat];
   if (layer?.options && !layer.node.hidden && !mapDrag && !reduced.matches) paintActor(layer, performance.now());
@@ -2893,7 +2965,7 @@ adjBox.onchange = () => {
 };
 $('shot-form').onsubmit = event => {
   event.preventDefault();
-  if ($('fire').disabled || $('shot-form').inert) return;
+  if ($('fire').disabled || $('shot-form').inert || tacticalMap.open) return;
   const arena = local?.arena || state?.arena;
   const releasing = 'releasing' in $('shot-form').dataset;
   const charge = releasing && activeCharge?.key === turnKey ? activeCharge : null;
@@ -2906,6 +2978,7 @@ $('shot-form').onsubmit = event => {
     }
   }
   playWeaponSound.chargeEnd(releasing);
+  if (releasing && Number($('power').value) >= 100) haptics.pulse('charge');
   setMobilePowers(false);
   activeCharge = null;
   const shot = shotOptions();
@@ -3477,7 +3550,7 @@ for (const id of specialBoxes) {
   });
 }
 document.addEventListener('keydown', event => {
-  if (activeScreen !== 'game' || practiceConfigDialog.open || event.ctrlKey || event.altKey || event.metaKey) return;
+  if (activeScreen !== 'game' || practiceConfigDialog.open || tacticalMap.open || event.ctrlKey || event.altKey || event.metaKey) return;
   if (mobilePowers.matches && event.key === 'Escape' && $('mobile-powers-panel').hasAttribute('data-open')) {
     setMobilePowers(false);
     return;

@@ -201,7 +201,7 @@ function lobbySteps() {
   const room = [root.querySelector('.prisma-invite-actions'), byId('copy-code'), root.querySelector('.prisma-invite-feedback')];
   const roster = byId('roster');
   const briefing = all('lobby-match-summary', 'lobby-mission-objective');
-  const loadout = all('lobby-choices');
+  const loadout = all('lobby-choices', 'lobby-preview');
   const specialization = [root.querySelector('label[for="lobby-specialization"]'), ...all('lobby-specialization', 'lobby-specialization-detail')];
   const count = byId('lobby-support-count');
   const itemTotal = document.createElement('span');

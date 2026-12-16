@@ -1,0 +1,43 @@
+html body #shot-replay {
+  width: min(calc(100% - 1rem), 46rem);
+  max-width: none;
+  max-height: calc(100dvh - 1rem);
+  padding: .65rem clamp(.55rem, 2vw, 1rem);
+  background: #142d33;
+  color: #fff1d8;
+  color-scheme: dark;
+  --line: #66847e;
+  --p1: #f2cd85;
+  --muted: #c7d3d0;
+}
+
+.shot-replay-heading, .shot-replay-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .35rem .65rem;
+}
+.shot-replay-heading { justify-content: space-between; }
+.shot-replay-heading h2 { margin: 0; font-size: clamp(1.12rem, 4.2dvh, 1.5rem); }
+#shot-replay button { margin: 0; }
+#shot-replay p { margin: .25rem 0; min-height: 1.2em; }
+#shot-replay-arena {
+  display: block;
+  width: 100%;
+  height: clamp(95px, 46dvh, 19rem);
+  border: 1px solid var(--line);
+  border-radius: .5rem;
+}
+.shot-replay-controls { margin-top: .35rem; }
+.shot-replay-controls label { display: flex; align-items: center; gap: .3rem; }
+.shot-replay-controls input[type="number"] { width: 4.1rem; min-height: 44px; margin: 0; }
+.shot-replay-controls input[type="range"] { flex: 1 1 5rem; width: auto; min-height: 44px; margin: 0; accent-color: var(--p1); }
+
+#result-dialog:has(#open-shot-replay:not([hidden])) .prisma-dialog-actions {
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+}
+
+@media (orientation: landscape) and (max-height: 340px) {
+  #shot-replay-arena { height: 42dvh; }
+  #shot-replay-practice { gap: .25rem .4rem; }
+}

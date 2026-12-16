@@ -329,13 +329,22 @@ export class AudioEngine {
     node.pan.setTargetAtTime(clamp(Number.isFinite(Number(x)) ? Number(x) * 2 - 1 : 0, -1, 1), this.context.currentTime, 0.025);
   }
 
-  _connectOutput(node, category = 'effects') {
+  _connectOutput(node, category = 'effects', position) {
     const destination = category === 'music' ? this.musicGain
       : category === 'ambience' ? this.ambienceGain : this.effectsGain;
-    node.connect(destination);
-    if (category !== 'ambience' && this.reverb) {
-      try { node.connect(this.reverb); } catch {}
+    const distance = category === 'effects' ? position?.distance : 0;
+    const lowpass = distance > .22 && this.context?.createBiquadFilter();
+    if (lowpass) {
+      lowpass.type = 'lowpass';
+      lowpass.frequency.value = 6600 * .14 ** clamp((distance - .22) / .78, 0, 1);
+      node.connect(lowpass);
     }
+    const output = lowpass || node;
+    output.connect(destination);
+    if (category !== 'ambience' && this.reverb) {
+      try { output.connect(this.reverb); } catch {}
+    }
+    return lowpass ? [lowpass] : [];
   }
 
   _track(source, nodes, category = 'effects', sources = [source], tail = 0) {
@@ -400,10 +409,10 @@ export class AudioEngine {
     const panner = panNode ?? this._panNode(position);
     if (toneFilter) { toneFilter.type = filter; toneFilter.frequency.value = filterFrequency; oscillator.connect(toneFilter); toneFilter.connect(gain); }
     else oscillator.connect(gain);
-    if (panner) { gain.connect(panner); this._connectOutput(panner, category); }
-    else this._connectOutput(gain, category);
+    if (panner) gain.connect(panner);
+    const acousticNodes = this._connectOutput(panner || gain, category, position);
     const end = this._envelope(gain, now, duration, peak, {attack, decay, sustain, release});
-    const record = this._track(oscillator, [oscillator, ...(toneFilter ? [toneFilter] : []), gain, ...(panner ? [panner] : [])], category);
+    const record = this._track(oscillator, [oscillator, ...(toneFilter ? [toneFilter] : []), gain, ...(panner ? [panner] : []), ...acousticNodes], category);
     oscillator.start(now);
     oscillator.stop(end + 0.01);
     return record;
@@ -428,10 +437,10 @@ export class AudioEngine {
     filterNode.Q.value = q;
     source.connect(filterNode);
     filterNode.connect(gain);
-    if (panner) { gain.connect(panner); this._connectOutput(panner, category); }
-    else this._connectOutput(gain, category);
+    if (panner) gain.connect(panner);
+    const acousticNodes = this._connectOutput(panner || gain, category, position);
     const end = this._envelope(gain, now, duration, peak, {attack, decay, sustain, release});
-    const record = this._track(source, [source, filterNode, gain, ...(panner ? [panner] : [])], category);
+    const record = this._track(source, [source, filterNode, gain, ...(panner ? [panner] : []), ...acousticNodes], category);
     source.start(now);
     source.stop(end + 0.01);
     return record;
@@ -460,11 +469,11 @@ export class AudioEngine {
     filter.frequency.value = Math.max(900, frequency * 5.5);
     carrier.connect(filter);
     filter.connect(tone);
-    if (panner) { tone.connect(panner); this._connectOutput(panner, category); }
-    else this._connectOutput(tone, category);
+    if (panner) tone.connect(panner);
+    const acousticNodes = this._connectOutput(panner || tone, category, position);
     const end = this._envelope(tone, now, duration, peak, {attack: .004, decay: duration * .25, sustain: .12, release: duration * .42});
     depth.gain.setTargetAtTime(frequency * .08, now + duration * .28, Math.max(.02, duration * .18));
-    const record = this._track(carrier, [carrier, modulator, depth, filter, tone, ...(panner ? [panner] : [])], category, [carrier, modulator]);
+    const record = this._track(carrier, [carrier, modulator, depth, filter, tone, ...(panner ? [panner] : []), ...acousticNodes], category, [carrier, modulator]);
     carrier.start(now); modulator.start(now);
     carrier.stop(end + .01); modulator.stop(end + .01);
     return record;
@@ -496,9 +505,9 @@ export class AudioEngine {
     output.gain.setValueAtTime(Math.max(.0001, peak), now);
     output.gain.setTargetAtTime(.0001, now + .025, Math.max(.035, duration / 5));
     feedback.gain.setTargetAtTime(.0001, now + .04, Math.max(.03, duration / 5));
-    if (panner) { output.connect(panner); this._connectOutput(panner, category); }
-    else this._connectOutput(output, category);
-    const record = this._track(source, [source, resonator, filter, feedback, output, ...(panner ? [panner] : [])], category, [source], duration + .08);
+    if (panner) output.connect(panner);
+    const acousticNodes = this._connectOutput(panner || output, category, position);
+    const record = this._track(source, [source, resonator, filter, feedback, output, ...(panner ? [panner] : []), ...acousticNodes], category, [source], duration + .08);
     source.start(now);
     return record;
   }
@@ -724,6 +733,13 @@ export class AudioEngine {
   focusCombatAudio(kind) {
     const settings = combatMusicFocus[kind];
     if (settings && this.battleActive) this._duckMusic(...settings);
+  }
+
+  playImpactTail(position) {
+    if (!this.battleActive || this.battleMap !== 'caverna') return;
+    this._noise({filter: 'bandpass', frequency: 1420, endFrequency: 680, duration: .19,
+      peak: .005, delay: .09, position, attack: .012, decay: .041, sustain: .16, q: 1.7});
+    this._fmBell({frequency: 720, duration: .19, peak: .0026, ratio: 2.08, index: .6, delay: .13, position});
   }
 
   playBuff(comboIndex = 0, position) {

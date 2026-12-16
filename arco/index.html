@@ -34,6 +34,9 @@
   <link rel="stylesheet" href="pregame-steps.css">
   <link rel="stylesheet" href="screen-pages.css">
   <link rel="stylesheet" href="arena-hud.css">
+  <link rel="stylesheet" href="tactical-map.css">
+  <link rel="stylesheet" href="roster-preview.css">
+  <link rel="stylesheet" href="shot-replay.css">
   <script src="../prisma-controls.js"></script>
   <script src="../prisma-dialogs.js"></script>
   <script src="../prisma-copy.js"></script>
@@ -77,6 +80,7 @@
       <details class="audio-options" name="arco-menu-screen">
       <summary><span class="arco-closed-label">Configurações de som</span><span class="arco-open-label">← Menu</span></summary>
       <h2>Configurações de som</h2>
+      <label id="haptics-option" class="arco-option" hidden><input id="haptics-enabled" type="checkbox"> Vibração da arena</label>
       <div class="audio-levels">
         <label class="audio-level" for="effects-volume"><span>Efeitos</span><input id="effects-volume" type="range" min="0" max="100" step="1" value="75"><output id="effects-volume-value" for="effects-volume">75%</output></label>
         <label class="audio-level" for="music-volume"><span>Música</span><input id="music-volume" type="range" min="0" max="100" step="1" value="45"><output id="music-volume-value" for="music-volume">45%</output></label>
@@ -249,6 +253,7 @@
     <select id="lobby-power" hidden></select>
     <select id="lobby-weapon" hidden></select>
     <div id="lobby-choices" class="setup-choices"></div>
+    <div id="lobby-preview" hidden></div>
     <label class="fld" for="lobby-specialization">Especialização da arma</label>
     <select id="lobby-specialization" aria-describedby="lobby-specialization-detail"></select>
     <p id="lobby-specialization-detail" class="hint"></p>
@@ -479,7 +484,24 @@
     <summary>Estatísticas da partida</summary>
     <div id="result-stats" class="result-stats-list"></div>
   </details>
-  <div class="prisma-dialog-actions"><button id="rematch" class="full" type="button">Jogar novamente</button><button id="result-back" class="sec full" type="button">Voltar ao menu</button></div>
+  <div class="prisma-dialog-actions"><button id="rematch" class="full" type="button">Jogar novamente</button><button id="open-shot-replay" class="sec full" type="button" aria-haspopup="dialog" hidden>Rever o tiro decisivo</button><button id="result-back" class="sec full" type="button">Voltar ao menu</button></div>
+</dialog>
+<dialog id="shot-replay" class="prisma-dialog" aria-labelledby="shot-replay-title">
+  <header class="shot-replay-heading"><h2 id="shot-replay-title">Tiro decisivo</h2><button id="shot-replay-close" class="sec" type="button">Voltar</button></header>
+  <p id="shot-replay-settings" class="hint"></p>
+  <canvas id="shot-replay-arena" width="640" height="270" role="img" aria-label="Arena e trajetória do disparo"></canvas>
+  <div class="shot-replay-controls" id="shot-replay-watch">
+    <button id="shot-replay-play" class="sec" type="button">Reproduzir</button>
+    <input id="shot-replay-progress" type="range" min="0" max="100" value="100" aria-label="Progresso do replay">
+    <button id="shot-replay-train" type="button">Tentar no Treino</button>
+  </div>
+  <form id="shot-replay-practice" class="shot-replay-controls" hidden>
+    <label>Ângulo <input id="shot-replay-angle" type="number" min="8" max="85" required></label>
+    <label>Força <input id="shot-replay-power" type="number" min="10" max="100" required></label>
+    <button id="shot-replay-original" class="sec" type="button">Ver original</button>
+    <button type="submit">Disparar</button>
+  </form>
+  <p id="shot-replay-feedback" class="hint" role="status"></p>
 </dialog>
 <script src="../prisma-preferences.js" defer></script>
 </body>
