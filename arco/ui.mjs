@@ -722,27 +722,6 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
     ctx.stroke();
     ctx.restore();
   }
-  if (guide) {
-    const radians = guide.angle * Math.PI / 180;
-    const dx = Math.cos(radians) * (arena.turn ? -1 : 1);
-    const dy = -Math.sin(radians);
-    const length = 56;
-    ctx.save();
-    ctx.lineCap = 'round';
-    ctx.translate(guide.x, guide.y);
-    ctx.scale(unitX, unitY);
-    ctx.setLineDash([5, 5]);
-    ctx.beginPath();
-    ctx.moveTo(dx * 24, dy * 24);
-    ctx.lineTo(dx * length, dy * length);
-    ctx.strokeStyle = '#142923';
-    ctx.lineWidth = 3;
-    ctx.stroke();
-    ctx.strokeStyle = '#ffe3a2';
-    ctx.lineWidth = 1.4;
-    ctx.stroke();
-    ctx.restore();
-  }
   const separate = !projectile && !impact && arena.outcome === null;
   const positions = arena.fighters.map((fighter, i) => {
     const active = i === arena.turn && arena.outcome === null;
@@ -983,7 +962,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
         unitX, unitY, special: arena.last.special, reducedMotion: reduced.matches, showHitLabel: arena.last.damage < 30});
     }
   }
-  return {width, height, view, unitX, unitY};
+  return {width, height, view, unitX, unitY, spriteX, spriteY};
 }
 
 function isWideMiss(shot) {
@@ -1632,10 +1611,10 @@ function visibleArena() {
 }
 
 function paintShotPreview(trajectory) {
-  const points = trajectory?.points;
-  previewCanvas.hidden = !aimFrame || !points || points.length < 2;
+  const points = trajectory?.points ?? [];
+  previewCanvas.hidden = !aimFrame?.guide;
   if (previewCanvas.hidden) return;
-  const {width, height, view, unitX, unitY} = aimFrame;
+  const {width, height, view, unitX, unitY, spriteX, spriteY, guide, seat} = aimFrame;
   const {scaleX, scaleY} = view;
   if (previewCanvas.width !== width) previewCanvas.width = width;
   if (previewCanvas.height !== height) previewCanvas.height = height;
@@ -1643,16 +1622,16 @@ function paintShotPreview(trajectory) {
   previewCtx.clearRect(0, 0, width, height);
   previewCtx.setTransform(width / WIDTH * scaleX, 0, 0, height / HEIGHT * scaleY,
     -view.x * width / WIDTH * scaleX, -view.y * height / HEIGHT * scaleY);
-  const start = 24, end = 112, spacing = 10;
+  const start = 30, end = 180, spacing = 12;
   let length = 0, nextDot = start;
   previewCtx.save();
   previewCtx.scale(unitX, unitY);
   previewCtx.fillStyle = '#c7f3ff';
   previewCtx.strokeStyle = '#172b2d';
-  previewCtx.lineWidth = 1.2;
+  previewCtx.lineWidth = 2;
   const dot = (x, y) => {
     previewCtx.beginPath();
-    previewCtx.arc(x / unitX, y / unitY, 2, 0, 2 * Math.PI);
+    previewCtx.arc(x / unitX, y / unitY, 2.7, 0, 2 * Math.PI);
     previewCtx.stroke();
     previewCtx.fill();
   };
@@ -1664,7 +1643,7 @@ function paintShotPreview(trajectory) {
     while (nextDot <= length + segment) {
       if (nextDot > end) break;
       const t = (nextDot - length) / segment;
-      previewCtx.globalAlpha = .9 - (nextDot - start) / (end - start) * .55;
+      previewCtx.globalAlpha = 1 - (nextDot - start) / (end - start) * .32;
       dot(fromX + (px - fromX) * t, fromY + (py - fromY) * t);
       nextDot += spacing;
     }
@@ -1672,12 +1651,37 @@ function paintShotPreview(trajectory) {
     length += segment;
   }
   if (nextDot === start && length > 0) dot(...points.at(-1));
+  previewCtx.globalAlpha = 1;
+  const facing = seat ? -1 : 1;
+  const radians = guide.angle * Math.PI / 180;
+  const dx = Math.cos(radians) * facing * spriteX / unitX;
+  const dy = -Math.sin(radians) * spriteY / unitY;
+  const originX = (guide.x + facing * 10 * spriteX) / unitX;
+  const originY = (guide.y + 16 - 17 * spriteY) / unitY;
+  const muzzle = 23;
+  const tip = muzzle + 66 / Math.hypot(dx, dy);
+  previewCtx.setLineDash([7, 5]);
+  previewCtx.lineCap = 'round';
+  previewCtx.beginPath();
+  previewCtx.moveTo(originX + dx * muzzle, originY + dy * muzzle);
+  previewCtx.lineTo(originX + dx * tip, originY + dy * tip);
+  previewCtx.strokeStyle = '#142923';
+  previewCtx.lineWidth = 5;
+  previewCtx.stroke();
+  previewCtx.strokeStyle = '#ffe3a2';
+  previewCtx.lineWidth = 2.5;
+  previewCtx.stroke();
   previewCtx.restore();
 }
 
-function hasShotPreview(arena) {
-  return arena && !$('fire').disabled && aimSeat === arena.turn &&
-    ($('shot-form').hasAttribute('data-charging') || adjBox.checked);
+function refreshAimGuides(arena, options = shotOptions()) {
+  let trajectory;
+  if (arena && aimFrame?.guide && !$('fire').disabled && aimSeat === arena.turn) {
+    const changingPower = $('shot-form').hasAttribute('data-charging') || adjBox.checked;
+    const power = changingPower ? options.power : rememberedAim[aimSeat]?.power ?? defaults.power;
+    trajectory = aim(arena, {...options, power: Math.max(10, power)});
+  }
+  paintShotPreview(trajectory);
 }
 
 function paintAim(arena) {
@@ -1696,8 +1700,8 @@ function paintAim(arena) {
     drawWeaponPowImpact(ctx, {weapon, point: arena.last.impact, elapsed: 0, unitX, unitY, compact: true, reducedMotion: true});
   }
   if (!mapDrag) drawMiniMap($('mini-map'), arena, guide?.x);
-  if (aimFrame && guide) Object.assign(aimFrame, {seat: arena.turn, x: guide.x});
-  paintShotPreview(hasShotPreview(arena) ? aim(arena, {...options, power: Math.max(10, options.power)}) : null);
+  if (aimFrame && guide) Object.assign(aimFrame, {seat: arena.turn, x: guide.x, guide});
+  refreshAimGuides(arena, options);
   const damage = $('static-damage');
   if (!damage.hidden && aimFrame && arena.last?.damage > 0) {
     const victim = arena.fighters[1 - arena.last.seat];
@@ -2348,9 +2352,7 @@ function refreshPowerPreview(power) {
   if (flight) return;
   const layer = actorLayers[aimSeat];
   if (layer?.options && !layer.node.hidden && !mapDrag && !reduced.matches) paintActor(layer, performance.now());
-  const trajectory = aimFrame && hasShotPreview(arena)
-    ? aim(arena, {...shotOptions(), power: Math.max(10, power)}) : null;
-  paintShotPreview(trajectory);
+  refreshAimGuides(arena);
 }
 function syncPowerMode() {
   cancelCharge();
