@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {AudioEngine} from './AudioEngine.js';
 
 class FakeParam {
@@ -198,23 +199,30 @@ test('all generated oscillator voices stay smooth sine layers and each map has i
   engine.dispose();
 });
 
-test('each POW phase has a different sound for every weapon', t => {
-  const engine = new AudioEngine();
-  let cues = [];
-  for (const method of ['_tone', '_noise', '_fmBell', '_pluck']) {
-    t.mock.method(engine, method, voice => cues.push([method, voice]));
-  }
+test('each weapon has distinct charge, launch, impact and POW samples', async t => {
+  const previousContext = globalThis.AudioContext;
+  globalThis.AudioContext = FakeAudioContext;
+  t.after(() => { globalThis.AudioContext = previousContext; });
+  const engine = new AudioEngine({musicEnabled: false});
+  await engine.init();
   t.mock.method(engine, '_duckMusic', () => {});
   const weapons = ['tijolo', 'cesto', 'ventosa', 'arcoiris', 'trovao', 'kitmedico', 'cometa', 'sino'];
   const position = {x: .4};
-  for (const phase of ['windup', 'launch', 'impact']) {
-    const signatures = weapons.map(weapon => {
-      cues = [];
-      engine.playWeaponPow(weapon, phase, position);
-      assert.ok(cues.length > 0 && cues.length <= 4);
-      assert.ok(cues.every(([, voice]) => voice.position === position));
-      return JSON.stringify(cues);
-    });
-    assert.equal(new Set(signatures).size, weapons.length);
-  }
+  const play = {
+    charge: weapon => { engine.startCharge(position, weapon); engine.stopCharge({released: true}); },
+    shoot: weapon => engine.playShoot(weapon, false, position),
+    land: weapon => engine.playExplosion(40, weapon, position),
+    ...Object.fromEntries(['windup', 'launch', 'impact'].map(phase => [phase,
+      weapon => engine.playWeaponPow(weapon, phase, position)])),
+  };
+  const signatures = Object.values(play).flatMap(effect => weapons.map(weapon => {
+    effect(weapon);
+    const source = engine.context.nodes.findLast(node => node.buffer && !node.loop && node.started);
+    const samples = source.buffer.getChannelData(0);
+    assert.ok(samples.some(value => Math.abs(value) > .01));
+    assert.ok(samples.every(value => Number.isFinite(value) && Math.abs(value) < 1));
+    return createHash('sha256').update(new Uint8Array(samples.buffer)).digest('hex');
+  }));
+  assert.equal(new Set(signatures).size, signatures.length);
+  engine.dispose();
 });

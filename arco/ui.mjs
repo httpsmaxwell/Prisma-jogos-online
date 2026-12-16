@@ -71,6 +71,18 @@ function audioPosition(seat = aimSeat, arena = practice || local?.arena || state
   return {x: Number.isFinite(x) ? Math.max(0, Math.min(1, x / WIDTH)) : .5};
 }
 
+for (const [cue, selector] of Object.entries({
+  'ui-back': '.back, .back-menu, #leave-lobby, #leave-game, #result-back, #exit-cancel, #exit-confirm, #close-help, #setup-picker-close',
+  'ui-start': '#quick-play, #room-submit, #practice, #help-practice, #start, #rematch, #arena-enter-fullscreen, #reset, #repeat-shot',
+  'ui-panel': '#computer-menu, #local-menu, #create-menu, #join-menu, #mobile-powers-toggle, #shot-modifiers-toggle, summary',
+  'ui-help': '.how-to',
+  'ui-copy': '#copy-code, #copy-link, #share-link',
+  'ui-retry': '#retry',
+  silent: '#pass-turn, #lobby-confirm',
+})) {
+  for (const control of document.querySelectorAll(selector)) control.dataset.audioCue = cue;
+}
+
 
 function soundShotLanding(arena, previous, weapon, hit, shieldBlocked, healed = 0) {
   const last = arena.last;
@@ -84,8 +96,10 @@ function soundShotLanding(arena, previous, weapon, hit, shieldBlocked, healed = 
     right = Math.max(right, x);
   }
   const radius = Number.isFinite(left) ? Math.max(Math.abs(impactX - left), Math.abs(right - impactX)) : 0;
+  const voidFalls = last.falls?.filter(fall => fall.voidFall) || [];
   let fallen = null;
   for (let seat = 0; seat < arena.fighters.length; seat++) {
+    if (voidFalls.some(fall => fall.seat === seat)) continue;
     const fighter = arena.fighters[seat];
     const index = Math.max(0, Math.min(arena.terrain.length - 1, Math.round(fighter.x / 4)));
     const drop = arena.terrain[index] - previous.terrain[index];
@@ -112,10 +126,20 @@ function soundShotLanding(arena, previous, weapon, hit, shieldBlocked, healed = 
     absorbedDamage: shieldBlocked ? last.absorbedDamage || 0 : 0,
     surface: hit?.material,
     nearMiss: !last.damage && ['short', 'long'].includes(last.feedback),
+    feedback: last.feedback,
     craterFall: Boolean(fallen),
     healed,
     chest: chestCollected,
+    chestReward,
   });
+  for (const fall of voidFalls) {
+    playWeaponSound.event('fall-void', {position: {x: Math.max(0, Math.min(1, fall.fromX / WIDTH))}});
+  }
+  if (last.teleport) {
+    playWeaponSound.event(last.teleport.moved ? 'teleport-land' : 'teleport-miss', {
+      position: {x: Math.max(0, Math.min(1, last.teleport.moved ? last.teleport.to / WIDTH : impactX / WIDTH))},
+    });
+  }
   if (last.damage > 0 || (last.absorbedDamage || 0) > 0) {
     const defender = arena.fighters[1 - last.seat];
     playWeaponSound.event('character-reaction', {
@@ -128,9 +152,10 @@ function soundShotLanding(arena, previous, weapon, hit, shieldBlocked, healed = 
 
 function startCharge() {
   setMobilePowers(false);
+  const arena = practice || local?.arena || state?.arena;
   if (practice) {
     activeCharge = {key: turnKey, chargeId: null};
-    playWeaponSound.chargeStart(audioPosition(aimSeat, practice));
+    playWeaponSound.chargeStart(audioPosition(aimSeat, practice), practice.fighters[aimSeat]?.weapon);
     return true;
   }
   const clock = clockFrame();
@@ -140,7 +165,7 @@ function startCharge() {
   if (!local && state.chargeId) return false;
   if (chargeId && !table.send({type: 'charge', round: state.matchId, chargeId})) return false;
   activeCharge = {key: turnKey, chargeId};
-  playWeaponSound.chargeStart(audioPosition());
+  playWeaponSound.chargeStart(audioPosition(), arena?.fighters[aimSeat]?.weapon);
   $('pass-turn').disabled = true;
   note('turn-banner');
   return true;
@@ -190,6 +215,11 @@ function updateTurnClock(arena, match, animating) {
   clearTimeout(turnTimer);
   const key = match + ':' + arena.shot;
   if (key !== turnKey) {
+    if (turnKey === match + ':' + (arena.shot - 1) && ['pass', 'timeout'].includes(arena.last?.reason)) {
+      playWeaponSound.event(arena.last.reason === 'timeout' ? 'turn-timeout' : 'turn-pass', {
+        position: audioPosition(arena.last.seat, arena),
+      });
+    }
     turnKey = key;
     nextTick = 5;
     for (const layer of actorLayers) layer.step = null;
@@ -253,7 +283,7 @@ function updateTurnClock(arena, match, animating) {
     const low = phase === 'active' && seconds <= 5 && seconds > 0;
     if (low && ready && ownTurn && seconds <= nextTick && !$('exit-dialog').open && !$('help-dialog').open) {
       nextTick = seconds - 1;
-      playWeaponSound(null, 'tick', seconds);
+      playWeaponSound.event('clock-warning', {seconds, position: audioPosition(arena.turn, arena)});
     }
     const changed = $('turn-time').textContent !== value || dial.dataset.phase !== phase;
     if (changed) {
@@ -410,6 +440,7 @@ function paintArmedShot(ctx, special, facing, actor, spriteY, unitX, unitY) {
 }
 
 function announceChest({reward}) {
+  playWeaponSound.event('chest-spawn');
   announceSupply(reward === 'hp' ? 'Baú no mapa · até +10 de vida'
     : reward === 'pow' ? 'Baú no mapa · até +30 de POW' : 'Baú de recarga no mapa');
 }
@@ -1714,6 +1745,7 @@ function openTable(options) {
         return;
       }
       const previous = state?.arena;
+      const before = state;
       if (pending) {
         const confirmedKit = value.kits[value.seat] === pending.kit && value.powers?.[value.seat] === pending.power
           && (!value.weapons || value.weapons[value.seat] === pending.weapon)
@@ -1730,6 +1762,17 @@ function openTable(options) {
       }
       if (value.loadoutReady?.[value.seat]) lobbyDraft = null;
       state = value;
+      if (value.phase === 'lobby') {
+        if (!before) playWeaponSound.event('room-connected');
+        else if (value.players.filter(player => !player.left).length > before.players.filter(player => !player.left).length) {
+          playWeaponSound.event('room-peer-joined');
+        }
+        const priorReady = before?.loadoutReady?.[value.seat];
+        const nowReady = value.loadoutReady?.[value.seat];
+        if (typeof priorReady === 'boolean' && priorReady !== nowReady) {
+          playWeaponSound.event(nowReady ? 'loadout-ready' : 'loadout-edit');
+        }
+      }
       // A pausa cancela o gesto no aparelho. Libere a reserva ao retomar a mesma vez.
       if (interruptedChargeId && connected && !value.pause?.active) {
         const chargeId = interruptedChargeId;
@@ -1740,10 +1783,17 @@ function openTable(options) {
       }
       render(previous);
     },
-    onConnection(value) { if (generation === run) { connected = value; if (!value) pending = null; render(); } },
+    onConnection(value) {
+      if (generation !== run) return;
+      if (value && state && !connected) playWeaponSound.event('room-reconnected');
+      connected = value;
+      if (!value) pending = null;
+      render();
+    },
     onStatus(value) { if (generation === run) note('connection-status', connectionStatusText(value, {confirmed: Boolean(state)})); },
     onError(value) {
       if (generation !== run) return;
+      if ($('notice').hidden || $('notice').textContent !== value) playWeaponSound.event('room-error');
       pending = null;
       if (activeCharge?.chargeId && state?.chargeId !== activeCharge.chargeId) {
         activeCharge = null;
@@ -1770,6 +1820,14 @@ function clearCodeError() {
   $('join-code').removeAttribute('aria-invalid');
 }
 $('join-code').addEventListener('input', clearCodeError);
+let lastInvalidSound = -Infinity;
+function soundInvalidInput() {
+  const now = performance.now();
+  if (now - lastInvalidSound < 150) return;
+  lastInvalidSound = now;
+  playWeaponSound.event('invalid-input');
+}
+$('room-form').addEventListener('invalid', soundInvalidInput, true);
 
 function openSetup(create, invite = '', editInvite = false) {
   note('notice');
@@ -1791,13 +1849,14 @@ function openSetup(create, invite = '', editInvite = false) {
     event.preventDefault();
     const roomCode = $('join-code').value.trim().toLowerCase();
     if (!create && !validCode(roomCode)) {
+      soundInvalidInput();
       note('join-code-error', 'Confira o código. Ele começa com arco-.');
       $('join-code').setAttribute('aria-invalid', 'true');
       $('join-code').focus();
       return;
     }
     const name = $('name').value.trim();
-    if (!name) { $('name').focus(); return; }
+    if (!name) { soundInvalidInput(); $('name').focus(); return; }
     try { localStorage.setItem('prisma_player_name', name); } catch {}
     openTable({create, roomCode, name,
       config: create ? {loadout: true, kit: $('setup-kit').value, power: $('setup-power').value,
@@ -1951,6 +2010,7 @@ for (const item of SUPPORT_ITEMS) {
   $('lobby-items').append(label);
   input.onchange = () => {
     if (!lobbyDraft || pending) return;
+    playWeaponSound.event('ui-select');
     lobbyDraft.supportItems = Array.from($('lobby-items').querySelectorAll('input:checked'), entry => entry.value);
     renderLobby();
   };
@@ -1980,7 +2040,11 @@ function startPractice() {
 }
 $('practice').onclick = startPractice;
 $('practice-kit').onchange = $('practice-power').onchange = $('practice-map').onchange =
-  $('practice-weapon').onchange = () => { practiceSnapshot = null; resetPractice(); };
+  $('practice-weapon').onchange = () => {
+    playWeaponSound.event('ui-select');
+    practiceSnapshot = null;
+    resetPractice();
+  };
 for (const id of ['practice-kit', 'practice-power', 'practice-map', 'practice-weapon']) {
   $(id).setAttribute('aria-describedby', 'practice-settings-help');
   $(id).title = $('practice-settings-help').textContent;
@@ -2097,10 +2161,11 @@ function stepBy(delta) {
   movement += delta;
   showAim();
   if (!Number.isFinite(x) || x === layer.x || layer.node.hidden) return;
-  playWeaponSound.event('movement', {position: audioPosition(aimSeat)});
+  const impulse = $('shot-form').hasAttribute('data-impulse');
+  playWeaponSound.event(impulse ? 'movement-impulse' : 'movement', {position: audioPosition(aimSeat)});
   if (reduced.matches) return;
   layer.step = {start: performance.now(), direction: Math.sign(delta),
-    impulse: $('shot-form').hasAttribute('data-impulse'),
+    impulse,
     dx: (x - layer.x) / layer.size, dy: Math.max(-9, Math.min(9, (y - layer.y) / layer.size))};
   paintActor(layer, layer.step.start);
   scheduleAmbient();
@@ -2204,6 +2269,7 @@ function syncPowerMode() {
 syncPowerMode();
 adjBox.onchange = () => {
   syncPowerMode();
+  playWeaponSound.event('manual-toggle', {active: adjBox.checked, position: audioPosition()});
   showAim();
 };
 $('shot-form').onsubmit = event => {
@@ -2334,6 +2400,10 @@ function updateMapPreview() {
 }
 $('setup-map').addEventListener('change', updateMapPreview);
 $('setup-rule').addEventListener('change', updateMapPreview);
+for (const id of ['setup-map', 'setup-rule', 'difficulty']) {
+  $(id).dataset.audioCue = 'silent';
+  $(id).addEventListener('change', () => playWeaponSound.event('ui-select'));
+}
 $('setup-settings').addEventListener('toggle', updateMapPreview);
 loadLandscape(map => {
   if (activeScreen === 'setup' && (!map || $('setup-map').value === map || $('setup-map').value === 'random')) updateMapPreview();
@@ -2397,6 +2467,7 @@ function initSetupChoices() {
       const change = document.createElement('button');
       change.type = 'button';
       change.className = 'sec';
+      change.dataset.audioCue = 'ui-panel';
       change.setAttribute('aria-haspopup', 'dialog');
       change.textContent = 'Trocar';
       row.append(summary, change);
@@ -2420,6 +2491,7 @@ function initSetupChoices() {
           const option = document.createElement('button');
           option.type = 'button';
           option.className = 'setup-card';
+          option.dataset.audioCue = 'ui-select';
           option.setAttribute('aria-pressed', String(select.value === key));
           const title = document.createElement('span');
           title.className = 'setup-card-head';
@@ -2658,6 +2730,14 @@ for (const slotId of Object.keys(specialSlotMap)) {
 }
 for (const id of specialBoxes) {
   $(id)?.addEventListener('change', () => {
+    const input = $(id);
+    const power = input.closest('.arena-slot')?.querySelector('.power-icon')?.dataset.powerIcon;
+    if (power && !input.disabled) {
+      const modifier = SHOT_MODIFIERS.find(entry => modifierControls.get(entry.id) === input);
+      playWeaponSound.event(input.checked ? 'power-armed' : 'power-disarmed', {
+        power: modifier?.id || power, position: audioPosition(),
+      });
+    }
     if ($(id).checked) {
       for (const other of specialBoxes) {
         if (other !== id && $(other)) $(other).checked = false;

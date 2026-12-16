@@ -5,6 +5,7 @@ const safely = callback => {
   try { return callback(); } catch { return undefined; }
 };
 const powPreviewWeapons = ['tijolo', 'cesto', 'ventosa', 'arcoiris', 'trovao', 'kitmedico', 'cometa', 'sino'];
+const chestCues = {hp: 'chest-health', pow: 'chest-energy', kit: 'chest-restock', salto: 'chest-restock', forte: 'chest-restock'};
 
 function preference(key, fallback) {
   try {
@@ -33,6 +34,9 @@ export function wireArcoAudio(button, options = {}) {
     ambienceVolume: preference('prisma_arco_ambience_volume', 24) / 100,
   });
   const callEngine = (method, ...args) => safely(() => engine[method](...args));
+  const cue = (name, detail) => {
+    if (enabled && !document.hidden) return callEngine('playAction', name, detail);
+  };
   const playPow = (weapon, phase, position) => {
     if (enabled && !document.hidden) return callEngine('playWeaponPow', weapon, phase, position);
   };
@@ -91,10 +95,10 @@ export function wireArcoAudio(button, options = {}) {
 
   document.addEventListener('click', event => {
     const control = event.target.closest('button, [role="button"], .arena-slot, summary, select, a[href]');
-    if (!control || control.disabled || control === button || control.matches('[data-audio-preview]') ||
+    if (!control || control.disabled || control === button || control.matches('[data-audio-preview], .arena-slot') ||
       control.id === 'fire' || control.id === 'move-left' || control.id === 'move-right' ||
       control.id === 'angle-down' || control.id === 'angle-up') return;
-    callEngine('playUIClick');
+    if (control.dataset.audioCue !== 'silent') cue(control.dataset.audioCue || 'ui-click');
   });
 
   const later = (callback, delay) => {
@@ -124,11 +128,19 @@ export function wireArcoAudio(button, options = {}) {
       }, 890);
       return;
     }
-    if (kind === 'theme') { callEngine('previewTheme', value, 5200); return; }
+    if (kind === 'theme') { callEngine('previewTheme', value, 14500); return; }
+    if (kind === 'ability') { callEngine('playPower', value, {x: .5}); return; }
+    if (kind === 'cue') { cue(value, {position: {x: .5}}); return; }
     if (kind === 'weapon') {
-      callEngine('playShoot', value, false, {x: .5});
-      callEngine('startProjectileWind', value, {x: .5});
-      later(() => { callEngine('stopProjectileWind'); callEngine('playExplosion', 46, value, {x: .5}); }, 580);
+      const position = {x: .5};
+      callEngine('startCharge', position, value);
+      later(() => callEngine('updateCharge', 50), 140);
+      later(() => {
+        callEngine('stopCharge', {released: true});
+        callEngine('playShoot', value, false, position);
+        callEngine('startProjectileWind', value, position);
+      }, 350);
+      later(() => { callEngine('stopProjectileWind'); callEngine('playExplosion', 46, value, position); }, 950);
       return;
     }
     switch (value) {
@@ -137,11 +149,9 @@ export function wireArcoAudio(button, options = {}) {
         [18, 42, 68, 92].forEach((percent, index) => later(() => callEngine('updateCharge', percent), index * 240));
         later(() => callEngine('stopCharge', {released: false}), 1050); break;
       case 'angle': callEngine('playAngleTick', 67, {x: .5}); break;
-      case 'powers': ['brisa', 'duna', 'casca', 'salto', 'lumo', 'nevoa', 'saltoVento', 'triplo', 'leque', 'tiroForte']
-        .forEach((power, index) => later(() => callEngine('playPower', power, {x: .5}), index * 320)); break;
       case 'voice': ['brisa', 'duna', 'casca', 'salto', 'lumo', 'nevoa'].forEach((character, index) => later(() => callEngine('playVoice', character, 'hit', {x: .5}), index * 380)); break;
       case 'impact': callEngine('playSurfaceImpact', 'sand', {x: .5}); callEngine('playExplosion', 75, 'trovao', {x: .5}); break;
-      case 'chest': callEngine('playChest', {x: .5}); break;
+      case 'chest': cue('chest-health', {position: {x: .5}}); break;
       case 'result': callEngine('playVictory', {x: .5}); later(() => callEngine('playDefeat', {x: .5}), 850); break;
     }
   });
@@ -160,7 +170,7 @@ export function wireArcoAudio(button, options = {}) {
   };
 
   play.playAngleTick = (angle = 45, position) => callEngine('playAngleTick', angle, position);
-  play.chargeStart = position => callEngine('startCharge', position);
+  play.chargeStart = (position, weapon) => callEngine('startCharge', position, weapon);
   play.chargeProgress = value => callEngine('updateCharge', value);
   play.chargeEnd = releasing => callEngine('stopCharge', {released: Boolean(releasing)});
   play.flightStart = (weapon = 'tijolo', _special, position) => {
@@ -169,8 +179,8 @@ export function wireArcoAudio(button, options = {}) {
   play.flightProgress = (speed, height, position) => callEngine('updateProjectileWind', speed, height, position);
   play.flightStop = immediate => callEngine('stopProjectileWind', Boolean(immediate));
   play.landing = ({weapon, special, impact, position, damagePosition, fallPosition, healPosition,
-    radius, damage = 0, absorbedDamage = 0, surface, nearMiss = false, craterFall = false,
-    healed = 0, chest = false, chestPosition} = {}) => {
+    radius, damage = 0, absorbedDamage = 0, surface, nearMiss = false, feedback, craterFall = false,
+    healed = 0, chest = false, chestReward, chestPosition} = {}) => {
     if (document.hidden) return;
     if (surface) callEngine('playSurfaceImpact', surface, position);
     if (special === 'pow') {
@@ -178,11 +188,12 @@ export function wireArcoAudio(button, options = {}) {
         playPow(weapon, 'impact', position);
       }
     } else if (radius > 0) callEngine('playExplosion', radius, weapon, position);
-    if (damage > 0 || absorbedDamage > 0) callEngine('playHitDamage', damage + absorbedDamage, damagePosition || position);
-    else if (nearMiss) callEngine('playNearMiss', position);
+    if (absorbedDamage > 0) cue('shield-block', {position: damagePosition || position});
+    if (damage > 0) callEngine('playHitDamage', damage, damagePosition || position);
+    else if (nearMiss) cue(feedback === 'long' ? 'near-long' : 'near-short', {position});
     if (craterFall) callEngine('playCraterFall', fallPosition || position);
     if (healed > 0 || weapon === 'kitmedico' && damage > 0) callEngine('playRepair', healPosition || position);
-    if (chest) callEngine('playChest', chestPosition || position);
+    if (chest) cue(chestCues[chestReward] || 'chest-restock', {position: chestPosition || position});
   };
   play.event = (name, detail = {}) => {
     switch (name) {
@@ -200,6 +211,7 @@ export function wireArcoAudio(button, options = {}) {
       case 'repair': callEngine('playRepair', detail.position); break;
       case 'ui-click': callEngine('playUIClick', detail.position); break;
       case 'character-reaction': callEngine('playVoice', detail.character, detail.cue, detail.position); break;
+      default: cue(name, detail);
     }
   };
   play.setBattleActive = (active, map) => {
