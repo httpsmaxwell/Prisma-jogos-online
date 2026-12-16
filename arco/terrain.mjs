@@ -1,4 +1,4 @@
-import {HEIGHT, WIDTH, bridgeBottom, bridgeSpans, gentleTerrainRise, islandDepth, islandSpans, newArena, terrainSlopeHalfWidth} from './game.mjs';
+import {HEIGHT, WIDTH, bridgeBottom, bridgeSpans, buildTerrain, gentleTerrainRise, islandDepth, islandSpans, solidSpans, terrainSlopeHalfWidth} from './game.mjs';
 import {arenaVisualHeight} from './camera.mjs';
 
 // Sombra, luz e material do impacto.
@@ -36,21 +36,21 @@ export function terrainHit(previous, arena) {
 }
 
 const originals = new Map();
-export function originalSurface(map) {
-  if (!originals.has(map)) {
-    originals.set(map, newArena(['brisa', 'duna'], 0, 0, undefined, map).terrain);
+export function originalSurface(map, revision = 2) {
+  const key = map + ':' + revision;
+  if (!originals.has(key)) {
+    originals.set(key, buildTerrain(map, revision));
   }
-  return originals.get(map);
+  return originals.get(key);
 }
 
-// Nos mapas contínuos, groundAt usa a coluna mais próxima. Nas plataformas
-// o motor interpola as duas faces entre amostras e permite passar por baixo.
-export function terrainSections(map, terrain) {
+// Usar as mesmas amostras e os mesmos vãos sólidos do motor.
+export function terrainSections(map, terrain, revision = 1) {
   const spans = map === 'ilhas' ? islandSpans(terrain) :
-    map === 'ponte' ? bridgeSpans : [[0, terrain.length - 1]];
+    map === 'ponte' ? revision === 2 ? solidSpans(map, terrain) : bridgeSpans : [[0, terrain.length - 1]];
   return spans.map(([first, last]) => {
-    const deck = map === 'ponte' && first === bridgeSpans[1][0];
-    const linear = map === 'ilhas' || map === 'ponte';
+    const deck = map === 'ponte' && first >= bridgeSpans[1][0] && last <= bridgeSpans[1][1];
+    const linear = revision === 2 || map === 'ilhas' || map === 'ponte';
     const top = [[first * 4, terrain[first]]], bottom = [];
     for (let i = first; i <= last; i++) {
       if (i !== first) {
@@ -60,7 +60,7 @@ export function terrainSections(map, terrain) {
           top.push([i * 4 - 2 - half, terrain[i - 1]], [i * 4 - 2 + half, terrain[i]]);
         }
       }
-      const floor = deck ? bridgeBottom(i) : map === 'ilhas' ? islandDepth(terrain, first, last, i) : HEIGHT;
+      const floor = deck ? bridgeBottom(i) : map === 'ilhas' ? islandDepth(terrain, first, last, i, revision) : HEIGHT;
       bottom.push([i * 4, floor]);
     }
     if (!linear) top.push([last * 4, terrain[last]]);
@@ -179,7 +179,7 @@ function shadeDepth(ctx, shadow, visualHeight) {
 function surfaceEdges(section, terrain, base) {
   const {top, linear} = section;
   const intact = new Path2D(), exposed = new Path2D();
-  const append = (path, points) => path.addPath(linear ? pathThrough(points) : roundedRim(points));
+  const append = (path, points) => path.addPath(linear || points.length < 3 ? pathThrough(points) : roundedRim(points));
   let line = [top[0]], cut;
   for (let i = 1; i < top.length; i++) {
     const [x] = top[i - 1], [end] = top[i];
@@ -242,8 +242,8 @@ function exposedEdges(ctx, rim, section, terrain, base, material) {
   ctx.fill(chips);
 }
 
-export function paintTerrain(ctx, terrain, map, theme, {groundArt, bridgeArt}, dark, visualHeight, pixelAspect) {
-  const base = originalSurface(map);
+export function paintTerrain(ctx, terrain, map, theme, {groundArt, bridgeArt}, dark, visualHeight, pixelAspect, revision) {
+  const base = originalSurface(map, revision);
   const material = materials[map] || materials.colinas;
   const [[, west], [deckStart, deckEnd], [east]] = bridgeSpans;
   const materialSurface = map === 'ponte' ? [...base.slice(0, west + 1), ...base.slice(east)] : base;
@@ -251,7 +251,7 @@ export function paintTerrain(ctx, terrain, map, theme, {groundArt, bridgeArt}, d
   const artBottom = map === 'ilhas' ? HEIGHT : arenaVisualHeight;
   const deckTop = base[deckStart];
   const deckBottom = bridgeBottom((deckStart + deckEnd) / 2);
-  for (const section of terrainSections(map, terrain)) {
+  for (const section of terrainSections(map, terrain, revision)) {
     const {top, bottom, deck} = section;
     const edges = surfaceEdges(section, terrain, base);
     // A silhueta usa a geometria atual. A pintura permanece posicionada
@@ -289,8 +289,13 @@ export function paintTerrain(ctx, terrain, map, theme, {groundArt, bridgeArt}, d
     }
     stroke(ctx, solid, '#28191b80', 2.6);
     const grassy = map === 'colinas' || map === 'ilhas' || map === 'ponte' && !deck;
-    if (grassy) stroke(ctx, edges.intact, theme.edge + 'aa', 11);
-    stroke(ctx, edges.intact, deck ? '#482317' : theme.edge, grassy ? 5.5 : 3);
+    if (!deck) {
+      // A seção da superfície segue o relevo enquanto a pintura original fica
+      // ancorada no mundo. Crateras usam o acabamento do material exposto.
+      stroke(ctx, edges.intact, material[0] + '62', grassy ? 19 : 12);
+      stroke(ctx, edges.intact, theme.edge + 'a0', grassy ? 12 : 7);
+    }
+    stroke(ctx, edges.intact, deck ? '#482317' : theme.edge, grassy ? 5.5 : 3.4);
     stroke(ctx, edges.intact, deck ? '#e4a968' : theme.band, grassy ? 2.8 : 1.5);
     exposedEdges(ctx, edges.exposed, section, terrain, base, material);
     ctx.restore();

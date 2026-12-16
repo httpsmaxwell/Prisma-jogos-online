@@ -22,15 +22,21 @@ const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const wind = () => crypto.getRandomValues(new Uint32Array(1))[0] % 9 - 4;
 export const gentleTerrainRise = 12;
 export const terrainSlopeHalfWidth = 1.5;
-export function groundAt(terrain, x, map) {
+export function groundAt(terrain, x, map, revision = 1) {
   const column = clamp(x / 4, 0, terrain.length - 1);
   const left = Math.floor(column);
   const a = terrain[left], b = terrain[left + 1] ?? a;
+  if (revision === 2) {
+    const right = Math.ceil(column);
+    if (!hasSolidColumn(map, terrain, left) || !hasSolidColumn(map, terrain, right)) return HEIGHT;
+    return terrainBetween(a, b, column - left);
+  }
   if (map === 'ilhas' || map === 'ponte' || Math.abs(a - b) > gentleTerrainRise)
     return terrain[Math.round(column)];
   const distance = (column - left) * 4 - 2;
   return terrainBetween(a, b, clamp((distance + terrainSlopeHalfWidth) / (2 * terrainSlopeHalfWidth), 0, 1));
 }
+export const arenaGroundAt = (arena, x) => groundAt(arena.terrain, x, arena.map, arena.terrainRevision);
 const terrainBetween = (left, right, phase) => left + (right - left) * phase;
 const validKit = id => Object.hasOwn(KITS, id);
 const validPower = id => Object.hasOwn(POWERS, id);
@@ -104,7 +110,7 @@ function resolveMapFeature(arena) {
   if (gust) return {kind: 'gust', x: gust.x, y: 105, active: (arena.shot + 1) % gust.every === 0, label: 'Rajada'};
   if (crystal && arena.shot >= crystal.fromTurn) return {kind: 'crystal', x: crystal.positions[arena.mapSeed % crystal.positions.length],
     y: crystal.y, radius: crystal.radius, label: 'Cristal de poder'};
-  if (ledge && !arena.mapState?.collapsed) return {kind: 'ledge', x: ledge.x, y: groundAt(arena.terrain, ledge.x, arena.map), label: 'Mirante frágil'};
+  if (ledge && !arena.mapState?.collapsed) return {kind: 'ledge', x: ledge.x, y: arenaGroundAt(arena, ledge.x), label: 'Mirante frágil'};
   return null;
 }
 
@@ -120,24 +126,26 @@ export function bridgeBottom(column) {
   return column >= bridgeDeck[0] && column <= bridgeDeck[1] ? bridgeTop(column) + 16 : HEIGHT;
 }
 
-function bridgeGroundAt(terrain, x) {
+function platformGroundAt(terrain, x, map, revision, spans) {
   const column = x / 4;
-  const span = bridgeSpans.find(([first, last]) => column >= first && column <= last);
+  const span = spans.find(([first, last]) => column >= first && column <= last);
   if (!span) return null;
   const left = Math.floor(column), right = Math.ceil(column);
+  if (revision === 2 && (!hasSolidColumn(map, terrain, left) || !hasSolidColumn(map, terrain, right))) return null;
   const phase = column - left;
+  const lowerFace = col => map === 'ponte' ? bridgeBottom(col) : islandDepth(terrain, ...span, col, revision);
   return {
     top: terrainBetween(terrain[left], terrain[right], phase),
-    bottom: terrainBetween(bridgeBottom(left), bridgeBottom(right), phase),
+    bottom: terrainBetween(lowerFace(left), lowerFace(right), phase),
   };
 }
 
-function bridgeContact(terrain, fromX, fromY, toX, toY) {
+function platformContact(arena, spans, fromX, fromY, toX, toY) {
   const steps = Math.ceil(Math.max(Math.abs(toX - fromX), Math.abs(toY - fromY))) || 1;
   for (let step = 1; step <= steps; step++) {
     const phase = step / steps;
     const x = terrainBetween(fromX, toX, phase), y = terrainBetween(fromY, toY, phase);
-    const ground = bridgeGroundAt(terrain, x);
+    const ground = platformGroundAt(arena.terrain, x, arena.map, arena.terrainRevision, spans);
     if (ground && ground.top < ground.bottom && y >= ground.top && y <= ground.bottom) {
       return [Math.round(x), Math.round(y)];
     }
@@ -156,10 +164,14 @@ MAPS.ilhas.platforms = skyIslands;
 MAPS.ponte.spans = bridgeSpans;
 
 export function islandSpans(terrain) {
+  return solidSpans('ilhas', terrain);
+}
+
+export function solidSpans(map, terrain) {
   const spans = [];
   let first = null;
   for (let i = 0; i <= terrain.length; i++) {
-    if (terrain[i] < HEIGHT) first ??= i;
+    if (hasSolidColumn(map, terrain, i)) first ??= i;
     else if (first !== null) {
       spans.push([first, i - 1]);
       first = null;
@@ -168,14 +180,38 @@ export function islandSpans(terrain) {
   return spans;
 }
 
-export function islandDepth(terrain, first, last, column) {
-  const along = (column - first) / Math.max(1, last - first);
-  const depth = 9 + Math.min(89, (last - first) * 2.6) * Math.sin(Math.PI * along) ** .65;
-  return Math.min(HEIGHT, terrain[column] + depth);
+export function islandDepth(terrain, first, last, column, revision) {
+  if (revision === 2) return fixedIslandBottom[column];
+  return islandBottom(terrain[column], first, last, column);
 }
 
-function buildTerrain(mapId) {
+function islandBottom(top, first, last, column) {
+  const along = (column - first) / Math.max(1, last - first);
+  const depth = 9 + Math.min(89, (last - first) * 2.6) * Math.sin(Math.PI * along) ** .65;
+  return Math.min(HEIGHT, top + depth);
+}
+
+const terrainShoulders = {
+  colinas: [[240, 64, 6], [395, 47, 4], [582, 35, -4]],
+  dunas: [[60, 87, 4], [387, 66, 10], [535, 72, 7]],
+  praia: [[210, 98, 6], [525, 68, -4]],
+  canyon: [[183, 36, 5], [255, 57, -5], [485, 26, 4]],
+};
+
+// Multiplicadores de raio e profundidade da superfície, além dos efeitos da arma.
+const craterMaterial = {
+  dunas: [1.08, .9], ilhas: [.96, 1.02], conves: [.92, .85],
+  praia: [1.06, .87], caverna: [.94, 1.05], canyon: [.98, 1.1], lagoa: [1, .95],
+};
+
+function smoothstep(value) {
+  const t = clamp(value, 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
+export function buildTerrain(mapId, revision = 2) {
   const spec = MAPS[mapId];
+  const revised = revision === 2;
   const len = WIDTH / 4 + 1;
   return Array.from({length: len}, (_, i) => {
     const x = i * 4;
@@ -185,26 +221,40 @@ function buildTerrain(mapId) {
       if (!platform) return HEIGHT;
       const [first, last, height, ridge] = platform;
       const along = (x - first) / (last - first);
-      return Math.round(height - ridge * Math.sin(Math.PI * along) + 3 * Math.sin(Math.PI * 4 * along));
+      const arch = Math.sin(Math.PI * along);
+      const ridgeDetail = revised ? 1.3 * arch * Math.sin(Math.PI * 5 * along) : 3 * Math.sin(Math.PI * 4 * along);
+      return Math.round(height - ridge * arch + ridgeDetail);
     }
-    if (spec.deck) return Math.round(terrainBetween(spec.deck.stern, spec.deck.bow, x / WIDTH));
+    if (spec.deck) {
+      const ends = revised ? 5 * (1 - smoothstep(x / 76)) + 3 * (1 - smoothstep((WIDTH - x) / 65)) : 0;
+      return Math.round(terrainBetween(spec.deck.stern, spec.deck.bow, x / WIDTH) - ends);
+    }
     if (mapId === 'caverna') {
-      return Math.round(286 - 24 * Math.cos(d * Math.PI / 160) + 8 * Math.sin(i * Math.PI / 14));
+      const shelf = revised ? 4 * Math.cos(x * Math.PI / 150) : 0;
+      return Math.round(286 - 24 * Math.cos(d * Math.PI / 160) + 8 * Math.sin(i * Math.PI / 14) - shelf);
     }
     if (mapId === 'lagoa') {
-      const bank = d > 180 ? 72 : d > 115 ? 42 : d > 56 ? 18 : 0;
+      const bank = revised ? 18 * smoothstep((d - 44) / 25) + 24 * smoothstep((d - 100) / 34)
+        + 30 * smoothstep((d - 161) / 39) : d > 180 ? 72 : d > 115 ? 42 : d > 56 ? 18 : 0;
       return Math.round(312 - bank + 6 * Math.sin(x / 25));
     }
     if (mapId === 'ponte') {
-      if (i <= bridgeSpans[0][1]) return Math.round(266 - x / 12 + 4 * Math.sin(x / 22));
-      if (i >= bridgeSpans[2][0]) return Math.round(253 + (x - 496) / 21 + 4 * Math.sin(x / 22));
+      const bankShape = revised ? 3 * Math.sin(x / 49) : 0;
+      if (i <= bridgeSpans[0][1]) return Math.round(266 - x / 12 + 4 * Math.sin(x / 22) + bankShape);
+      if (i >= bridgeSpans[2][0]) return Math.round(253 + (x - 496) / 21 + 4 * Math.sin(x / 22) + bankShape);
       if (i >= bridgeDeck[0] && i <= bridgeDeck[1]) return bridgeTop(i);
       return HEIGHT;
     }
-    return Math.round(300 - spec.hills.reduce((height, [center, spread, rise]) =>
+    const hills = revised ? [...spec.hills, ...terrainShoulders[mapId]] : spec.hills;
+    return Math.round(300 - hills.reduce((height, [center, spread, rise]) =>
       height + rise * Math.exp(-(((x - center) / spread) ** 2)), 0));
   });
 }
+
+const fixedIslandBottom = buildTerrain('ilhas').map((top, column) => {
+  const span = skyIslands.find(([first, last]) => column * 4 >= first && column * 4 <= last);
+  return span ? islandBottom(top, span[0] / 4, span[1] / 4, column) : HEIGHT;
+});
 
 function mapWind(map, breeze, rule = 'padrao', shot = 0, seed = 0) {
   const {windScale = 1, gust} = MAPS[map];
@@ -249,7 +299,7 @@ export function newArena(kits, first = 0, breeze = wind(), powers = kits, mapId 
   const terrain = buildTerrain(resolvedMap);
   const resolvedRule = ['demolicao', 'ventoForte', 'delay'].includes(rule) ? rule : 'padrao';
   return {
-    map: resolvedMap, mapSeed, mapState: {},
+    map: resolvedMap, mapSeed, mapState: {}, terrainRevision: 2,
     rule: resolvedRule,
     terrain, wind: mapWind(resolvedMap, breeze, resolvedRule), turn: first, shot: 0, last: null, outcome: null,
     chestTurn: 8 + Math.abs(breeze) % 4,
@@ -288,7 +338,7 @@ export function movementTarget(arena, move) {
       if (other.x > actor.x) max = Math.min(max, Math.max(actor.x, other.x - 24));
     }
   }
-  const spans = arena.map === 'ponte' ? bridgeSpans
+  const spans = arena.map === 'ponte' ? arena.terrainRevision === 2 ? solidSpans('ponte', arena.terrain) : bridgeSpans
     : arena.map === 'ilhas' ? islandSpans(arena.terrain) : [];
   const support = spans.find(([first, last]) => actor.x >= first * 4 - 2 && actor.x <= last * 4 + 2);
   if (support) {
@@ -303,8 +353,10 @@ export function aim(arena, {angle, power, move = 0, skill = false, pow = false, 
   const rivals = arena.fighters.filter(fighter => fighter !== actor && (arena.fighters.length === 2 || fighter.hp > 0));
   const active = skill && !actor.used;
   const x = movementTarget(arena, move);
-  const islands = arena.map === 'ilhas' ? islandSpans(arena.terrain) : [];
+  const islandMap = arena.map === 'ilhas';
+  const islands = islandMap ? islandSpans(arena.terrain) : [];
   const bridge = arena.map === 'ponte';
+  const swept = bridge || islandMap && arena.terrainRevision === 2;
   const spec = MAPS[arena.map], feature = mapFeature(arena);
   const y = fighterGround(arena, actor, x, feature) - 16;
   const radians = angle * Math.PI / 180;
@@ -324,8 +376,8 @@ export function aim(arena, {angle, power, move = 0, skill = false, pow = false, 
     const px = x + vx * t + airflow * t * t;
     if (spec.updraft && Math.abs(px - (feature?.x ?? 320)) <= spec.updraft.halfWidth) updraft += spec.updraft.lift;
     const py = y + vy * t + .115 * t * t - updraft;
-    if (bridge) {
-      impact = bridgeContact(arena.terrain, lastX, lastY, px, py);
+    if (swept) {
+      impact = platformContact(arena, bridge ? bridgeSpans : islands, lastX, lastY, px, py);
       if (impact) {
         points.push(impact);
         break;
@@ -340,20 +392,10 @@ export function aim(arena, {angle, power, move = 0, skill = false, pow = false, 
       impact = points.at(-1);
       break;
     }
-    if (px < 0 || px > WIDTH || (bridge || arena.map === 'ilhas') && py > HEIGHT) break;
-    const column = px / 4;
-    const island = islands.find(([first, last]) => column >= first && column <= last);
-    let groundHit = !bridge && py >= groundAt(arena.terrain, px, arena.map);
-    if (arena.map === 'ilhas') {
-      groundHit = false;
-      if (island) {
-        const left = Math.floor(column), right = Math.ceil(column);
-        const phase = column - left;
-        const top = terrainBetween(arena.terrain[left], arena.terrain[right], phase);
-        const bottom = terrainBetween(islandDepth(arena.terrain, ...island, left), islandDepth(arena.terrain, ...island, right), phase);
-        groundHit = py >= top && py <= bottom;
-      }
-    }
+    if (px < 0 || px > WIDTH || (bridge || islandMap) && py > HEIGHT) break;
+    const ground = islandMap && !swept ? platformGroundAt(arena.terrain, px, arena.map, arena.terrainRevision, islands) : null;
+    const groundHit = ground ? py >= ground.top && py <= ground.bottom
+      : !bridge && !islandMap && py >= arenaGroundAt(arena, px);
     if (rivals.some(rival => Math.hypot(px - rival.x, py - fighterGround(arena, rival, rival.x, feature) + 12) < 14)
       || groundHit) {
       impact = [Math.round(px), Math.round(py)];
@@ -365,7 +407,7 @@ export function aim(arena, {angle, power, move = 0, skill = false, pow = false, 
 
 export function fighterGround(arena, fighter, x = fighter.x, feature = mapFeature(arena)) {
   return fighter.platform === 'island' && feature?.kind === 'island'
-    ? feature.y : groundAt(arena.terrain, x, arena.map);
+    ? feature.y : arenaGroundAt(arena, x);
 }
 
 function obstacleAt(arena, feature, spec, x, y) {
@@ -383,7 +425,7 @@ function obstacleAt(arena, feature, spec, x, y) {
   const barrels = spec.barrels;
   if (barrels) {
     const index = barrels.positions.findIndex((bx, i) => (arena.mapState?.barrels?.[i] ?? barrels.hp) > 0 &&
-      (x - bx) ** 2 + (y - groundAt(arena.terrain, bx, arena.map) + 10) ** 2 < 12 ** 2);
+      (x - bx) ** 2 + (y - arenaGroundAt(arena, bx) + 10) ** 2 < 12 ** 2);
     if (index >= 0) return index;
   }
 }
@@ -456,6 +498,7 @@ export function fire(arena, shot, nextWind = turnWind(arena)) {
       points.at(-2)?.[1] <= island.y;
     const valid = Boolean(impact) && (trajectory.obstacle === undefined || islandLanding)
       && impact[0] >= 12 && impact[0] <= WIDTH - 12 && impact[1] < HEIGHT - 20
+      && (islandLanding || arenaGroundAt(next, impact[0]) < HEIGHT)
       && rivals.every(rival => Math.abs(impact[0] - rival.x) >= 24);
     actor.x = valid ? Math.round(impact[0]) : startX;
     if (valid) {
@@ -464,7 +507,7 @@ export function fire(arena, shot, nextWind = turnWind(arena)) {
         actor.y = island.y;
       } else {
         delete actor.platform;
-        actor.y = groundAt(next.terrain, actor.x, next.map);
+        actor.y = arenaGroundAt(next, actor.x);
       }
     }
     const [endX, endY] = impact ?? points.at(-1);
@@ -549,24 +592,26 @@ function hasSolidColumn(map, terrain, col) {
   if (map === 'ponte') {
     const [start, end] = bridgeSpans[1];
     if (col >= start && col <= end) return terrain[col] < bridgeBottom(col);
-    return col <= bridgeSpans[0][1] || col >= bridgeSpans[2][0];
+    return terrain[col] < HEIGHT && (col <= bridgeSpans[0][1] || col >= bridgeSpans[2][0]);
   }
   return true;
 }
 
 function findNearestSolidX(map, terrain, targetX, occupied) {
   const startCol = Math.round(clamp(targetX, 12, WIDTH - 12) / 4);
+  let closest;
   for (let dist = 0; dist < terrain.length; dist++) {
     for (const dir of dist === 0 ? [0] : [-1, 1]) {
       const col = startCol + dir * dist;
       const x = col * 4;
       if (x < 12 || x > WIDTH - 12) continue;
       if (!hasSolidColumn(map, terrain, col)) continue;
+      closest ??= x;
       if (occupied.some(other => Math.abs(x - other) < 24)) continue;
       return x;
     }
   }
-  return clamp(targetX, 12, WIDTH - 12);
+  return closest;
 }
 
 function settleFighter(next, seat) {
@@ -579,18 +624,20 @@ function settleFighter(next, seat) {
     fighter.y = fighterGround(next, fighter);
     return null;
   }
-  if (hasSolidColumn(next.map, next.terrain, col)) {
-    const toY = groundAt(next.terrain, fromX, next.map);
+  const ground = arenaGroundAt(next, fromX);
+  if (hasSolidColumn(next.map, next.terrain, col) && ground < HEIGHT) {
+    const toY = ground;
     fighter.y = toY;
     if (toY > fromY + 2) {
       return {seat, fromX, fromY, toX: fromX, toY, voidFall: false, damage: 0};
     }
     return null;
   }
-  const damage = Math.min(fighter.hp, VOID_FALL_DAMAGE);
-  fighter.hp = Math.max(0, fighter.hp - VOID_FALL_DAMAGE);
-  const toX = findNearestSolidX(next.map, next.terrain, fromX, occupied);
-  const toY = groundAt(next.terrain, toX, next.map);
+  const support = findNearestSolidX(next.map, next.terrain, fromX, occupied);
+  const damage = support === undefined ? fighter.hp : Math.min(fighter.hp, VOID_FALL_DAMAGE);
+  fighter.hp -= damage;
+  const toX = support ?? fromX;
+  const toY = arenaGroundAt(next, toX);
   fighter.x = toX;
   fighter.y = toY;
   return {seat, fromX, fromY, toX, toY, voidFall: true, damage};
@@ -605,6 +652,9 @@ function applyProjectile(next, shot, {x, points, impact, wind: effectiveWind, ob
   const standing = next.fighters.map(fighter => !group || fighter.hp > 0);
   const terrain = next.terrain;
   actor.x = x;
+  if (next.terrainRevision === 2) {
+    next.fighters.forEach((fighter, seat) => { if (standing[seat]) fighter.y = fighterGround(next, fighter); });
+  }
   actor.stats.shots = (actor.stats.shots || 0) + 1;
   let damage = 0;
   let absorbedDamage = 0;
@@ -673,13 +723,21 @@ function applyProjectile(next, shot, {x, points, impact, wind: effectiveWind, ob
     if (powSpec?.healOnHit && canHeal) {
       actor.hp = Math.min(100, actor.hp + powSpec.healOnHit);
     }
-    const radius = Math.round((skill && powerOf(actor) === 'duna' ? 55 : 28) * craterScale);
-    const craterBase = Math.max(iy, groundAt(terrain, ix, next.map));
+    const revised = next.terrainRevision === 2;
+    const [spread, penetration] = revised ? craterMaterial[next.map] ?? [1, 1] : [1, 1];
+    const radius = Math.round((skill && powerOf(actor) === 'duna' ? 55 : 28) * craterScale * spread);
+    const craterBase = Math.max(iy, arenaGroundAt(next, ix));
     if (obstacle !== 'ceiling' && obstacle !== 'island' && obstacle !== 'mast') next.terrain = terrain.map((height, i) => {
       if (next.map === 'ponte' && height >= bridgeBottom(i)) return height;
       const offset = Math.abs(i * 4 - ix);
       if (offset >= radius) return height;
-      const carved = Math.min(HEIGHT - 20, craterBase + Math.round((radius - offset) * .55 * (powSpec?.craterDepth ?? 1)));
+      const depth = powSpec?.craterDepth ?? 1;
+      const onDeck = next.map === 'ponte' && i >= bridgeDeck[0] && i <= bridgeDeck[1];
+      const profile = .5 + .5 * Math.cos(Math.PI * offset / radius);
+      const rounded = height + Math.round((radius * .55 * depth * penetration + Math.max(0, craterBase - height) * .45) * profile);
+      const legacy = craterBase + Math.round((radius - offset) * .55 * depth);
+      const carved = Math.min(HEIGHT - 20, revised && !onDeck ? rounded : legacy);
+      if (revised && next.map === 'ilhas' && carved >= fixedIslandBottom[i]) return HEIGHT;
       return Math.max(height, next.map === 'ponte' ? Math.min(carved, bridgeBottom(i)) : carved);
     });
     if (spec.sand && next.terrain !== terrain) {
@@ -688,6 +746,11 @@ function applyProjectile(next, shot, {x, points, impact, wind: effectiveWind, ob
       for (let i = terrain.length - 2; i >= 0; i--)
         next.terrain[i] = Math.max(next.terrain[i], next.terrain[i + 1] - spec.sand.rise);
       mapEvents.push({kind: 'sand', x: ix, y: iy});
+    }
+    if (next.terrainRevision === 2 && next.map === 'ilhas' && next.terrain !== terrain) {
+      for (const [first, last] of islandSpans(next.terrain)) {
+        if (first === last) next.terrain[first] = HEIGHT;
+      }
     }
     if (spec.ledge && Math.abs(ix - spec.ledge.x) < spec.ledge.width / 2 && !next.mapState?.collapsed) {
       const state = next.mapState ??= {};
@@ -846,7 +909,7 @@ function finishTurn(next, nextWind) {
   if (!eligibleForChest) next.chest = null;
   else if (next.shot === (next.chestTurn ?? 8) && !next.chestUsed) {
     const x = WIDTH / 2;
-    const y = clamp(groundAt(next.terrain, x, next.map) - 64, 94, 166);
+    const y = clamp(arenaGroundAt(next, x) - 64, 94, 166);
     const reward = remaining.every(fighter => fighter.hp <= 90) ? 'hp' : 'pow';
     next.chest = {x, y, reward};
     next.chestUsed = true;
@@ -882,7 +945,7 @@ export function chooseComputerShot(arena, random = Math.random, difficulty = 'ea
   const equipped = powerOf(actor);
   const skill = !actor.used && (equipped === 'brisa' || equipped === 'nevoa' ? Math.abs(arena.wind) >= 3
     : equipped === 'casca' ? actor.hp <= 65 : arena.shot >= 3);
-  const targetY = groundAt(arena.terrain, rival.x, arena.map) - 12;
+  const targetY = arenaGroundAt(arena, rival.x) - 12;
   const distance = Math.abs(rival.x - actor.x);
   const toward = arena.turn ? -1 : 1;
   const easy = difficulty !== 'normal';

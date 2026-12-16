@@ -28,7 +28,7 @@ test('a seed e o turno reproduzem o vento e os elementos após restaurar uma par
 
 test('a ilha móvel carrega o personagem e a maré reduz o passo só quando está alta', () => {
   const islands = newArena(['brisa', 'casca'], 0, 0, undefined, 'ilhas');
-  const boarded = fire(islands, {...shot, angle: 61, power: 53, item: 'saltoVento'}, 0);
+  const boarded = fire(islands, {...shot, angle: 63, power: 52, item: 'saltoVento'}, 0);
   assert.equal(boarded.last.teleport.moved, true);
   assert.equal(boarded.fighters[0].platform, 'island');
   const carried = passTurn(boarded, 'pass', 0);
@@ -52,7 +52,7 @@ test('o Convés mantém a integridade dos barris e o cristal da Caverna fortalec
   assert.equal(exploded.mapState.barrels[0], 0);
   assert.ok(exploded.last.mapEvents.some(event => event.kind === 'barrel'));
   const cave = newArena(['brisa', 'casca'], 0, 0, undefined, 'caverna');
-  const overCrystal = {...shot, angle: 39, power: 81};
+  const overCrystal = {...shot, angle: 41, power: 81};
   assert.equal(aim(cave, overCrystal).charged, false);
   cave.shot = 15;
   assert.equal(aim(cave, overCrystal).charged, true);
@@ -71,7 +71,7 @@ test('areia, arenito e tabuleiro acumulam alterações apenas no próprio mapa',
   assert.equal(mapFeature(fallen), null);
   const bridge = newArena(['brisa', 'casca'], 0, 0, undefined, 'ponte');
   bridge.mapState.planks = Array(MAPS.ponte.planks.count).fill(1);
-  const broken = fire(bridge, {...shot, angle: 16, power: 96}, 0);
+  const broken = fire(bridge, {...shot, angle: 18, power: 96}, 0);
   const column = Math.round(broken.last.impact[0] / 4);
   assert.equal(broken.terrain[column], bridgeBottom(column));
   assert.ok(broken.mapState.planks.includes(0));
@@ -174,16 +174,16 @@ test('a ponte permite disparos sobre e sob o piso, com colisão e destruição d
     const arena = newArena(['brisa', 'duna'], seat, 0, undefined, 'ponte');
     const fromLeft = seat === 0;
     const crossesBridge = x => fromLeft ? x >= 448 : x <= 192;
-    const under = aim(arena, {...shot, angle: 27, power: 50});
+    const under = aim(arena, {...shot, angle: 27, power: 51});
     assert.ok(under.points.some(([x, y]) => Math.abs(x - 320) < 12 && y > bridgeBottom(80)));
     assert.ok(under.points.some(([x]) => crossesBridge(x)));
     assert.equal(under.impact, null);
 
-    const over = fire(arena, {...shot, angle: 46, power: 69}, 0);
+    const over = fire(arena, {...shot, angle: 46, power: 70}, 0);
     assert.ok(over.last.points.some(([x, y]) => Math.abs(x - 320) < 12 && y < arena.terrain[80]));
     assert.ok(over.last.damage > 0);
 
-    const broken = fire(arena, {...shot, angle: 55, power: 35}, 0);
+    const broken = fire(arena, {...shot, angle: 55, power: 37}, 0);
     const [x] = broken.last.impact;
     assert.ok(x >= 192 && x <= 448);
     const column = Math.round(x / 4);

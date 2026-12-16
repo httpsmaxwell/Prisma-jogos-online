@@ -1,8 +1,8 @@
-import {groundAt} from './game.mjs';
+import {arenaGroundAt} from './game.mjs';
 
 function shoreHeight(arena, x, time, wet) {
   const ripple = Math.sin(x * .1 + time * 1.55) * 1.2;
-  return groundAt(arena.terrain, x, arena.map) - (wet ? 1.7 : 3.2) + ripple;
+  return arenaGroundAt(arena, x) - (wet ? 1.7 : 3.2) + ripple;
 }
 
 export function paintBeachTide(ctx, arena, feature, time = 0, compact = false) {

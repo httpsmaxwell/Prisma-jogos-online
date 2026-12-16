@@ -1,5 +1,13 @@
 # Arte dos mapas do Arco
 
+## Revisão dos nove mapas
+
+O conjunto atual tem nove fundos, nove pinturas de material em corte lateral, um tabuleiro de cedro e uma ilha móvel de ardósia. Cada arte tem uma versão HD e uma versão móvel derivadas da mesma imagem. Os fundos foram gerados separadamente do relevo. As pinturas de solo preenchem a seção inteira com detalhes pequenos em escala constante para acomodar rampas, margens e crateras.
+
+Nas novas partidas, o motor interpola o terreno entre as amostras. O Canvas recorta a pintura usando esse mesmo contorno. A faixa superficial acompanha o relevo intacto, enquanto o impacto revela o acabamento do material exposto. A escavação usa um perfil arredondado com raio e profundidade próprios da arma e do material. O tabuleiro conserva a quebra por tábua, e o fundo das ilhas fixas conserva o perfil original após o impacto. As arenas salvas antes da revisão conservam a geometria anterior.
+
+## Conjunto anterior
+
 A revisão do Arco web usa uma imagem independente de fundo e uma de terreno por mapa em `arco/art/mapas/`. O tabuleiro da Ponte Suspensa e a ilha móvel das Ilhas do Céu têm imagens próprias. O Canvas escolhe WebP por tamanho de renderização e tipo de ponteiro, e carrega a arte usada pela arena ou pela prévia. Os fundos têm 1536 × 1280 px no notebook e 912 × 760 px no celular. Os terrenos contínuos usam 1536 × 768 px e 960 × 480 px.
 
 A pintura do terreno cobre as coordenadas originais do mundo. A máscara usa a geometria atual da partida, então a cratera revela o interior da mesma pintura. O acabamento usa uma borda fina e marcas de desgaste de acordo com o material. A seleção de recorte compensa a escala horizontal da tela sem mudar as coordenadas da câmera, da colisão ou da mira.

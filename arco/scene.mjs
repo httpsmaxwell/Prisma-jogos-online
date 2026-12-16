@@ -1,4 +1,4 @@
-import {HEIGHT, WIDTH, MAPS, bridgeBottom, bridgeSpans, fighterGround, groundAt, mapFeature} from './game.mjs';
+import {HEIGHT, WIDTH, MAPS, bridgeBottom, bridgeSpans, fighterGround, groundAt, arenaGroundAt, mapFeature} from './game.mjs';
 import {originalSurface, paintArtwork, paintMovingIsland, paintTerrain, terrainSections} from './terrain.mjs';
 import {drawPennant, drawUpdraftLanterns} from './ambience.mjs';
 import {arenaVisualHeight} from './camera.mjs';
@@ -87,7 +87,7 @@ export function drawMiniMap(node, arena, movingX) {
     pen.stroke();
   }
   pen.fillStyle = '#829e8b';
-  for (const {top, bottom} of terrainSections(arena.map, arena.terrain)) {
+  for (const {top, bottom} of terrainSections(arena.map, arena.terrain, arena.terrainRevision)) {
     pen.beginPath();
     if (top.length) pen.moveTo(mx(top[0][0]), my(top[0][1]));
     for (const [x, y] of top) pen.lineTo(mx(x), my(y));
@@ -120,7 +120,7 @@ export function drawMiniMap(node, arena, movingX) {
     pen.fillStyle = '#ffad75';
     for (let i = 0; i < spec.barrels.positions.length; i++) {
       const x = spec.barrels.positions[i];
-      if ((arena.mapState?.barrels?.[i] ?? spec.barrels.hp) > 0) pen.fillRect(mx(x) - 3, my(groundAt(arena.terrain, x, arena.map)) - 5, 6, 4);
+      if ((arena.mapState?.barrels?.[i] ?? spec.barrels.hp) > 0) pen.fillRect(mx(x) - 3, my(arenaGroundAt(arena, x)) - 5, 6, 4);
     }
   }
   if (spec.sand || spec.planks || spec.windScale) {
@@ -220,7 +220,7 @@ export function drawMapFeatures(ctx, arena, elapsed = Infinity, renderAmbient = 
       const x = spec.barrels.positions[i];
       const health = arena.mapState?.barrels?.[i] ?? spec.barrels.hp;
       if (!health) continue;
-      const y = groundAt(arena.terrain, x, arena.map);
+      const y = arenaGroundAt(arena, x);
       ctx.fillStyle = '#ad662f';
       ctx.beginPath();
       ctx.roundRect(x - 9, y - 20, 18, 20, 4);
@@ -259,15 +259,14 @@ export function previewMap(canvas, map) {
     pen.clip();
     pen.translate((i + .5) * slice - WIDTH / 2, 0);
     const pixelAspect = canvas.width * HEIGHT / (canvas.height * WIDTH);
-    drawLandscape(pen, originalSurface(id), id, art, false, HEIGHT, pixelAspect);
+    drawLandscape(pen, originalSurface(id), id, art, false, HEIGHT, pixelAspect, 2);
     if (id === 'conves') drawPennant(pen, 2, 0);
     pen.restore();
   });
 }
 
-export function drawShadow(ctx, terrain, x, scaleX, scaleY, platform) {
-  const column = Math.round(x / 4);
-  const ground = terrain[column];
+export function drawShadow(ctx, arena, x, scaleX, scaleY, platform) {
+  const ground = arenaGroundAt(arena, x);
   const radius = 16 * scaleX;
   ctx.save();
   ctx.fillStyle = '#160f25';
@@ -283,7 +282,7 @@ export function drawShadow(ctx, terrain, x, scaleX, scaleY, platform) {
     return;
   }
   for (let i = Math.floor((x - radius) / 4); i <= Math.ceil((x + radius) / 4); i++) {
-    const y = terrain[i];
+    const y = arenaGroundAt(arena, i * 4);
     const weight = 1 - ((i * 4 - x) / radius) ** 2;
     if (weight <= 0 || Math.abs(y - ground) > 6 || !(y < HEIGHT)) continue;
     ctx.globalAlpha = .38 * weight;
@@ -383,9 +382,9 @@ function requestMapArtwork(map, renderWidth) {
   };
 }
 
-export function landscapeFrame({width, height, terrain, map, dark}) {
+export function landscapeFrame({width, height, terrain, map, dark, revision = 1}) {
   const art = requestMapArtwork(map, width);
-  const key = [width, height, terrain, map, dark, art.backdrop, art.groundArt, art.bridgeArt];
+  const key = [width, height, terrain, map, dark, revision, art.backdrop, art.groundArt, art.bridgeArt];
   if (landscapeCache?.key.every((value, i) => value === key[i])) return landscapeCache.canvas;
 
   const canvas = landscapeCache?.canvas || document.createElement('canvas');
@@ -399,7 +398,7 @@ export function landscapeFrame({width, height, terrain, map, dark}) {
   ctx.setTransform(width / WIDTH, 0, 0, cacheHeight / arenaVisualHeight, 0, 0);
   ctx.save();
   if (dark) ctx.filter = 'brightness(.78) saturate(.8)';
-  drawLandscape(ctx, terrain, map, art, dark, arenaVisualHeight, width * HEIGHT / (height * WIDTH));
+  drawLandscape(ctx, terrain, map, art, dark, arenaVisualHeight, width * HEIGHT / (height * WIDTH), revision);
   ctx.restore();
   landscapeCache = {key, canvas};
   return canvas;
@@ -409,7 +408,7 @@ export function loadLandscape(onReady) {
   landscapeReady = onReady;
 }
 
-function drawLandscape(ctx, terrain, mapId, art, dark, visualHeight, pixelAspect) {
+function drawLandscape(ctx, terrain, mapId, art, dark, visualHeight, pixelAspect, revision) {
   const theme = MAP_THEMES[mapId] || MAP_THEMES.colinas;
   ctx.save();
   const sky = ctx.createLinearGradient(0, 0, 0, visualHeight);
@@ -498,7 +497,7 @@ function drawLandscape(ctx, terrain, mapId, art, dark, visualHeight, pixelAspect
     oval(ctx, x, y, 4.5, 4.5);
   }
   if (mapId === 'praia') {
-    const x = 312, y = groundAt(terrain, x, mapId);
+    const x = 312, y = groundAt(terrain, x, mapId, revision);
     ctx.save();
     ctx.translate(x, y);
     ctx.fillStyle = '#f3c697';
@@ -521,7 +520,7 @@ function drawLandscape(ctx, terrain, mapId, art, dark, visualHeight, pixelAspect
     ctx.fillRect(0, HEIGHT, WIDTH, visualHeight - HEIGHT);
   }
   ctx.filter = 'none';
-  paintTerrain(ctx, terrain, mapId, theme, art, dark, visualHeight, pixelAspect);
+  paintTerrain(ctx, terrain, mapId, theme, art, dark, visualHeight, pixelAspect, revision);
   ctx.restore();
 }
 

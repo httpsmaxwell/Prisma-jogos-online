@@ -1,6 +1,6 @@
 import {connectCloudTable, clearCloudSession, readCloudSession} from '../blackjack/cloud-client.mjs';
 import {connectionStatusText, playerPresenceLabel} from '../prisma-connection.mjs';
-import {KITS, POWERS, WEAPONS, WEAPON_POW, MAPS, WIDTH, HEIGHT, aim, chooseComputerShot, fire, shotFeedback, moveLimit, movementTarget, fighterGround, groundAt, newArena,
+import {KITS, POWERS, WEAPONS, WEAPON_POW, MAPS, WIDTH, HEIGHT, aim, chooseComputerShot, fire, shotFeedback, moveLimit, movementTarget, fighterGround, arenaGroundAt, newArena,
   passTurn, turnDuration, turnPresentation, chargeWindow, SHOT_MODIFIERS, modifierUsed, mapFeature,
   SUPPORT_ITEMS, DEFAULT_SUPPORT_ITEMS, shotDirection, turnLimit, activeCombatants} from './game.mjs';
 import {drawCharacter, loadCharacters} from './characters.mjs';
@@ -670,7 +670,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   const {scaleX, scaleY} = view;
   const theme = document.documentElement.dataset.theme;
   const dark = theme === 'dark' || !theme && matchMedia('(prefers-color-scheme: dark)').matches;
-  const landscape = landscapeFrame({width, height, terrain: arena.terrain, map: arena.map, dark});
+  const landscape = landscapeFrame({width, height, terrain: arena.terrain, map: arena.map, dark, revision: arena.terrainRevision});
   ctx.setTransform(width / WIDTH, 0, 0, height / HEIGHT, 0, 0);
   ctx.fillStyle = '#263a30';
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
@@ -770,7 +770,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   const visibleFighter = i => !group || positions[i].hp > 0 ||
     Boolean(impact && (targets.some(target => target.seat === i) || arena.last.falls?.some(fall => fall.seat === i)));
   positions.forEach(({x, platform}, i) => {
-    if (visibleFighter(i)) drawShadow(ctx, arena.terrain, x, spriteX, spriteY, platform);
+    if (visibleFighter(i)) drawShadow(ctx, arena, x, spriteX, spriteY, platform);
   });
   if (impact) {
     const point = arena.last.impact;
@@ -787,7 +787,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
       }
       const teleport = arena.last.teleport;
       if (teleport?.moved && impact.elapsed < 420) {
-        const ground = groundAt(arena.terrain, teleport.from, arena.map);
+        const ground = arenaGroundAt(arena, teleport.from);
         const portal = {unitX, unitY, size: compact ? 50 : 66, alpha: .86 * (1 - impact.elapsed / 420)};
         paintCombatArt(ctx, 'portal', teleport.from, ground - 12 * unitY, portal);
         paintCombatArt(ctx, 'portal', arena.fighters[arena.last.seat].x, positions[arena.last.seat].y - 10 * unitY, portal);
@@ -1373,7 +1373,7 @@ function renderGame(arena, previous) {
           camera = blendCamera(recoveryCamera, centered, t * t * (3 - 2 * t));
         } else {
           const hold = weaponPow && shot.damage > 0 ? landed.fighters[primaryTarget(shot)?.seat] : null;
-          const point = hold ? [hold.x, groundAt(landed.terrain, hold.x, landed.map) - 22]
+          const point = hold ? [hold.x, fighterGround(landed, hold) - 22]
             : shot.impact ?? shot.landing ?? path.at(-1);
           easeCamera(focusCamera(point, arena.map, zoom, .66), now);
         }
