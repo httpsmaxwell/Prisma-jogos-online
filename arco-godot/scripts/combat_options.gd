@@ -42,7 +42,7 @@ static func offsets(id: String) -> Array:
 	match id:
 		"duplo": return [0.0, 0.0]
 		"triplo": return [0.0, 0.0, 0.0]
-		"leque": return [0.0, -5.0, 5.0]
+		"leque": return [0.0, -7.0, 7.0]
 		_: return [0.0]
 
 static func label_for(id: String) -> String:

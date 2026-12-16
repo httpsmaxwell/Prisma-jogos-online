@@ -62,7 +62,7 @@ func run() -> void:
 	arena.pow_charge[0] = 60
 	arena.start_shot(45, 50, brick, 2, "pow")
 	check(arena.pow_charge[0] == 0, "POW zera a carga")
-	check(Combat.offsets("leque") == [0.0, -5.0, 5.0], "Leque tem três trajetórias distintas")
+	check(Combat.offsets("leque") == [0.0, -7.0, 7.0], "Leque tem três trajetórias distintas")
 	arena.audio.enabled = true
 	arena.audio.start_music()
 	arena.audio.play_cue("impacto", "trovao")

@@ -16,6 +16,44 @@ var original := PackedFloat32Array()
 var plank_hp := PackedInt32Array()
 var ledge_hp := 0
 var shot := 0
+var map_seed := 2
+var barrels: Array[int] = [2, 2]
+var chest: Dictionary = {}
+var chest_used := false
+const BARREL_X := [186.0, 455.0]
+
+func high_tide() -> bool:
+	return map.id == "praia" and posmod((shot + map_seed % 3) / 3, 2) == 1
+
+func tide_scale(x: float) -> float:
+	return 0.5 if high_tide() and x >= 395.0 and x <= 532.0 else 1.0
+
+func current_x() -> float:
+	if map.id != "lagoa":
+		return -1000.0
+	return [320.0, 232.0, 408.0][posmod((shot + map_seed % 4) / 4, 3)]
+
+func lift_at(x: float) -> float:
+	return 0.72 if absf(x - current_x()) <= 70.0 else 0.0
+
+func barrel_position(index: int) -> Vector2:
+	var x: float = BARREL_X[index]
+	return Vector2(x, faces_at(x).x - 10.0)
+
+func barrel_at(point: Vector2) -> int:
+	if map.id == "conves":
+		for index in range(BARREL_X.size()):
+			if barrels[index] > 0 and barrel_position(index).distance_squared_to(point) < 144.0:
+				return index
+	return -1
+
+func update_chest(life: Array[int], ended: bool) -> void:
+	if ended or life[0] < 20 or life[1] < 20:
+		chest.clear()
+	elif not chest_used and shot == 8 + map_seed % 4:
+		var y := clampf(faces_at(WIDTH / 2).x - 64.0, 94, 166)
+		chest = {"x": WIDTH / 2, "y": y, "reward": "hp" if life[0] <= 90 and life[1] <= 90 else "pow"}
+		chest_used = true
 
 func _init(config: Dictionary) -> void:
 	map = config
@@ -67,7 +105,7 @@ func faces_at(x: float) -> Vector2:
 func moving_island() -> Rect2:
 	if map.id != "ilhas":
 		return Rect2()
-	var phase := posmod(shot + 2, 10)
+	var phase := posmod(shot + map_seed % 10, 10)
 	var x := roundf(212.0 + 216.0 * (1.0 - absf(phase - 5) / 5.0))
 	return Rect2(x - MOVING_WIDTH * 0.5, MOVING_Y, MOVING_WIDTH, MOVING_DEPTH)
 
@@ -84,6 +122,8 @@ func material_at(point: Vector2) -> String:
 		var fraction := 1.0 - absf(point.x - float(spike[0])) / float(spike[1])
 		if fraction > 0.0 and point.y >= 0.0 and point.y <= float(spike[2]) * fraction:
 			return "obstaculo"
+	if barrel_at(point) >= 0:
+		return "barril"
 	var faces := faces_at(point.x)
 	if faces.x < faces.y and point.y >= faces.x and point.y <= faces.y:
 		return "solo"

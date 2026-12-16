@@ -116,6 +116,14 @@ var quick_skills := ["", ""]
 var quick_rival_weapon := 0
 var practice_shot: Dictionary = {}
 var kit_art: Array[Texture2D] = []
+var shot_lift := 0.0
+var fan: Array[Dictionary] = []
+var fan_impacts: Array[Dictionary] = []
+var fan_message := ""
+var resolving_fan := false
+var online_fan := false
+var environment_time := 0.0
+var fan_flashes: Array[Dictionary] = []
 
 func _ready() -> void:
 	maps = JSON.parse_string(FileAccess.get_file_as_string("res://assets/dados/mapas.json"))
@@ -356,6 +364,10 @@ func select_map(index: int) -> void:
 	steps_used = [0.0, 0.0]
 	kit_heals = [0, 0]
 	shot_queue.clear()
+	fan.clear()
+	fan_impacts.clear()
+	fan_flashes.clear()
+	resolving_fan = false
 	next_launch = 0.0
 	badge_time = 0.0
 	falls.assign([false, false])
@@ -442,7 +454,7 @@ func move_fighter(delta: float) -> void:
 		var fighter: Dictionary = online_state.arena.fighters[online_seat]
 		var limit := 36 if selected_special() == "impulso" else (15 if fighter.kit == "casca" else (21 if fighter.kit == "salto" else 18))
 		var next_move := clampi(online_move + roundi(delta), -limit, limit)
-		var x := clampf(float(fighter.x) + next_move, 8, model.WIDTH - 8)
+		var x := clampf(float(fighter.x) + int(next_move * model.tide_scale(float(fighter.x))), 8, model.WIDTH - 8)
 		var floor_y := model.support(x, 0)
 		if is_finite(floor_y):
 			online_move = next_move
@@ -455,10 +467,10 @@ func move_fighter(delta: float) -> void:
 	if steps_used[turn] + absf(delta) > available:
 		return
 	var current := fighters[turn]
-	var x := clampf(current.x + delta, 8, model.WIDTH - 8)
+	var x := clampf(current.x + delta * model.tide_scale(current.x), 8, model.WIDTH - 8)
 	var support := model.support(x, current.y - 12.0)
 	fighters[turn].x = x
-	steps_used[turn] += absf(x - current.x)
+	steps_used[turn] += absf(delta) if model.tide_scale(current.x) < 1 else absf(x - current.x)
 	falls[turn] = is_inf(support) or support > current.y + 4.0
 	if not falls[turn]:
 		fighters[turn].y = support
@@ -580,16 +592,38 @@ func launch_next() -> void:
 	shot_origin = projectile
 	trace = PackedVector2Array([projectile])
 	shot_frames = 0
+	shot_lift = 0
 	flight_budget = 0.0
 	shot_live = true
 	pose_time = 0.23
 	audio.play_cue("tiro", shot_weapon.id)
 	status.text = "%s disparou · %s." % [fighter_name(turn), Combat.label_for(shot_special)]
+	if shot_special == "leque":
+		fan.clear()
+		fan_impacts.clear()
+		fan_message = ""
+		fan.append({"velocity": velocity, "position": projectile, "trail": trace.duplicate(), "lift": 0.0})
+		for spread: float in shot_queue:
+			fan.append({"velocity": DuelAI.launch(clampf(shot_angle_value + spread, 8.0, 85.0), shot_power_value, direction, shot_weapon, shot_effect),
+				"position": projectile, "trail": trace.duplicate(), "lift": 0.0})
+		shot_queue.clear()
 
 func _process(delta: float) -> void:
 	if model == null:
 		return
+	var animate_environment: bool = model.high_tide() or model.map.id == "lagoa"
+	if animate_environment:
+		environment_time += delta
+		if environment_time >= 60:
+			environment_time -= 60
+		if not shot_live and not charging and int(environment_time * 12) != int((environment_time - delta) * 12):
+			actors.queue_redraw()
 	tick_joystick(delta)
+	for i in range(fan_flashes.size() - 1, -1, -1):
+		fan_flashes[i].time -= delta
+		if fan_flashes[i].time <= 0:
+			fan_flashes.remove_at(i)
+		actors.queue_redraw()
 	if online:
 		tick_online(delta)
 		return
@@ -680,21 +714,79 @@ func tick_computer(delta: float) -> void:
 	start_shot(choice.angle, calculated_power, selected_weapon_for(1), 1 if special == "escavacao" else 0, special)
 
 func tick_projectile() -> void:
+	if not fan.is_empty():
+		tick_fan()
+		return
 	var last := projectile
 	shot_frames += 1
 	projectile = DuelAI.position_at(shot_origin, velocity, DuelAI.acceleration(shot_breeze), shot_frames)
+	shot_lift += model.lift_at(projectile.x)
+	projectile.y -= shot_lift
 	trace.append(projectile)
 	if trace.size() > 16:
 		trace.remove_at(0)
 	var rival := 1 - turn
 	var enemy := fighters[rival] - Vector2(0, 12)
 	var hit := model.sweep(last, projectile) if shot_special == "salto" else DuelAI.contact(model, last, projectile, enemy)
+	collect_chest(last, hit.get("position", projectile))
 	if not hit.is_empty():
 		impact(hit.position, hit.material)
 	elif DuelAI.outside(model, projectile, shot_frames):
 		finish_projectile("O tiro saiu da arena.")
 
-func impact(point: Vector2, material: String) -> void:
+func tick_fan() -> void:
+	shot_frames += 1
+	var enemy := fighters[1 - turn] - Vector2(0, 12)
+	var completed: Array[int] = []
+	for i in range(fan.size()):
+		var flight := fan[i]
+		var previous: Vector2 = flight.position
+		var point := DuelAI.position_at(shot_origin, flight.velocity, DuelAI.acceleration(shot_breeze), shot_frames)
+		flight.lift += model.lift_at(point.x)
+		point.y -= float(flight.lift)
+		flight.position = point
+		flight.trail.append(point)
+		if flight.trail.size() > 16:
+			flight.trail.remove_at(0)
+		var hit := DuelAI.contact(model, previous, point, enemy)
+		collect_chest(previous, hit.get("position", point))
+		if not hit.is_empty() or DuelAI.outside(model, point, shot_frames):
+			completed.append(i)
+			fan_impacts.append(hit)
+			if not hit.is_empty():
+				fan_flashes.append({"point": hit.position, "time": 0.38, "color": Combat.COLORS.get(shot_weapon.id, Color("#ffd280"))})
+	for i in range(completed.size() - 1, -1, -1):
+		fan.remove_at(completed[i])
+	if fan.is_empty():
+		var impacts := fan_impacts.duplicate()
+		fan_impacts.clear()
+		for event: Dictionary in impacts:
+			if event.get("material") == "barril":
+				event["barrel"] = model.barrel_at(event.position)
+		for i in range(impacts.size()):
+			var hit: Dictionary = impacts[i]
+			if not hit.is_empty():
+				resolving_fan = i < impacts.size() - 1
+				impact(hit.position, hit.material, int(hit.get("barrel", -1)))
+			elif i == impacts.size() - 1:
+				finish_projectile(fan_message if not fan_message.is_empty() else "O leque saiu da arena.")
+
+func collect_chest(from: Vector2, to: Vector2) -> void:
+	if model.chest.is_empty() or hp[0] < 20 or hp[1] < 20:
+		return
+	var treasure := Vector2(model.chest.x, model.chest.y)
+	if treasure.distance_squared_to(Geometry2D.get_closest_point_to_segment(treasure, from, to)) >= 22.0 ** 2:
+		return
+	var heals: bool = model.chest.reward == "hp"
+	if heals:
+		hp[turn] = mini(100, hp[turn] + 10)
+	else:
+		pow_charge[turn] = mini(60, pow_charge[turn] + 30)
+	model.chest.clear()
+	show_badge(treasure, "Baú · +10 HP" if heals else "Baú · +30 POW", Color("#ffe281"))
+	audio.play_cue("poder", "sino")
+
+func impact(point: Vector2, material: String, barrel_index: int = -1) -> void:
 	marker = point
 	marker_time = 0.5
 	impact_weapon = shot_weapon.id
@@ -726,6 +818,19 @@ func impact(point: Vector2, material: String) -> void:
 			float(shot_weapon.damageScale) * float(shot_weapon.pow.damageScale)) if distance < area else 0
 		if damage > 0 and distance < 14:
 			damage += int(shot_weapon.pow.get("directBonus", 0))
+	if material == "barril":
+		var barrel := barrel_index if barrel_index >= 0 else model.barrel_at(point)
+		if barrel >= 0 and model.barrels[barrel] > 0:
+			model.barrels[barrel] -= 1
+			if model.barrels[barrel] == 0:
+				impact_pow = true
+				impact_color = Color("#ff9749")
+				audio.play_cue("pow", "trovao")
+				if point.distance_to(fighters[turn]) < 42:
+					hp[turn] = maxi(0, hp[turn] - 16)
+				if distance < 42:
+					damage += 16
+				show_badge(point, "Barril explodiu", impact_color)
 	if damage > 0 and shields[rival] > 0:
 		var absorbed := mini(shields[rival], roundi(damage * 0.5))
 		shields[rival] = 0
@@ -749,7 +854,7 @@ func impact(point: Vector2, material: String) -> void:
 		if healing > 0:
 			hp[turn] = mini(100, hp[turn] + healing)
 			audio.play_cue("poder", "reparo")
-	if material == "solo" or material == "direto":
+	if material in ["solo", "direto", "barril"]:
 		var radius := (55.0 if shot_effect == 1 else 28.0) * float(shot_weapon.craterScale)
 		var depth := 1.0
 		if shot_effect == 2:
@@ -764,9 +869,13 @@ func impact(point: Vector2, material: String) -> void:
 		(" · Casulo absorveu %d." % volley_absorbed if volley_absorbed > 0 else ""))
 
 func finish_projectile(message: String) -> void:
+	if resolving_fan:
+		fan_message = message
+		resolving_fan = false
+		return
 	if not shot_queue.is_empty() and hp[1 - turn] > 0:
 		shot_live = false
-		next_launch = 0.20 if shot_special == "leque" else 0.36
+		next_launch = 0.36
 		return
 	shot_queue.clear()
 	next_launch = 0.0
@@ -806,6 +915,7 @@ func end_shot(message: String) -> void:
 	audio.play_cue("turno", fighter_name(turn))
 	status.text = message + (" %s está mirando." % fighter_name(turn) if computer_turn() else "")
 	finish_match()
+	model.update_chest(hp, outcome)
 	update_readout()
 
 func finish_match() -> void:
@@ -847,12 +957,17 @@ func update_readout() -> void:
 		var muzzle := fighters[turn] - Vector2(0, 16)
 		var special := selected_special()
 		var aim_velocity := DuelAI.launch(angle, power, 1.0 if turn == 0 else -1.0, selected_weapon_for(turn), 2 if special == "pow" else 0)
-		for i in range(2, 43, 2):
+		var lift := 0.0
+		var previous := muzzle
+		for i in range(1, 43):
 			var point := DuelAI.position_at(muzzle, aim_velocity, DuelAI.acceleration(Combat.wind_for(special, wind)), i)
-			var previous := aim_points[aim_points.size() - 1] if not aim_points.is_empty() else muzzle
+			lift += model.lift_at(point.x)
+			point.y -= lift
 			if DuelAI.outside(model, point, i) or not model.sweep(previous, point).is_empty():
 				break
-			aim_points.append(point)
+			if i % 2 == 0:
+				aim_points.append(point)
+			previous = point
 	actors.queue_redraw()
 
 func bridge_send(value: Dictionary) -> void:
@@ -934,6 +1049,7 @@ func apply_online(message: Dictionary) -> void:
 		var last: Variant = snapshot.get("last")
 		if number == online_shot + 1 and last is Dictionary and last.get("points") is Array and not last.points.is_empty() and online_paths.is_empty():
 			online_paths = last.get("projectiles", [last]).duplicate()
+			online_fan = last.get("special", "") == "leque" and online_paths.size() > 1
 			online_final = snapshot
 			online_path_time = 0
 			online_path_index = 0
@@ -968,6 +1084,12 @@ func apply_online_snapshot(snapshot: Dictionary) -> void:
 	online_move = 0
 	model.profile = PackedFloat32Array(snapshot.terrain)
 	model.shot = int(snapshot.shot)
+	model.map_seed = int(snapshot.get("mapSeed", 2))
+	var map_state: Variant = snapshot.get("mapState")
+	if map_state is Dictionary and map_state.get("barrels") is Array:
+		model.barrels.assign(map_state.barrels)
+	var treasure: Variant = snapshot.get("chest")
+	model.chest = treasure.duplicate() if treasure is Dictionary else {}
 	turn = int(snapshot.turn)
 	wind = int(snapshot.wind)
 	outcome = snapshot.get("outcome") != null
@@ -1033,7 +1155,31 @@ func tick_online(delta: float) -> void:
 		remaining = maxf(0, remaining - delta)
 		if seconds != ceili(remaining):
 			update_readout()
-	if not online_paths.is_empty():
+	if online_fan and not online_paths.is_empty():
+		var longest := 1
+		for flight: Dictionary in online_paths:
+			longest = maxi(longest, flight.points.size())
+		var previous := online_path_time
+		online_path_time += delta * maxf(42.0, longest / 1.45)
+		for flight: Dictionary in online_paths:
+			if flight.get("impact") is Array and previous < flight.points.size() and online_path_time >= flight.points.size():
+				fan_flashes.append({"point": online_point(flight.impact), "time": 0.38, "color": Combat.COLORS.get(shot_weapon.id, Color("#ffd280"))})
+		if online_path_time >= longest + 5:
+			for flight: Dictionary in online_paths:
+				if flight.get("impact") is Array:
+					marker = online_point(flight.impact)
+					marker_time = 0.5
+			impact_weapon = str(shot_weapon.id)
+			impact_color = Combat.COLORS.get(impact_weapon, Color("#ffd280"))
+			impact_pow = false
+			audio.play_cue("impacto", impact_weapon)
+			online_paths.clear()
+			online_fan = false
+			shot_live = false
+			apply_online_snapshot(online_final)
+			status.text = "Impactos confirmados." if not outcome else "Partida encerrada."
+			update_readout()
+	elif not online_paths.is_empty():
 		var current: Dictionary = online_paths[0]
 		var points: Array = current.points
 		online_path_time += delta * maxf(42.0, points.size() / 1.45)
@@ -1077,6 +1223,7 @@ func tick_online(delta: float) -> void:
 	actors.queue_redraw()
 
 func draw_actors() -> void:
+	draw_map_objects()
 	for i in range(fighters.size()):
 		if hp[i] <= 0:
 			continue
@@ -1110,7 +1257,19 @@ func draw_actors() -> void:
 		var aim := Vector2(cos(radians) * sign_x, -sin(radians))
 		for i in range(5):
 			actors.draw_line(start + aim * (7 + i * 5), start + aim * (10 + i * 5), Color("#ffe49b"), 1.4, true)
-	if shot_live:
+	if shot_live and online_fan and not online_paths.is_empty():
+		for flight: Dictionary in online_paths:
+			if online_path_time >= flight.points.size():
+				continue
+			var end := mini(flight.points.size() - 1, floori(online_path_time))
+			var wake := PackedVector2Array()
+			for i in range(maxi(0, end - 12), end + 1):
+				wake.append(online_point(flight.points[i]))
+			draw_flight(wake, online_point(flight.points[end]))
+	elif shot_live and not fan.is_empty():
+		for flight: Dictionary in fan:
+			draw_flight(flight.trail, flight.position)
+	elif shot_live:
 		var tint: Color = Combat.COLORS.get(shot_weapon.id, Color("#ffd280"))
 		if trace.size() > 1:
 			actors.draw_polyline(trace, tint, 2.8 if shot_effect == 2 else 1.4, true)
@@ -1133,9 +1292,62 @@ func draw_actors() -> void:
 			var theta := i * 2.399 + float(posmod(impact_weapon.hash(), 13))
 			var offset := Vector2.from_angle(theta) * progress * width * (0.65 + i % 3 * 0.3)
 			actors.draw_circle(marker + offset + Vector2(0, progress * progress * 7), 1.8 * (1.0 - progress), tint)
+	for flash: Dictionary in fan_flashes:
+		var fade := float(flash.time) / 0.38
+		actors.draw_arc(flash.point, 4.0 + (1.0 - fade) * 12.0, 0, TAU, 16, Color(flash.color, fade), 1.8, true)
 	if badge_time > 0:
 		var font := ThemeDB.fallback_font
 		var length := font.get_string_size(badge, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
 		var pos := Vector2(clampf(badge_point.x - length * 0.5, 4, model.WIDTH - length - 4), badge_point.y - 48 - (0.9 - badge_time) * 15)
 		actors.draw_string_outline(font, pos, badge, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, 3, Color("#202326"))
 		actors.draw_string(font, pos, badge, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, badge_color)
+
+func draw_flight(trail: PackedVector2Array, point: Vector2) -> void:
+	var tint: Color = Combat.COLORS.get(shot_weapon.id, Color("#ffd280"))
+	if trail.size() > 1:
+		actors.draw_polyline(trail, tint, 1.5, true)
+	var sprite: Texture2D = projectile_art.get(shot_weapon.id)
+	if sprite:
+		actors.draw_texture_rect(sprite, Rect2(point - Vector2(5, 5), Vector2(10, 10)), false)
+	else:
+		actors.draw_circle(point, 3.2, tint)
+
+func draw_map_objects() -> void:
+	if model.map.id == "praia":
+		var foam := PackedVector2Array()
+		for x in range(396, 533, 5):
+			var y := model.faces_at(x).x
+			var crest := sin(x * 0.09 + environment_time * 1.8)
+			if model.high_tide():
+				actors.draw_line(Vector2(x, y - 0.5), Vector2(x, y + 7 + crest * 3), Color(0.22, 0.72, 0.82, 0.43), 5)
+			foam.append(Vector2(x, y + (crest - 1.0 if model.high_tide() else 3.0)))
+		var white := Color(0.92, 0.99, 1.0, 0.86 if model.high_tide() else 0.26)
+		actors.draw_polyline(foam, white, 1.4, true)
+	elif model.map.id == "lagoa":
+		for i in range(6):
+			var progress := fposmod(environment_time * 0.26 + i / 6.0, 1.0)
+			var pos := Vector2(model.current_x() + sin(i * 3.7 + environment_time) * 52, 300 - progress * 166)
+			if pos.y >= model.faces_at(pos.x).x:
+				continue
+			var strength := sin(progress * PI)
+			actors.draw_circle(pos, 8, Color(1.0, 0.78, 0.33, strength * 0.15), true, -1, true)
+			actors.draw_rect(Rect2(pos - Vector2(2.5, 3.5), Vector2(5, 7)), Color(1.0, 0.83, 0.46, strength))
+	elif model.map.id == "conves":
+		for i in range(model.barrels.size()):
+			if model.barrels[i] <= 0:
+				continue
+			var pos := model.barrel_position(i)
+			var body := Color("#bb623d") if model.barrels[i] == 2 else Color("#85422e")
+			actors.draw_circle(pos, 9, Color("#4b261c"), true, -1, true)
+			actors.draw_rect(Rect2(pos - Vector2(7, 8), Vector2(14, 16)), body)
+			for y in [-5, 4]:
+				actors.draw_line(pos + Vector2(-7, y), pos + Vector2(7, y), Color("#daaa66"), 2, true)
+			if model.barrels[i] == 1:
+				actors.draw_polyline(PackedVector2Array([pos + Vector2(-2,-5), pos + Vector2(1,-1), pos + Vector2(-1,2), pos + Vector2(3,5)]), Color("#37211e"), 1.3, true)
+	if not model.chest.is_empty():
+		var pos := Vector2(model.chest.x, model.chest.y)
+		actors.draw_circle(pos, 17, Color(1.0, 0.76, 0.29, 0.18), true, -1, true)
+		actors.draw_rect(Rect2(pos - Vector2(10, 6), Vector2(20, 13)), Color("#663520"))
+		actors.draw_rect(Rect2(pos - Vector2(10, 6), Vector2(20, 5)), Color("#ffce64"))
+		actors.draw_rect(Rect2(pos - Vector2(10, 6), Vector2(20, 13)), Color("#efad46"), false, 1.4)
+		actors.draw_rect(Rect2(pos - Vector2(2, 2), Vector2(4, 5)), Color("#ffe48e"))

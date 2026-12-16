@@ -55,9 +55,12 @@ func evaluate(angle: float, power: float) -> Dictionary:
 	var velocity := launch(angle, power, direction, weapon, 0)
 	var gravity := acceleration(wind)
 	var previous := origin
+	var lift := 0.0
 	for frame in range(1, int(MAX_FLIGHT) + 1):
 		var t := float(frame)
 		var point := position_at(origin, velocity, gravity, t)
+		lift += terrain.lift_at(point.x)
+		point.y -= lift
 		var hit := contact(terrain, previous, point, target)
 		if not hit.is_empty():
 			var distance := target.distance_to(hit.position)
