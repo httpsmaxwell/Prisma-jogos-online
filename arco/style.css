@@ -1044,7 +1044,7 @@ main.playing {
   .arena-slot { width: clamp(44px, 13vw, 60px) }
   #shot-modifiers { --tile: 56px }
 }
-#mobile-powers-toggle, #mobile-active-power { display: none }
+#mobile-powers-toggle, #mobile-active-power, .mobile-shot-name { display: none }
 #mobile-powers-panel, #support-powers, #projectile-powers { display: contents }
 #selected-power-marker {
   position: absolute;
@@ -1206,7 +1206,7 @@ main.playing {
   #shot-form .arena-movement { grid-column: 1; grid-row: 3; padding-bottom: 0; align-self: start }
   #shot-form .arena-angle { grid-column: 2; grid-row: 3 }
   #shot-form .arena-specials { grid-column: 4; grid-row: 3; align-self: end }
-  #shot-form .arena-power { grid-column: 3; grid-row: 3 }
+  #shot-form .arena-power { grid-column: 3; grid-row: 3; position: relative }
   #shot-form .arena-fire { grid-column: 5; grid-row: 3 }
   .arena-fire { position: relative }
   #game #fire-help { position: static; width: auto; max-width: 11ch; margin-inline: auto }
@@ -1217,16 +1217,29 @@ main.playing {
   #mobile-active-power:not([hidden]) {
     display: flex;
     align-items: center;
-    gap: .28rem;
+    justify-content: center;
+    gap: .24rem;
     position: absolute;
-    inset-block-end: calc(100% + 6px);
-    inset-inline-end: calc(100% + .45rem);
+    inset-block-end: 100%;
+    inset-inline-start: 50%;
+    transform: translateX(-50%);
     width: max-content;
     max-width: 180px;
     min-height: 44px;
-    padding: 0 .55rem;
-    background: var(--arena-field);
+    padding: 0 .5rem;
+    border-color: transparent;
+    background: transparent;
+    isolation: isolate;
     font-size: .8125rem;
+  }
+  #mobile-active-power::before {
+    content: '';
+    position: absolute;
+    inset: 6px 0;
+    z-index: -1;
+    border: 1px solid var(--arena-line);
+    border-radius: .55rem;
+    background: var(--arena-field);
   }
   #mobile-active-icon { width: 22px; height: 22px }
   #mobile-active-icon svg { width: 20px; height: 20px }
@@ -1246,7 +1259,8 @@ main.playing {
     display: flex;
     gap: .28rem;
     position: fixed;
-    inset-inline-end: max(.5rem, env(safe-area-inset-right));
+    left: 50%;
+    transform: translateX(-50%);
     bottom: max(76px, calc(env(safe-area-inset-bottom) + 76px));
     width: min(252px, calc(100% - 2rem));
     padding: .35rem;
@@ -1267,6 +1281,7 @@ main.playing {
     flex: none;
   }
   #mobile-powers-panel .arena-slot > .power-icon { display: grid }
+  #mobile-powers-panel .mobile-shot-name { display: block; line-height: 1 }
   #mobile-powers-panel .arena-slot > .modifier-icon {
     position: absolute;
     width: 1px;

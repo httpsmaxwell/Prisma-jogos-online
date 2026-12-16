@@ -2671,6 +2671,7 @@ openLocationInvite();
 addEventListener('hashchange', openLocationInvite);
 
 const modifierControls = new Map();
+const shortShotNames = {triplo: 'Triplo', leque: 'Leque', duplo: 'Duplo'};
 for (const [index, modifier] of SHOT_MODIFIERS.entries()) {
   const slot = document.createElement('label');
   slot.className = 'arena-slot';
@@ -2694,6 +2695,13 @@ for (const [index, modifier] of SHOT_MODIFIERS.entries()) {
   status.id = slot.id + '-state';
   input.setAttribute('aria-describedby', status.id);
   slot.append(input, key, icon, powerIcon(modifier.bonus ? 'dano' : modifier.id, modifier.bonus ? modifier.icon : ''), status);
+  if (shortShotNames[modifier.id]) {
+    const label = document.createElement('small');
+    label.className = 'mobile-shot-name';
+    label.textContent = shortShotNames[modifier.id];
+    label.setAttribute('aria-hidden', 'true');
+    slot.append(label);
+  }
   $('shot-modifiers').append(slot);
   modifierControls.set(modifier.id, input);
 }
@@ -2845,7 +2853,6 @@ function syncSpecialSelectionVisuals() {
   marker.toggleAttribute('data-pow', armed && selectedControl.id === 'use-pow');
   if (armed && !mobilePowers.matches) setPowerIcon(marker, selectedIcon.dataset.powerIcon, selectedIcon.dataset.amount);
   else marker.hidden = true;
-  setPowerIcon($('mobile-powers-toggle').firstElementChild, selectedIcon?.dataset.powerIcon || 'tiros', selectedIcon?.dataset.amount);
   const activePower = $('mobile-active-power');
   activePower.hidden = !armed;
   if (armed) {
