@@ -37,6 +37,10 @@ Experimente **Ilhas do Céu** e **Ponte Suspensa**. Observe se o tiro atravessa 
 
 A rota `/arco-beta/index.html` serve a exportação Web do Godot 4.5.1, com renderizador Compatibility e template Web sem threads. Em celular, abra em modo paisagem, use o botão Disparar por toque e arraste o mapa na vertical. O cronômetro permite soltar a carga depois do zero se ela começou dentro do tempo. O Arco atual continua em sua rota de produção durante a validação da migração.
 
+**Partida rápida** sorteia o mapa, os dois personagens, as armas e as habilidades em um toque, com o oponente no Fácil. **Treino** permite testar os especiais desde o início, sem cronômetro ou troca de vez, e repetir o último tiro na arena atual.
+
+O joystick anda quando arrastado para o lado e move a câmera quando arrastado na vertical. **Poderes** abre uma faixa horizontal acima dos controles. Deslize ou use as setas da faixa para ver os demais itens. A faixa fecha após selecionar. Toque no selo com **×** para cancelar a escolha.
+
 ## Habilidades, itens e som
 
 O seletor **Tiro normal** reúne as seis habilidades, os itens de apoio e o POW. Um especial pode ser aplicado por tiro e cada jogador tem seus próprios usos. A habilidade fica disponível uma vez por jogador. Os itens bloqueados indicam o turno de liberação. O POW fica disponível ao acumular 60 pontos de dano causado ou recebido.
