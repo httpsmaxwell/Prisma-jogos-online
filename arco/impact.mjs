@@ -457,9 +457,10 @@ export function drawFighterPower(ctx, {special, x, y, unitX = 1, unitY = 1, dire
     for (const side of sides) {
       const count = moving && !compact ? 2 : 1;
       for (let i = 0; i < count; i++) {
-        const from = side * (moving ? -edge - 11 - i * 10 : edge);
-        ctx.moveTo(from, -15); ctx.lineTo(from + side * 6, -10);
-        ctx.lineTo(from, -5);
+        const from = side * (moving ? -edge - 6 - i * 7 : edge);
+        const height = moving ? 10 + 8 * progress : 10;
+        ctx.moveTo(from, -height - 5); ctx.lineTo(from + side * 6, -height);
+        ctx.lineTo(from, -height + 5);
       }
     }
   }
@@ -647,22 +648,39 @@ export function drawHitResponse(ctx, {x, y, elapsed, shield, healed, unitX, unit
   if (elapsed >= 520 || (!shield && !healed)) return;
   if (shield) drawFighterPower(ctx, {...options, special: 'casca', x, y, elapsed, unitX, unitY, phase: 'blocked'});
   if (!healed) return;
+  drawHealing(ctx, {x, y, elapsed, amount: healed, unitX, unitY});
+}
+
+export const repairFeedbackDuration = 630;
+
+export function drawHealing(ctx, {x, y, elapsed, amount, unitX, unitY,
+  labelY = -29, reducedMotion = false, repair = false}) {
+  if (amount <= 0 || elapsed >= (repair ? repairFeedbackDuration : 520)) return;
+  const time = reducedMotion ? 0 : elapsed;
+  const growth = progressAt(time, 260);
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(unitX, unitY);
-  ctx.globalAlpha = 1 - progressAt(elapsed - 320, 200);
+  ctx.globalAlpha = 1 - progressAt(time - 320, repair ? 310 : 200);
   ctx.fillStyle = '#a4ffcc30';
   ctx.beginPath();
-  ctx.ellipse(0, -16, 12 + Math.min(12, elapsed / 24), 8 + Math.min(9, elapsed / 32), 0, 0, Math.PI * 2);
+  ctx.ellipse(0, -16, 12 + growth * 12, 8 + growth * 9, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.font = '800 18px system-ui, sans-serif';
+  if (repair) {
+    ctx.strokeStyle = '#a4ffcc';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.ellipse(0, -2, 14 + 10 * growth, 4 + 2 * growth, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.font = repair ? '800 22px system-ui, sans-serif' : '800 18px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.lineJoin = 'round';
   ctx.lineWidth = 4;
   ctx.strokeStyle = '#123c2a';
   ctx.fillStyle = '#a4ffcc';
-  const offset = -29 - elapsed / 30;
-  ctx.strokeText('+' + healed, 0, offset);
-  ctx.fillText('+' + healed, 0, offset);
+  const offset = labelY - (repair ? 9 * growth : time / 30);
+  ctx.strokeText('+' + amount, 0, offset);
+  ctx.fillText('+' + amount, 0, offset);
   ctx.restore();
 }

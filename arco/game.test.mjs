@@ -569,6 +569,34 @@ test('o baú aparece uma vez e sai de jogo abaixo de 20 de vida', () => {
   assert.equal(passTurn(arena, 'pass', 0).chest, null);
 });
 
+test('o baú não é criado quando a Demolição encerra o duelo no turno de surgimento', () => {
+  const arena = newArena(['brisa', 'duna'], 0, 0, undefined, 'ponte', undefined, 'demolicao');
+  arena.shot = arena.chestTurn - 1;
+  arena.fighters[1].x = 400;
+  const col = Math.round(arena.fighters[1].x / 4);
+  for (let c = col - 2; c <= col + 2; c++) arena.terrain[c] = HEIGHT;
+  const result = fire(arena, {...shot, power: 50}, 0);
+  assert.equal(result.outcome, 0);
+  assert.equal(result.chest, null);
+  assert.equal(result.chestUsed, undefined);
+});
+
+test('o primeiro projétil da rajada preserva no resumo o ganho real do baú', () => {
+  const arena = newArena(['brisa', 'casca'], 0, 0);
+  arena.fighters[0].turns = 2;
+  arena.fighters[0].hp = 98;
+  const [x, y] = aim(arena, shot).points[4];
+  arena.chest = {x, y, reward: 'hp'};
+  arena.chestUsed = true;
+  const result = fire(arena, {...shot, item: 'duplo'}, 0);
+  assert.equal(result.last.projectiles.length, 2);
+  assert.equal(result.last.projectiles[0].chestGain, 2);
+  assert.equal(result.last.projectiles[1].chestReward, undefined);
+  assert.equal(result.last.chestReward, 'hp');
+  assert.equal(result.last.chestGain, 2);
+  assert.equal(result.chest, null);
+});
+
 test('o vento desloca menos o tiro no Fácil e a IA calibra após os primeiros disparos', () => {
   const arena = newArena(['brisa', 'casca'], 1, 4);
   const neutral = aim({...arena, wind: 0}, shot).points[12][0];
@@ -580,6 +608,19 @@ test('o vento desloca menos o tiro no Fácil e a IA calibra após os primeiros d
   arena.fighters[1].stats.shots = 4;
   const late = chooseComputerShot(arena, () => .5, 'easy');
   assert.ok(fire(arena, late, 0).last.damage > fire(arena, early, 0).last.damage);
+});
+
+test('no Fácil o dano de um acerto da IA cresce gradualmente conforme ela dispara', () => {
+  const arena = newArena(['brisa', 'casca'], 1, 0);
+  const direct = chooseComputerShot(arena, () => .5, 'normal');
+  const standard = fire(arena, direct, 0).last.damage;
+  arena.practiceAssist = true;
+  const damage = [0, 4, 9].map(previousShots => {
+    arena.fighters[1].stats.shots = previousShots;
+    return fire(arena, direct, 0).last.damage;
+  });
+  assert.ok(damage[0] > 0 && damage[0] < damage[1] && damage[1] < damage[2]);
+  assert.equal(damage[2], standard);
 });
 
 test('itens especiais só podem ser usados quando liberados', () => {

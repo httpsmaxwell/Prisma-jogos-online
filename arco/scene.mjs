@@ -121,6 +121,25 @@ export function drawMiniMap(node, arena, movingX) {
     pen.restore();
     labels.push('Último tiro terminou a ' + Math.round(x / WIDTH * 100) + '% da esquerda');
   }
+  if (arena.chest) {
+    const {x, y, reward} = arena.chest;
+    const markerX = mx(x), markerY = Math.max(9, my(y));
+    pen.beginPath();
+    pen.roundRect(markerX - 7, markerY - 5, 14, 10, 2);
+    pen.fillStyle = '#ffe29a';
+    pen.fill();
+    pen.strokeStyle = '#352517';
+    pen.lineWidth = 1.5;
+    pen.stroke();
+    pen.beginPath();
+    pen.moveTo(markerX - 7, markerY - 1);
+    pen.lineTo(markerX + 7, markerY - 1);
+    pen.moveTo(markerX, markerY - 1);
+    pen.lineTo(markerX, markerY + 2);
+    pen.stroke();
+    labels.push('Baú no centro. ' + (reward === 'hp' ? 'Até 10 de vida'
+      : reward === 'pow' ? 'Até 30 de POW' : 'Recarga de item'));
+  }
   node.setAttribute('aria-label', labels.join('. '));
 }
 

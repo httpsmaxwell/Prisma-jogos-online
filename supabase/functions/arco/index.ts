@@ -667,6 +667,11 @@ function fire(arena, shot, nextWind = wind()) {
   const { after, ...summary } = last;
   summary.damage = shots.reduce((total, entry) => total + entry.damage, 0);
   if (summary.damage) summary.feedback = "damage";
+  const collection = shots.find((entry) => entry.chestReward);
+  if (collection) {
+    summary.chestReward = collection.chestReward;
+    summary.chestGain = collection.chestGain;
+  }
   const falls = shots.flatMap((entry) => entry.falls ?? []);
   if (falls.length) summary.falls = falls;
   if (shots.some((entry) => entry.absorbedDamage !== void 0)) {
@@ -740,8 +745,9 @@ function applyProjectile(next, shot, { x, points, impact, wind: effectiveWind })
     const damageScale = weapon.damageScale * (actor.kit === "duna" ? 0.92 : 1) * (item === "duplo" ? 0.65 : item === "triplo" || item === "leque" ? 0.45 : 1) * (1 + damageBonus(item) / 100) * (powSpec ? powSpec.damageScale : 1) * (pulse ? 0.78 : 1);
     const craterScale = weapon.craterScale * (actor.kit === "brisa" || actor.kit === "salto" ? 0.9 : actor.kit === "duna" ? 1.1 : 1) * (powSpec ? powSpec.craterScale : 1);
     const distance = Math.hypot(ix - rival.x, iy - groundAt(terrain, rival.x) + 12);
-    const cap = Math.round((skill && powerOf(actor) === "duna" ? 24 : 37) * damageScale);
-    const damageRadius = (next.practiceAssist && next.turn === 0 ? 120 : 60) * (weapon.splashScale ?? 1) * (pulse ? 1.28 : 1) * (powSpec ? powSpec.splashScale : 1);
+    const computerLearning = next.practiceAssist && next.turn === 1 ? Math.min(1, 0.55 + (actor.stats.shots - 1) * 0.05) : 1;
+    const cap = Math.round((skill && powerOf(actor) === "duna" ? 24 : 37) * damageScale * computerLearning);
+    const damageRadius = (next.practiceAssist && next.turn === 0 ? 150 : 60) * (weapon.splashScale ?? 1) * (pulse ? 1.28 : 1) * (powSpec ? powSpec.splashScale : 1);
     let rawDamage = Math.max(0, Math.round(cap * (1 - distance / damageRadius)));
     if (skill && powerOf(actor) === "duna" && rawDamage > 0) rawDamage += 5;
     if (powSpec?.directBonus && distance < 14 && rawDamage > 0) rawDamage += powSpec.directBonus;
@@ -775,14 +781,25 @@ function applyProjectile(next, shot, { x, points, impact, wind: effectiveWind })
       return Math.max(height, next.map === "ponte" ? Math.min(carved, bridgeBottom(i)) : carved);
     });
   }
-  let chestReward;
+  let chestReward, chestGain;
   if (next.chest && actor.hp >= 20 && rival.hp >= 20) {
-    const hitChest = points.some(([px, py]) => Math.hypot(px - next.chest.x, py - next.chest.y) < 22);
+    const { x: x2, y } = next.chest;
+    const hitChest = points.some(([px, py], index) => {
+      const [fromX, fromY] = points[Math.max(0, index - 1)];
+      const dx = px - fromX, dy = py - fromY;
+      const lengthSquared = dx * dx + dy * dy;
+      const phase = lengthSquared ? clamp(((x2 - fromX) * dx + (y - fromY) * dy) / lengthSquared, 0, 1) : 0;
+      return (x2 - fromX - phase * dx) ** 2 + (y - fromY - phase * dy) ** 2 < 22 ** 2;
+    });
     if (hitChest) {
       chestReward = next.chest.reward;
-      if (next.chest.reward === "hp") actor.hp = Math.min(100, actor.hp + 10);
-      else if (next.chest.reward === "pow") actor.pow = Math.min(60, (actor.pow || 0) + 30);
-      else if (next.chest.reward === "kit" && actor.items) actor.items.reparo = false;
+      if (chestReward === "hp") {
+        chestGain = Math.min(10, 100 - actor.hp);
+        actor.hp += chestGain;
+      } else if (chestReward === "pow") {
+        chestGain = Math.min(30, 60 - (actor.pow || 0));
+        actor.pow = (actor.pow || 0) + chestGain;
+      } else if (next.chest.reward === "kit" && actor.items) actor.items.reparo = false;
       else if (next.chest.reward === "salto" && actor.items) actor.items.saltoVento = false;
       else if (next.chest.reward === "forte" && actor.items) {
         for (const modifier of SHOT_MODIFIERS) if (modifier.bonus) actor.items[modifier.id] = false;
@@ -792,6 +809,7 @@ function applyProjectile(next, shot, { x, points, impact, wind: effectiveWind })
   }
   rival.shield = 0;
   const falls = [settleFighter(next, 0), settleFighter(next, 1)].filter(Boolean);
+  if (next.chest && (actor.hp < 20 || rival.hp < 20)) next.chest = null;
   const [endX, endY] = impact ?? points.at(-1);
   const pastTarget = (endX - rival.x) * (next.turn ? -1 : 1);
   const feedback = damage > 0 ? "damage" : pastTarget < -26 ? "short" : pastTarget > 26 ? "long" : impact ? "terrain" : "miss";
@@ -810,7 +828,7 @@ function applyProjectile(next, shot, { x, points, impact, wind: effectiveWind })
     landing,
     outSide,
     special: skill ? powerOf(actor) : pow ? "pow" : item,
-    ...chestReward ? { chestReward } : {},
+    ...chestReward ? { chestReward, ...chestGain === void 0 ? {} : { chestGain } } : {},
     ...falls.length ? { falls } : {},
     ...hadShield ? { absorbedDamage } : {}
   };
@@ -828,15 +846,6 @@ function passTurn(arena, reason = "pass", nextWind = wind()) {
 }
 function finishTurn(next, nextWind) {
   next.shot++;
-  const healthy = next.fighters.every((fighter) => fighter.hp >= 20);
-  if (!healthy) next.chest = null;
-  if (next.shot === (next.chestTurn ?? 8) && !next.chestUsed && healthy) {
-    const x = WIDTH / 2;
-    const y = clamp(groundAt(next.terrain, x) - 64, 94, 166);
-    const reward = next.fighters.every((fighter) => fighter.hp <= 90) ? "hp" : "pow";
-    next.chest = { x, y, reward };
-    next.chestUsed = true;
-  }
   if (next.rule === "demolicao") {
     const falls = next.last?.falls ?? [];
     const out0 = falls.some((f) => f.seat === 0 && f.voidFall);
@@ -854,6 +863,15 @@ function finishTurn(next, nextWind) {
   else if (next.outcome === null && next.shot >= 30) {
     const difference = next.fighters[0].hp - next.fighters[1].hp;
     next.outcome = difference === 0 ? "draw" : Number(difference < 0);
+  }
+  const eligibleForChest = next.outcome === null && next.fighters.every((fighter) => fighter.hp >= 20);
+  if (!eligibleForChest) next.chest = null;
+  else if (next.shot === (next.chestTurn ?? 8) && !next.chestUsed) {
+    const x = WIDTH / 2;
+    const y = clamp(groundAt(next.terrain, x) - 64, 94, 166);
+    const reward = next.fighters.every((fighter) => fighter.hp <= 90) ? "hp" : "pow";
+    next.chest = { x, y, reward };
+    next.chestUsed = true;
   }
   if (next.rule === "delay") {
     next.turn = (next.fighters[0].delay || 0) <= (next.fighters[1].delay || 0) ? 0 : 1;

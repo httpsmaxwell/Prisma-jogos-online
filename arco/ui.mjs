@@ -7,7 +7,8 @@ import {drawCharacter, loadCharacters} from './characters.mjs';
 import {wireBattleControls} from './controls.mjs';
 import {landscapeFrame, drawFighterBadge, groundColor, loadLandscape, previewMap, drawShadow, drawMiniMap} from './scene.mjs';
 import {arenaViewport, arenaVisualHeight, blendCamera, cameraFrame, focusCamera} from './camera.mjs';
-import {impactDuration, impactFrame, drawImpact, drawDamage, drawFinalBurst, drawHitResponse, drawPowerEffect, drawFighterPower, hitLabel} from './impact.mjs';
+import {impactDuration, impactFrame, drawImpact, drawDamage, drawFinalBurst, drawHitResponse, drawHealing,
+  drawPowerEffect, drawFighterPower, hitLabel, repairFeedbackDuration} from './impact.mjs';
 import {drawMuzzle, drawProjectile, drawShotWake, flightDuration, loadWeaponArt, specialProfile, weaponArtUrl, weaponProfile} from './arsenal.mjs';
 import {wireArcoAudio} from './audio.mjs';
 import {terrainHit} from './terrain.mjs';
@@ -33,6 +34,7 @@ const validCode = code => /^arco-[a-z0-9]{7}$/.test(code);
 const screens = ['menu', 'setup', 'lobby', 'game'];
 const sliders = ['angle', 'power'];
 const defaults = {angle: 45, power: 78};
+const repairTurn = 5;
 const ruleDetails = {
   padrao: 'Vence quem zerar a vida do rival ou terminar com mais vida.',
   demolicao: 'Uma queda para fora da arena encerra o duelo. Disponível nas Ilhas do Céu e na Ponte Suspensa.',
@@ -61,6 +63,7 @@ let shieldFeedbackShot = '';
 let turnKey = '', turnReady = false, localUnlockAt = 0, turnTimer, turnBannerTimer;
 let mobilePaletteTurn = '';
 let staticDamageTimer;
+let staticRepair, staticRepairTimer;
 let serverTimeOffset = 0, lastClockSync = '';
 let nextTick = 5;
 let localPausedAt, activeCharge, interruptedChargeId;
@@ -108,8 +111,13 @@ function soundShotLanding(arena, previous, weapon, hit, shieldBlocked, healed = 
   const chestReward = last.chestReward ?? (previous.chest?.label && !arena.chest &&
     arena.fighters.every(fighter => fighter.hp >= 20) ? previous.chest.reward : null);
   const chestCollected = Boolean(chestReward);
+  const gain = last.chestGain;
   if (chestCollected) announceSupply(combatName(arena, last.seat) + ' ' + ({
-    hp: 'coletou um bônus de vida', pow: 'coletou um bônus de POW', kit: 'recarregou Reparo',
+    hp: gain > 0 ? `recuperou +${gain} de vida no baú`
+      : gain === 0 ? 'coletou o baú com a vida cheia' : 'coletou um bônus de vida',
+    pow: gain > 0 ? `ganhou +${gain} de POW no baú`
+      : gain === 0 ? 'coletou o baú com o POW cheio' : 'coletou um bônus de POW',
+    kit: 'recarregou Reparo',
     salto: 'recarregou Salto de Vento', forte: 'recarregou Tiro forte',
   }[chestReward] || 'coletou um bônus'));
   playWeaponSound.landing({
@@ -394,6 +402,11 @@ function announceSupply(message) {
   supplyTimer = setTimeout(() => note('supply-notice'), 2000);
 }
 
+function announceRepair(arena, seat, amount) {
+  announceSupply(`${combatName(arena, seat)} usou Reparo e recuperou +${amount} de vida`);
+  playWeaponSound.event('repair', {position: audioPosition(seat, arena)});
+}
+
 function hideCombatCue() {
   clearTimeout(combatCueTimer);
   $('combat-cue-content').hidden = true;
@@ -441,8 +454,8 @@ function paintArmedShot(ctx, special, facing, actor, spriteY, unitX, unitY) {
 
 function announceChest({reward}) {
   playWeaponSound.event('chest-spawn');
-  announceSupply(reward === 'hp' ? 'Baú no mapa · até +10 de vida'
-    : reward === 'pow' ? 'Baú no mapa · até +30 de POW' : 'Baú de recarga no mapa');
+  announceSupply(reward === 'hp' ? 'Acerte o baú para ganhar até +10 de vida'
+    : reward === 'pow' ? 'Acerte o baú para ganhar até +30 de POW' : 'Acerte o baú para recarregar um item');
 }
 
 function inviteUrl() {
@@ -584,8 +597,9 @@ function paintActor(layer, now) {
     if (t >= 1 || reduced.matches || mapDrag) layer.step = null;
     else {
       stride = t;
-      dx = step.dx * (1 - t) ** 2;
-      dy = step.dy * (1 - t) ** 2 - (step.impulse ? 10 * Math.sin(Math.PI * t) : 0);
+      const remaining = step.impulse ? 1 - t * t * (3 - 2 * t) : (1 - t) ** 2;
+      dx = step.dx * remaining;
+      dy = step.dy * remaining - (step.impulse ? 12 * Math.sin(Math.PI * t) : 0);
     }
   }
   const charge = options.active && $('shot-form').hasAttribute('data-charging') ? Number($('power').value) / 100 : 0;
@@ -593,6 +607,10 @@ function paintActor(layer, now) {
   pen.save();
   pen.translate(48 + dx, 78 + dy);
   drawCharacter(pen, fighter, 0, {...options, now, stride, charge, direction: step?.direction});
+  if (stride !== null && step.impulse) {
+    drawFighterPower(pen, {special: 'salto', x: 0, y: 0, direction: step.direction, phase: 'moving',
+      elapsed: now - step.start, compact: true});
+  }
   if (charge > .04 && !reduced.matches) {
     const angle = options.angle * Math.PI / 180;
     const facing = options.seat ? -1 : 1;
@@ -675,14 +693,19 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
       ctx.fillStyle = '#44281d';
       ctx.fillRect(-1, 1, 2, 3);
     }
-    ctx.fillStyle = '#172824';
-    ctx.beginPath();
-    ctx.roundRect(-15, 17, 30, 16, 5);
-    ctx.fill();
-    ctx.font = '700 11px system-ui';
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#ffe4a2';
-    ctx.fillText(reward === 'hp' ? '+10 ♥' : reward === 'pow' ? 'POW' : '↻', 0, 29);
+    if (arena.chest) {
+      ctx.fillStyle = '#172824';
+      ctx.strokeStyle = '#f0c674';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(-30, 18, 60, 18, 5);
+      ctx.fill();
+      ctx.stroke();
+      ctx.font = '800 11px system-ui';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#ffe4a2';
+      ctx.fillText(reward === 'hp' ? '+10 vida' : reward === 'pow' ? '+30 POW' : 'Recarga', 0, 31);
+    }
     ctx.restore();
   }
   if (ghost) {
@@ -724,7 +747,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
     const active = i === arena.turn && arena.outcome === null;
     const x = active ? projectile?.muzzleX ?? guide?.x ?? fighter.x : fighter.x;
     const hop = active && projectile?.special === 'salto' && projectile.stride
-      ? 8 * spriteY * Math.sin(Math.PI * projectile.stride) : 0;
+      ? 12 * spriteY * Math.sin(Math.PI * projectile.stride) : 0;
     const y = (impact?.fighters[i].y ?? arena.terrain[Math.round(x / 4)]) - hop;
     const margin = projectile ? 44 * spriteX : 24 * unitX;
     const displayX = camera ? Math.min(WIDTH - margin, Math.max(margin, x)) : x;
@@ -811,18 +834,11 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
       drawFighterPower(ctx, {...powerView, special: 'casca', x, y,
         bodyHeight: (fighter.kit === 'casca' ? 46 : 57) * characterScale * scaleY});
     }
-    if (active && (guide?.impulse || projectile?.special === 'salto' && projectile.elapsed < 150)) {
-      const direction = guide?.direction || projectile?.direction || 0;
-      const moving = direction !== 0 && (guide || projectile.elapsed < 0);
+    if (active && (guide?.impulse && !layer.step || projectile?.special === 'salto' && projectile.elapsed < 150)) {
+      const direction = projectile?.direction || 0;
+      const moving = direction !== 0 && projectile?.elapsed < 0;
       drawFighterPower(ctx, {...powerView, special: 'salto', x, y, direction,
-        phase: moving ? 'moving' : 'armed', elapsed: Math.max(0, projectile?.elapsed ?? 0)});
-    }
-    if (active && projectile?.repair > 0) {
-      if (!reduced.matches && !performanceCompact && projectile.elapsed < 410) {
-        paintCombatArt(ctx, 'heal', x, y - 34 * spriteY,
-          {unitX, unitY, size: 50, alpha: .9 * (1 - projectile.elapsed / 410)});
-      }
-      drawHitResponse(ctx, {x, y, elapsed: projectile.elapsed, healed: projectile.repair, unitX, unitY});
+        phase: moving ? 'moving' : 'armed', elapsed: moving ? projectile.stride * 270 : 0});
     }
   });
   arena.fighters.forEach((fighter, i) => {
@@ -836,6 +852,20 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
     const badge = drawFighterBadge(ctx, {x: x / unitX, y: badgeBottom, name, life: hp, value: fighter.hp, active, seat: i, bounds});
     ctx.restore();
     if (guide && active) placePowerMarker(badge, view, unitX, unitY, box);
+    const repair = active && projectile?.repair || (i === staticRepair?.seat && arena.shot === staticRepair.shot ? staticRepair.amount : 0);
+    if (repair) {
+      const elapsed = projectile?.elapsed ?? 0;
+      if (!powerView.compact && !reduced.matches && elapsed < 410) {
+        paintCombatArt(ctx, 'heal', x, y - 24 * spriteY,
+          {unitX, unitY, size: 58, alpha: .9 * (1 - elapsed / 410)});
+      }
+      const safeY = view.y / unitY + 40;
+      const labelY = badge.top - 12 > safeY ? badge.top - 12 : badge.top + 42;
+      const horizontalInset = 25 * unitX;
+      const labelX = Math.min(view.x + (box.width - 25) * unitX, Math.max(view.x + horizontalInset, x));
+      drawHealing(ctx, {x: labelX, y, elapsed, amount: repair, unitX, unitY,
+        labelY: labelY - y / unitY, reducedMotion: reduced.matches, repair: true});
+    }
   });
   if (!guide) $('selected-power-marker').hidden = true;
   if (projectile) {
@@ -977,6 +1007,8 @@ function renderGame(arena, previous) {
   const newShot = aimMatch === match && shotKey !== lastShot &&
     previous?.shot === arena.shot - 1 && arena.last?.points?.length;
   const animateShot = !reduced.matches && newShot;
+  const repair = newShot && arena.last.special === 'reparo'
+    ? Math.min(15, 100 - previous.fighters[arena.last.seat].hp) : 0;
   playWeaponSound.setBattleActive(arena.outcome === null || animateShot || flight, arena.map);
   const shieldSpent = newShot && previous.fighters[1 - arena.last.seat].shield > 0;
   if (newShot) shieldFeedbackShot = shieldSpent ? shotKey : '';
@@ -1054,11 +1086,12 @@ function renderGame(arena, previous) {
   }
   if (reparoEl) {
     reparoEl.parentElement.hidden = Boolean(own.supportItems && !own.supportItems.includes('reparo'));
-    const used = Boolean(own.items?.reparo), locked = !used && turns < 5;
+    const used = Boolean(own.items?.reparo), locked = !used && turns < repairTurn;
     reparoEl.disabled = reparoEl.parentElement.hidden || !canFire || locked || used;
     if (reparoEl.disabled) reparoEl.checked = false;
-    setSlotState('reparo-slot', {checked: reparoEl.checked, used, locked, lockedBadge: turnsUntilReady(5 - turns)});
-    text('item-reparo-note', used ? 'Usado.' : (locked ? turnsUntilReady(5 - turns) + ' seus. ' : '') + 'Recupera até 15 de vida ao disparar.');
+    setSlotState('reparo-slot', {checked: reparoEl.checked, used, locked, lockedBadge: turnsUntilReady(repairTurn - turns)});
+    text('item-reparo-note', used ? 'Usado.' : (locked ? `Libera no seu ${repairTurn}º turno. ${turnsUntilReady(repairTurn - turns)}. ` : '') +
+      'Recupera até 15 de vida assim que você dispara.');
   }
   if (saltoVentoEl) {
     saltoVentoEl.parentElement.hidden = Boolean(own.supportItems && !own.supportItems.includes('saltoVento'));
@@ -1124,6 +1157,8 @@ function renderGame(arena, previous) {
   const powLabel = weaponPow ? weaponPowName(weaponId) : '';
   if (newShot) {
     hideCombatCue();
+    clearTimeout(staticRepairTimer);
+    staticRepair = null;
     const special = arena.last.special;
     const cue = specialProfile(special) || (special === 'saltoVento' && {label: 'Salto de Vento', color: '#b7ddff'});
     if (cue) announceCombatCue(special, powLabel || cue.label, cue.color);
@@ -1143,7 +1178,15 @@ function renderGame(arena, previous) {
     playWeaponSound.flightStop();
     playWeaponSound(weaponId, 'launch', arena.last.special, null,
       {position: audioPosition(arena.last.seat, arena)});
-    soundShotLanding(arena, previous, weaponId, hit, shieldBlocked, shotHealing(arena, previous));
+    if (repair > 0) {
+      staticRepair = {seat: arena.last.seat, shot: arena.shot, amount: repair};
+      announceRepair(arena, arena.last.seat, repair);
+      staticRepairTimer = setTimeout(() => {
+        staticRepair = null;
+        if (!flight && activeScreen === 'game') paintAim(practice || local?.arena || state?.arena);
+      }, repairFeedbackDuration);
+    }
+    soundShotLanding(arena, previous, weaponId, hit, shieldBlocked, Math.max(0, shotHealing(arena, previous) - repair));
   }
   if (animateShot) {
     $('static-damage').hidden = true;
@@ -1169,12 +1212,15 @@ function renderGame(arena, previous) {
     resetStick();
     let lastFrame = 0, slowFrames = 0, compact = false;
     const seat = arena.last.seat;
-    const toX = arena.last.teleport?.from ?? arena.fighters[seat].x;
+    // O ponto inicial do projétil vem do servidor e precede possíveis quedas no impacto.
+    const toX = arena.last.projectiles?.[0]?.points[0][0] ?? arena.last.points[0][0];
     const fromX = seat === visibleAim?.seat ? visibleAim.x : previous.fighters[seat].x;
+    const moving = fromX !== toX;
+    const impulse = moving && arena.last.special === 'salto';
+    const stepDirection = Math.sign(toX - fromX);
     drawMiniMap($('mini-map'), previous);
     const moveDuration = weaponPow ? weaponPowActivationDuration
-      : arena.last.special === 'salto' && fromX !== toX ? 270 : 200;
-    const repair = arena.last.special === 'reparo' ? Math.min(15, 100 - previous.fighters[seat].hp) : 0;
+      : impulse ? 270 : 200;
     const launchArena = repair ? {
       ...previous,
       fighters: previous.fighters.map((fighter, i) => i === seat ? {...fighter, hp: fighter.hp + repair} : fighter),
@@ -1223,15 +1269,17 @@ function renderGame(arena, previous) {
       const elapsed = Math.max(0, now - start) - moveDuration - clipOffset;
       if (elapsed < 0 && !reduced.matches) {
         const progress = 1 + elapsed / moveDuration;
-        const muzzleX = Math.round(fromX + (toX - fromX) * progress);
-        camera = blendCamera(windupCamera, fullArena, progress * progress * (3 - 2 * progress));
-        if (weaponPow && !windupPlayed) {
+        const eased = progress * progress * (3 - 2 * progress);
+        const muzzleX = Math.round(fromX + (toX - fromX) * (impulse ? eased : progress));
+        camera = blendCamera(windupCamera, fullArena, eased);
+        if (!windupPlayed && (weaponPow || impulse)) {
           windupPlayed = true;
-          playWeaponSound.event('weapon-pow-windup', {weapon: weaponId, position: audioPosition(seat, previous)});
+          playWeaponSound.event(weaponPow ? 'weapon-pow-windup' : 'movement-impulse',
+            {weapon: weaponId, position: audioPosition(seat, previous)});
         }
-        drawArena(previous, {muzzleX, stride: fromX === toX ? null : progress, angle: arena.last.angle, elapsed, special: arena.last.special, profile,
+        drawArena(previous, {muzzleX, stride: moving ? progress : null, angle: arena.last.angle, elapsed, special: arena.last.special, profile,
           powWindup: weaponPow ? elapsed + moveDuration : undefined,
-          direction: Math.sign(toX - fromX)}, null, null, null, camera);
+          direction: stepDirection}, null, null, null, camera);
         flight = requestAnimationFrame(animate);
         return;
       }
@@ -1243,8 +1291,7 @@ function renderGame(arena, previous) {
         if (repair && clipIndex === 0) {
           airborneArena = launchArena;
           showShotReadout(launchArena, aimSeat);
-          announceSupply(`${combatName(arena, seat)} usou Reparo e recuperou +${repair} de vida`);
-          playWeaponSound.event('repair', {position: audioPosition(seat, launchArena)});
+          announceRepair(launchArena, seat, repair);
         }
         playWeaponSound(weaponId, 'launch', clipIndex ? null : shot.special, null,
           {position: audioPosition(seat, arena)});
@@ -1623,7 +1670,6 @@ function paintAim(arena) {
   const guide = canAim && {
     x, y: arena.terrain[Math.round(x / 4)] - 16, angle: options.angle,
     impulse: options.skill && (arena.fighters[arena.turn].power || arena.fighters[arena.turn].kit) === 'salto',
-    direction: Math.sign(x - arena.fighters[arena.turn].x),
   };
   aimFrame = drawArena(arena, null, guide, previous?.impact);
   const weapon = arena.fighters[arena.last?.seat]?.weapon;
@@ -1700,6 +1746,8 @@ function send(type, fields = {}) {
 function closeSession(leave = false) {
   hideCombatCue();
   clearTimeout(staticDamageTimer);
+  clearTimeout(staticRepairTimer);
+  staticRepair = null;
   $('static-damage').hidden = true;
   mobilePaletteTurn = '';
   $('selected-power-marker').hidden = true;
@@ -1888,6 +1936,8 @@ function exit() {
 
 function resetPractice(resetAim = false) {
   hideCombatCue();
+  clearTimeout(staticRepairTimer);
+  staticRepair = null;
   cancelAnimationFrame(flight);
   flight = 0;
   airborneArena = null;
