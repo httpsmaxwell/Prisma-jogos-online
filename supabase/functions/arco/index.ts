@@ -913,8 +913,15 @@ function teamLife(arena) {
   });
   return life;
 }
-function shotDelay({ move = 0, item, skill, pow } = {}) {
-  return 100 + Math.abs(move) + (item ? 45 : 0) + (skill ? 40 : 0) + (pow ? 60 : 0);
+function shotSupportItems({ item, items } = {}) {
+  return items ?? (item == null ? [] : [item]);
+}
+var ITEM_COMBO_SURCHARGE = 30;
+var usesTimeline = (arena) => arena.rule === "delay" || arena.itemCombos === true;
+function shotDelay(shot = {}) {
+  const { move = 0, skill, pow } = shot;
+  const count = shotSupportItems(shot).length;
+  return 100 + Math.abs(move) + count * 45 + (count === 2 ? ITEM_COMBO_SURCHARGE : 0) + (skill ? 40 : 0) + (pow ? 60 : 0);
 }
 function timelineOrder(arena, shot) {
   const extra = shot ? shotDelay(shot) : 0;
@@ -932,7 +939,7 @@ function shotDirection(arena, direction, seat = arena.turn) {
   return Math.sign((closest?.x ?? WIDTH / 2) - x) || 1;
 }
 var activeCombatants = ({ players, data }) => players.filter((player, seat) => !player.left && (!data.arena || !data.arena.mission && data.arena.fighters.length === 2 || data.arena.fighters[seat].hp > 0));
-function newArena(kits, first = 0, breeze = wind(), powers = kits, mapId = "colinas", weapons = ["tijolo", "tijolo"], rule = "padrao", mapSeed = Math.abs(breeze), { mode, classicAim, friendlyFire, specializations = [] } = {}) {
+function newArena(kits, first = 0, breeze = wind(), powers = kits, mapId = "colinas", weapons = ["tijolo", "tijolo"], rule = "padrao", mapSeed = Math.abs(breeze), { mode, classicAim, friendlyFire, specializations = [], itemCombos } = {}) {
   const resolvedMap = Object.hasOwn(MAPS, mapId) ? mapId : "colinas";
   const terrain = buildTerrain(resolvedMap);
   const resolvedRule = ["demolicao", "ventoForte", "delay"].includes(rule) ? rule : "padrao";
@@ -946,6 +953,7 @@ function newArena(kits, first = 0, breeze = wind(), powers = kits, mapId = "coli
     rule: resolvedRule,
     ...teams ? { mode: "duplas", friendlyFire: friendlyFire === true } : {},
     ...mission ? { mode: "coop", mission } : {},
+    ...(teams || mission) && itemCombos === true ? { itemCombos: true } : {},
     ...classicAim === true ? { classicAim: true } : {},
     terrain,
     wind: mapWind(resolvedMap, breeze, resolvedRule),
@@ -1106,17 +1114,23 @@ var SHOT_MODIFIERS = [
   }))
 ];
 var damageBonus = (item) => SHOT_MODIFIERS.find((entry) => entry.id === item)?.bonus || 0;
+var firingPattern = (item) => item === "duplo" || item === "triplo" || item === "leque";
+function supportComboError(items) {
+  if (items.length > 2) return "Escolha no máximo dois itens de apoio.";
+  if (items.length !== 2) return "";
+  if (new Set(items).size !== items.length) return "Escolha dois itens diferentes.";
+  if (items.includes("saltoVento") && !items.includes("reparo")) return "Salto de Vento combina apenas com Reparo.";
+  if (items.every(firingPattern)) return "Combine apenas um tipo de rajada.";
+  return "";
+}
 var SUPPORT_ITEMS = [
   { id: "reparo", name: "Reparo +15", detail: "Recupera até 15 de vida. A partir do turno 5." },
   { id: "saltoVento", name: "Salto de Vento", detail: "Reposiciona sem causar dano." },
   ...SHOT_MODIFIERS
 ];
 var validSupportItems = (items) => Array.isArray(items) && items.length === 3 && new Set(items).size === 3 && items.every((id) => SUPPORT_ITEMS.some((item) => item.id === id));
-function modifierUsed(fighter, modifier) {
-  return Boolean(fighter.items?.[modifier.id]);
-}
 function fire(arena, shot, nextWind = turnWind(arena)) {
-  const { angle, power, move, skill, item = null, pow = false } = shot;
+  const { angle, power, move, skill, pow = false } = shot;
   const shooter = arena.fighters[arena.turn];
   const group = Boolean(arena.mission) || arena.fighters.length > 2;
   if (group && !shooter.hp) throw Error("O jogador foi eliminado.");
@@ -1124,26 +1138,39 @@ function fire(arena, shot, nextWind = turnWind(arena)) {
     throw Error("Confira a direção do disparo.");
   if (arena.outcome !== null) throw Error("O duelo terminou.");
   if (!Number.isInteger(angle) || angle < 8 || angle > 85 || !Number.isInteger(power) || power < 10 || power > 100 || !Number.isInteger(move) || Math.abs(move) > moveLimit(powerOf(shooter), skill, shooter.kit) || typeof skill !== "boolean" || skill && shooter.used) throw Error("Confira os ajustes do disparo.");
-  if ((skill ? 1 : 0) + (item ? 1 : 0) + (pow ? 1 : 0) > 1) throw Error("Apenas um especial por turno.");
-  const modifier = SHOT_MODIFIERS.find((entry) => entry.id === item);
-  const minItemTurn = modifier?.turn ?? (item === "reparo" ? 5 : item === "saltoVento" ? 1 : Infinity);
-  if (item !== null && (shooter.supportItems && !shooter.supportItems.includes(item) || (modifier ? modifierUsed(shooter, modifier) : shooter.items?.[item]) || (shooter.turns || 0) + 1 < minItemTurn)) throw Error("Este item ainda não está disponível.");
+  if (shot.items !== void 0 && (!Array.isArray(shot.items) || shot.item != null))
+    throw Error("Confira os itens de apoio do disparo.");
+  const items = shotSupportItems(shot);
+  if ((skill ? 1 : 0) + (items.length ? 1 : 0) + (pow ? 1 : 0) > 1)
+    throw Error("Poder e POW ocupam o turno inteiro.");
+  if (items.length > 1 && (!arena.itemCombos || !["duplas", "coop"].includes(arena.mode)))
+    throw Error("A sala permite apenas um item por turno.");
+  const comboError = supportComboError(items);
+  if (comboError) throw Error(comboError);
+  for (const id of items) {
+    const modifier = SHOT_MODIFIERS.find((entry) => entry.id === id);
+    const minItemTurn = modifier?.turn ?? (id === "reparo" ? 5 : id === "saltoVento" ? 1 : Infinity);
+    if (shooter.supportItems && !shooter.supportItems.includes(id) || shooter.items?.[id] || (shooter.turns || 0) + 1 < minItemTurn)
+      throw Error("Este item ainda não está disponível.");
+  }
   if (pow && (shooter.pow || 0) < 60) throw Error("POW ainda não está pronto.");
+  const item = items.find(firingPattern) ?? items.find((id) => id === "saltoVento") ?? items.find(damageBonus) ?? items[0] ?? null;
+  const projectileShot = { ...shot, item, items };
   const next = structuredClone(arena);
   const actor = next.fighters[arena.turn];
   const rivals = next.fighters.filter((fighter) => fighter !== actor && fighter.hp > 0);
   actor.stats ??= { shots: 0, hits: 0, damageDealt: 0 };
   actor.turns = (actor.turns || 0) + 1;
-  if (next.rule === "delay") {
+  if (usesTimeline(next)) {
     actor.delay = (actor.delay || 0) + shotDelay(shot);
   }
-  if (item) (actor.items ??= {})[item] = true;
-  const special = item ?? (pow ? "pow" : skill ? powerOf(actor) : null);
-  if (special) {
+  const usedSpecials = items.length ? items : pow ? ["pow"] : skill ? [powerOf(actor)] : [];
+  for (const id of usedSpecials) {
     const used = actor.stats.specials ??= {};
-    used[special] = (used[special] || 0) + 1;
+    used[id] = (used[id] || 0) + 1;
   }
-  if (item === "reparo") actor.hp = Math.min(100, actor.hp + 15);
+  for (const id of items) (actor.items ??= {})[id] = true;
+  if (items.includes("reparo")) actor.hp = Math.min(100, actor.hp + 15);
   if (pow) actor.pow = 0;
   const trajectory = aim(arena, shot);
   if (item === "saltoVento") {
@@ -1176,6 +1203,7 @@ function fire(arena, shot, nextWind = turnWind(arena)) {
       landing: [clamp(endX, 0, WIDTH), clamp(endY, 0, HEIGHT)],
       outSide: !impact ? endX <= 0 ? "left" : endX >= WIDTH ? "right" : null : null,
       special: "saltoVento",
+      ...items.length === 2 ? { items } : {},
       teleport: { from: startX, to: actor.x, moved: valid }
     };
     next.last = summary2;
@@ -1193,7 +1221,7 @@ function fire(arena, shot, nextWind = turnWind(arena)) {
   let beforeTerrain = arena.terrain;
   for (let index = 0; index < count; index++) {
     const path = index === 0 ? trajectory : fan[index - 1] ? { ...fan[index - 1], x: actor.x } : aim(next, { ...shot, angle: fanAngles[index - 1] ?? angle, direction: trajectory.facing, move: 0 });
-    const projectile = applyProjectile(next, shot, path);
+    const projectile = applyProjectile(next, projectileShot, path);
     shots.push(projectile);
     if (group && next.rule === "demolicao") {
       for (const fall of projectile.falls ?? []) if (fall.voidFall) next.fighters[fall.seat].hp = 0;
@@ -1211,6 +1239,7 @@ function fire(arena, shot, nextWind = turnWind(arena)) {
   const last = shots.at(-1);
   const { after, ...summary } = last;
   summary.damage = shots.reduce((total, entry) => total + entry.damage, 0);
+  if (items.length === 2) summary.items = items;
   if (summary.damage) summary.feedback = "damage";
   if (group && shots.length > 1) {
     const targets = /* @__PURE__ */ new Map();
@@ -1299,7 +1328,7 @@ function settleFighter(next, seat) {
   return { seat, fromX, fromY, toX, toY, voidFall: true, damage };
 }
 function applyProjectile(next, shot, { x, points, impact, wind: effectiveWind, obstacle, charged, facing }) {
-  const { angle, power, skill, item = null, pow = false } = shot;
+  const { angle, power, skill, item, items, pow = false } = shot;
   const actor = next.fighters[next.turn];
   const group = Boolean(next.mission) || next.fighters.length > 2;
   const targets = next.mission ? [] : next.fighters.flatMap((fighter, seat) => {
@@ -1329,7 +1358,7 @@ function applyProjectile(next, shot, { x, points, impact, wind: effectiveWind, o
     const specialization = weaponSpecialization(actor.weapon, actor.specialization);
     const powSpec = pow ? WEAPON_POW[actor.weapon] ?? WEAPON_POW.tijolo : null;
     const pulse = skill && powerOf(actor) === "lumo";
-    const damageScale = weapon.damageScale * (specialization?.damageScale ?? 1) * (actor.kit === "duna" ? 0.92 : 1) * (item === "duplo" ? 0.65 : item === "triplo" || item === "leque" ? 0.45 : 1) * (1 + damageBonus(item) / 100) * (powSpec ? powSpec.damageScale : 1) * (pulse ? 0.78 : 1);
+    const damageScale = weapon.damageScale * (specialization?.damageScale ?? 1) * (actor.kit === "duna" ? 0.92 : 1) * (item === "duplo" ? 0.65 : item === "triplo" || item === "leque" ? 0.45 : 1) * (1 + items.reduce((total, id) => total + damageBonus(id), 0) / 100) * (powSpec ? powSpec.damageScale : 1) * (pulse ? 0.78 : 1);
     const craterScale = weapon.craterScale * (specialization?.craterScale ?? 1) * (actor.kit === "brisa" || actor.kit === "salto" ? 0.9 : actor.kit === "duna" ? 1.1 : 1) * (powSpec ? powSpec.craterScale : 1);
     const computerLearning = next.practiceAssist && next.turn === 1 ? Math.min(1, 0.55 + (actor.stats.shots - 1) * 0.05) : 1;
     const cap = Math.round((skill && powerOf(actor) === "duna" ? 24 : 37) * damageScale * computerLearning * (charged ? 1 + spec.crystal.bonus / 100 : 1));
@@ -1528,7 +1557,7 @@ function passTurn(arena, reason = "pass", nextWind = turnWind(arena)) {
   const next = structuredClone(arena);
   const actor = next.fighters[next.turn];
   actor.turns = (actor.turns || 0) + 1;
-  if (next.rule === "delay") {
+  if (usesTimeline(next)) {
     actor.delay = (actor.delay || 0) + shotDelay();
   }
   next.last = { seat: arena.turn, reason, turnWind: arena.wind };
@@ -1554,7 +1583,7 @@ function finishGroupTurn(arena) {
   const seats = aliveSeats(arena);
   arena.outcome = groupOutcome(arena, seats);
   if (arena.outcome === null) {
-    arena.turn = arena.rule === "delay" ? timelineOrder(arena)[0].seat : seats.find((seat) => seat > arena.turn) ?? seats[0];
+    arena.turn = usesTimeline(arena) ? timelineOrder(arena)[0].seat : seats.find((seat) => seat > arena.turn) ?? seats[0];
   }
 }
 function scheduleMissionStrike(arena) {
@@ -1660,7 +1689,7 @@ function missionOutcome(arena) {
 }
 function nextMissionPlayer(arena) {
   const standing = aliveSeats(arena);
-  arena.turn = arena.rule === "delay" ? timelineOrder(arena)[0].seat : standing.find((seat) => seat > arena.turn) ?? standing[0];
+  arena.turn = usesTimeline(arena) ? timelineOrder(arena)[0].seat : standing.find((seat) => seat > arena.turn) ?? standing[0];
 }
 function strikeBridge(arena, x, damage) {
   const spec = MAPS.ponte.planks;
@@ -1813,7 +1842,7 @@ var arcoAdapter = {
     start: [],
     charge: ["chargeId"],
     cancelCharge: ["chargeId"],
-    fire: ["angle", "power", "move", "skill", "item", "pow", "chargeId", "direction"],
+    fire: ["angle", "power", "move", "skill", "item", "items", "pow", "chargeId", "direction"],
     pass: [],
     rematch: []
   },
@@ -1841,6 +1870,7 @@ var arcoAdapter = {
       specializations: [weaponSpecialization(weapon, config?.specialization) ? config.specialization : null, null],
       ...config?.mode === "duplas" ? { mode: "duplas", friendlyFire: config.friendlyFire === true, teamScore: [0, 0] } : {},
       ...coop ? { mode: "coop" } : {},
+      ...(coop || config?.mode === "duplas") && config?.itemCombos === true ? { itemCombos: true } : {},
       ...config?.classicAim === true ? { classicAim: true } : {},
       ...config?.loadout === true ? { loadout: true, supportItems: [null, null], loadoutReady: [false, false] } : {}
     };

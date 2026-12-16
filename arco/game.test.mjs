@@ -814,6 +814,41 @@ test('itens especiais só podem ser usados quando liberados', () => {
   assert.equal(fire(arena, {...shot, pow: true}, 0).last.special, 'pow');
   next.turn = 0;
   assert.throws(() => fire(next, shotWithRepair, 0), /ainda não está disponível/);
+
+  const pair = {...shot, items: ['reparo', 'duplo']};
+  const teamKits = ['brisa', 'casca', 'duna', 'salto'];
+  const closed = newArena(teamKits, 0, 0, undefined, 'colinas', undefined, 'delay', 0, {mode: 'duplas'});
+  assert.throws(() => fire(closed, pair, 0), /apenas um item/);
+  assert.equal(newArena(teamKits, 0, 0, undefined, 'colinas', undefined, 'delay', 0,
+    {itemCombos: true}).itemCombos, undefined);
+
+  for (const mode of ['duplas', 'coop']) {
+    const arena = newArena(mode === 'coop' ? teamKits.slice(0, 2) : teamKits, 0, 0, undefined,
+      'colinas', undefined, 'padrao', 0, {mode, itemCombos: true});
+    const actor = arena.fighters[0];
+    actor.supportItems = ['reparo', 'duplo', 'saltoVento'];
+    actor.hp = 60;
+    assert.throws(() => fire(arena, pair, 0), /ainda não está disponível/);
+    actor.turns = 4;
+    assert.throws(() => fire(arena, {...pair, skill: true}, 0), /Poder e POW/);
+    assert.throws(() => fire(arena, {...pair, items: ['duplo', 'duplo']}, 0), /dois itens diferentes/);
+    assert.throws(() => fire(arena, {...pair, items: ['duplo', 'triplo']}, 0), /tipo de rajada/);
+    assert.throws(() => fire(arena, {...pair, items: ['duplo', 'saltoVento']}, 0), /apenas com Reparo/);
+    assert.throws(() => fire(arena, {...pair, items: ['duplo', 'reparo', 'saltoVento']}, 0), /no máximo dois/);
+    assert.throws(() => fire(arena, {...pair, items: ['duplo', 'tiroForte']}, 0), /ainda não está disponível/);
+    for (const fighter of arena.fighters.slice(1)) fighter.delay = 200;
+    assert.equal(timelineOrder(arena, shotWithRepair)[0].seat, 0);
+    const next = fire(arena, pair, 0);
+    assert.equal(next.turn, 1);
+    assert.equal(next.turn, timelineOrder(arena, pair)[0].seat);
+    assert.equal(next.fighters[0].delay, 220);
+    assert.equal(next.fighters[0].hp, 75);
+    assert.deepEqual(next.fighters[0].stats.specials, {reparo: 1, duplo: 1});
+    assert.equal(next.last.projectiles.length, 2);
+    assert.deepEqual(next.last.items, pair.items);
+    next.turn = 0;
+    assert.throws(() => fire(next, pair, 0), /ainda não está disponível/);
+  }
 });
 
 test('ilhas têm plataformas em alturas diferentes e permitem acertar dos dois lados', () => {
@@ -839,7 +874,8 @@ test('ilhas têm plataformas em alturas diferentes e permitem acertar dos dois l
 test('a sala mantém mapa, armas, especializações e regras na revanche', () => {
   const factory = persistentEngine(arcoAdapter);
   for (const mode of [undefined, 'duplas', 'coop']) {
-    const config = {map: 'ilhas', mission: 'ilhas', weapon: 'arcoiris', ...(mode ? {mode, rule: 'delay', classicAim: true} : {})};
+    const config = {map: 'ilhas', mission: 'ilhas', weapon: 'arcoiris', itemCombos: true,
+      ...(mode ? {mode, rule: 'delay', classicAim: true} : {})};
     let players = mode ? ['a', 'b', 'c', 'd'] : ['a', 'b'];
     const room = factory.create({leader: {id: 'a', name: 'Ana'}, now: 0, config});
     const send = (id, type, fields) => room.dispatch(id, {type, revision: room.view(id).revision, ...fields}, 0);
@@ -852,6 +888,7 @@ test('a sala mantém mapa, armas, especializações e regras na revanche', () =>
     }
     assert.ok(send('a', 'start').ok);
     const before = room.view('a').arena;
+    assert.equal(before.itemCombos, mode ? true : undefined);
     assert.deepEqual(before.fighters.map(fighter => fighter.specialization),
       mode ? [undefined, 'ponta', 'descarga', 'descarga'] : [undefined, 'ponta']);
     const state = room.checkpoint();
@@ -902,6 +939,7 @@ test('a sala mantém mapa, armas, especializações e regras na revanche', () =>
     assert.equal(replay.mode, mode);
     assert.equal(replay.rule, before.rule);
     assert.equal(replay.classicAim, before.classicAim);
+    assert.equal(replay.itemCombos, before.itemCombos);
     assert.deepEqual(replay.fighters.map(fighter => fighter.weapon), before.fighters.slice(0, players.length).map(fighter => fighter.weapon));
     assert.deepEqual(replay.fighters.map(fighter => fighter.specialization), before.fighters.slice(0, players.length).map(fighter => fighter.specialization));
     if (mode === 'duplas') assert.deepEqual(restored.view('a').teamScore, [1, 0]);

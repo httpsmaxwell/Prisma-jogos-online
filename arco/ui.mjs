@@ -7,7 +7,7 @@ import {MISSIONS, missionSpec, missionStrikeZones, missionTargets} from './missi
 import {KITS, POWERS, WEAPONS, WEAPON_POW, WEAPON_SPECIALIZATIONS, weaponSpecialization, MAPS, WIDTH, HEIGHT, aim, chooseComputerShot, fire, shotFeedback, moveLimit, movementTarget, fighterGround, arenaGroundAt, newArena,
   passTurn, turnDuration, turnPresentation, chargeWindow, SHOT_MODIFIERS, modifierUsed, mapFeature,
   SUPPORT_ITEMS, DEFAULT_SUPPORT_ITEMS, shotDirection, turnLimit, activeCombatants, teamForSeat, teamLife, wonMatch,
-  timelineOrder, shotDelay} from './game.mjs';
+  timelineOrder, usesTimeline, shotDelay, shotSupportItems, supportComboError, ITEM_COMBO_SURCHARGE} from './game.mjs';
 import {drawCharacter, loadCharacters} from './characters.mjs';
 import {wireBattleControls} from './controls.mjs';
 import {landscapeFrame, drawFighterBadge, groundColor, loadLandscape, previewMap, drawShadow, drawMiniMap, drawMapFeatures, drawMissionObjectives, drawPrecisionTarget, teamColors} from './scene.mjs';
@@ -54,6 +54,7 @@ const previousShots = [null, null];
 let movement = 0, aimSeat = null, aimMatch = null;
 let table, state, identity, code, attempt, pending, practice, connected, generation = 0;
 let lobbyDraft = null;
+let supportComboNotice = '';
 let local, cpuTimer;
 let activeScreen = 'menu', flight = 0, lastShot = '', resultId = '', mapBannerTimer;
 let performanceCompact = false, performanceMatch = '';
@@ -258,6 +259,7 @@ function updateTurnClock(arena, match, animating) {
       });
     }
     turnKey = key;
+    supportComboNotice = '';
     nextTick = 5;
     for (const layer of actorLayers) layer.step = null;
     playWeaponSound.chargeEnd(false);
@@ -545,7 +547,8 @@ function renderLobby() {
   const format = mission ? 'Cooperativo' : teams ? 'Duplas 2×2' : 'Todos contra todos';
   note('lobby-mission-objective', mission ? mission.name + ' · ' + mission.objective : '');
   note('lobby-match-summary', state?.map ? `${MAPS[state.map]?.name || state.map} · ${ruleName(state.rule)} · ${format} · ${players.length} de 4 jogadores` +
-    (state.classicAim ? ' · Mira clássica' : '') + (teams && state.friendlyFire ? ' · Dano entre aliados' : '') : '');
+    (state.classicAim ? ' · Mira clássica' : '') + (teams && state.friendlyFire ? ' · Dano entre aliados' : '') +
+    (state.itemCombos ? ' · Dois apoios por turno' : '') : '');
   const rows = players.map((player, i) => {
     const row = document.createElement('li');
     row.className = 'lobby-player';
@@ -612,15 +615,25 @@ function renderLobby() {
     : !chosen ? 'Escolham um personagem.' : lead ? (players.length < 4 ? 'Você pode iniciar agora ou convidar mais pessoas.' : '') : 'Aguarde o líder iniciar.');
 }
 
+const supportId = id => id === 'item-reparo' ? 'reparo' : id === 'item-salto-vento' ? 'saltoVento'
+  : SHOT_MODIFIERS.find(modifier => modifierControls.get(modifier.id)?.id === id)?.id;
+
+function selectedSupportItems() {
+  return specialBoxes.flatMap(id => {
+    const input = $(id);
+    const item = input.checked && !input.disabled && supportId(id);
+    return item ? [item] : [];
+  });
+}
+
+const supportName = id => SUPPORT_ITEMS.find(item => item.id === id)?.name ?? id;
+
 function shotOptions() {
-  if (practice?.precision) return {angle: Number($('angle').value), power: Number($('power').value), move: 0, skill: false};
-  const item = SHOT_MODIFIERS.find(modifier => modifierControls.get(modifier.id).checked)?.id
-    ?? ($('item-reparo')?.checked ? 'reparo'
-    : $('item-salto-vento')?.checked ? 'saltoVento'
-    : null);
-  const pow = Boolean($('use-pow')?.checked);
-  return {angle: Number($('angle').value), power: Number($('power').value),
-    move: movement, skill: $('skill').checked && !$('skill').disabled, item, pow,
+  const angle = Number($('angle').value), power = Number($('power').value);
+  if (practice?.precision) return {angle, power, move: 0, skill: false};
+  const items = selectedSupportItems();
+  return {angle, power, move: movement, skill: $('skill').checked && !$('skill').disabled,
+    ...(items.length > 1 ? {items} : {item: items[0] ?? null}), pow: Boolean($('use-pow')?.checked),
     ...(aimDirection === undefined ? {} : {direction: aimDirection})};
 }
 
@@ -1095,7 +1108,7 @@ function renderGame(arena, previous) {
   const newShot = aimMatch === match && shotKey !== lastShot &&
     previousNumber === shotNumber - 1 && arena.last?.points?.length;
   const animateShot = !reduced.matches && newShot;
-  const repair = newShot && arena.last.special === 'reparo'
+  const repair = newShot && (arena.last.special === 'reparo' || arena.last.items?.includes('reparo'))
     ? Math.min(15, 100 - previous.fighters[arena.last.seat].hp) : 0;
   playWeaponSound.setBattleActive(arena.outcome === null || animateShot || flight, arena.map);
   const shieldSpent = newShot && (arena.last.targets
@@ -1659,7 +1672,8 @@ function showShotReadout(arena, seat, shieldSpent = false, healed) {
       ? 'foi eliminado ao cair.' : 'caiu e perdeu ' + fall.damage + ' de vida.'}`).join(' ');
   const weapon = last && arena.fighters[last.seat].weapon;
   const powerLabel = last && isWeaponPow(weapon, last.special) ? weaponPowName(weapon) : special?.label;
-  const usedPower = powerLabel && !(activePower && last.special === 'casca') ? `${actor} usou ${powerLabel}` : '';
+  const usedPower = last?.items?.length === 2 ? actor + ' combinou ' + last.items.map(supportName).join(' e ')
+    : powerLabel && !(activePower && last.special === 'casca') ? `${actor} usou ${powerLabel}` : '';
   const highlight = hitLabel(last?.damage);
   const status = $('shot-status');
   if (healed !== undefined || status.dataset.shot !== String(arena.shot)) {
@@ -1996,14 +2010,15 @@ function showPower(power) {
 
 function renderTimeline(arena, shot) {
   const timeline = $('timeline');
-  timeline.hidden = arena.rule !== 'delay' || arena.outcome !== null;
+  timeline.hidden = !usesTimeline(arena) || arena.outcome !== null;
   if (timeline.hidden) return;
   const order = timelineOrder(arena, shot);
   if (!shot) {
     const current = order.findIndex(entry => entry.seat === arena.turn);
     if (current > 0) order.unshift(order.splice(current, 1)[0]);
   }
-  text('timeline-label', shot ? 'Se disparar · +' + shotDelay(shot) + ' de atraso' : 'Linha do Tempo');
+  const surcharge = shot && shotSupportItems(shot).length === 2 ? ' (' + ITEM_COMBO_SURCHARGE + ' da combinação)' : '';
+  text('timeline-label', shot ? 'Se disparar · +' + shotDelay(shot) + ' de atraso' + surcharge : 'Linha do Tempo');
   const entries = order.map(({seat, delay}) => ({
     label: combatName(arena, seat), delay,
     color: arena.mode === 'duplas' ? teamColors[teamForSeat(seat)] : null,
@@ -2034,14 +2049,18 @@ function showAim(redraw = true) {
   const range = moveLimit(fighter.power || fighter.kit, $('skill').checked && !$('skill').disabled, fighter.kit);
   movement = Math.max(-range, Math.min(range, movement));
   const options = shotOptions();
+  const items = shotSupportItems(options);
+  const repairing = items.includes('reparo');
+  const comboStatus = items.length ? items.map(supportName).join(' + ') : 'Até dois apoios';
+  note('support-turn-note', enabled && arena.itemCombos ? supportComboNotice || comboStatus : '');
   renderTimeline(arena, enabled && !flight ? options : undefined);
   const power = fighter.power || fighter.kit;
   const impulse = enabled && options.skill && power === 'salto';
   note('power-ready', enabled && options.skill && !mobilePowers.matches
     ? impulse ? `Impulso · até ${range} m` : powerReadyText[power] : '');
   $('shot-form').toggleAttribute('data-impulse', impulse);
-  $('fire-help').hidden = mobilePowers.matches && (!mobileHintVisible || adjBox.checked || options.item === 'reparo');
-  text('fire-help', options.item === 'reparo' ? 'Reparo ao disparar'
+  $('fire-help').hidden = mobilePowers.matches && (!mobileHintVisible || adjBox.checked || repairing);
+  text('fire-help', repairing ? 'Reparo ao disparar'
     : adjBox.checked ? 'Defina a força' : 'Segure e solte');
   const facing = shotDirection(arena, options.direction);
   text('aim-direction', facing < 0 ? '←' : '→');
@@ -2266,7 +2285,7 @@ function openSetup(create, invite = '', editInvite = false) {
     openTable({create, roomCode, name,
       config: create ? {loadout: true, kit: $('setup-kit').value, power: $('setup-power').value,
         weapon: $('setup-weapon').value, ...resolveMatchSettings(), mode: $('setup-mode').value, mission: $('setup-mission').value,
-        friendlyFire: $('setup-friendly-fire').checked} : undefined,
+        friendlyFire: $('setup-friendly-fire').checked, itemCombos: $('setup-item-combos').checked} : undefined,
       saved: create ? null : readCloudSession('arco', roomCode)});
   };
   show('setup');
@@ -2847,6 +2866,7 @@ function syncSetupMode() {
   demolition.disabled = coop;
   if (coop && $('setup-rule').value === 'demolicao') $('setup-rule').value = 'padrao';
   $('setup-friendly-fire-wrap').hidden = !online || $('setup-mode').value !== 'duplas';
+  $('setup-item-combos-wrap').hidden = !online || !['duplas', 'coop'].includes($('setup-mode').value);
   updateMapPreview();
 }
 
@@ -3103,11 +3123,14 @@ $('mobile-powers-toggle').onclick = () => {
 };
 $('mobile-active-power').onclick = () => {
   if (activeCharge || $('fire').disabled) return;
-  const input = specialBoxes.map($).find(control => control.checked && !control.disabled);
-  if (input) {
-    $('mobile-powers-toggle').focus();
-    input.click();
-  }
+  const selected = specialBoxes.map($).filter(control => control.checked && !control.disabled);
+  if (!selected.length) return;
+  $('mobile-powers-toggle').focus();
+  if (selected.length === 1) return selected[0].click();
+  for (const input of selected) input.checked = false;
+  supportComboNotice = '';
+  syncSpecialSelectionVisuals();
+  showAim();
 };
 $('adjustable-power').addEventListener('change', () => setMobilePowers(false));
 mobilePowers.addEventListener('change', () => {
@@ -3192,7 +3215,9 @@ function syncSpecialSelectionVisuals() {
       if ($(slot.id + '-state')) text(slot.id + '-state', '');
     }
   }
-  const selected = SHOT_MODIFIERS.find(modifier => modifierControls.get(modifier.id).checked);
+  const modifiers = SHOT_MODIFIERS.filter(modifier => modifierControls.get(modifier.id).checked);
+  const selected = modifiers[0];
+  const items = selectedSupportItems();
   const selectedControl = specialBoxes.map($).find(input => input.checked);
   const selectedIcon = selectedControl?.closest('.arena-slot').querySelector('.power-icon');
   const marker = $('selected-power-marker');
@@ -3204,14 +3229,14 @@ function syncSpecialSelectionVisuals() {
   const activePower = $('mobile-active-power');
   activePower.hidden = !armed;
   if (armed) {
-    const name = selected?.name ?? (selectedControl.id === 'skill' ? $('skill-name').textContent :
+    const name = items.length ? items.map(supportName).join(' + ') : (selectedControl.id === 'skill' ? $('skill-name').textContent :
       selectedControl.id === 'use-pow' ? 'POW' : selectedControl.id === 'item-reparo' ? 'Reparo +15' : 'Salto de Vento');
     text('mobile-active-name', name);
     activePower.setAttribute('aria-label', 'Cancelar ' + name);
     setPowerIcon($('mobile-active-icon'), selectedIcon.dataset.powerIcon, selectedIcon.dataset.amount);
   }
   text('shot-modifiers-icon', selected?.icon || '✦');
-  $('shot-modifiers-toggle').setAttribute('aria-label', selected ? 'Tiros. Selecionado: ' + selected.name : 'Tiros');
+  $('shot-modifiers-toggle').setAttribute('aria-label', selected ? 'Tiros. Selecionado: ' + modifiers.map(modifier => modifier.name).join(' + ') : 'Tiros');
   $('shot-modifiers-toggle').toggleAttribute('data-selected', Boolean(selected));
 }
 for (const slotId of Object.keys(specialSlotMap)) {
@@ -3228,6 +3253,18 @@ for (const slotId of Object.keys(specialSlotMap)) {
 for (const id of specialBoxes) {
   $(id)?.addEventListener('change', () => {
     const input = $(id);
+    const arena = practice || local?.arena || state?.arena;
+    const combining = arena?.itemCombos && supportId(id);
+    supportComboNotice = '';
+    if (input.checked && combining) {
+      supportComboNotice = supportComboError(selectedSupportItems());
+      if (supportComboNotice) {
+        input.checked = false;
+        syncSpecialSelectionVisuals();
+        showAim();
+        return;
+      }
+    }
     const power = input.closest('.arena-slot')?.querySelector('.power-icon')?.dataset.powerIcon;
     if (power && !input.disabled) {
       const modifier = SHOT_MODIFIERS.find(entry => modifierControls.get(entry.id) === input);
@@ -3235,16 +3272,17 @@ for (const id of specialBoxes) {
         power: modifier?.id || power, position: audioPosition(),
       });
     }
-    if ($(id).checked) {
+    if (input.checked) {
       for (const other of specialBoxes) {
-        if (other !== id && $(other)) $(other).checked = false;
+        if (other !== id && (!combining || !supportId(other))) $(other).checked = false;
       }
     }
     syncSpecialSelectionVisuals();
     const slot = $(id).closest('.arena-slot');
     if (slot && !mobilePowers.matches) showSpecialHint(slot.id, true);
-    if (mobilePowers.matches) setMobilePowers(false);
-    if (!mobilePowers.matches && !desktopPowerRail.matches && slot?.parentElement.id === 'shot-modifiers' && $(id).checked) {
+    const choosingSecond = combining && input.checked && selectedSupportItems().length === 1;
+    if (mobilePowers.matches && !choosingSecond) setMobilePowers(false);
+    if (!mobilePowers.matches && !desktopPowerRail.matches && slot?.parentElement.id === 'shot-modifiers' && input.checked && !choosingSecond) {
       if (slot.contains(document.activeElement)) $('shot-modifiers-toggle').focus();
       setModifierPanel(false);
     }
