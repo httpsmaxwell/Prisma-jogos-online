@@ -873,11 +873,15 @@ function renderGame(arena, previous) {
     else if (locked && lockedBadge) slot.dataset.badge = lockedBadge;
     else delete slot.dataset.badge;
   };
-  const power = POWERS[own.power || own.kit];
+  const powerId = own.power || own.kit;
+  const power = POWERS[powerId];
+  const skillSlot = $('skill-slot');
+  const skillGroup = $(powerId === 'casca' || powerId === 'salto' ? 'support-powers' : 'projectile-powers');
+  if (skillSlot.parentElement !== skillGroup) skillGroup.prepend(skillSlot);
   text('skill-name', power.name);
-  setPowerIcon($('skill-icon'), own.power || own.kit);
-  text('skill-icon-mobile', POWER_FALLBACKS[own.power || own.kit]);
-  $('skill-slot').title = power.name;
+  setPowerIcon($('skill-icon'), powerId);
+  text('skill-icon-mobile', POWER_FALLBACKS[powerId]);
+  skillSlot.title = power.name;
   text('skill-detail', own.used ? 'Poder usado neste duelo.' : power.detail);
   $('skill').disabled = !canFire || own.used;
   if (own.used) $('skill').checked = false;
@@ -2359,7 +2363,6 @@ $('mobile-powers-toggle').append(powerIcon('tiros'));
 $('mobile-powers-toggle').onclick = () => {
   if (!activeCharge && !$('fire').disabled) setMobilePowers($('mobile-powers-toggle').getAttribute('aria-expanded') === 'false');
 };
-$('mobile-powers-close').onclick = () => setMobilePowers(false);
 $('adjustable-power').addEventListener('change', () => setMobilePowers(false));
 mobilePowers.addEventListener('change', () => {
   setMobilePowers(false);
@@ -2415,7 +2418,7 @@ function showSpecialHint(slotId, autoHide = false) {
   const buildText = specialSlotMap[slotId];
   if (!hint || !buildText) return;
   clearTimeout(specialHintTimer);
-  hint.toggleAttribute('data-modifier', slotId.startsWith('modifier-'));
+  hint.toggleAttribute('data-projectile', Boolean($(slotId)?.closest('#projectile-powers')));
   hint.textContent = buildText();
   hint.hidden = false;
   if (autoHide) specialHintTimer = setTimeout(() => { hint.hidden = true; }, 3200);
@@ -2425,7 +2428,7 @@ function hideSpecialHint() {
   const hint = $('special-hint');
   if (hint) {
     hint.hidden = true;
-    hint.removeAttribute('data-modifier');
+    hint.removeAttribute('data-projectile');
   }
 }
 function syncSpecialSelectionVisuals() {

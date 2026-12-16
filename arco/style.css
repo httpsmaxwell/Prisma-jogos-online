@@ -964,8 +964,8 @@ main.playing {
   .arena-slot { width: clamp(44px, 13vw, 60px) }
   #shot-modifiers { --tile: 56px }
 }
-#mobile-powers-toggle, #mobile-powers-close { display: none }
-#mobile-powers-panel { display: contents }
+#mobile-powers-toggle { display: none }
+#mobile-powers-panel, #support-powers, #projectile-powers { display: contents }
 #selected-power-marker {
   position: absolute;
   z-index: 2;
@@ -1013,12 +1013,12 @@ main.playing {
 }
 
 @media (min-width: 900px) and (min-height: 440px) and (hover: hover) and (pointer: fine) {
-  #mobile-powers-panel > .arena-slot:not(#shot-modifiers-toggle, #mobile-powers-close) {
+  :is(#support-powers, #projectile-powers) > .arena-slot {
     width: 48px;
     min-height: 48px;
   }
   .arena-slot > .power-icon { display: grid }
-  #mobile-powers-panel > .arena-slot > :is(span:not(.power-icon):not(.arena-visually-hidden), small:not(.arena-visually-hidden)),
+  :is(#support-powers, #projectile-powers) > .arena-slot > :is(span:not(.power-icon):not(.arena-visually-hidden), small:not(.arena-visually-hidden)),
   #shot-modifiers .modifier-icon {
     position: absolute;
     width: 1px;
@@ -1027,27 +1027,31 @@ main.playing {
     clip-path: inset(50%);
   }
   .arena-slot[data-badge]::before { z-index: 1 }
-  #mobile-powers-panel > .arena-slot:not(#pow-slot)[data-state="locked"]::before {
+  :is(#support-powers, #projectile-powers) > .arena-slot:not(#pow-slot)[data-state="locked"]::before {
     content: "◷";
     transform: none;
   }
-  #mobile-powers-panel > .arena-slot:not(#pow-slot)[data-state="used"]::before { content: "×" }
+  :is(#support-powers, #projectile-powers) > .arena-slot:not(#pow-slot)[data-state="used"]::before { content: "×" }
   .arena-slot:has(:disabled) > .power-icon { opacity: .68 }
   #skill-slot { border-bottom-color: #84c9f4 }
   :is(#reparo-slot, #salto-vento-slot) { border-bottom-color: #a0d5b3 }
   #manual-slot { margin-inline-start: .3rem }
-  #shot-modifiers {
+  #projectile-powers {
     position: fixed;
     inset: 50% max(.6rem, env(safe-area-inset-right)) auto auto;
     transform: translateY(-50%);
     --desktop-power-tile: 52px;
     grid-template-columns: var(--desktop-power-tile);
+    display: grid;
     gap: .2rem;
     padding: .3rem;
+    border: 1px solid var(--arena-line);
+    border-radius: .65rem;
     border-color: #91ac9b66;
     background: #101f1bed;
   }
-  #shot-modifiers .arena-slot {
+  #shot-modifiers:not([hidden]) { display: contents }
+  #projectile-powers .arena-slot {
     width: 100%;
     min-height: 44px;
     min-width: var(--desktop-power-tile);
@@ -1074,60 +1078,49 @@ main.playing {
     font: 600 .7rem system-ui;
   }
   #shot-form:has(#shot-modifiers:not([hidden])) .arena-special-hint { bottom: calc(100% + 6px) }
-  #shot-form:has(#shot-modifiers:not([hidden])) .arena-special-hint[data-modifier] {
+  #shot-form .arena-special-hint[data-projectile] {
     position: fixed;
     inset: 50% calc(max(.6rem, env(safe-area-inset-right)) + 70px) auto auto;
     transform: translateY(-50%);
   }
 }
 
-@media (min-width: 900px) and (min-height: 440px) and (max-height: 575px) and (hover: hover) and (pointer: fine) {
-  #shot-modifiers { grid-template-columns: repeat(2, var(--desktop-power-tile)); }
+@media (min-width: 900px) and (min-height: 440px) and (max-height: 640px) and (hover: hover) and (pointer: fine) {
+  #projectile-powers { grid-template-columns: repeat(2, var(--desktop-power-tile)); }
   #shot-modifiers .arena-slot:nth-child(3) { margin-bottom: 0 }
-  #shot-form:has(#shot-modifiers:not([hidden])) .arena-special-hint[data-modifier] {
+  #shot-form .arena-special-hint[data-projectile] {
     inset-inline-end: calc(max(.6rem, env(safe-area-inset-right)) + 126px);
   }
 }
 
 @media (hover: none) and (pointer: coarse) {
-  #shot-form { grid-template-columns: auto auto minmax(0, 1fr) 44px auto }
+  #shot-form { grid-template-columns: auto auto 44px minmax(0, 1fr) auto }
   #shot-form .arena-movement { grid-column: 1; grid-row: 3; padding-bottom: 0; align-self: start }
   #shot-form .arena-angle { grid-column: 2; grid-row: 3 }
-  #shot-form .arena-power { grid-column: 3; grid-row: 3 }
-  #shot-form .arena-specials { grid-column: 4; grid-row: 3; align-self: end }
+  #shot-form .arena-specials { grid-column: 3; grid-row: 3; align-self: end }
+  #shot-form .arena-power { grid-column: 4; grid-row: 3 }
   #shot-form .arena-fire { grid-column: 5; grid-row: 3 }
   #mobile-powers-toggle { width: 44px; padding: 0 }
   #aim-history > span:first-child { display: none }
-  #mobile-powers-toggle:not([hidden]), #mobile-powers-close { display: grid }
+  #mobile-powers-toggle:not([hidden]) { display: grid }
   #mobile-powers-toggle > .power-icon { display: grid }
   #mobile-powers-toggle[aria-expanded="true"] { border-color: var(--arena-gold) }
   #mobile-powers-panel:not([data-open]) { display: none }
-  #mobile-powers-panel[data-open] {
-    display: flex;
-    flex-direction: column;
-    gap: .25rem;
-    align-items: center;
+  #mobile-powers-panel :is(#support-powers, #projectile-powers) {
+    display: grid;
+    grid-auto-rows: 44px;
+    gap: .2rem;
     position: fixed;
-    top: max(68px, calc(env(safe-area-inset-top) + 58px));
-    bottom: max(90px, calc(env(safe-area-inset-bottom) + 86px));
-    inset-inline-end: max(.5rem, env(safe-area-inset-right));
-    width: 59px;
-    padding: 0 .3rem .35rem;
-    border: 1px solid var(--arena-line);
-    border-radius: .65rem;
-    background: #142822f2;
-    pointer-events: auto;
+    bottom: max(76px, calc(env(safe-area-inset-bottom) + 72px));
     z-index: 3;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    touch-action: pan-y;
-    scrollbar-width: thin;
   }
-  #mobile-powers-close {
-    position: sticky;
-    top: 0;
-    z-index: 2;
-    background: #142822;
+  #support-powers {
+    inset-inline-start: max(.5rem, env(safe-area-inset-left));
+    grid-template-columns: repeat(4, 44px);
+  }
+  #projectile-powers {
+    inset-inline-end: max(.5rem, env(safe-area-inset-right));
+    grid-template-columns: repeat(2, 44px);
   }
   #mobile-powers-panel #shot-modifiers:not([hidden]) { display: contents }
   #mobile-powers-panel .arena-slot {
@@ -1149,4 +1142,12 @@ main.playing {
   #mobile-powers-panel .arena-slot[data-state="used"]:not(#pow-slot)::before { content: "×" }
   #mobile-powers-panel .arena-slot:has(:disabled) > .power-icon { opacity: .62 }
   #shot-form .arena-special-hint { display: none }
+}
+
+@media (max-height: 400px) and (hover: none) and (pointer: coarse) {
+  #projectile-powers { grid-template-columns: repeat(3, 44px) }
+}
+
+@media (max-height: 350px) and (hover: none) and (pointer: coarse) {
+  #projectile-powers { grid-template-columns: repeat(4, 44px) }
 }

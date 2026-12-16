@@ -231,15 +231,18 @@
         <div class="arena-specials" role="group" aria-label="Poderes e itens equipados">
           <p id="special-hint" class="arena-special-hint" role="status" aria-live="polite" hidden></p>
           <button id="mobile-powers-toggle" class="arena-slot" type="button" aria-label="Habilidades" aria-controls="mobile-powers-panel" aria-expanded="false"></button>
-          <div id="mobile-powers-panel" role="group" aria-label="Escolher habilidade">
-          <button id="mobile-powers-close" class="arena-slot" type="button" aria-label="Fechar habilidades">×</button>
-          <label class="arena-slot" id="skill-slot"><input id="skill" class="arena-visually-hidden" type="checkbox" aria-labelledby="skill-name" aria-describedby="skill-detail"><span id="skill-icon-mobile" aria-hidden="true"></span><span id="skill-icon" class="power-icon" aria-hidden="true"></span><small id="skill-name"></small><span id="skill-detail" class="arena-visually-hidden"></span></label>
-          <label class="arena-slot" id="reparo-slot" title="Reparo +15"><input id="item-reparo" class="arena-visually-hidden" type="checkbox" aria-label="Reparo +15" aria-describedby="item-reparo-note"><span aria-hidden="true">+15</span><small aria-hidden="true">Reparo</small><small id="item-reparo-note" class="arena-visually-hidden">turno 5</small></label>
-          <label class="arena-slot" id="salto-vento-slot" title="Salto de Vento"><input id="item-salto-vento" class="arena-visually-hidden" type="checkbox" aria-label="Salto de Vento" aria-describedby="item-salto-vento-note"><span aria-hidden="true">✈</span><small aria-hidden="true">Salto</small><small id="item-salto-vento-note" class="arena-visually-hidden">1 uso por duelo</small></label>
-          <label class="arena-slot" id="pow-slot"><input id="use-pow" class="arena-visually-hidden" type="checkbox" aria-labelledby="pow-label"><span aria-hidden="true">⚡</span><small aria-hidden="true">POW</small><span id="pow-label" class="arena-visually-hidden">Tiro POW (0/60)</span></label>
-          <label class="arena-slot arena-manual-slot" id="manual-slot" title="Ajustar força manualmente"><input id="adjustable-power" class="arena-visually-hidden" type="checkbox" aria-label="Ajustar força manualmente"><span aria-hidden="true">≡</span><small aria-hidden="true">Manual</small></label>
-          <button id="shot-modifiers-toggle" class="arena-slot" type="button" aria-controls="shot-modifiers" aria-expanded="false"><span id="shot-modifiers-icon" aria-hidden="true">⌖</span><small id="shot-modifiers-label">Tiros</small></button>
-          <div id="shot-modifiers" role="group" aria-label="Modificadores do disparo, atalhos de 1 a 8" hidden></div>
+          <div id="mobile-powers-panel">
+            <div id="support-powers" role="group" aria-label="Apoios e ajuste de força">
+              <label class="arena-slot" id="skill-slot"><input id="skill" class="arena-visually-hidden" type="checkbox" aria-labelledby="skill-name" aria-describedby="skill-detail"><span id="skill-icon-mobile" aria-hidden="true"></span><span id="skill-icon" class="power-icon" aria-hidden="true"></span><small id="skill-name"></small><span id="skill-detail" class="arena-visually-hidden"></span></label>
+              <label class="arena-slot" id="reparo-slot" title="Reparo +15"><input id="item-reparo" class="arena-visually-hidden" type="checkbox" aria-label="Reparo +15" aria-describedby="item-reparo-note"><span aria-hidden="true">+15</span><small aria-hidden="true">Reparo</small><small id="item-reparo-note" class="arena-visually-hidden">turno 5</small></label>
+              <label class="arena-slot" id="salto-vento-slot" title="Salto de Vento"><input id="item-salto-vento" class="arena-visually-hidden" type="checkbox" aria-label="Salto de Vento" aria-describedby="item-salto-vento-note"><span aria-hidden="true">✈</span><small aria-hidden="true">Salto</small><small id="item-salto-vento-note" class="arena-visually-hidden">1 uso por duelo</small></label>
+              <label class="arena-slot arena-manual-slot" id="manual-slot" title="Ajustar força manualmente"><input id="adjustable-power" class="arena-visually-hidden" type="checkbox" aria-label="Ajustar força manualmente"><span aria-hidden="true">≡</span><small aria-hidden="true">Manual</small></label>
+            </div>
+            <div id="projectile-powers" role="group" aria-label="Poderes do projétil">
+              <label class="arena-slot" id="pow-slot"><input id="use-pow" class="arena-visually-hidden" type="checkbox" aria-labelledby="pow-label"><span aria-hidden="true">⚡</span><small aria-hidden="true">POW</small><span id="pow-label" class="arena-visually-hidden">Tiro POW (0/60)</span></label>
+              <button id="shot-modifiers-toggle" class="arena-slot" type="button" aria-controls="shot-modifiers" aria-expanded="false"><span id="shot-modifiers-icon" aria-hidden="true">⌖</span><small id="shot-modifiers-label">Tiros</small></button>
+              <div id="shot-modifiers" role="group" aria-label="Modificadores do disparo, atalhos de 1 a 8" hidden></div>
+            </div>
           </div>
         </div>
         <div class="arena-movement">
