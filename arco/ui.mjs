@@ -1,6 +1,8 @@
 import {connectCloudTable, clearCloudSession, readCloudSession} from '../blackjack/cloud-client.mjs';
 import {connectionStatusText, playerPresenceLabel} from '../prisma-connection.mjs';
 import {PRECISION_CHALLENGES, newPrecisionArena, shootPrecision, precisionRecord, readPrecisionRecord} from './practice-challenges.mjs';
+import {missionAchievement, precisionAchievement} from './achievements.mjs';
+import {wireAchievements} from './achievement-ui.mjs';
 import {MISSIONS, missionTargets} from './missions.mjs';
 import {KITS, POWERS, WEAPONS, WEAPON_POW, WEAPON_SPECIALIZATIONS, weaponSpecialization, MAPS, WIDTH, HEIGHT, aim, chooseComputerShot, fire, shotFeedback, moveLimit, movementTarget, fighterGround, arenaGroundAt, newArena,
   passTurn, turnDuration, turnPresentation, chargeWindow, SHOT_MODIFIERS, modifierUsed, mapFeature,
@@ -22,6 +24,7 @@ import {drawWeaponPowActivation, drawWeaponPowImpact, isWeaponPow, weaponPowActi
 import {powerIcon, setPowerIcon} from './power-icons.mjs';
 
 const $ = id => document.getElementById(id);
+const achievements = wireAchievements();
 const text = (id, value) => { if ($(id).textContent !== value) $(id).textContent = value; };
 const canvas = $('arena'), ctx = canvas.getContext('2d');
 const battleHud = $('shot-form').closest('.arena-actions');
@@ -1068,6 +1071,7 @@ function turnsUntilReady(remaining) {
 
 function renderGame(arena, previous) {
   show('game');
+  achievements.showArena();
   if ($('game').dataset.map !== arena.map) $('game').dataset.map = arena.map;
   $('game').toggleAttribute('data-precision', Boolean(arena.precision));
   const match = practice ? 'practice' : local?.id || state.matchId;
@@ -1541,6 +1545,7 @@ function precisionBest(map) {
 
 function recordPrecisionBest(arena) {
   const attempt = arena.precision.attempt;
+  achievements.award(precisionAchievement(arena.map, attempt));
   const best = precisionBest(arena.map);
   const saved = readStoredPrecisionBest(arena.map);
   if (saved && saved.distance <= attempt.distance && (!best || saved.distance < best.distance)) {
@@ -1553,10 +1558,15 @@ function recordPrecisionBest(arena) {
   try { localStorage.setItem('arco_precision_best_v1_' + arena.map, JSON.stringify(record)); } catch {}
 }
 
+for (const map of Object.keys(PRECISION_CHALLENGES)) {
+  achievements.award(precisionAchievement(map, readStoredPrecisionBest(map)));
+}
+
 const precisionDistance = new Intl.NumberFormat('pt-BR', {maximumFractionDigits: 1});
 function renderPrecisionStatus(arena) {
   $('precision-status').hidden = !arena.precision;
   if (!arena.precision) return false;
+  achievements.showPrecision('precision:' + arena.map);
   const {name, tip} = PRECISION_CHALLENGES[arena.map];
   const attempt = arena.precision.attempt;
   const best = precisionBest(arena.map);
@@ -1736,6 +1746,9 @@ function renderResult(arena, seat) {
     $('result-details').open = false;
     return;
   }
+  const won = arena.outcome === 'missionWon' ||
+    (local && !local.computer ? typeof arena.outcome === 'number' : wonMatch(arena, local ? 0 : seat));
+  achievements.showResult(missionAchievement(arena), won);
   if (!dialog.open) {
     drawResultPoses(arena);
     if (!reduced.matches && (typeof arena.outcome === 'number' || arena.outcome === 'missionWon')) {
@@ -2135,6 +2148,9 @@ function openTable(options) {
       }
       if (value.loadoutReady?.[value.seat]) lobbyDraft = null;
       state = value;
+      if (value.players?.[value.seat] && !value.players[value.seat].left) {
+        achievements.award(missionAchievement(value.arena));
+      }
       if (value.phase === 'lobby') {
         if (!before) playWeaponSound.event('room-connected');
         else if (value.players.filter(player => !player.left).length > before.players.filter(player => !player.left).length) {

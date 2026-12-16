@@ -99,7 +99,83 @@ main.playing {
   width: auto;
   margin: 0 auto .35rem;
 }
+.result-illustration {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  width: max-content;
+  max-width: 100%;
+  margin-inline: auto;
+  isolation: isolate;
+}
+.result-illustration[data-celebration]::before {
+  content: '';
+  position: absolute;
+  inset: 0 -.9rem .35rem;
+  z-index: -1;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, color-mix(in srgb, var(--reward-color) 42%, transparent), transparent 74%);
+}
+.result-illustration[data-celebration="precision"]::before {
+  background: repeating-radial-gradient(ellipse, transparent 0 26%, color-mix(in srgb, var(--reward-color) 29%, transparent) 28% 31%, transparent 33% 42%);
+}
+.result-victory-effect {
+  position: absolute;
+  top: .1rem;
+  right: -.8rem;
+  font-size: .82rem;
+  transform: rotate(9deg);
+}
+#result-dialog:has(#result-details[open]) .result-illustration { display: none }
+@media (prefers-reduced-motion: no-preference) {
+  #result-dialog[open] .result-victory-effect { animation: arco-reward-arrival .55s cubic-bezier(.18,.78,.42,1) both }
+  @keyframes arco-reward-arrival {
+    from { opacity: 0; transform: scale(.55) rotate(-14deg) }
+    to { opacity: 1; transform: scale(1) rotate(9deg) }
+  }
+}
 #result-score, #result-hint { text-align: center; overflow-wrap: anywhere }
+.achievement-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; margin-block: .75rem .5rem }
+.achievement-tabs button { min-height: 44px }
+.achievement-tabs button[aria-pressed="true"] { outline: 2px solid var(--accent, #568c73); outline-offset: -2px }
+.achievement-list { display: grid; gap: .35rem; padding: 0; margin: 0; list-style: none }
+.achievement-list li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: .55rem;
+  align-items: center;
+  padding: .45rem .5rem;
+  border: 1px solid var(--line, #7d9188);
+  border-radius: .55rem;
+}
+.achievement-list strong, .achievement-list small { display: block; overflow-wrap: anywhere }
+.achievement-list small { color: var(--muted); font-size: .82rem }
+.achievement-list li[data-locked] > .achievement-emblem { filter: grayscale(1); opacity: .66 }
+.achievement-list button { min-height: 44px; padding-inline: .55rem }
+.achievement-emblem {
+  display: inline-grid;
+  flex: none;
+  width: 2em;
+  height: 2em;
+  place-items: center;
+  font-weight: 850;
+  color: #142520;
+  background: var(--reward-color);
+  box-shadow: inset 0 0 0 2px #1b34275c;
+  border-radius: 42%;
+}
+.achievement-emblem[data-kind="precision"] {
+  border-radius: 28%;
+  transform: rotate(45deg) scale(.78);
+  background: radial-gradient(circle, var(--reward-color) 0 46%, #214139 48% 54%, var(--reward-color) 56%);
+}
+.achievement-emblem[data-kind="precision"] > span { transform: rotate(-45deg) }
+.arena-emblem-slot { display: inline-flex; vertical-align: middle; font-size: .72rem }
+.challenge-emblem-slot, .result-emblem-slot { display: inline-flex; align-items: center; justify-content: center; gap: .3rem }
+.result-emblem-slot { margin: .35rem 0; font-size: .84rem; width: 100%; text-align: center }
+.challenge-emblem-slot .achievement-emblem, .result-emblem-slot .achievement-emblem { font-size: .8rem }
+.arena-emblem-slot[hidden], .challenge-emblem-slot[hidden], .result-emblem-slot[hidden],
+.result-victory-effect[hidden] { display: none }
 .arco-option { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem; min-height: 44px }
 .arco-option span { color: var(--muted); font-size: .875rem }
 .arco-option input, .arco-practice-aim input { width: 1rem; height: 1rem; accent-color: var(--accent, #538f73) }
@@ -160,7 +236,6 @@ main.playing {
 .result-player-stats dl > div:last-child { grid-column: 1 / -1 }
 .result-player-stats dt { color: var(--muted); font-size: .8125rem; overflow-wrap: anywhere }
 .result-player-stats dd { margin: .08rem 0 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere }
-#result-dialog:has(details[open]) #result-poses { display: none }
 @media (max-height: 420px) {
   #result-dialog:has(details[open]) #result-score { display: none }
   #result-details summary { padding-block: .45rem }

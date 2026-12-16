@@ -5,6 +5,7 @@ import {persistentEngine} from '../blackjack/server-common.mjs';
 import {withDuelPause} from '../supabase/functions/_shared/duel-pause.mjs';
 import {MISSIONS, missionTargets} from './missions.mjs';
 import {PRECISION_CHALLENGES, newPrecisionArena, shootPrecision, precisionRecord, readPrecisionRecord} from './practice-challenges.mjs';
+import {ACHIEVEMENTS, missionAchievement, precisionAchievement, readAchievements, unlockAchievement, equipAchievement} from './achievements.mjs';
 
 const shot = {angle: 45, power: 78, move: 0, skill: false};
 
@@ -611,11 +612,13 @@ test('a prévia usa o destino do movimento que o motor aplica', () => {
   const result = fire(arena, fields, 0);
   assert.equal(result.fighters[0].x, preview.x);
   assert.deepEqual(result.last.points[0], [preview.x, preview.y]);
+  let progress = readAchievements(null);
   for (const map of Object.keys(MAPS)) {
     const training = newPrecisionArena(map);
     const target = PRECISION_CHALLENGES[map];
     const miss = shootPrecision(training, {angle: 45, power: 10});
     assert.equal(miss.precision.attempt.hit, false);
+    assert.equal(precisionAchievement(map, miss.precision.attempt), null);
     let best;
     for (let angle = 8; angle <= 85 && !best; angle += 2) {
       for (let power = 12; power <= 100 && !best; power += 2) {
@@ -633,7 +636,16 @@ test('a prévia usa o destino do movimento que o motor aplica', () => {
     assert.equal(replay.wind, training.wind);
     assert.deepEqual(readPrecisionRecord(JSON.parse(JSON.stringify(precisionRecord(attempt)))), precisionRecord(attempt));
     assert.equal(readPrecisionRecord({...attempt, distance: -1}), null);
+    const id = precisionAchievement(map, attempt);
+    assert.equal(id, 'precision:' + map);
+    const unlocked = unlockAchievement(progress, id);
+    assert.equal(unlockAchievement(unlocked, id), unlocked);
+    assert.equal(equipAchievement(progress, id), progress);
+    progress = equipAchievement(unlocked, id);
+    assert.deepEqual(readAchievements(JSON.parse(JSON.stringify(progress))), progress);
   }
+  assert.equal(progress.unlocked.length, 9);
+  assert.equal(Object.keys(ACHIEVEMENTS).length, 18);
 });
 
 test('disparos curtos ou longos mantêm a referência do último tiro', () => {
@@ -843,6 +855,11 @@ test('a sala mantém mapa, armas, especializações e regras na revanche', () =>
       restored = factory.restore(state);
       assert.ok(restored.dispatch(actor, {type: 'pass', revision: restored.view(actor).revision, round: state.data.matchId}, 0).ok);
       assert.equal(restored.view('a').arena.outcome, 'missionWon');
+      assert.equal(missionAchievement(raided), null);
+      assert.equal(missionAchievement(restored.view('a').arena), 'mission:ilhas');
+      for (const id of Object.keys(MISSIONS)) {
+        assert.equal(missionAchievement({...arena, mission: {...arena.mission, id}, outcome: 'missionWon'}), 'mission:' + id);
+      }
       assert.ok(restored.dispatch('d', {type: 'leave'}, 0).ok);
       players = players.slice(0, 3);
     } else {

@@ -49,6 +49,7 @@
       <button id="practice" class="mc" type="button"><span class="mc-txt"><strong>Treino</strong><span class="d">Experimente a mira e os personagens</span></span><span class="chev" aria-hidden="true">›</span></button>
     </div>
     <button id="join-menu" class="lk" type="button">Entrar com código</button>
+    <button id="open-achievements" class="lk" type="button" aria-haspopup="dialog" aria-controls="achievements-dialog">Conquistas <span id="achievement-count"></span></button>
     <button class="pt-trigger how-to" type="button">ⓘ Tutorial · Como jogar</button>
     <details class="audio-options">
       <summary>Configurar áudio</summary>
@@ -283,6 +284,7 @@
         </div>
         <div class="arena-round">
           <p id="shot-count" class="arena-shot-count"></p>
+          <span id="arena-emblem" class="arena-emblem-slot" role="img" hidden></span>
           <p id="map-banner" class="arena-map-banner" hidden></p>
           <canvas id="mini-map" width="216" height="64" role="img" aria-label="Posição dos jogadores"></canvas>
         </div>
@@ -300,6 +302,7 @@
           <span id="precision-tip"></span>
           <span id="precision-attempt" role="status"></span>
           <span id="precision-best"></span>
+          <span id="precision-emblem" class="challenge-emblem-slot" hidden></span>
         </div>
       </div>
     </div>
@@ -416,9 +419,24 @@
   <h2 id="exit-title">Sair da partida?</h2><p id="exit-description">A partida será encerrada para os dois jogadores.</p>
   <div class="prisma-dialog-actions"><button id="exit-cancel" class="full" type="button">Continuar jogando</button><button id="exit-confirm" class="sec full" type="button">Sair da partida</button></div>
 </dialog>
+<dialog id="achievements-dialog" class="prisma-dialog" aria-labelledby="achievements-title">
+  <h2 id="achievements-title">Conquistas do Arco</h2>
+  <p class="hint">Os emblemas equipados aparecem na sua arena e acendem um efeito nas vitórias. Seu progresso fica neste navegador.</p>
+  <div class="achievement-tabs" role="group" aria-label="Categoria de conquistas">
+    <button class="sec" type="button" data-achievement-kind="mission" aria-pressed="true">Missões</button>
+    <button class="sec" type="button" data-achievement-kind="precision" aria-pressed="false">Precisão</button>
+  </div>
+  <ul id="achievement-list" class="achievement-list" aria-label="Conquistas da categoria"></ul>
+  <p id="achievement-feedback" class="arena-visually-hidden" role="status"></p>
+  <div class="prisma-dialog-actions"><button id="close-achievements" class="full" type="button">Voltar</button></div>
+</dialog>
 <dialog id="result-dialog" class="prisma-dialog" aria-labelledby="result-title">
-  <canvas id="result-poses" width="320" height="144" aria-hidden="true" hidden></canvas>
+  <div id="result-illustration" class="result-illustration">
+    <span id="result-victory-effect" class="result-victory-effect" aria-hidden="true" hidden></span>
+    <canvas id="result-poses" width="320" height="144" aria-hidden="true" hidden></canvas>
+  </div>
   <h2 id="result-title"></h2><p id="result-score"></p><p id="result-hint" class="hint" role="status"></p>
+  <p id="result-emblem" class="result-emblem-slot" hidden></p>
   <details id="result-details">
     <summary>Estatísticas da partida</summary>
     <div id="result-stats" class="result-stats-list"></div>
