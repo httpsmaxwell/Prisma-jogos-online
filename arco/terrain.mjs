@@ -1,4 +1,4 @@
-import {HEIGHT, WIDTH, bridgeBottom, bridgeSpans, gentleTerrainRise, islandDepth, islandSpans, newArena, terrainSlopeHalfWidth} from './game.mjs';
+import {HEIGHT, WIDTH, MAPS, bridgeBottom, bridgeSpans, gentleTerrainRise, islandDepth, islandSpans, newArena, terrainSlopeHalfWidth} from './game.mjs';
 import {arenaVisualHeight} from './camera.mjs';
 
 // Índice na folha de texturas, sombra, luz e material do impacto.
@@ -149,6 +149,92 @@ function worldTexture(ctx, atlas, index, base, trimTop) {
     0, top, WIDTH, arenaVisualHeight - top);
 }
 
+// Cada ilha usa uma pintura própria em escala uniforme. O dano recorta
+// a pintura sem mover ou redimensionar a área amostrada.
+function paintIslandPatch(ctx, atlas, index, columns, rows, x, y, width, height) {
+  const cellWidth = atlas.naturalWidth / columns, cellHeight = atlas.naturalHeight / rows;
+  const inset = 2;
+  const insideWidth = cellWidth - 2 * inset, insideHeight = cellHeight - 2 * inset;
+  const scale = Math.max(width / insideWidth, height / insideHeight);
+  const cropWidth = width / scale, cropHeight = height / scale;
+  const sourceX = index % columns * cellWidth + (cellWidth - cropWidth) / 2;
+  const sourceY = Math.floor(index / columns) * cellHeight + inset;
+  ctx.drawImage(atlas, sourceX, sourceY, cropWidth, cropHeight, x, y, width, height);
+}
+
+function paintIslandTerrain(ctx, atlas, islandAtlas, section, terrain, base, material) {
+  const {first, last, top, bottom} = section;
+  const islands = MAPS.ilhas.platforms;
+  const index = islands.findIndex(([start, end]) => first * 4 >= start && last * 4 <= end);
+  if (index < 0) return;
+  const [left, right] = islands[index];
+  const originalFirst = left / 4, originalLast = right / 4;
+  let originalTop = HEIGHT, originalBottom = 0;
+  for (let i = originalFirst; i <= originalLast; i++) {
+    originalTop = Math.min(originalTop, base[i]);
+    originalBottom = Math.max(originalBottom, islandDepth(base, originalFirst, originalLast, i));
+  }
+  const y = originalTop - 2, width = right - left;
+  const artBottom = Math.min(HEIGHT, Math.ceil(originalBottom) + 24);
+  if (islandAtlas) paintIslandPatch(ctx, islandAtlas, index, 3, 2, left, y, width, artBottom - y);
+  else if (atlas) paintIslandPatch(ctx, atlas, material[0], 3, 3, left, y, width, artBottom - y);
+  if (bottom.some(([, floor]) => floor > artBottom)) {
+    // O fundo de uma escavação extrema continua rochoso sem ampliar a arte.
+    const fade = ctx.createLinearGradient(0, artBottom - 16, 0, artBottom);
+    fade.addColorStop(0, material[1] + '00');
+    fade.addColorStop(1, material[1]);
+    ctx.fillStyle = fade;
+    ctx.fillRect(left, artBottom - 16, width, HEIGHT - artBottom + 16);
+  }
+
+  // A linha de musgo acompanha apenas os trechos de superfície intacta.
+  const moss = new Path2D();
+  let connected = false;
+  for (let i = 1; i < top.length; i++) {
+    const [x0, y0] = top[i - 1], [x1, y1] = top[i];
+    if (terrain[x0 / 4] !== base[x0 / 4] || terrain[x1 / 4] !== base[x1 / 4]) {
+      connected = false;
+      continue;
+    }
+    if (!connected) moss.moveTo(x0, y0 + 1);
+    moss.lineTo(x1, y1 + 1);
+    connected = true;
+  }
+  stroke(ctx, moss, '#4c6337', 7);
+  stroke(ctx, moss, '#9db767', 2.6);
+}
+
+const movingIslandSprites = new WeakMap();
+
+export function paintMovingIsland(ctx, feature, islandAtlas) {
+  const {x, y, width, depth} = feature;
+  const left = x - width / 2;
+  if (islandAtlas) {
+    let sprite = movingIslandSprites.get(islandAtlas);
+    if (!sprite) {
+      sprite = document.createElement('canvas');
+      sprite.width = 240;
+      sprite.height = 96;
+      const pen = sprite.getContext('2d');
+      paintIslandPatch(pen, islandAtlas, 5, 3, 2, 0, 0, sprite.width, sprite.height);
+      movingIslandSprites.set(islandAtlas, sprite);
+    }
+    ctx.drawImage(sprite, left, y, width, depth);
+  } else {
+    ctx.fillStyle = '#405360';
+    ctx.fillRect(left, y, width, depth);
+  }
+  // Frisos violetas distinguem a ilha móvel mesmo em escala pequena.
+  ctx.fillStyle = '#273347';
+  ctx.fillRect(left, y, width, 1.4);
+  ctx.fillRect(left, y + depth - 1.4, width, 1.4);
+  ctx.fillStyle = '#bdd179';
+  ctx.fillRect(left + 1, y + 1.4, width - 2, 1.9);
+  ctx.fillStyle = '#e7b7ff';
+  ctx.fillRect(left + 2, y + depth - 3.4, 5, 1.8);
+  ctx.fillRect(left + width - 7, y + depth - 3.4, 5, 1.8);
+}
+
 function stroke(ctx, path, color, width) {
   ctx.strokeStyle = color;
   ctx.lineWidth = width;
@@ -231,7 +317,7 @@ function exposedEdges(ctx, section, terrain, base, material) {
   stroke(ctx, rim, shadow, 2);
 }
 
-export function paintTerrain(ctx, terrain, map, theme, atlas, dark, visualHeight = HEIGHT) {
+export function paintTerrain(ctx, terrain, map, theme, atlas, dark, visualHeight = HEIGHT, islandAtlas) {
   const base = originalSurface(map);
   const material = materials[map] || materials.colinas;
   for (const section of terrainSections(map, terrain)) {
@@ -251,7 +337,9 @@ export function paintTerrain(ctx, terrain, map, theme, atlas, dark, visualHeight
     ctx.lineJoin = 'round';
     ctx.fillStyle = theme.ground;
     ctx.fill(solid);
-    if (atlas) {
+    if (map === 'ilhas') {
+      paintIslandTerrain(ctx, atlas, islandAtlas, section, terrain, base, material);
+    } else if (atlas) {
       if (map === 'dunas' || map === 'lagoa') {
         // A margem superior da célula de areia tem uma imagem de dunas distantes.
         worldTexture(ctx, atlas, material[0], base, map === 'dunas' ? .14 : 0);
