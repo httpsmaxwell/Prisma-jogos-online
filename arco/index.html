@@ -145,6 +145,13 @@
       <div id="code-field" hidden><label class="fld" for="join-code">Código da sala</label><input id="join-code" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" aria-describedby="join-code-error"><p id="join-code-error" class="hint field-error" role="alert" hidden></p></div>
       <div id="name-wrap"><label class="fld" for="name">Seu nome</label>
       <input id="name" maxlength="20" autocomplete="nickname" autocorrect="off" spellcheck="false" required></div>
+      <div id="setup-mode-wrap" hidden>
+        <label class="fld" for="setup-mode">Modo online</label>
+        <select id="setup-mode">
+          <option value="todos">Todos contra todos · 2 a 4 jogadores</option>
+          <option value="duplas">Duplas · 2×2</option>
+        </select>
+      </div>
       <fieldset id="setup-kit-wrap" class="arena-loadout">
         <legend id="setup-kit-title">Sua escolha</legend>
         <select id="setup-kit" aria-label="Personagem" hidden></select>
@@ -175,6 +182,8 @@
           <option value="delay">Linha do Tempo</option>
         </select>
         <p id="setup-rule-detail" class="hint"></p>
+        <label class="arco-option"><input id="setup-classic-aim" type="checkbox"> Mira clássica <span>Oculta a prévia azul do tiro</span></label>
+        <label id="setup-friendly-fire-wrap" class="arco-option" hidden><input id="setup-friendly-fire" type="checkbox"> Dano entre aliados <span>Permite que disparos atinjam a própria dupla</span></label>
       </details>
       <div class="setup-submit"><button id="room-submit" class="full" type="submit">Criar sala</button></div>
     </form>
@@ -265,12 +274,17 @@
           <p id="map-banner" class="arena-map-banner" hidden></p>
           <canvas id="mini-map" width="216" height="64" role="img" aria-label="Posição dos jogadores"></canvas>
         </div>
+        <div id="timeline" class="arena-timeline" hidden>
+          <span id="timeline-label"></span>
+          <ol id="timeline-order" aria-labelledby="timeline-label"></ol>
+        </div>
       </div>
     </div>
     <div class="arena-actions">
       <form id="shot-form">
         <div id="practice-kit-wrap" hidden>
           <label class="fld" for="practice-map">Mapa</label><select id="practice-map"></select>
+          <label class="arco-practice-aim"><input id="practice-classic-aim" type="checkbox"> Mira clássica</label>
           <label class="fld" for="practice-kit">Personagem</label><select id="practice-kit"></select>
           <label class="fld" for="practice-power">Poder</label><select id="practice-power"></select>
           <label class="fld" for="practice-weapon">Arma</label><select id="practice-weapon"></select>
@@ -366,7 +380,7 @@
   <button id="help-practice" class="sec full" type="button">Experimentar no Treino</button>
   <details class="aim-hint"><summary>Controles e tempo</summary><p>No celular, arraste o joystick para os lados para andar e na vertical para olhar o mapa. No computador, use ← e → ou A e D para andar, ↑ e ↓ para mirar e segure Espaço para carregar. Solte fora do botão ou pressione Esc para cancelar.</p><p>Comece a carregar dentro dos 20 segundos. Se já estiver carregando quando o tempo zerar, ainda pode soltar ou chegar a 100%. Na força manual, dispare antes de zerar. Use Passar para ceder a vez. O Treino é livre.</p><p>A guia amarela mostra o ângulo desde a mira. Ao segurar para carregar, a guia azul mostra o início da trajetória com a força atual e o vento.</p></details>
   <details class="aim-hint"><summary>Habilidades, itens e POW</summary><p>Qualquer personagem pode usar qualquer habilidade, uma vez por duelo. No celular, toque no ícone de habilidades para abrir a paleta. O ícone junto à barra de vida mostra o que ficou preparado para o tiro.</p><p>No online, cada pessoa escolhe três itens de apoio. Você pode usar um especial por disparo. Selecione Impulso antes de mover para ampliar o alcance do passo. O Reparo fica disponível no seu 5º turno e recupera até 15 de vida ao disparar. Se o baú aparecer, acerte-o com o projétil para receber o bônus indicado. Com o medidor em 60, selecione POW para usar o super da arma.</p></details>
-  <details class="aim-hint"><summary>Como vencer e regras da sala</summary><p>O online aceita de 2 a 4 pessoas, em todos contra todos. Com 3 ou 4, use a seta ao lado do ângulo para virar a mira. Cada pessoa começa com 100 de vida. Quem for eliminado acompanha a partida e fica fora da ordem de turnos.</p><p>Vence quem sobrar ou terminar com mais vida no limite de turnos (30, 45 ou 60, conforme o número de jogadores). Se houver empate na maior vida, a partida empata. No modo padrão, cair no vazio tira até 15 de vida e recoloca o personagem no terreno.</p><p>Na Demolição, cair para fora da arena elimina o personagem. Vento Forte dobra a intensidade do vento. Na Linha do Tempo, movimento e itens aumentam o atraso, que decide quem joga a seguir.</p></details>
+  <details class="aim-hint"><summary>Como vencer e regras da sala</summary><p>No online, jogue em todos contra todos de 2 a 4 pessoas ou em Duplas com quatro. Com 3 ou 4, use a seta ao lado do ângulo para virar a mira. Cada pessoa começa com 100 de vida. Quem for eliminado acompanha a partida e fica fora dos turnos.</p><p>Vence o jogador ou a dupla que sobrar ou acumular mais vida no limite de turnos. Cair no vazio tira até 15 de vida no modo padrão e elimina na Demolição. O terreno pode ceder sob qualquer jogador, mesmo com dano entre aliados desligado.</p><p>Na Linha do Tempo, movimento e especiais aumentam o atraso. A ordem mostrada durante sua mira estima quem jogaria em seguida se você disparasse com as escolhas atuais. Com Mira clássica, a guia azul fica oculta.</p></details>
   <div class="prisma-dialog-actions"><button id="close-help" type="button">Entendi</button></div>
 </dialog>
 <dialog id="exit-dialog" class="prisma-dialog" aria-labelledby="exit-title">

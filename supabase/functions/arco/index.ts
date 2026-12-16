@@ -615,25 +615,48 @@ var groupStarts = {
   ilhas: { 3: [88, 320, 552], 4: [56, 216, 424, 584] },
   ponte: { 3: [88, 320, 552], 4: [72, 232, 408, 568] }
 };
+var teamForSeat = (seat) => seat % 2;
+var sameTeam = (arena, a, b) => arena.mode === "duplas" && teamForSeat(a) === teamForSeat(b);
+var aliveSeats = (arena) => arena.fighters.flatMap((fighter, seat) => fighter.hp > 0 ? [seat] : []);
+function teamLife(arena) {
+  const life = [0, 0];
+  arena.fighters.forEach((fighter, seat) => {
+    life[teamForSeat(seat)] += fighter.hp;
+  });
+  return life;
+}
+function shotDelay({ move = 0, item, skill, pow } = {}) {
+  return 100 + Math.abs(move) + (item ? 45 : 0) + (skill ? 40 : 0) + (pow ? 60 : 0);
+}
+function timelineOrder(arena, shot) {
+  const extra = shot ? shotDelay(shot) : 0;
+  return aliveSeats(arena).map((seat) => ({
+    seat,
+    delay: (arena.fighters[seat].delay || 0) + (seat === arena.turn ? extra : 0)
+  })).sort((a, b) => a.delay - b.delay || a.seat - b.seat);
+}
 function shotDirection(arena, direction, seat = arena.turn) {
   if (arena.fighters.length === 2) return seat ? -1 : 1;
   if (direction === -1 || direction === 1) return direction;
   const { x } = arena.fighters[seat];
-  const rivals = arena.fighters.filter((fighter, i) => i !== seat && fighter.hp > 0);
+  const rivals = arena.fighters.filter((fighter, i) => i !== seat && fighter.hp > 0 && !sameTeam(arena, seat, i));
   const closest = rivals.reduce((best, fighter) => !best || Math.abs(fighter.x - x) < Math.abs(best.x - x) ? fighter : best, null);
   return Math.sign((closest?.x ?? WIDTH / 2) - x) || 1;
 }
 var activeCombatants = ({ players, data }) => players.filter((player, seat) => !player.left && (!data.arena || data.arena.fighters.length === 2 || data.arena.fighters[seat].hp > 0));
-function newArena(kits, first = 0, breeze = wind(), powers = kits, mapId = "colinas", weapons = ["tijolo", "tijolo"], rule = "padrao", mapSeed = Math.abs(breeze)) {
+function newArena(kits, first = 0, breeze = wind(), powers = kits, mapId = "colinas", weapons = ["tijolo", "tijolo"], rule = "padrao", mapSeed = Math.abs(breeze), { mode, classicAim, friendlyFire } = {}) {
   const resolvedMap = Object.hasOwn(MAPS, mapId) ? mapId : "colinas";
   const terrain = buildTerrain(resolvedMap);
   const resolvedRule = ["demolicao", "ventoForte", "delay"].includes(rule) ? rule : "padrao";
+  const teams = mode === "duplas" && kits.length === 4;
   return {
     map: resolvedMap,
     mapSeed,
     mapState: {},
     terrainRevision: 2,
     rule: resolvedRule,
+    ...teams ? { mode: "duplas", friendlyFire: friendlyFire === true } : {},
+    ...classicAim === true ? { classicAim: true } : {},
     terrain,
     wind: mapWind(resolvedMap, breeze, resolvedRule),
     turn: first,
@@ -641,21 +664,24 @@ function newArena(kits, first = 0, breeze = wind(), powers = kits, mapId = "coli
     last: null,
     outcome: null,
     chestTurn: 8 + Math.abs(breeze) % 4,
-    fighters: kits.map((kit, i) => ({
-      kit,
-      power: validPower(powers[i]) ? powers[i] : kit,
-      weapon: Object.hasOwn(WEAPONS, weapons[i]) ? weapons[i] : "tijolo",
-      heals: 0,
-      pow: 0,
-      turns: 0,
-      delay: 0,
-      items: { duplo: false, aviao: false, reparo: false, saltoVento: false, tiroForte: false },
-      x: groupStarts[resolvedMap]?.[kits.length]?.[i] ?? Math.round(90 + i * 460 / Math.max(1, kits.length - 1)),
-      hp: 100,
-      shield: 0,
-      used: false,
-      stats: { shots: 0, hits: 0, damageDealt: 0 }
-    }))
+    fighters: kits.map((kit, i) => {
+      const position = teams ? teamForSeat(i) * 2 + Math.floor(i / 2) : i;
+      return {
+        kit,
+        power: validPower(powers[i]) ? powers[i] : kit,
+        weapon: Object.hasOwn(WEAPONS, weapons[i]) ? weapons[i] : "tijolo",
+        heals: 0,
+        pow: 0,
+        turns: 0,
+        delay: 0,
+        items: { duplo: false, aviao: false, reparo: false, saltoVento: false, tiroForte: false },
+        x: groupStarts[resolvedMap]?.[kits.length]?.[position] ?? Math.round(90 + position * 460 / Math.max(1, kits.length - 1)),
+        hp: 100,
+        shield: 0,
+        used: false,
+        stats: { shots: 0, hits: 0, damageDealt: 0 }
+      };
+    })
   };
 }
 function movementTarget(arena, move) {
@@ -691,7 +717,7 @@ function movementTarget(arena, move) {
 }
 function aim(arena, { angle, power, move = 0, skill = false, pow = false, direction }) {
   const actor = arena.fighters[arena.turn];
-  const rivals = arena.fighters.filter((fighter) => fighter !== actor && (arena.fighters.length === 2 || fighter.hp > 0));
+  const rivals = arena.fighters.filter((fighter, seat) => seat !== arena.turn && (arena.fighters.length === 2 || fighter.hp > 0) && (arena.friendlyFire || !sameTeam(arena, arena.turn, seat)));
   const active = skill && !actor.used;
   const x = movementTarget(arena, move);
   const islandMap = arena.map === "ilhas";
@@ -806,7 +832,7 @@ function fire(arena, shot, nextWind = turnWind(arena)) {
   actor.stats ??= { shots: 0, hits: 0, damageDealt: 0 };
   actor.turns = (actor.turns || 0) + 1;
   if (next.rule === "delay") {
-    actor.delay = (actor.delay || 0) + 100 + Math.abs(move) + (item ? 45 : 0) + (skill ? 40 : 0) + (pow ? 60 : 0);
+    actor.delay = (actor.delay || 0) + shotDelay(shot);
   }
   if (item) (actor.items ??= {})[item] = true;
   const special = item ?? (pow ? "pow" : skill ? powerOf(actor) : null);
@@ -868,7 +894,7 @@ function fire(arena, shot, nextWind = turnWind(arena)) {
     if (group && next.rule === "demolicao") {
       for (const fall of projectile.falls ?? []) if (fall.voidFall) next.fighters[fall.seat].hp = 0;
     }
-    if (index === count - 1 || group && (!actor.hp || next.fighters.filter((fighter) => fighter.hp > 0).length <= 1) || !group && item !== "leque" && next.rule === "demolicao" && (projectile.falls?.some((f) => f.voidFall) || !next.fighters[0].hp || !next.fighters[1].hp)) break;
+    if (index === count - 1 || group && (!actor.hp || survivingWinner(next) !== null) || !group && item !== "leque" && next.rule === "demolicao" && (projectile.falls?.some((f) => f.voidFall) || !next.fighters[0].hp || !next.fighters[1].hp)) break;
     projectile.after = {
       fighters: next.fighters.map(({ x, hp, pow: pow2, shield }) => ({ x, hp, pow: pow2, shield })),
       terrainPatch: next.terrain.flatMap((height, column) => height === beforeTerrain[column] ? [] : [[column, height]]),
@@ -967,7 +993,10 @@ function applyProjectile(next, shot, { x, points, impact, wind: effectiveWind, o
   const { angle, power, skill, item = null, pow = false } = shot;
   const actor = next.fighters[next.turn];
   const group = next.fighters.length > 2;
-  const targets = next.fighters.flatMap((fighter, seat) => fighter !== actor && (!group || fighter.hp > 0) ? [{ fighter, seat, damage: 0 }] : []);
+  const targets = next.fighters.flatMap((fighter, seat) => {
+    const teammate = sameTeam(next, next.turn, seat);
+    return fighter !== actor && (!group || fighter.hp > 0) && (!teammate || next.friendlyFire) ? [{ fighter, seat, teammate, damage: 0 }] : [];
+  });
   const standing = next.fighters.map((fighter) => !group || fighter.hp > 0);
   const terrain = next.terrain;
   actor.x = x;
@@ -978,10 +1007,11 @@ function applyProjectile(next, shot, { x, points, impact, wind: effectiveWind, o
   }
   actor.stats.shots = (actor.stats.shots || 0) + 1;
   let damage = 0;
+  let enemyDamage = 0, enemyAbsorbed = 0;
   let absorbedDamage = 0;
   const mapEvents = [];
   const spec = MAPS[next.map];
-  const hadShield = targets.some(({ fighter }) => fighter.shield > 0);
+  const hadShield = targets.some(({ fighter, teammate }) => !teammate && fighter.shield > 0);
   if (impact) {
     const [ix, iy] = impact;
     const weapon = WEAPONS[actor.weapon] || WEAPONS.tijolo;
@@ -1012,7 +1042,7 @@ function applyProjectile(next, shot, { x, points, impact, wind: effectiveWind, o
       if (skill && powerOf(actor) === "duna" && rawDamage > 0) rawDamage += 5;
       if (powSpec?.directBonus && distance < 14 && rawDamage > 0) rawDamage += powSpec.directBonus;
       if (distance < barrelRadius) rawDamage += barrelDamage;
-      if (rival.shield > 0) {
+      if (!target.teammate && rival.shield > 0) {
         target.absorbedDamage = Math.min(rival.shield, Math.round(rawDamage * 0.5));
         absorbedDamage += target.absorbedDamage;
         rawDamage -= target.absorbedDamage;
@@ -1021,12 +1051,16 @@ function applyProjectile(next, shot, { x, points, impact, wind: effectiveWind, o
       target.damage = group || ["duplo", "triplo", "leque"].includes(item) ? Math.min(previousHp, rawDamage) : rawDamage;
       rival.hp = Math.max(0, rival.hp - target.damage);
       damage += target.damage;
-      actor.stats.damageDealt = (actor.stats.damageDealt || 0) + previousHp - rival.hp;
+      if (!target.teammate) {
+        enemyDamage += target.damage;
+        enemyAbsorbed += target.absorbedDamage ?? 0;
+        actor.stats.damageDealt = (actor.stats.damageDealt || 0) + previousHp - rival.hp;
+      }
       if (target.damage > 0) rival.pow = Math.min(60, (rival.pow || 0) + target.damage);
     }
-    if (damage + absorbedDamage > 0) actor.stats.hits = (actor.stats.hits || 0) + 1;
-    if (damage > 0 && !pow) actor.pow = Math.min(60, (actor.pow || 0) + damage);
-    const canHeal = damage > 0 && (!group || actor.hp > 0);
+    if (enemyDamage + enemyAbsorbed > 0) actor.stats.hits = (actor.stats.hits || 0) + 1;
+    if (enemyDamage > 0 && !pow) actor.pow = Math.min(60, (actor.pow || 0) + enemyDamage);
+    const canHeal = enemyDamage > 0 && (!group || actor.hp > 0);
     if (actor.weapon === "kitmedico" && canHeal && (actor.heals || 0) < 2) {
       actor.hp = Math.min(100, actor.hp + 5);
       actor.heals = (actor.heals || 0) + 1;
@@ -1094,7 +1128,7 @@ function applyProjectile(next, shot, { x, points, impact, wind: effectiveWind, o
     }
   }
   let chestReward, chestGain;
-  const eligibleForChest = () => actor.hp >= 20 && targets.every(({ fighter }) => fighter.hp >= 20 || group && !fighter.hp);
+  const eligibleForChest = () => actor.hp >= 20 && next.fighters.every((fighter) => fighter.hp >= 20 || group && !fighter.hp);
   if (next.chest && eligibleForChest()) {
     const { x: x2, y } = next.chest;
     const hitChest = points.some(([px, py], index) => {
@@ -1121,13 +1155,14 @@ function applyProjectile(next, shot, { x, points, impact, wind: effectiveWind, o
     }
   }
   for (const target of targets) {
+    if (target.teammate) continue;
     if (target.fighter.shield > 0) target.absorbedDamage ??= 0;
     target.fighter.shield = 0;
   }
   const falls = standing.flatMap((wasStanding, seat) => wasStanding ? [settleFighter(next, seat)].filter(Boolean) : []);
   if (next.chest && !eligibleForChest()) next.chest = null;
   const [endX, endY] = impact ?? points.at(-1);
-  const reference = group ? targets.filter(({ fighter }) => (fighter.x - x) * facing > 0).sort((a, b) => Math.abs(a.fighter.x - x) - Math.abs(b.fighter.x - x))[0] : targets[0];
+  const reference = group ? targets.filter(({ fighter, teammate }) => !teammate && (fighter.x - x) * facing > 0).sort((a, b) => Math.abs(a.fighter.x - x) - Math.abs(b.fighter.x - x))[0] : targets[0];
   const pastTarget = reference ? (endX - reference.fighter.x) * facing : 0;
   const feedback = damage > 0 ? "damage" : pastTarget < -26 ? "short" : pastTarget > 26 ? "long" : impact ? "terrain" : "miss";
   const landing = [clamp(endX, 0, WIDTH), clamp(endY, 0, HEIGHT)];
@@ -1164,27 +1199,32 @@ function passTurn(arena, reason = "pass", nextWind = turnWind(arena)) {
   const actor = next.fighters[next.turn];
   actor.turns = (actor.turns || 0) + 1;
   if (next.rule === "delay") {
-    actor.delay = (actor.delay || 0) + 100;
+    actor.delay = (actor.delay || 0) + shotDelay();
   }
   next.last = { seat: arena.turn, reason, turnWind: arena.wind };
   return finishTurn(next, nextWind);
 }
+function survivingWinner(arena, seats = aliveSeats(arena)) {
+  if (seats.length <= 1) return seats[0] ?? "draw";
+  if (arena.mode === "duplas" && seats.every((seat) => sameTeam(arena, seats[0], seat))) return seats[0];
+  return null;
+}
+function groupOutcome(arena, seats = aliveSeats(arena)) {
+  const survivor = survivingWinner(arena, seats);
+  if (survivor !== null || arena.shot < turnLimit(arena)) return survivor;
+  if (arena.mode === "duplas") {
+    const life = teamLife(arena);
+    return life[0] === life[1] ? "draw" : seats.find((seat) => teamForSeat(seat) === Number(life[1] > life[0]));
+  }
+  const mostLife = Math.max(...seats.map((seat) => arena.fighters[seat].hp));
+  const leaders = seats.filter((seat) => arena.fighters[seat].hp === mostLife);
+  return leaders.length === 1 ? leaders[0] : "draw";
+}
 function finishGroupTurn(arena) {
-  const seats = arena.fighters.flatMap((fighter, seat) => fighter.hp > 0 ? [seat] : []);
-  if (seats.length <= 1) {
-    arena.outcome = seats[0] ?? "draw";
-    return;
-  }
-  if (arena.shot >= turnLimit(arena)) {
-    const mostLife = Math.max(...seats.map((seat) => arena.fighters[seat].hp));
-    const leaders = seats.filter((seat) => arena.fighters[seat].hp === mostLife);
-    arena.outcome = leaders.length === 1 ? leaders[0] : "draw";
-    return;
-  }
-  if (arena.rule === "delay") {
-    arena.turn = seats.reduce((first, seat) => (arena.fighters[seat].delay || 0) < (arena.fighters[first].delay || 0) ? seat : first);
-  } else {
-    arena.turn = seats.find((seat) => seat > arena.turn) ?? seats[0];
+  const seats = aliveSeats(arena);
+  arena.outcome = groupOutcome(arena, seats);
+  if (arena.outcome === null) {
+    arena.turn = arena.rule === "delay" ? timelineOrder(arena)[0].seat : seats.find((seat) => seat > arena.turn) ?? seats[0];
   }
 }
 function finishTurn(next, nextWind) {
@@ -1229,7 +1269,7 @@ function finishTurn(next, nextWind) {
     next.chestUsed = true;
   }
   if (!group && next.rule === "delay") {
-    next.turn = (next.fighters[0].delay || 0) <= (next.fighters[1].delay || 0) ? 0 : 1;
+    next.turn = timelineOrder(next)[0]?.seat ?? next.turn;
   } else if (!group) {
     next.turn = 1 - next.turn;
   }
@@ -1238,6 +1278,10 @@ function finishTurn(next, nextWind) {
 }
 function startTurnClock(data, time, presentation = 0) {
   const finished = data.arena.outcome !== null;
+  if (data.arena.mode === "duplas" && typeof data.arena.outcome === "number" && data.scoredMatchId !== data.matchId) {
+    (data.teamScore ??= [0, 0])[teamForSeat(data.arena.outcome)]++;
+    data.scoredMatchId = data.matchId;
+  }
   delete data.chargeId;
   data.unlockAt = finished ? 0 : time + presentation;
   data.deadline = finished ? 0 : data.unlockAt + turnDuration;
@@ -1286,6 +1330,8 @@ var arcoAdapter = {
       rule,
       arena: null,
       matchId: null,
+      ...config?.mode === "duplas" ? { mode: "duplas", friendlyFire: config.friendlyFire === true, teamScore: [0, 0] } : {},
+      ...config?.classicAim === true ? { classicAim: true } : {},
       ...config?.loadout === true ? { loadout: true, supportItems: [null, null], loadoutReady: [false, false] } : {}
     };
   },
@@ -1303,8 +1349,8 @@ var arcoAdapter = {
       const fighter = arena.fighters[seat];
       fighter.hp = 0;
       fighter.shield = 0;
-      if (wasTurn || arena.fighters.filter((player) => player.hp > 0).length <= 1)
-        finishGroupTurn(arena);
+      if (wasTurn) finishGroupTurn(arena);
+      else arena.outcome = groupOutcome(arena);
     }
     if (arena.outcome !== null || wasTurn) startTurnClock(data, time, turnPresentation);
     return true;
@@ -1341,6 +1387,8 @@ var arcoAdapter = {
       if (command.type === "start" && (state.phase !== "lobby" || players[seat].id !== state.leaderId))
         throw Error("Somente o líder pode iniciar no lobby.");
       const seats = players.flatMap((player, i) => player.left ? [] : [i]);
+      if (data.mode === "duplas" && seats.length !== 4)
+        throw Error("A partida em duplas precisa de quatro jogadores.");
       if (seats.length < 2 || seats.length > 4 || seats.some((i) => !players[i].online || !validKit(data.kits[i])))
         throw Error("Aguarde pelo menos dois jogadores conectados com personagem escolhido.");
       if (data.loadout && seats.some((i) => !data.loadoutReady[i] || !validSupportItems(data.supportItems[i])))
@@ -1348,7 +1396,7 @@ var arcoAdapter = {
       state.players = seats.map((i) => players[i]);
       assignLobbySeats(data, seats);
       const first = command.type === "rematch" ? (data.first + 1) % seats.length : crypto.getRandomValues(new Uint8Array(1))[0] % seats.length;
-      data.arena = newArena(data.kits, first, void 0, data.powers, data.map, data.weapons, data.rule ?? "padrao");
+      data.arena = newArena(data.kits, first, void 0, data.powers, data.map, data.weapons, data.rule, void 0, data);
       if (data.loadout) data.arena.fighters.forEach((fighter, i) => {
         fighter.supportItems = [...data.supportItems[i]];
       });

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {aim, bridgeBottom, fire, fighterGround, HEIGHT, islandSpans, KITS, MAPS, mapFeature, movementTarget, POWERS, newArena, arcoAdapter, chooseComputerShot, passTurn, shotFeedback, turnDuration, turnPresentation, chargeDuration, chargeWindow, SHOT_MODIFIERS, modifierUsed} from './game.mjs';
+import {aim, bridgeBottom, fire, fighterGround, HEIGHT, islandSpans, KITS, MAPS, mapFeature, movementTarget, POWERS, newArena, arcoAdapter, chooseComputerShot, passTurn, shotFeedback, turnDuration, turnPresentation, chargeDuration, chargeWindow, SHOT_MODIFIERS, modifierUsed, timelineOrder, turnLimit, wonMatch} from './game.mjs';
 import {persistentEngine} from '../blackjack/server-common.mjs';
 import {withDuelPause} from '../supabase/functions/_shared/duel-pause.mjs';
 
@@ -253,6 +253,12 @@ function findHit(arena) {
 }
 
 test('todos começam com a mesma vida e podem acertar o outro lado', () => {
+  for (const map of Object.keys(MAPS)) {
+    const arena = newArena(['brisa', 'duna', 'casca', 'salto'], 0, 0, undefined, map, undefined, 'padrao', 0, {mode: 'duplas'});
+    const [a, b, partnerA, partnerB] = arena.fighters;
+    assert.ok(a.x < partnerA.x && partnerA.x < b.x && b.x < partnerB.x);
+    assert.ok(arena.fighters.every(fighter => fighterGround(arena, fighter) < HEIGHT && fighter.hp === 100));
+  }
   for (const kit of Object.keys(KITS)) {
     for (const seat of [0, 1]) {
       const arena = newArena([kit, kit], seat, 0);
@@ -743,21 +749,51 @@ test('ilhas têm plataformas em alturas diferentes e permitem acertar dos dois l
   }
 });
 
-test('a sala mantém mapa e armas na revanche e aceita configurações antigas', () => {
+test('a sala mantém mapa, armas e regras na revanche e aceita configurações antigas', () => {
   const factory = persistentEngine(arcoAdapter);
-  const room = factory.create({leader: {id: 'a', name: 'Ana'}, now: 0, config: {map: 'ilhas', weapon: 'arcoiris'}});
-  assert.ok(room.dispatch('b', {type: 'join', name: 'Bia'}, 0).ok);
-  assert.ok(room.dispatch('b', {type: 'kit', kit: 'duna', weapon: 'trovao', revision: room.view('b').revision}, 0).ok);
-  assert.ok(room.dispatch('a', {type: 'start', revision: room.view('a').revision}, 0).ok);
-  assert.equal(room.view('a').arena.map, 'ilhas');
-  assert.deepEqual(room.view('a').arena.fighters.map(fighter => fighter.weapon), ['arcoiris', 'trovao']);
-  const state = room.checkpoint();
-  state.data.arena.outcome = 0;
-  const restored = factory.restore(state);
-  for (const id of ['a', 'b']) assert.ok(restored.dispatch(id, {type: 'message', message: {type: 'prisma-rematch-ready', round: state.data.matchId}}, 0).ok);
-  assert.ok(restored.dispatch('a', {type: 'rematch', revision: restored.view('a').revision}, 0).ok);
-  assert.equal(restored.view('a').arena.map, 'ilhas');
-  assert.deepEqual(restored.view('a').arena.fighters.map(fighter => fighter.weapon), ['arcoiris', 'trovao']);
+  for (const mode of [undefined, 'duplas']) {
+    const config = {map: 'ilhas', weapon: 'arcoiris', ...(mode ? {mode, rule: 'delay', classicAim: true} : {})};
+    const players = mode ? ['a', 'b', 'c', 'd'] : ['a', 'b'];
+    const room = factory.create({leader: {id: 'a', name: 'Ana'}, now: 0, config});
+    const send = (id, type, fields) => room.dispatch(id, {type, revision: room.view(id).revision, ...fields}, 0);
+    for (const id of players.slice(1)) {
+      assert.ok(room.dispatch(id, {type: 'join', name: id}, 0).ok);
+      assert.ok(send(id, 'kit', {kit: 'duna', weapon: 'trovao'}).ok);
+      if (mode && id === 'b') assert.equal(send('a', 'start').ok, false);
+    }
+    assert.ok(send('a', 'start').ok);
+    const before = room.view('a').arena;
+    const state = room.checkpoint();
+    let restored = factory.restore(state);
+    if (mode) {
+      const arena = state.data.arena;
+      const next = fire(arena, shot, 0);
+      assert.equal(next.turn, timelineOrder(arena, shot)[0].seat);
+      arena.shot = turnLimit(arena) - 1;
+      arena.fighters[1].hp = 50;
+      restored = factory.restore(state);
+      const actor = players[arena.turn];
+      assert.ok(restored.dispatch(actor, {type: 'pass', revision: restored.view(actor).revision, round: state.data.matchId}, 0).ok);
+      const ended = restored.view('a');
+      assert.deepEqual(ended.teamScore, [1, 0]);
+      assert.equal(wonMatch(ended.arena, 2), true);
+      assert.equal(wonMatch(ended.arena, 1), false);
+    } else {
+      state.data.arena.outcome = 0;
+      restored = factory.restore(state);
+    }
+    for (const id of players) {
+      assert.ok(restored.dispatch(id, {type: 'message', message: {type: 'prisma-rematch-ready', round: state.data.matchId}}, 0).ok);
+    }
+    assert.ok(restored.dispatch('a', {type: 'rematch', revision: restored.view('a').revision}, 0).ok);
+    const replay = restored.view('a').arena;
+    assert.equal(replay.map, 'ilhas');
+    assert.equal(replay.mode, mode);
+    assert.equal(replay.rule, before.rule);
+    assert.equal(replay.classicAim, before.classicAim);
+    assert.deepEqual(replay.fighters.map(fighter => fighter.weapon), before.fighters.map(fighter => fighter.weapon));
+    if (mode) assert.deepEqual(restored.view('a').teamScore, [1, 0]);
+  }
   assert.equal(arcoAdapter.create({map: 'inexistente'}).map, 'colinas');
   assert.equal(newArena(['brisa', 'casca']).map, 'colinas');
 });

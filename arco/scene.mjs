@@ -1,4 +1,4 @@
-import {HEIGHT, WIDTH, MAPS, bridgeBottom, bridgeSpans, fighterGround, groundAt, arenaGroundAt, mapFeature} from './game.mjs';
+import {HEIGHT, WIDTH, MAPS, bridgeBottom, bridgeSpans, fighterGround, groundAt, arenaGroundAt, mapFeature, teamForSeat} from './game.mjs';
 import {originalSurface, paintArtwork, paintMovingIsland, paintTerrain, terrainSections} from './terrain.mjs';
 import {drawPennant, drawUpdraftLanterns} from './ambience.mjs';
 import {arenaVisualHeight} from './camera.mjs';
@@ -100,14 +100,16 @@ export function drawMiniMap(node, arena, movingX) {
     const x = active ? movingX ?? fighter.x : fighter.x;
     const y = Math.max(9, my(fighterGround(arena, fighter, x)) - 8);
     pen.beginPath();
-    if (seat) pen.roundRect(mx(x) - 5, y - 5, 10, 10, 2);
+    const team = arena.mode === 'duplas' ? teamForSeat(seat) : null;
+    if (team ?? seat) pen.roundRect(mx(x) - 5, y - 5, 10, 10, 2);
     else pen.arc(mx(x), y, 5.5, 0, Math.PI * 2);
-    pen.fillStyle = fighterColors[seat];
+    pen.fillStyle = team === null ? fighterColors[seat] : teamColors[team];
     pen.fill();
     pen.lineWidth = active ? 2.5 : 1.5;
     pen.strokeStyle = active ? '#fff8d9' : '#172621';
     pen.stroke();
-    return 'Jogador ' + (seat + 1) + ' a ' + Math.round(x / WIDTH * 100) + '% da esquerda';
+    return 'Jogador ' + (seat + 1) + (team === null ? '' : team ? ' da equipe Coral' : ' da equipe Azul') +
+      ' a ' + Math.round(x / WIDTH * 100) + '% da esquerda';
   });
   const feature = mapFeature(arena);
   const spec = MAPS[arena.map];
@@ -525,8 +527,9 @@ function drawLandscape(ctx, terrain, mapId, art, dark, visualHeight, pixelAspect
 }
 
 const fighterColors = ['#8edbb5', '#f59e68', '#91b9f5', '#e7b1e3'];
+export const teamColors = ['#91b9f5', '#ffa18b'];
 
-export function drawFighterBadge(ctx, {x, y, name, life, value = life, active, seat, bounds}) {
+export function drawFighterBadge(ctx, {x, y, name, life, value = life, active, seat, bounds, color}) {
   ctx.save();
   ctx.font = '700 12px system-ui, sans-serif';
   ctx.textAlign = 'left';
@@ -546,6 +549,10 @@ export function drawFighterBadge(ctx, {x, y, name, life, value = life, active, s
     ctx.strokeStyle = '#ffe294';
     ctx.lineWidth = 1.4;
     ctx.stroke();
+  } else if (color) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1;
+    ctx.stroke();
   }
 
   ctx.fillStyle = '#fff3d5';
@@ -557,7 +564,7 @@ export function drawFighterBadge(ctx, {x, y, name, life, value = life, active, s
   const barWidth = width - 8;
   ctx.fillStyle = '#121c17';
   ctx.fillRect(barLeft, top + 16, barWidth, 5);
-  ctx.fillStyle = seat < 2 ? (seat ? '#ffad79' : '#9ce3c1') : fighterColors[seat];
+  ctx.fillStyle = color ?? (seat < 2 ? (seat ? '#ffad79' : '#9ce3c1') : fighterColors[seat]);
   ctx.fillRect(barLeft, top + 16, barWidth * health / 100, 5);
   ctx.restore();
   return {left, top, width};
