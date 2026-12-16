@@ -56,11 +56,11 @@ const profiles = {
 };
 
 const phases = {
-  launch: {recipe: 'launch', scale: 1, rate: 1, gain: .57},
-  impact: {recipe: 'impact', scale: 1, rate: 1, gain: .68, duck: [.28, .49]},
-  'pow-windup': {recipe: 'charge', scale: 1.48, rate: .89, gain: .55, rising: true, duck: [.33, .45]},
-  'pow-launch': {recipe: 'launch', scale: 1.36, rate: .83, gain: .77, boom: true, duck: [.21, .6]},
-  'pow-impact': {recipe: 'impact', scale: 1.36, rate: .83, gain: .83, boom: true, duck: [.16, .75]},
+  launch: {recipe: 'launch', scale: 1, rate: 1, gain: .53, duck: [.66, .28]},
+  impact: {recipe: 'impact', scale: 1, rate: 1, gain: .61, duck: [.54, .46]},
+  'pow-windup': {recipe: 'charge', scale: 1.48, rate: .89, gain: .51, rising: true, duck: [.58, .46]},
+  'pow-launch': {recipe: 'launch', scale: 1.36, rate: .83, gain: .68, boom: true, duck: [.48, .6]},
+  'pow-impact': {recipe: 'impact', scale: 1.36, rate: .83, gain: .73, boom: true, duck: [.4, .75]},
   'charge-start': {recipe: 'charge', scale: 1, rate: 1, gain: .29, rising: true},
   'charge-cancel': {recipe: 'charge', scale: .72, rate: .87, gain: .22, falling: true},
 };

@@ -86,6 +86,7 @@ export class AudioEngine {
     this.ambientRecord = null;
 
     this.musicDuck = 1;
+    this.duckUntil = 0;
     this.tension = 0;
     this.previewTimer = null;
     this.voiceAt = new Map();
@@ -107,9 +108,9 @@ export class AudioEngine {
         const compressor = context.createDynamicsCompressor();
         let saturator = null;
         const masterGain = context.createGain();
-        compressor.threshold.value = -14;
-        compressor.knee.value = 6;
-        compressor.ratio.value = 10;
+        compressor.threshold.value = -17;
+        compressor.knee.value = 12;
+        compressor.ratio.value = 6;
         compressor.attack.value = 0.003;
         compressor.release.value = 0.16;
         effectsGain.connect(compressor);
@@ -127,7 +128,7 @@ export class AudioEngine {
               for (let i = 0; i < length; i++) samples[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / length, 3.6) * 0.32;
             }
             reverb.buffer = impulse;
-            reverbGain.gain.value = 0.075;
+            reverbGain.gain.value = 0.048;
             reverb.connect(reverbGain);
             reverbGain.connect(compressor);
           }
@@ -136,10 +137,10 @@ export class AudioEngine {
         if (saturator) {
           try {
             const curve = new Float32Array(1024);
-            const scale = Math.tanh(1.25);
+            const scale = Math.tanh(1.05);
             for (let i = 0; i < curve.length; i++) {
               const x = i / (curve.length - 1) * 2 - 1;
-              curve[i] = Math.tanh(1.25 * x) / scale;
+              curve[i] = Math.tanh(1.05 * x) / scale;
             }
             saturator.curve = curve;
             saturator.oversample = '2x';
@@ -184,11 +185,13 @@ export class AudioEngine {
     const now = this.context.currentTime;
     const effectsTarget = this.enabled ? this.effectsVolume : 0;
     const activeMusic = this.battleActive || this.menuActive;
+    const focus = Math.min(this.musicDuck, this.chargeHandle ? .76 : 1);
     const musicTarget = this.enabled && this.musicEnabled && activeMusic
-      ? this.musicVolume * (this.battleActive ? .95 + this.tension * .16 : .38) * this.musicDuck : 0;
+      ? this.musicVolume * (this.battleActive ? .79 + this.tension * .08 : .38) * focus : 0;
     this.effectsGain.gain.setTargetAtTime(effectsTarget, now, timeConstant);
     this.musicGain.gain.setTargetAtTime(musicTarget, now, timeConstant);
-    this.ambienceGain.gain.setTargetAtTime(this.enabled && this.battleActive ? this.ambienceVolume * 0.27 : 0, now, timeConstant);
+    this.ambienceGain.gain.setTargetAtTime(this.enabled && this.battleActive
+      ? this.ambienceVolume * .23 * (.5 + .5 * focus) : 0, now, timeConstant);
   }
 
   _value(value) { return clamp(value > 1 ? value / 100 : value, 0, 1); }
@@ -244,7 +247,7 @@ export class AudioEngine {
     if (!this.battleActive) {
       this._stopMusic();
       this._stopMapAmbience();
-      this.stopCharge();
+      this.stopCharge({released: true});
       this.stopProjectileWind();
     } else {
       this._stopMusic();
@@ -532,12 +535,13 @@ export class AudioEngine {
     filter.type = 'lowpass';
     filter.frequency.value = profile.cutoff * .42;
     gain.gain.setValueAtTime(0.0001, context.currentTime);
-    gain.gain.exponentialRampToValueAtTime(.0038, context.currentTime + .09);
+    gain.gain.exponentialRampToValueAtTime(.006, context.currentTime + .09);
     source.connect(filter); oscillator.connect(filter); filter.connect(gain);
     if (panner) { gain.connect(panner); this._connectOutput(panner); } else this._connectOutput(gain);
     const record = this._track(source, [source, oscillator, filter, gain, ...(panner ? [panner] : [])], 'effects', [source, oscillator]);
     const handle = {record, source, oscillator, filter, gain, panner, percent: 0, position, profile, weapon: weaponId, stop: () => this.stopCharge()};
     this.chargeHandle = handle;
+    this._setBusLevels(.045);
     source.start(); oscillator.start();
     playCombatSound(this, {weapon: weaponId, phase: 'charge-start', position});
     return handle.stop;
@@ -551,13 +555,16 @@ export class AudioEngine {
     const now = this.context.currentTime;
     handle.oscillator.frequency.setTargetAtTime(Math.min(200, handle.profile.pitch * .56) + value * (1.4 + handle.profile.cutoff / 1700), now, 0.065);
     handle.filter.frequency.setTargetAtTime(handle.profile.cutoff * (.42 + value * .011), now, 0.075);
-    handle.gain.gain.setTargetAtTime(0.0038 + value * 0.00014, now, 0.07);
+    handle.gain.gain.setTargetAtTime(.006 + value * .00017, now, .07);
   }
 
   stopCharge({released = false} = {}) {
     const handle = this.chargeHandle;
     this.chargeHandle = null;
-    if (handle) this._stopRecord(handle.record, 0.055);
+    if (handle) {
+      this._stopRecord(handle.record, .055);
+      this._setBusLevels(.14);
+    }
     if (!released && handle?.percent > 4) {
       if (playCombatSound(this, {weapon: handle.weapon, phase: 'charge-cancel', position: handle.position})) return;
       this._noise({kind: 'brown', filter: 'bandpass', frequency: 260 + handle.percent * 7, endFrequency: 180, duration: .12,
@@ -703,10 +710,17 @@ export class AudioEngine {
 
   _duckMusic(level = .2, release = .48) {
     if (!this.context || !this.enabled || this.effectsVolume <= 0 || !this.musicEnabled || !(this.battleActive || this.menuActive)) return;
-    this.musicDuck = clamp(level, .04, 1);
-    this._setBusLevels(.025);
+    const now = performance.now();
+    this.musicDuck = Math.min(this.musicDuck, clamp(level, .04, 1));
+    this.duckUntil = Math.max(this.duckUntil, now + Math.max(130, release * 720));
+    this._setBusLevels(.012);
     clearTimeout(this.duckTimer);
-    this.duckTimer = setTimeout(() => { this.musicDuck = 1; this._setBusLevels(release); }, Math.max(220, release * 1000));
+    this.duckTimer = setTimeout(() => {
+      this.duckTimer = null;
+      this.duckUntil = 0;
+      this.musicDuck = 1;
+      this._setBusLevels(.22);
+    }, this.duckUntil - now);
   }
 
   playBuff(comboIndex = 0, position) {
@@ -731,8 +745,8 @@ export class AudioEngine {
   }
   playDoubleShot(position) { this.playPower('duplo', position); }
   playRepair(position) { this.playPower('reparo', position); }
-  playPowReady(position) { this.playPower('pow', position); }
-  playTurnAlert(position) { this.playPower('turno', position); }
+  playPowReady(position) { this.playPower('pow', position); this._duckMusic(.7, .43); }
+  playTurnAlert(position) { this.playPower('turno', position); this._duckMusic(.72, .38); }
   playAction(cue, detail) { playActionSound(this, cue, detail); }
 
   playHitDamage(damage = 10, position) {
@@ -741,7 +755,7 @@ export class AudioEngine {
       peak: heavy ? .018 : .011, position, attack: .002, decay: .025, sustain: .15, release: .06, q: 1.05});
     this._tone({frequency: heavy ? 175 : 300, endFrequency: heavy ? 64 : 140, duration: heavy ? .24 : .15,
       peak: heavy ? .027 : .016, position, attack: .004, decay: .035, sustain: .18, release: .07});
-    if (heavy) this._duckMusic(.16, .5);
+    if (heavy) this._duckMusic(.54, .4);
   }
   playNearMiss(position) {
     this._noise({kind: 'white', filter: 'bandpass', frequency: 2100, endFrequency: 850, duration: .21, peak: .01, position,
@@ -850,11 +864,13 @@ export class AudioEngine {
   stopAll() {
     this._stopMusic();
     this._stopMapAmbience();
-    this.stopCharge();
+    this.stopCharge({released: true});
     this.stopProjectileWind();
     clearTimeout(this.duckTimer);
     this.duckTimer = null;
     this.musicDuck = 1;
+    this.duckUntil = 0;
+    this._setBusLevels(.12);
     for (const record of [...this.activeSources]) this._stopRecord(record, 0.035);
   }
 

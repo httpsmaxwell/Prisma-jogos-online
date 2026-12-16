@@ -251,7 +251,7 @@ function caveDrips(ctx, terrain, time) {
   ctx.fill();
 }
 
-export function paintAir(ctx, {map, terrain, wind}, {time, drift, x = 0}, compact) {
+export function paintAir(ctx, {map, terrain, wind}, {time, drift, x = 0}, compact, quiet = false) {
   ctx.clearRect(0, 0, WIDTH, HEIGHT);
   ctx.save();
   ctx.lineCap = 'round';
@@ -260,6 +260,17 @@ export function paintAir(ctx, {map, terrain, wind}, {time, drift, x = 0}, compac
   if (map !== 'caverna') {
     driftingClouds(ctx, time, drift, x, compact, map === 'dunas' || map === 'canyon');
     ctx.globalAlpha = 1;
+  }
+  if (quiet) {
+    if (map === 'caverna') lights(ctx, terrain, time, drift, 3, true);
+    if (map === 'ponte' || map === 'ilhas') vapor(ctx, time, drift, map === 'ponte');
+    if (map === 'lagoa' || map === 'praia' || map === 'conves') waves(ctx, time, drift, terrain, map !== 'lagoa', 4);
+    if (map === 'conves') {
+      ctx.globalAlpha = 1;
+      drawPennant(ctx, wind, time);
+    }
+    ctx.restore();
+    return;
   }
   switch (map) {
     case 'colinas':

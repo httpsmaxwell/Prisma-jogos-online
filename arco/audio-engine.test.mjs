@@ -91,11 +91,22 @@ test('procedural audio separates effects, music and ambience and cleans continuo
   engine.setBattleActive(true, 'ponte');
   assert.equal(engine.musicTheme, 'ponte');
   assert.notEqual(engine.ambientRecord, oldAmbient, 'changing map restarts its ambience');
+  const battleMix = engine.musicGain.gain.value;
   engine.startCharge({x: .2});
+  assert.ok(engine.musicGain.gain.value < battleMix);
   engine.updateCharge(60);
-  engine.stopCharge();
+  engine.stopCharge({released: true});
+  assert.equal(engine.musicGain.gain.value, battleMix);
   engine.stopCharge();
   assert.equal(engine.chargeHandle, null);
+  engine._duckMusic(.4, .75);
+  const impactMix = engine.musicGain.gain.value;
+  const impactUntil = engine.duckUntil;
+  engine._duckMusic(.72, .28);
+  assert.equal(engine.musicGain.gain.value, impactMix, 'a weaker cue cannot raise music during a POW');
+  assert.ok(engine.duckUntil >= impactUntil, 'overlapping cues cannot shorten the reduction');
+  engine.stopAll();
+  assert.equal(engine.musicGain.gain.value, battleMix);
 
   engine.startProjectileWind('trovao', {x: .8});
   engine.updateProjectileWind(5, .4, {x: .6});

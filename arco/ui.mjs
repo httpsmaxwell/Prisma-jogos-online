@@ -660,6 +660,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   const hideAir = reduced.matches || performanceCompact || (arena.outcome !== null && !impact);
   if (airCanvas.hidden !== hideAir) airCanvas.hidden = hideAir;
   if (airCanvas.hidden && arena.map === 'conves') drawPennant(ctx, arena.wind, 0);
+  if ((projectile || impact) && canAnimateAir()) refreshAir(arena, performance.now(), true);
   // Keep the sprites and badges proportional when the landscape stage is unusually wide.
   const characterScale = box.height < 520 ? Math.min(.78, box.height / HEIGHT) : box.height / HEIGHT;
   const spriteX = characterScale * WIDTH / box.width;
@@ -1200,7 +1201,7 @@ function renderGame(arena, previous) {
     const windupCamera = visibleAim?.view ?? visibleArena();
     let camera = windupCamera;
     const centered = arenaViewport({x: 0, y: 0}, arena.map);
-    const fullArena = cameraFrame(0, 0, 1, 1);
+    const fullArena = cameraFrame(0, 0, 1);
     const zoom = touchScreen.matches ? 1.06 : 1.12;
     let lastCameraTime = start, recoveryCamera;
     const easeCamera = (target, now) => {
@@ -1302,7 +1303,6 @@ function renderGame(arena, previous) {
         playWeaponSound.flightStop();
         airborneArena = clip.final ? null : landed;
         drawMiniMap($('mini-map'), landed);
-        if (hit && !reduced.matches && !performanceCompact) paintAir(airCtx, landed, air, touchScreen.matches);
         showShotReadout(clip.final ? arena : landed, aimSeat, clip.final && shieldSpent, healed);
         announceImpact();
         showPow(landed.fighters[aimSeat].pow || 0);
@@ -1369,7 +1369,7 @@ function renderGame(arena, previous) {
     flight = requestAnimationFrame(animate);
   } else if (!flight) {
     paintAim(arena);
-    if (canAnimateScene()) {
+    if (canAnimateAir() && !$('shot-form').hasAttribute('data-charging')) {
       paintAir(airCtx, arena, air, touchScreen.matches);
     }
     scheduleAmbient();
@@ -1466,11 +1466,23 @@ function announceImpact() {
     .map(id => $(id).textContent).filter(Boolean).join(' · '));
 }
 
-function canAnimateScene() {
-  return aimFrame && !mapDrag && !flight && !document.hidden && !reduced.matches && !performanceCompact &&
-    !airCanvas.hidden && !$('shot-form').inert && !$('shot-form').hasAttribute('data-charging') &&
+function canAnimateAir() {
+  return !mapDrag && !document.hidden && !reduced.matches && !performanceCompact &&
+    !airCanvas.hidden && !$('shot-form').inert &&
     !$('exit-dialog').open && !$('help-dialog').open && !state?.pause?.active &&
     (practice || local || connected);
+}
+
+function refreshAir(arena, now, quiet) {
+  const mobile = touchScreen.matches;
+  const interval = quiet ? (mobile ? 200 : 135) : (mobile ? 132 : 95);
+  if (now - air.last < interval) return;
+  advanceAir(air, now, arena.wind);
+  paintAir(airCtx, arena, air, mobile || quiet, quiet);
+  if (!quiet && air.time >= air.nextSound && !$('turn-clock').hasAttribute('data-low')) {
+    playWeaponSound(null, 'ambience', null, arena.map);
+    air.nextSound = air.time + 9 + Math.random() * 5;
+  }
 }
 
 function scheduleAmbient() {
@@ -1482,19 +1494,19 @@ function scheduleAmbient() {
   const charging = $('shot-form').hasAttribute('data-charging');
   ambientFrame = setTimeout(() => {
     const arena = practice || local?.arena || state?.arena;
-    if (arena && canAnimateScene()) {
+    if (arena && aimFrame && !flight && canAnimateAir()) {
       const now = performance.now();
-      if (now - air.last >= (mobile ? 132 : 95)) {
-        advanceAir(air, now, arena.wind);
-        paintAir(airCtx, arena, air, mobile);
-        if (air.time >= air.nextSound && !$('turn-clock').hasAttribute('data-low')) {
-          playWeaponSound(null, 'ambience', null, arena.map);
-          air.nextSound = air.time + 9 + Math.random() * 5;
+      const stillCharging = $('shot-form').hasAttribute('data-charging');
+      refreshAir(arena, now, stillCharging);
+      if (!stillCharging) {
+        for (const layer of actorLayers) {
+          if (layer.node.hidden || !layer.options) continue;
+          paintActor(layer, now);
         }
       }
     }
     scheduleAmbient();
-  }, stepping ? 38 : mobile ? 134 : 100);
+  }, charging ? (mobile ? 200 : 135) : stepping ? 38 : mobile ? 134 : 100);
 }
 
 document.addEventListener('visibilitychange', scheduleAmbient);
