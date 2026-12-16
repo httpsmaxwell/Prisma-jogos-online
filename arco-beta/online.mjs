@@ -10,6 +10,7 @@ let joining = false;
 let loadoutRequest = null;
 let retriedLoadout = false;
 let presentedResult = '';
+let openedFromMenu = false;
 
 const panel = document.createElement('section');
 panel.id = 'arco-online';
@@ -49,7 +50,13 @@ document.body.append(panel);
 const $ = id => document.getElementById('ao-' + id);
 const status = text => { $('status').textContent = text; };
 const canvas = () => document.getElementById('canvas');
-const togglePanel = show => { panel.hidden = !show; canvas()?.toggleAttribute('inert', show); if (!show) canvas()?.focus(); };
+const togglePanel = show => {
+  panel.hidden = !show;
+  emit({type:'overlay', open:show});
+  const preparing = document.body.classList.contains('arco-preparing');
+  canvas()?.toggleAttribute('inert', show || preparing);
+  if (!show && !preparing) canvas()?.focus();
+};
 const inviteFromUrl = () => location.hash.slice(1).toLowerCase();
 const roomUrl = () => location.origin + location.pathname + '#' + table.code;
 const makeOptions = (id, values) => Object.entries(values).forEach(([value, entry]) =>
@@ -81,6 +88,7 @@ function publish() {
     ['fire', 'pass'].includes(pending) ? 'Aguardando o servidor' : state.arena.turn === state.seat ? 'Sua vez online' : 'Vez do adversário';
   emit({type: 'state', state, ready: mayPlay(), pending: ['fire', 'pass'].includes(pending), remaining: seconds(), text});
 }
+document.addEventListener('arco-engine-ready', publish);
 function drawLobby() {
   $('entry').hidden = Boolean(table && state);
   $('room').hidden = !state;
@@ -183,7 +191,11 @@ function onState(value) {
   drawLobby();
   if (value.phase === 'lobby') status(value.players.length < 2 ? 'Aguardando amigo' : 'Confirme a sua combinação.');
   if (value.arena?.outcome != null && !pending) status('Partida encerrada.');
-  if (state.arena && (!previous?.arena || previous.matchId !== value.matchId)) togglePanel(false);
+  if (state.arena && (!previous?.arena || previous.matchId !== value.matchId)) {
+    openedFromMenu = false;
+    window.arcoGodotLocal?.(JSON.stringify({type:'onlineStart'}));
+    togglePanel(false);
+  }
   publish();
 }
 function open(create, code = '') {
@@ -242,7 +254,12 @@ function reserveCharge() {
 window.arcoGodotSend = payload => {
   const value = JSON.parse(payload);
   switch (value.type) {
-    case 'open': togglePanel(true); if (table) drawLobby(); else $('name').focus(); break;
+    case 'open':
+      openedFromMenu = Boolean(value.fromMenu);
+      togglePanel(true);
+      if (table) drawLobby();
+      else $(value.entry === 'join' ? 'code' : 'name').focus();
+      break;
     case 'result':
       if (state?.arena?.outcome != null && value.match === state.matchId && presentedResult !== value.match) {
         presentedResult = value.match;
@@ -286,7 +303,10 @@ $('rematch').onclick = () => {
   if (state.players.every(player => state.ready?.includes(player.id))) command({type:'rematch'});
   else command({type:'message', message:{type:'prisma-rematch-ready', round:state.matchId}});
 };
-$('hide').onclick = () => togglePanel(false);
+$('hide').onclick = () => {
+  togglePanel(false);
+  if (openedFromMenu || !state?.arena) window.arcoGodotLocal?.(JSON.stringify({type:'menu'}));
+};
 $('leave').onclick = leave;
 $('retry').onclick = () => table?.reconnect();
 $('share').onclick = async () => {

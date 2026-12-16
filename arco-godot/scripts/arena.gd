@@ -14,6 +14,9 @@ const CAMERA_HOME := 60.0
 const CAMERA_VIEW_HEIGHT := STAGE_SIZE.y / SCALE
 const CAMERA_MAX_Y := TerrainModel.VIEW_BOTTOM - TerrainModel.HEIGHT
 const FALL_ACCELERATION := 570.0
+const LOCAL_TURN_LIMIT := 30
+const VOID_FALL_DAMAGE := 15
+const LOCAL_RULES := ["padrao", "demolicao", "ventoForte", "delay"]
 const FIGHTER_ART := [preload("res://assets/personagens/brisa.png"), preload("res://assets/personagens/casca.png")]
 const FIGHTER_NAMES := ["Brisa", "Casca"]
 const KITS := ["brisa", "duna", "casca", "salto", "lumo", "nevoa"]
@@ -145,8 +148,22 @@ var pow_impact_major := false
 var pow_button: Button
 var material_bursts: Array[Dictionary] = []
 var compact_effects := false
+var local_rule := "padrao"
+var difficulty := "normal"
+var local_loadout := false
+var local_weapons := [0, 0]
+var local_skills := ["", ""]
+var local_first := 0
+var local_delay := [0, 0]
+var local_voids: Array[bool] = [false, false]
+var local_result: Dictionary = {}
+var web_arena_active := true
+var web_overlay := false
+var web_config_controls: Array[Control] = []
+var sound_control: CheckButton
 
 func _ready() -> void:
+	web_arena_active = not OS.has_feature("web")
 	maps = JSON.parse_string(FileAccess.get_file_as_string("res://assets/dados/mapas.json"))
 	weapons = JSON.parse_string(FileAccess.get_file_as_string("res://assets/dados/armas.json"))
 	for kit: String in KITS:
@@ -179,6 +196,7 @@ func _ready() -> void:
 		online_callback = JavaScriptBridge.create_callback(receive_online)
 		var browser := JavaScriptBridge.get_interface("window")
 		browser.arcoGodotReceive = online_callback
+		notify_local_web({"type": "ready"})
 
 func build_ui() -> void:
 	joystick = ArenaJoystick.new()
@@ -192,7 +210,7 @@ func build_ui() -> void:
 	bar.add_child(rows)
 	var selectors := HBoxContainer.new()
 	rows.add_child(selectors)
-	add_button(selectors, "Partida rápida", start_quick)
+	var quick_button := add_button(selectors, "Partida rápida", start_quick)
 	picker = OptionButton.new()
 	for entry: Dictionary in maps:
 		picker.add_item(entry.name)
@@ -207,7 +225,7 @@ func build_ui() -> void:
 	effect.custom_minimum_size.x = 137
 	effect.hide()
 	add_child(effect)
-	add_button(selectors, "Reiniciar", func():
+	var restart := add_button(selectors, "Reiniciar", func():
 		if not online:
 			select_map(picker.selected))
 	pass_button = add_button(selectors, "Passar", func():
@@ -224,15 +242,25 @@ func build_ui() -> void:
 	selectors.add_child(mode)
 	lobby_controls.assign([picker, weapon, mode])
 	if OS.has_feature("web"):
-		add_button(selectors, "Online", func(): bridge_send({"type": "open"}))
-	var sound := CheckButton.new()
-	sound.text = "Som"
-	sound.button_pressed = audio.enabled
-	sound.toggled.connect(audio.set_enabled)
-	selectors.add_child(sound)
+		quick_button.hide()
+		mode.hide()
+		web_config_controls.assign([picker, weapon, restart])
+		add_button(selectors, "Menu", func():
+			if online:
+				bridge_send({"type": "open"})
+			else:
+				notify_local_web({"type": "exit"}))
+	sound_control = CheckButton.new()
+	sound_control.text = "Som"
+	sound_control.button_pressed = audio.enabled
+	sound_control.toggled.connect(func(enabled: bool):
+		audio.set_enabled(enabled)
+		notify_local_web({"type": "sound", "enabled": enabled}))
+	selectors.add_child(sound_control)
 	var inputs := HBoxContainer.new()
 	rows.add_child(inputs)
-	add_button(inputs, "Treino", func(): change_mode(2))
+	var practice_button := add_button(inputs, "Treino", func(): change_mode(2))
+	practice_button.visible = not OS.has_feature("web")
 	add_button(inputs, "Ângulo −", func(): change_angle(-2))
 	add_button(inputs, "Ângulo +", func(): change_angle(2))
 	add_button(inputs, "Força −", func(): change_power(-5))
@@ -258,6 +286,7 @@ func build_ui() -> void:
 	status.add_theme_font_size_override("font_size", 13)
 	rows.add_child(status)
 	build_power_strip()
+	sync_web_controls()
 
 func add_button(row: HBoxContainer, title: String, action: Callable) -> Button:
 	var button := Button.new()
@@ -303,7 +332,7 @@ func toggle_power_strip() -> void:
 		power_strip.show()
 
 func can_choose_special() -> bool:
-	return not outcome and not shot_live and next_launch <= 0 and not charging and not computer_turn() and (not online or can_play_online())
+	return not outcome and not shot_live and next_launch <= 0 and not charging and not falls.has(true) and not computer_turn() and (not online or can_play_online())
 
 func rebuild_power_strip() -> void:
 	for child in power_slots.get_children():
@@ -332,6 +361,10 @@ func change_mode(index: int) -> void:
 	quick = false
 	practice = index == 2
 	computer_enabled = index == 1
+	local_loadout = false
+	local_rule = "padrao"
+	local_first = 0
+	difficulty = "normal"
 	selected_kits = [0, 2]
 	select_map(picker.selected)
 
@@ -341,6 +374,10 @@ func start_quick() -> void:
 	quick = true
 	practice = false
 	computer_enabled = true
+	local_loadout = false
+	local_rule = "padrao"
+	local_first = 0
+	difficulty = "easy"
 	mode_picker.select(1)
 	var next_map := randi_range(0, maps.size() - 1)
 	if next_map == quick_map:
@@ -355,6 +392,53 @@ func start_quick() -> void:
 	select_map(next_map)
 	status.text = "Partida rápida · Fácil · %s × %s · %s" % [fighter_name(0), fighter_name(1), selected_weapon_for(0).name]
 
+func start_configured_match(config: Dictionary) -> void:
+	var mode := str(config.get("mode", "local"))
+	if mode == "quick":
+		start_quick()
+		return
+	quick = false
+	practice = mode == "practice"
+	computer_enabled = mode == "computer"
+	local_loadout = true
+	local_first = 0
+	difficulty = "easy" if config.get("difficulty") == "easy" else "normal"
+	var requested_rule := str(config.get("rule", "padrao"))
+	local_rule = requested_rule if not practice and requested_rule in LOCAL_RULES else "padrao"
+	var choices: Array[int] = []
+	var requested_map := -1
+	for index in range(maps.size()):
+		var id: String = maps[index].id
+		if local_rule == "demolicao" and id not in ["ilhas", "ponte"]:
+			continue
+		choices.append(index)
+		if id == config.get("map"):
+			requested_map = index
+	var players: Array = config.get("players", [])
+	for seat in range(2):
+		var choice: Dictionary = players[seat] if seat < players.size() else {}
+		var kit := KITS.find(str(choice.get("kit", "")))
+		selected_kits[seat] = kit if kit >= 0 else (randi_range(0, KITS.size() - 1) if computer_enabled else seat * 2)
+		var skill := str(choice.get("skill", ""))
+		local_skills[seat] = skill if skill in SKILLS else SKILLS[selected_kits[seat]]
+		local_weapons[seat] = randi_range(0, weapons.size() - 1) if computer_enabled and seat == 1 else 0
+		for index in range(weapons.size()):
+			if weapons[index].id == choice.get("weapon"):
+				local_weapons[seat] = index
+				break
+	weapon.select(local_weapons[0])
+	mode_picker.select(2 if practice else (1 if computer_enabled else 0))
+	select_map(requested_map if requested_map >= 0 else int(choices.pick_random()))
+
+func restart_local_match() -> void:
+	if not computer_enabled and not practice:
+		local_first = 1 - local_first
+	select_map(picker.selected)
+
+func sync_web_controls() -> void:
+	for control in web_config_controls:
+		control.visible = practice and not online
+
 func fighter_name(seat: int) -> String:
 	return KIT_NAMES[selected_kits[seat]]
 
@@ -365,6 +449,8 @@ func selected_weapon_for(seat: int) -> Dictionary:
 			if item.id == id:
 				return item
 	var index := quick_rival_weapon if quick and seat == 1 else (0 if computer_enabled and seat == 1 else weapon.selected)
+	if local_loadout and not online and (not practice or seat == 1):
+		index = int(local_weapons[seat])
 	return weapons[index]
 
 func select_map(index: int) -> void:
@@ -400,14 +486,19 @@ func select_map(index: int) -> void:
 	falls.assign([false, false])
 	fall_speed = Vector2.ZERO
 	online_falls.clear()
-	wind = 2
+	local_voids.assign([false, false])
+	local_delay.assign([0, 0])
+	local_result.clear()
+	wind = local_wind(2)
 	has_previous_wind = false
 	remaining = 20.0
 	practice_shot.clear()
 	pass_button.text = "Repetir tiro" if practice else "Passar"
 	power_strip.hide()
 	last_power = -1.0
-	turn = 0
+	turn = local_first
+	angle = 45.0
+	power = 60.0
 	shot_live = false
 	computer_search = null
 	computer_delay = 0.0
@@ -416,6 +507,7 @@ func select_map(index: int) -> void:
 	trace.clear()
 	marker_time = 0.0
 	reset_camera()
+	sync_web_controls()
 	status.text = "Treino livre · teste armas e poderes · repita o último tiro" if practice else "Arraste o joystick ou use as setas · segure para disparar"
 	refresh_specials()
 	update_readout()
@@ -430,6 +522,8 @@ func refresh_specials() -> void:
 		var minimum := int(option[2])
 		var already_used := not practice and used_specials[turn].has("habilidade" if Combat.is_skill(id) else id)
 		var locked := not practice and turns_taken[turn] + 1 < minimum
+		var chosen_skill: String = quick_skills[turn] if quick else local_skills[turn]
+		var other_skill := not practice and (quick or local_loadout) and Combat.is_skill(id) and id != chosen_skill
 		var label: String = option[1]
 		if id == "pow":
 			label += " livre" if practice else " %d/60" % pow_charge[turn]
@@ -440,7 +534,7 @@ func refresh_specials() -> void:
 		effect.add_item(label)
 		effect.set_item_disabled(effect.item_count - 1, id != "" and
 			(already_used or locked or (id == "pow" and not practice and pow_charge[turn] < 60) or
-			(quick and Combat.is_skill(id) and id != quick_skills[turn])))
+			other_skill))
 	effect.select(0)
 	power_strip.hide()
 
@@ -457,7 +551,7 @@ func pass_turn() -> void:
 			send_online({"type": "pass"})
 		return
 	if not outcome and not computer_turn() and not shot_live and next_launch <= 0 and not charging and not falls.has(true):
-		end_shot("%s passou a vez." % FIGHTER_NAMES[turn])
+		end_shot("%s passou a vez." % fighter_name(turn), true)
 
 func shift_camera(delta: float) -> void:
 	if shot_live or next_launch > 0 or falls.has(true) or not online_falls.is_empty():
@@ -562,7 +656,7 @@ func move_fighter(delta: float) -> void:
 			fighters[online_seat] = Vector2(x, floor_y)
 			actors.queue_redraw()
 		return
-	if computer_turn() or shot_live or next_launch > 0 or charging or outcome or falls[turn]:
+	if computer_turn() or shot_live or next_launch > 0 or charging or outcome or falls.has(true):
 		return
 	var available := 36 if selected_special() == "impulso" else 18
 	if steps_used[turn] + absf(delta) > available:
@@ -589,6 +683,8 @@ func change_power(delta: float) -> void:
 	update_readout()
 
 func _input(event: InputEvent) -> void:
+	if not web_arena_active or web_overlay:
+		return
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			shift_camera(-22)
@@ -611,9 +707,12 @@ func _input(event: InputEvent) -> void:
 			KEY_ESCAPE:
 				if power_strip.visible:
 					power_strip.hide()
-				if online and charging:
-					bridge_send({"type": "cancelCharge"})
-				charging = false
+				elif charging:
+					if online:
+						bridge_send({"type": "cancelCharge"})
+					charging = false
+				elif not online and not outcome:
+					notify_local_web({"type": "exit"})
 			KEY_F3: toggle_collision()
 			_: return
 		get_viewport().set_input_as_handled()
@@ -653,7 +752,7 @@ func fire(finished_charge: bool = false) -> void:
 	if steps_used[turn] > 18 and special != "impulso":
 		status.text = "Selecione Impulso para usar o movimento extra."
 		return
-	start_shot(angle, power, selected_weapon_for(turn), 2 if special == "pow" else (1 if special == "escavacao" else 0), special)
+	start_shot(angle, maxf(10.0, power), selected_weapon_for(turn), 2 if special == "pow" else (1 if special == "escavacao" else 0), special)
 
 func start_shot(shot_angle: float, shot_power: float, selected_weapon: Dictionary, selected_effect: int, special := "") -> void:
 	audio.start_music()
@@ -721,7 +820,7 @@ func launch_next() -> void:
 		shot_queue.clear()
 
 func _process(delta: float) -> void:
-	if model == null:
+	if model == null or not web_arena_active or (web_overlay and not online):
 		return
 	compact_effects = get_viewport().get_visible_rect().size.y <= 530 or DisplayServer.window_get_size().y <= 530
 	for i in range(material_bursts.size() - 1, -1, -1):
@@ -795,7 +894,6 @@ func _process(delta: float) -> void:
 		tick_computer(delta)
 
 func tick_local_falls(delta: float) -> void:
-	var lost_fighter := false
 	for seat in range(fighters.size()):
 		if not falls[seat]:
 			continue
@@ -810,16 +908,47 @@ func tick_local_falls(delta: float) -> void:
 			fighters[seat].y = y
 			continue
 		else:
-			hp[seat] = 0
-			lost_fighter = true
+			local_voids[seat] = true
 		fighters[seat].y = y
 		falls[seat] = false
 		fall_speed[seat] = 0
 		audio.play_cue("queda")
-	if lost_fighter:
+	if not falls.has(true):
+		for seat in range(2):
+			if local_voids[seat]:
+				settle_void_fall(seat)
 		finish_match()
-	elif not falls.has(true):
 		update_readout()
+
+func settle_void_fall(seat: int) -> void:
+	if not practice:
+		hp[seat] = maxi(0, hp[seat] - VOID_FALL_DAMAGE)
+		if local_rule == "demolicao" or hp[seat] == 0:
+			return
+	var preferred_x: float = model.map.spawns[seat] if practice else fighters[seat].x
+	var best := Vector2.INF
+	var distance := INF
+	for sample in range(2, TerrainModel.COLUMNS - 2):
+		var x := float(sample) * TerrainModel.STEP
+		if absf(x - fighters[1 - seat].x) < 24 or absf(x - preferred_x) >= distance:
+			continue
+		var floor_y := model.support(x, 0)
+		if is_finite(floor_y):
+			best = Vector2(x, floor_y)
+			distance = absf(x - preferred_x)
+	if practice and is_finite(model.support(preferred_x, 0)) and absf(preferred_x - fighters[1 - seat].x) >= 24:
+		best = Vector2(preferred_x, model.support(preferred_x, 0))
+	if best.is_finite():
+		fighters[seat] = best
+		if practice:
+			hp[seat] = 100
+			status.text = "Treino livre · personagem recolocado."
+		else:
+			show_badge(best, "Queda · −15", Color("#ffae9b"))
+	elif practice:
+		select_map(picker.selected)
+	else:
+		hp[seat] = 0
 
 func tick_joystick(delta: float) -> void:
 	var can_move := not outcome and not charging and not shot_live and next_launch <= 0
@@ -846,7 +975,9 @@ func computer_turn() -> bool:
 
 func tick_computer(delta: float) -> void:
 	computer_delay = maxf(0.0, computer_delay - delta)
-	var special: String = quick_skills[1] if quick and not used_specials[1].has("habilidade") else ""
+	var special: String = ""
+	if not used_specials[1].has("habilidade"):
+		special = quick_skills[1] if quick else (local_skills[1] if local_loadout else "")
 	if special == "impulso":
 		special = ""
 	if computer_search == null:
@@ -856,10 +987,11 @@ func tick_computer(delta: float) -> void:
 		return
 	var choice := computer_search.best
 	computer_search = null
-	var calculated_power: float = choice.power
-	if quick:
-		calculated_power = clampf(calculated_power + randf_range(-5.5, 4.5), 10, 100)
-	start_shot(choice.angle, calculated_power, selected_weapon_for(1), 1 if special == "escavacao" else 0, special)
+	var angle_error := 5.0 if difficulty == "easy" else 1.0
+	var power_error := 9.0 if difficulty == "easy" else 2.0
+	var calculated_angle := clampf(float(choice.angle) + randf_range(-angle_error, angle_error), 8, 85)
+	var calculated_power := clampf(float(choice.power) + randf_range(-power_error, power_error), 10, 100)
+	start_shot(calculated_angle, calculated_power, selected_weapon_for(1), 1 if special == "escavacao" else 0, special)
 
 func tick_projectile() -> void:
 	if not fan.is_empty():
@@ -954,6 +1086,8 @@ func impact(point: Vector2, material: String, barrel_index: int = -1) -> void:
 	var enemy := fighters[rival] - Vector2(0, 12)
 	var damage := DuelAI.damage_at(point, enemy, shot_weapon)
 	var distance := point.distance_to(enemy)
+	if computer_enabled and difficulty == "easy" and turn == 0:
+		damage = roundi(maxf(0.0, 36.0 * (1.0 - distance / 65.0)) * float(shot_weapon.damageScale))
 	if shot_effect == 1:
 		damage = roundi(damage * 0.7)
 	if shot_special == "pulso":
@@ -968,6 +1102,8 @@ func impact(point: Vector2, material: String, barrel_index: int = -1) -> void:
 			float(shot_weapon.damageScale) * float(shot_weapon.pow.damageScale)) if distance < area else 0
 		if damage > 0 and distance < 14:
 			damage += int(shot_weapon.pow.get("directBonus", 0))
+	if computer_turn() and difficulty == "easy":
+		damage = roundi(damage * minf(1.0, 0.65 + turns_taken[turn] * 0.04))
 	if material == "barril":
 		var barrel := barrel_index if barrel_index >= 0 else model.barrel_at(point)
 		if barrel >= 0 and model.barrels[barrel] > 0:
@@ -1060,10 +1196,18 @@ func show_badge(at: Vector2, message: String, color: Color) -> void:
 	badge_color = color
 	actors.queue_redraw()
 
-func end_shot(message: String) -> void:
+func local_wind(base: int) -> int:
+	return base * 2 if not online and local_rule == "ventoForte" else base
+
+func end_shot(message: String, passed := false) -> void:
 	shot_live = false
 	pow_windup = 0
 	turns_taken[turn] += 1
+	if local_rule == "delay":
+		var extra := 0
+		if not passed:
+			extra = 60 if shot_special == "pow" else (40 if Combat.is_skill(shot_special) else (45 if not shot_special.is_empty() else 0))
+		local_delay[turn] += 100 + (0 if passed else roundi(steps_used[turn])) + extra
 	steps_used[turn] = 0
 	var old_island := model.moving_island()
 	model.shot += 1
@@ -1077,11 +1221,13 @@ func end_shot(message: String) -> void:
 	terrain_view.queue_redraw()
 	if practice:
 		hp[1] = 100
+	elif local_rule == "delay":
+		turn = 0 if local_delay[0] <= local_delay[1] else 1
 	else:
 		turn = 1 - turn
 	previous_wind = wind
 	has_previous_wind = true
-	wind = posmod(model.shot * 3 + 6, 9) - 4
+	wind = local_wind(posmod(model.shot * 3 + 6, 9) - 4)
 	remaining = 20.0
 	computer_delay = 0.55
 	refresh_specials()
@@ -1092,30 +1238,38 @@ func end_shot(message: String) -> void:
 	update_readout()
 
 func finish_match() -> void:
-	if hp[0] == 0 or hp[1] == 0:
-		if not outcome:
-			audio.play_cue("fim", "sino")
-		outcome = true
-		if practice:
-			for i in range(2):
-				if hp[i] == 0:
-					var x: float = model.map.spawns[i]
-					var y := model.support(x, 0)
-					if is_finite(y):
-						fighters[i] = Vector2(x, y)
-					else:
-						select_map(picker.selected)
-					hp[i] = 100
-			outcome = false
-			status.text = "Treino livre · personagem recolocado."
-		else:
-			status.text = "%s venceu. Use Reiniciar para jogar de novo." % fighter_name(1 if hp[0] == 0 else 0)
-		update_readout()
+	if practice or online or outcome or falls.has(true):
+		return
+	var winner := -2
+	var reason := ""
+	if local_rule == "demolicao" and local_voids.has(true):
+		winner = -1 if local_voids[0] and local_voids[1] else (1 if local_voids[0] else 0)
+		reason = "Os dois caíram da arena." if winner == -1 else "Queda para fora da arena."
+	elif hp.has(0) or model.shot >= LOCAL_TURN_LIMIT:
+		winner = -1 if hp[0] == hp[1] else (0 if hp[0] > hp[1] else 1)
+		if not hp.has(0):
+			reason = "Limite de 30 turnos atingido."
+	local_voids.assign([false, false])
+	if winner == -2:
+		return
+	outcome = true
+	model.chest.clear()
+	audio.play_cue("fim", "sino")
+	var title := "Empate" if winner == -1 else "%s venceu" % fighter_name(winner)
+	if computer_enabled and winner >= 0:
+		title = "Você venceu" if winner == 0 else "Você perdeu"
+	status.text = title
+	local_result = {"type": "result", "title": title, "reason": reason, "winner": winner,
+		"score": "%s %d × %s %d" % [fighter_name(0), hp[0], fighter_name(1), hp[1]], "turns": model.shot}
+	notify_local_web(local_result)
+	update_readout()
 
 func update_readout() -> void:
 	var last := " · Último %d%%" % last_power if last_power >= 0 else ""
 	var old_wind := " (%+d anterior)" % previous_wind if has_previous_wind else ""
 	var clock := " · Treino livre" if practice else (" · %ds" % ceili(remaining) if not computer_turn() else " · IA")
+	if not online and not practice:
+		clock += " · Turno %d/30" % mini(model.shot + 1, LOCAL_TURN_LIMIT)
 	aim_label.text = "%s%s · %d° · %d%%%s · Vento %+d%s · Vida %d/%d · POW %d/60" % [
 		fighter_name(turn), clock, angle, power, last, wind, old_wind, hp[0], hp[1], pow_charge[turn]]
 	if online and online_state.has("players") and online_state.players.size() == 2:
@@ -1152,6 +1306,12 @@ func bridge_send(value: Dictionary) -> void:
 		if browser.arcoGodotSend != null:
 			browser.arcoGodotSend(JSON.stringify(value))
 
+func notify_local_web(value: Dictionary) -> void:
+	if OS.has_feature("web"):
+		var browser := JavaScriptBridge.get_interface("window")
+		if browser.arcoGodotLocal != null:
+			browser.arcoGodotLocal(JSON.stringify(value))
+
 func can_play_online() -> bool:
 	return online_ready and not online_pending and not outcome and turn == online_seat and online_paths.is_empty() and online_falls.is_empty()
 
@@ -1167,6 +1327,30 @@ func receive_online(args: Array) -> void:
 	if not message is Dictionary:
 		return
 	match str(message.get("type", "")):
+		"local":
+			if online:
+				return
+			web_arena_active = true
+			start_configured_match(message.get("config", {}))
+		"rematchLocal":
+			if not online and outcome:
+				web_arena_active = true
+				restart_local_match()
+		"menuLocal":
+			if not online:
+				web_arena_active = false
+				charging = false
+				joystick.set_active(false)
+				audio.stop_music()
+		"overlay":
+			web_overlay = bool(message.get("open", false))
+			if web_overlay and charging:
+				if online:
+					bridge_send({"type": "cancelCharge"})
+				charging = false
+		"soundLocal":
+			sound_control.set_pressed_no_signal(bool(message.get("enabled", true)))
+			audio.set_enabled(sound_control.button_pressed)
 		"leave":
 			online = false
 			online_paths.clear()
@@ -1177,6 +1361,9 @@ func receive_online(args: Array) -> void:
 			for control in lobby_controls:
 				control.disabled = false
 			change_mode(0)
+			web_arena_active = false
+			audio.stop_music()
+			notify_local_web({"type": "menu"})
 		"error":
 			online_pending = false
 			charging = false
@@ -1195,8 +1382,10 @@ func apply_online(message: Dictionary) -> void:
 	online_ready = bool(message.ready)
 	online_seat = int(state.seat)
 	if new_match:
+		web_arena_active = true
 		practice = false
 		quick = false
+		local_first = 0
 		for i in range(maps.size()):
 			if maps[i].id == snapshot.map:
 				select_map(i)
@@ -1205,6 +1394,7 @@ func apply_online(message: Dictionary) -> void:
 		pass_button.text = "Passar"
 		online_match = match_id
 		computer_enabled = false
+		sync_web_controls()
 		online_paths.clear()
 		for control in lobby_controls:
 			control.disabled = true
@@ -1465,7 +1655,7 @@ func draw_actors() -> void:
 	for burst: Dictionary in material_bursts:
 		MaterialEffects.draw(actors, burst, compact_effects)
 	for i in range(fighters.size()):
-		if hp[i] <= 0 and not online_falls.has(i):
+		if (hp[i] <= 0 or (not online and outcome and fighters[i].y >= model.HEIGHT + 30.0)) and not online_falls.has(i):
 			continue
 		var p := fighter_visual_position(i)
 		var art: Texture2D = online_kits[i] if online and online_kits.size() == 2 else kit_art[selected_kits[i]]
@@ -1480,11 +1670,7 @@ func draw_actors() -> void:
 		else:
 			actors.draw_texture_rect(art, Rect2(p + recoil - Vector2(size.x * 0.5, size.y), size), false)
 		if i == turn:
-			var equipped := str(shot_weapon.get("id", "tijolo")) if shot_live else str(weapons[weapon.selected].id)
-			if online and not shot_live and online_state.has("arena"):
-				equipped = online_state.arena.fighters[i].weapon
-			if computer_turn():
-				equipped = selected_weapon_for(i).id
+			var equipped := str(shot_weapon.get("id", "tijolo")) if shot_live else str(selected_weapon_for(i).id)
 			var sprite: Texture2D = weapon_art.get(equipped)
 			if sprite:
 				var direction := 1.0 if i == 0 else -1.0

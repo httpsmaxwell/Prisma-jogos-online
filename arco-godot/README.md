@@ -35,9 +35,11 @@ Experimente **Ilhas do Céu** e **Ponte Suspensa**. Observe se o tiro atravessa 
 
 ## Versão de navegador
 
-A rota `/arco-beta/index.html` serve a exportação Web do Godot 4.5.1, com renderizador Compatibility e template Web sem threads. Em celular, abra em modo paisagem, use o botão Disparar por toque e arraste o mapa na vertical. O cronômetro permite soltar a carga depois do zero se ela começou dentro do tempo. O Arco atual continua em sua rota de produção durante a validação da migração.
+A rota `/arco-beta/index.html` serve a exportação Web do Godot 4.5.1, com renderizador Compatibility e template Web sem threads. O menu abre a Partida rápida, o duelo contra o computador, o modo de dois jogadores no mesmo aparelho, o Treino e a entrada online. Em celular, configure em retrato e jogue em paisagem. A entrada em partida solicita tela cheia nos navegadores compatíveis. Use o botão Disparar por toque e arraste o mapa na vertical. O cronômetro permite soltar a carga depois do zero se ela começou dentro do tempo. O Arco atual continua em sua rota de produção durante a validação da migração.
 
 **Partida rápida** sorteia o mapa, os dois personagens, as armas e as habilidades em um toque, com o oponente no Fácil. **Treino** permite testar os especiais desde o início, sem cronômetro ou troca de vez, e repetir o último tiro na arena atual.
+
+Na configuração local, cada pessoa escolhe personagem, arma e habilidade. Contra o computador, a dificuldade Fácil dá mais tolerância ao impacto do jogador e mais margem de erro à IA. No Duelo padrão, cair no vão custa até 15 de vida e recoloca quem ainda tem vida. Em Demolição, uma queda encerra a rodada. Vento Forte dobra o vento e Linha do Tempo usa o atraso acumulado para ordenar as jogadas. Após 30 turnos, vence quem tem mais vida. Vida igual dá empate. **Jogar novamente** reinicia a arena, mantém as escolhas e alterna quem começa no modo de dois jogadores.
 
 O joystick anda quando arrastado para o lado e move a câmera quando arrastado na vertical. **Poderes** abre uma faixa horizontal acima dos controles. Deslize ou use as setas da faixa para ver os demais itens. A faixa fecha após selecionar. Toque no selo com **×** para cancelar a escolha.
 
@@ -79,4 +81,5 @@ Para repetir a validação com Godot instalado no PATH
 godot --headless --path arco-godot --editor --import
 godot --headless --path arco-godot --script res://tests/terrain_checks.gd
 godot --headless --path arco-godot --script res://tests/duel_ai_checks.gd
+godot --headless --path arco-godot --script res://tests/local_match_checks.gd
 ```

@@ -94,4 +94,5 @@ func test_bridge(arena, model: Model) -> void:
 	check(arena.falls[0], "Personagem perde apoio no tabuleiro destruído")
 	for step in range(150):
 		arena._process(1.0 / 60.0)
-	check(arena.hp[0] == 0 and arena.outcome, "Queda na abertura termina o duelo")
+	check(arena.hp[0] == 85 and not arena.outcome and is_finite(model.support(arena.fighters[0].x, 0)),
+		"Queda na abertura tira 15 de vida e recoloca no Duelo padrão")

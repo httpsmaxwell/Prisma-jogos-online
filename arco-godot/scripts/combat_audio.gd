@@ -156,6 +156,13 @@ func start_music() -> void:
 	if ambience.stream:
 		ambience.play()
 
+func stop_music() -> void:
+	music_started = false
+	music.stop()
+	ambience.stop()
+	for voice in voices:
+		voice.stop()
+
 func play_material(id: String) -> void:
 	if not enabled:
 		return
