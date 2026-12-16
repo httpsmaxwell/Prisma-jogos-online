@@ -8,7 +8,8 @@ import {MISSIONS, missionSpec, missionStrikeZones, missionTargets} from './missi
 import {KITS, POWERS, WEAPONS, WEAPON_POW, WEAPON_SPECIALIZATIONS, weaponSpecialization, MAPS, WIDTH, HEIGHT, aim, chooseComputerShot, fire, shotFeedback, moveLimit, movementTarget, fighterGround, arenaGroundAt, newArena,
   passTurn, turnDuration, turnPresentation, chargeWindow, SHOT_MODIFIERS, modifierUsed, mapFeature,
   SUPPORT_ITEMS, DEFAULT_SUPPORT_ITEMS, shotDirection, turnLimit, activeCombatants, teamForSeat, teamLife, wonMatch,
-  timelineOrder, usesTimeline, shotDelay, shotSupportItems, supportComboError, ITEM_COMBO_SURCHARGE} from './game.mjs';
+  timelineOrder, usesTimeline, shotDelay, shotSupportItems, supportComboError, ITEM_COMBO_SURCHARGE,
+  RANGED_SUPPORT_ITEMS, rangedSupport, availableSupport} from './game.mjs';
 import {drawCharacter, loadCharacters} from './characters.mjs';
 import {wireBattleControls} from './controls.mjs';
 import {landscapeFrame, drawFighterBadge, groundColor, loadLandscape, previewMap, drawShadow, drawMiniMap, drawMapFeatures, drawMissionObjectives, drawPrecisionTarget, teamColors} from './scene.mjs';
@@ -119,6 +120,12 @@ function primaryTarget(shot) {
 function soundShotLanding(arena, previous, weapon, hit, shieldBlocked, healed = 0) {
   const last = arena.last;
   if (!last || !previous) return;
+  if (last.support) {
+    const position = audioPosition(last.support.seat ?? last.seat, arena);
+    if (last.support.healed > 0) playWeaponSound.event('repair', {position});
+    if (last.support.shield > 0) playWeaponSound.event('power-armed', {power: 'casca', position});
+    return;
+  }
   const impactX = last.impact?.[0] ?? last.landing?.[0] ?? WIDTH / 2;
   let left = Infinity, right = -Infinity;
   for (let i = 0; i < arena.terrain.length; i++) {
@@ -460,6 +467,36 @@ function announceRepair(arena, seat, amount) {
   playWeaponSound.event('repair', {position: audioPosition(seat, arena)});
 }
 
+function drawSupportProjectile(ctx, {point: [x, y], tail, special}, unitX, unitY) {
+  const repair = special === 'reparoAliado';
+  ctx.save();
+  ctx.strokeStyle = repair ? '#a8f2b4' : '#a4eaff';
+  ctx.lineWidth = 2 * unitY;
+  ctx.beginPath();
+  ctx.moveTo(...tail);
+  ctx.lineTo(x, y);
+  ctx.stroke();
+  ctx.translate(x, y);
+  ctx.scale(unitX, unitY);
+  ctx.fillStyle = '#183b42';
+  ctx.beginPath();
+  ctx.arc(0, 0, 8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(-4, 0);
+  ctx.lineTo(4, 0);
+  if (repair) {
+    ctx.moveTo(0, -4);
+    ctx.lineTo(0, 4);
+  } else {
+    ctx.lineTo(0, 4);
+    ctx.closePath();
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
 function hideCombatCue() {
   clearTimeout(combatCueTimer);
   $('combat-cue-content').hidden = true;
@@ -629,6 +666,7 @@ function renderLobby() {
   text('lobby-confirm', confirmed ? 'Editar escolhas' : 'Confirmar escolhas');
   $('lobby-confirm').classList.toggle('sec', Boolean(confirmed));
   for (const input of $('lobby-items').querySelectorAll('input')) {
+    input.closest('label').hidden = !availableSupport(state ?? {}, input.value);
     input.checked = choices.supportItems.includes(input.value);
     input.disabled = !input.checked && choices.supportItems.length >= 3;
   }
@@ -643,7 +681,7 @@ function renderLobby() {
 }
 
 const supportId = id => id === 'item-reparo' ? 'reparo' : id === 'item-salto-vento' ? 'saltoVento'
-  : SHOT_MODIFIERS.find(modifier => modifierControls.get(modifier.id)?.id === id)?.id;
+  : [...modifierControls].find(([, control]) => control.id === id)?.[0];
 
 function selectedSupportItems() {
   return specialBoxes.flatMap(id => {
@@ -852,7 +890,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   positions.forEach(({x, platform}, i) => {
     if (visibleFighter(i)) drawShadow(ctx, arena, x, spriteX, spriteY, platform);
   });
-  if (impact) {
+  if (impact && !arena.last.support) {
     const point = arena.last.impact;
     const compact = powerView.compact || impact.compact;
     const weaponPow = isWeaponPow(impact.profile.id, arena.last.special);
@@ -957,9 +995,10 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
       color: arena.mode === 'duplas' ? teamColors[teamForSeat(i)] : undefined});
     ctx.restore();
     if (guide && active) placePowerMarker(badge, view, unitX, unitY, box);
-    const repair = active && projectile?.repair || (i === staticRepair?.seat && arena.shot === staticRepair.shot ? staticRepair.amount : 0);
+    const receivedRepair = impact && arena.last.support?.seat === i ? arena.last.support.healed : 0;
+    const repair = receivedRepair || active && projectile?.repair || (i === staticRepair?.seat && arena.shot === staticRepair.shot ? staticRepair.amount : 0);
     if (repair) {
-      const elapsed = projectile?.elapsed ?? 0;
+      const elapsed = receivedRepair ? impact.elapsed : projectile?.elapsed ?? 0;
       if (!powerView.compact && !reduced.matches && elapsed < 410) {
         paintCombatArt(ctx, 'heal', x, y - 24 * spriteY,
           {unitX, unitY, size: 58, alpha: .9 * (1 - elapsed / 410)});
@@ -983,7 +1022,9 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
       drawWeaponPowActivation(ctx, {weapon: projectile.profile.id, x: actor.x, y: actor.y - 29 * spriteY,
         elapsed: projectile.powWindup, ...powerView});
     }
-    if (projectile.elapsed >= 0) {
+    const support = rangedSupport(projectile.special);
+    if (projectile.elapsed >= 0 && support) drawSupportProjectile(ctx, projectile, unitX, unitY);
+    if (projectile.elapsed >= 0 && !support) {
       const special = projectile.special;
       const spread = special === 'duplo' || special === 'triplo' || special === 'leque';
       if (!reduced.matches && !performanceCompact && projectile.elapsed < 220 &&
@@ -1217,6 +1258,14 @@ function renderGame(arena, previous) {
     if (input.disabled || aimSeat !== seat || shotKey !== lastShot) input.checked = false;
     setSlotState('modifier-' + modifier.id, {checked: input.checked, used, locked, lockedBadge: turnsUntilReady(modifier.turn - turns)});
   }
+  for (const item of RANGED_SUPPORT_ITEMS) {
+    const input = modifierControls.get(item.id);
+    input.parentElement.hidden = !availableSupport(arena, item.id) || !own.supportItems?.includes(item.id);
+    const used = modifierUsed(own, item);
+    input.disabled = input.parentElement.hidden || !canUseSpecials || used;
+    if (input.disabled || aimSeat !== seat || shotKey !== lastShot) input.checked = false;
+    setSlotState(input.parentElement.id, {checked: input.checked, used, locked: false});
+  }
   if (reparoEl) {
     reparoEl.parentElement.hidden = Boolean(own.supportItems && !own.supportItems.includes('reparo'));
     const used = Boolean(own.items?.reparo), locked = !used && turns < repairTurn;
@@ -1293,8 +1342,10 @@ function renderGame(arena, previous) {
     clearTimeout(staticRepairTimer);
     staticRepair = null;
     const special = arena.last.special;
+    const support = rangedSupport(special);
     const cue = specialProfile(special) || (special === 'saltoVento' && {label: 'Salto de Vento', color: '#b7ddff'});
-    if (cue) announceCombatCue(special, powLabel || cue.label, cue.color);
+    if (support) announceCombatCue(support.icon, support.name, '#a0dfca');
+    else if (cue) announceCombatCue(special, powLabel || cue.label, cue.color);
   }
   const hit = newShot ? terrainHit(previous, arena) : null;
   const shieldBlocked = shieldSpent && (arena.last.absorbedDamage ?? arena.last.damage) > 0;
@@ -1311,9 +1362,10 @@ function renderGame(arena, previous) {
     playWeaponSound.flightStop();
     playWeaponSound(weaponId, 'launch', arena.last.special, null,
       {position: audioPosition(arena.last.seat, arena)});
-    if (repair > 0) {
-      staticRepair = {seat: arena.last.seat, shot: arena.shot, amount: repair};
-      announceRepair(arena, arena.last.seat, repair);
+    const received = arena.last.support;
+    if (repair > 0 || received?.healed > 0) {
+      staticRepair = {seat: received?.seat ?? arena.last.seat, shot: arena.shot, amount: received?.healed ?? repair};
+      if (repair > 0) announceRepair(arena, arena.last.seat, repair);
       staticRepairTimer = setTimeout(() => {
         staticRepair = null;
         if (!flight && activeScreen === 'game') paintAim(practice || local?.arena || state?.arena);
@@ -1674,20 +1726,26 @@ function showShotReadout(arena, seat, shieldSpent = false, healed) {
   const damageReadout = targets.filter(target => target.damage > 0)
     .map(target => target.damage + ' de dano a ' + targetName(target.seat)).join(' e ');
   const special = specialProfile(last?.special);
-  const feedback = last?.teleport
+  const support = last?.support;
+  const supportNameInShot = rangedSupport(last?.special)?.name;
+  const supportReadout = support && (support.seat == null ? supportNameInShot + ' de ' + actor + ' não atingiu um aliado.'
+    : support.healed > 0 ? combatName(arena, support.seat) + ' recuperou ' + support.healed + ' PV com o apoio de ' + actor + '.'
+      : support.shield > 0 ? combatName(arena, support.seat) + ' recebeu Escudo de ' + actor + '.'
+        : combatName(arena, support.seat) + (last.special === 'reparoAliado' ? ' já estava com vida cheia.' : ' já estava protegido.'));
+  const feedback = supportReadout || (last?.teleport
     ? actor + (last.teleport.moved ? ' pousou com Salto de Vento.' : ' não encontrou pouso para o Salto de Vento.')
     : damageReadout ? actor + ' causou ' + damageReadout + '.'
-      : last ? shotFeedback(arena, last, 'O disparo de ' + actor) : '';
+      : last ? shotFeedback(arena, last, 'O disparo de ' + actor) : '');
   const shieldActive = arena.outcome === null && fighters.some(fighter => fighter.hp > 0 && fighter.shield > 0);
   const shieldFeedback = targets.filter(target => target.absorbedDamage !== undefined ||
       !group && shieldSpent)
     .map(target => {
-      const owner = 'O Casulo de ' + combatName(arena, target.seat);
+      const owner = 'O escudo de ' + combatName(arena, target.seat);
       if (target.absorbedDamage > 0) return owner + ' absorveu ' + target.absorbedDamage + ' de dano.';
       if (target.absorbedDamage === 0) return owner + ' terminou sem absorver dano.';
       return owner + (target.damage > 0 ? ' reduziu o dano.' : ' terminou.');
     }).join(' ');
-  const activePower = shieldActive ? (arena.mission ? 'Casulo ativo até receber um ataque.' : 'Casulo ativo até o próximo tiro rival.') : '';
+  const activePower = shieldActive ? (arena.mission ? 'Escudo ativo até receber um ataque.' : 'Escudo ativo até o próximo tiro rival.') : '';
   const missionHits = last?.missionHits?.map(hit => hit.name + (hit.destroyed ? ' derrubado' : ' perdeu ' + hit.damage + ' PV')).join(' · ');
   const strike = last?.missionStrike;
   const raidFeedback = strike ? [strike.name || 'Ofensiva inimiga', ...strike.hits.map(hit => combatName(arena, hit.seat) +
@@ -2079,8 +2137,10 @@ function showAim(redraw = true) {
   const options = shotOptions();
   const items = shotSupportItems(options);
   const repairing = items.includes('reparo');
+  const support = rangedSupport(items[0]);
   const comboStatus = items.length ? items.map(supportName).join(' + ') : 'Até dois apoios';
-  note('support-turn-note', enabled && arena.itemCombos ? supportComboNotice || comboStatus : '');
+  note('support-turn-note', !enabled ? '' : supportComboNotice || (support ? support.name + ' · Mire em um aliado'
+    : arena.itemCombos ? comboStatus : ''));
   renderTimeline(arena, enabled && !flight ? options : undefined);
   const power = fighter.power || fighter.kit;
   const impulse = enabled && options.skill && power === 'salto';
@@ -2088,7 +2148,7 @@ function showAim(redraw = true) {
     ? impulse ? `Impulso · até ${range} m` : powerReadyText[power] : '');
   $('shot-form').toggleAttribute('data-impulse', impulse);
   $('fire-help').hidden = mobilePowers.matches && (!mobileHintVisible || adjBox.checked || repairing);
-  text('fire-help', repairing ? 'Reparo ao disparar'
+  text('fire-help', support ? 'Mire em um aliado' : repairing ? 'Reparo ao disparar'
     : adjBox.checked ? 'Defina a força' : 'Segure e solte');
   const facing = shotDirection(arena, options.direction);
   text('aim-direction', facing < 0 ? '←' : '→');
@@ -2484,9 +2544,10 @@ for (const item of SUPPORT_ITEMS) {
   const name = document.createElement('strong');
   name.textContent = item.name;
   const detail = document.createElement('small');
-  detail.textContent = item.detail + (item.turn > 1 ? ' Turno ' + item.turn + '.' : '');
+  detail.textContent = item.detail + (item.delay ? ' +' + item.delay + ' na Linha do Tempo.' : item.turn > 1 ? ' Turno ' + item.turn + '.' : '');
   caption.append(name, detail);
-  label.append(input, powerIcon(item.bonus ? 'dano' : item.id, item.bonus ? item.icon : item.id === 'reparo' ? '+15' : ''), caption);
+  label.append(input, powerIcon(rangedSupport(item.id)?.icon ?? (item.bonus ? 'dano' : item.id),
+    item.bonus ? item.icon : item.id === 'reparo' ? '+15' : item.id === 'reparoAliado' ? '+20' : ''), caption);
   $('lobby-items').append(label);
   input.onchange = () => {
     if (!lobbyDraft || pending) return;
@@ -3134,17 +3195,19 @@ syncMenuResume();
 addEventListener('hashchange', openLocationInvite);
 
 const modifierControls = new Map();
-const shortShotNames = {triplo: 'Triplo', leque: 'Leque', duplo: 'Duplo'};
-for (const [index, modifier] of SHOT_MODIFIERS.entries()) {
+const shortShotNames = {triplo: 'Triplo', leque: 'Leque', duplo: 'Duplo', reparoAliado: 'Curar aliado', escudoAliado: 'Proteger aliado'};
+const battleItems = [...SHOT_MODIFIERS, ...RANGED_SUPPORT_ITEMS];
+for (const [index, modifier] of battleItems.entries()) {
+  const support = rangedSupport(modifier.id);
   const slot = document.createElement('label');
   slot.className = 'arena-slot';
-  slot.id = 'modifier-' + modifier.id;
+  slot.id = (support ? 'support-' : 'modifier-') + modifier.id;
+  if (support) slot.hidden = true;
   const input = document.createElement('input');
   input.id = slot.id + '-input';
   input.type = 'checkbox';
   input.className = 'arena-visually-hidden';
   input.setAttribute('aria-label', modifier.name);
-  input.setAttribute('aria-keyshortcuts', String(index + 1));
   const key = document.createElement('kbd');
   key.className = 'modifier-key';
   key.textContent = String(index + 1);
@@ -3157,7 +3220,13 @@ for (const [index, modifier] of SHOT_MODIFIERS.entries()) {
   status.className = 'modifier-state';
   status.id = slot.id + '-state';
   input.setAttribute('aria-describedby', status.id);
-  slot.append(input, key, icon, powerIcon(modifier.bonus ? 'dano' : modifier.id, modifier.bonus ? modifier.icon : ''), status);
+  slot.append(input);
+  if (!support) {
+    input.setAttribute('aria-keyshortcuts', String(index + 1));
+    slot.append(key, icon);
+  }
+  slot.append(powerIcon(support?.icon ?? (modifier.bonus ? 'dano' : modifier.id),
+    modifier.bonus ? modifier.icon : modifier.id === 'reparoAliado' ? '+20' : ''), status);
   if (shortShotNames[modifier.id]) {
     const label = document.createElement('small');
     label.className = 'mobile-shot-name';
@@ -3165,7 +3234,7 @@ for (const [index, modifier] of SHOT_MODIFIERS.entries()) {
     label.setAttribute('aria-hidden', 'true');
     slot.append(label);
   }
-  $('shot-modifiers').append(slot);
+  $(support ? 'support-powers' : 'shot-modifiers').append(slot);
   modifierControls.set(modifier.id, input);
 }
 const specialBoxes = ['skill', 'item-reparo', 'item-salto-vento', 'use-pow', ...Array.from(modifierControls.values(), input => input.id)];
@@ -3267,8 +3336,8 @@ const specialSlotMap = {
   },
   'manual-slot': () => 'Força manual: ajuste a barra de força antes de disparar. Toque/clique de novo para voltar à carga.',
 };
-for (const modifier of SHOT_MODIFIERS) {
-  specialSlotMap['modifier-' + modifier.id] = () => {
+for (const modifier of battleItems) {
+  specialSlotMap[modifierControls.get(modifier.id).parentElement.id] = () => {
     const input = modifierControls.get(modifier.id);
     const state = input.parentElement.dataset.state;
     return [modifier.name + '.', modifier.detail,

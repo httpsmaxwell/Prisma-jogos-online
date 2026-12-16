@@ -212,7 +212,9 @@ function lobbySteps() {
   updateTotal();
   const itemPages = [];
   for (let start = 0; start < labels.length; start += 3) {
-    itemPages.push(pane('support', 'Apoios ' + (itemPages.length + 1), labels.slice(start, start + 3), () => visible(support)));
+    const itemsOnPage = labels.slice(start, start + 3);
+    itemPages.push(pane('support', 'Apoios ' + (itemPages.length + 1), itemsOnPage,
+      () => visible(support) && visible(...itemsOnPage)));
   }
   const pages = [
     pane('invite', 'Convite', room),
@@ -223,7 +225,7 @@ function lobbySteps() {
     ...itemPages,
     pane('ready', 'Confirmação', [byId('lobby-submit')]),
   ];
-  mountLobbySteps(root, pages, [support, ...briefing], support);
+  mountLobbySteps(root, pages, [support, ...briefing, ...labels], support);
 }
 
 setupSteps();

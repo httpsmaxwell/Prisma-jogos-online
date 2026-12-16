@@ -849,6 +849,56 @@ test('itens especiais só podem ser usados quando liberados', () => {
     next.turn = 0;
     assert.throws(() => fire(next, pair, 0), /ainda não está disponível/);
   }
+
+  const repair = {...shot, item: 'reparoAliado'};
+  assert.throws(() => fire(arena, repair, 0), /ainda não está disponível/);
+  for (const mode of ['duplas', 'coop']) {
+    for (const map of Object.keys(MAPS)) {
+      const arena = newArena(teamKits, 0, 0, undefined, map, undefined, 'padrao', 0, {mode, itemCombos: true});
+      const actor = arena.fighters[0];
+      assert.throws(() => fire(arena, repair, 0), /ainda não está disponível/);
+      actor.supportItems = ['reparoAliado', 'escudoAliado', 'duplo'];
+      delete arena.itemCombos;
+      for (const fighter of arena.fighters.slice(1)) fighter.hp = 75;
+      let supportShot, allySeat;
+      for (let angle = 8; angle <= 85 && !supportShot; angle += 2) {
+        for (let power = 10; power <= 100; power += 2) {
+          const shot = {...repair, angle, power, direction: 1};
+          const seat = aim(arena, shot).contactSeat;
+          if (seat !== undefined && (mode === 'coop' || seat === 2)) {
+            supportShot = shot;
+            allySeat = seat;
+            break;
+          }
+        }
+      }
+      assert.ok(supportShot, `${mode} / ${map}`);
+      const repaired = fire(arena, supportShot, 0);
+      assert.deepEqual(repaired.last.support, {seat: allySeat, healed: 20, shield: 0});
+      assert.equal(repaired.fighters[allySeat].hp, 95);
+      assert.equal(repaired.fighters[0].delay, 145);
+      assert.equal(repaired.turn, timelineOrder(arena, supportShot)[0].seat);
+      assert.equal(repaired.fighters[0].items.reparoAliado, true);
+      assert.deepEqual(repaired.terrain, arena.terrain);
+      assert.deepEqual(repaired.mission?.hp, arena.mission?.hp);
+      const shieldShot = {...supportShot, item: 'escudoAliado'};
+      const shielded = fire(arena, shieldShot, 0);
+      assert.deepEqual(shielded.last.support, {seat: allySeat, healed: 0, shield: 15});
+      assert.equal(shielded.fighters[allySeat].shield, 15);
+      assert.equal(shielded.fighters[0].delay, 160);
+      assert.deepEqual(shielded.terrain, arena.terrain);
+      arena.fighters[allySeat].shield = 15;
+      assert.equal(fire(arena, shieldShot, 0).last.support.shield, 0);
+      arena.fighters[allySeat].hp = 92;
+      assert.equal(fire(arena, supportShot, 0).fighters[allySeat].hp, 100);
+      arena.itemCombos = true;
+      assert.throws(() => fire(arena, {...shot, items: ['reparoAliado', 'duplo']}, 0), /ocupa o turno inteiro/);
+      const miss = fire(arena, {...repair, power: 10, angle: 85, direction: -1}, 0);
+      assert.equal(miss.last.support.seat, null);
+      assert.equal(miss.fighters[0].items.reparoAliado, true);
+      assert.equal(miss.fighters[0].delay, 145);
+    }
+  }
 });
 
 test('ilhas têm plataformas em alturas diferentes e permitem acertar dos dois lados', () => {
@@ -874,16 +924,20 @@ test('ilhas têm plataformas em alturas diferentes e permitem acertar dos dois l
 test('a sala mantém mapa, armas, especializações e regras na revanche', () => {
   const factory = persistentEngine(arcoAdapter);
   for (const mode of [undefined, 'duplas', 'coop']) {
-    const config = {map: 'ilhas', mission: 'ilhas', weapon: 'arcoiris', itemCombos: true,
+    const config = {map: 'ilhas', mission: 'ilhas', weapon: 'arcoiris', itemCombos: true, loadout: true,
       ...(mode ? {mode, rule: 'delay', classicAim: true} : {})};
     let players = mode ? ['a', 'b', 'c', 'd'] : ['a', 'b'];
     const room = factory.create({leader: {id: 'a', name: 'Ana'}, now: 0, config});
     const send = (id, type, fields) => room.dispatch(id, {type, revision: room.view(id).revision, ...fields}, 0);
+    const allyItems = ['duplo', 'reparoAliado', 'escudoAliado'];
+    const confirmed = {confirmed: true, supportItems: mode ? allyItems : ['duplo', 'reparo', 'saltoVento']};
+    if (!mode) assert.equal(send('a', 'kit', {...confirmed, kit: 'brisa', supportItems: allyItems}).ok, false);
+    assert.ok(send('a', 'kit', {...confirmed, kit: 'brisa'}).ok);
     for (const id of players.slice(1)) {
       assert.ok(room.dispatch(id, {type: 'join', name: id}, 0).ok);
-      assert.equal(send(id, 'kit', {kit: 'duna', weapon: 'trovao', specialization: 'toque'}).ok, false);
-      assert.ok(send(id, 'kit', {kit: 'duna', weapon: 'trovao', specialization: id === 'b' ? 'ponta' : 'descarga'}).ok);
-      assert.ok(send(id, 'kit', {kit: 'duna', weapon: 'trovao'}).ok);
+      assert.equal(send(id, 'kit', {...confirmed, kit: 'duna', weapon: 'trovao', specialization: 'toque'}).ok, false);
+      assert.ok(send(id, 'kit', {...confirmed, kit: 'duna', weapon: 'trovao', specialization: id === 'b' ? 'ponta' : 'descarga'}).ok);
+      assert.ok(send(id, 'kit', {...confirmed, kit: 'duna', weapon: 'trovao'}).ok);
       if (mode === 'duplas' && id === 'b') assert.equal(send('a', 'start').ok, false);
     }
     assert.ok(send('a', 'start').ok);
@@ -940,6 +994,7 @@ test('a sala mantém mapa, armas, especializações e regras na revanche', () =>
     assert.equal(replay.rule, before.rule);
     assert.equal(replay.classicAim, before.classicAim);
     assert.equal(replay.itemCombos, before.itemCombos);
+    assert.ok(replay.fighters.every(fighter => fighter.supportItems.join() === confirmed.supportItems.join()));
     assert.deepEqual(replay.fighters.map(fighter => fighter.weapon), before.fighters.slice(0, players.length).map(fighter => fighter.weapon));
     assert.deepEqual(replay.fighters.map(fighter => fighter.specialization), before.fighters.slice(0, players.length).map(fighter => fighter.specialization));
     if (mode === 'duplas') assert.deepEqual(restored.view('a').teamScore, [1, 0]);
