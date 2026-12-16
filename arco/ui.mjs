@@ -13,7 +13,7 @@ import {wireArcoAudio} from './audio.mjs';
 import {terrainHit} from './terrain.mjs';
 import {drawDebris} from './debris.mjs';
 import {advanceAir, drawPennant, paintAir} from './ambience.mjs';
-import {paintWeaponArt, paintPowerArt} from './battle-art.mjs';
+import {paintWeaponArt, paintPowerArt, paintCombatArt, paintCombatImpact, paintFlightArt, paintImpactReadout} from './battle-art.mjs';
 import {drawWeaponPowActivation, drawWeaponPowImpact, isWeaponPow, weaponPowActivationDuration} from './weapon-pow.mjs';
 import {powerIcon, setPowerIcon} from './power-icons.mjs';
 
@@ -45,7 +45,7 @@ let fullscreenUnavailable = false, fullscreenPending = false, fullscreenSession 
 let viewportOffset = {x: 0, y: 0}, mapDrag;
 let aimFrame;
 const aimByWeapon = new Map();
-let airborneArena, ambientFrame, practiceSnapshot = null, supplyTimer;
+let airborneArena, ambientFrame, practiceSnapshot = null, supplyTimer, combatCueTimer;
 const actorLayers = Array.from(document.querySelectorAll('.fighter-layer'), node => ({
   node, pen: node.getContext('2d'), step: null,
 }));
@@ -311,6 +311,7 @@ function show(screen) {
     previewCanvas.hidden = true;
     clearTimeout(supplyTimer);
     note('supply-notice');
+    hideCombatCue();
   }
   if (screen === 'menu' && fullscreenSession) {
     fullscreenSession = false;
@@ -353,6 +354,49 @@ function announceSupply(message) {
   clearTimeout(supplyTimer);
   note('supply-notice', message);
   supplyTimer = setTimeout(() => note('supply-notice'), 2000);
+}
+
+function hideCombatCue() {
+  clearTimeout(combatCueTimer);
+  $('combat-cue-content').hidden = true;
+}
+
+function announceCombatCue(id, label, color) {
+  const cue = $('combat-cue');
+  const content = $('combat-cue-content');
+  const pow = id === 'pow';
+  const damageBonus = SHOT_MODIFIERS.some(modifier => modifier.id === id && modifier.bonus);
+  const icon = $('combat-cue-icon');
+  cue.toggleAttribute('data-pow', pow);
+  cue.style.setProperty('--cue-color', color);
+  $('combat-cue-pow-art').hidden = !pow;
+  icon.hidden = pow;
+  if (!pow) setPowerIcon(icon, damageBonus ? 'dano' : id);
+  text('combat-cue-name', label);
+  content.hidden = false;
+  combatCueTimer = setTimeout(hideCombatCue, pow ? 760 : 620);
+}
+
+function paintArmedShot(ctx, special, facing, actor, spriteY, unitX, unitY) {
+  const modifier = SHOT_MODIFIERS.find(item => item.id === special);
+  if (!modifier) return;
+  const x = actor.x + facing * 29 * unitX;
+  const y = actor.y - 58 * spriteY;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(unitX, unitY);
+  ctx.fillStyle = '#20222aef';
+  ctx.strokeStyle = modifier.bonus ? '#ffd374' : '#8bdbea';
+  ctx.beginPath();
+  ctx.roundRect(-15, -13, 30, 26, 6);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#fff4d1';
+  ctx.font = '800 12px system-ui';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(modifier.icon, 0, 0);
+  ctx.restore();
 }
 
 function announceChest({reward}) {
@@ -514,8 +558,10 @@ function paintActor(layer, now) {
   if (charge > .04 && !reduced.matches && !performanceCompact) {
     const angle = options.angle * Math.PI / 180;
     const facing = options.seat ? -1 : 1;
-    paintPowerArt(pen, {special: 'charge', x: facing * (9 + 15 * Math.cos(angle)),
-      y: -21 - 15 * Math.sin(angle), charge});
+    const x = facing * (9 + 15 * Math.cos(angle)), y = -21 - 15 * Math.sin(angle);
+    if (!paintCombatArt(pen, 'aura', x, y, {size: 18 + charge * 25, alpha: .32 + charge * .55})) {
+      paintPowerArt(pen, {special: 'charge', x, y, charge});
+    }
   }
   pen.restore();
 }
@@ -564,29 +610,32 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   const unitX = WIDTH / (box.width * scaleX);
   const unitY = HEIGHT / (box.height * scaleY);
   const powerView = {unitX, unitY, compact: touchScreen.matches || box.height < 460 || performanceCompact, reducedMotion: reduced.matches};
-  if (arena.chest) {
-    const {x: cx, y: cy, reward} = arena.chest;
+  const openedChest = impact?.openedChest;
+  if (arena.chest || (openedChest && impact.elapsed < 580)) {
+    const {x: cx, y: cy, reward} = arena.chest ?? openedChest;
     ctx.save();
     ctx.translate(cx, cy);
     ctx.scale(unitX, unitY);
-    ctx.fillStyle = '#6d431b';
-    ctx.strokeStyle = '#361f16';
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.roundRect(-18, -12, 36, 25, [8, 8, 4, 4]);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#f6b946';
-    ctx.beginPath();
-    ctx.roundRect(-17, -12, 34, 12, [7, 7, 2, 2]);
-    ctx.fill();
-    ctx.fillRect(-13, -7, 3, 18);
-    ctx.fillRect(10, -7, 3, 18);
-    ctx.fillStyle = '#fff0b2';
-    ctx.fillRect(-13, -8, 26, 2);
-    ctx.fillRect(-3, -1, 6, 7);
-    ctx.fillStyle = '#44281d';
-    ctx.fillRect(-1, 1, 2, 3);
+    if (!paintCombatArt(ctx, arena.chest ? 'chest' : 'chest-open', 0, 1, {size: 51})) {
+      ctx.fillStyle = '#6d431b';
+      ctx.strokeStyle = '#361f16';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.roundRect(-18, -12, 36, 25, [8, 8, 4, 4]);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#f6b946';
+      ctx.beginPath();
+      ctx.roundRect(-17, -12, 34, 12, [7, 7, 2, 2]);
+      ctx.fill();
+      ctx.fillRect(-13, -7, 3, 18);
+      ctx.fillRect(10, -7, 3, 18);
+      ctx.fillStyle = '#fff0b2';
+      ctx.fillRect(-13, -8, 26, 2);
+      ctx.fillRect(-3, -1, 6, 7);
+      ctx.fillStyle = '#44281d';
+      ctx.fillRect(-1, 1, 2, 3);
+    }
     ctx.fillStyle = '#172824';
     ctx.beginPath();
     ctx.roundRect(-15, 17, 30, 16, 5);
@@ -646,15 +695,18 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
     const compact = powerView.compact || impact.compact;
     const weaponPow = isWeaponPow(impact.profile.id, arena.last.special);
     if (!reduced.matches && !performanceCompact) {
+      paintCombatImpact(ctx, {point, elapsed: impact.elapsed, unitX, unitY, profile: impact.profile,
+        special: arena.last.special, damage: arena.last.damage, compact});
       if (!weaponPow) {
         paintWeaponArt(ctx, {weapon: impact.profile.id, point, elapsed: impact.elapsed, unitX, unitY,
           compact, special: arena.last.special});
       }
       const teleport = arena.last.teleport;
-      if (teleport?.moved && !compact) {
+      if (teleport?.moved && impact.elapsed < 420) {
         const ground = arena.terrain[Math.round(teleport.from / 4)];
-        paintPowerArt(ctx, {special: 'saltoVento', x: teleport.from, y: ground - 12 * unitY,
-          elapsed: impact.elapsed, unitX, unitY, compact});
+        const portal = {unitX, unitY, size: compact ? 50 : 66, alpha: .86 * (1 - impact.elapsed / 420)};
+        paintCombatArt(ctx, 'portal', teleport.from, ground - 12 * unitY, portal);
+        paintCombatArt(ctx, 'portal', arena.fighters[arena.last.seat].x, positions[arena.last.seat].y - 10 * unitY, portal);
       }
       if (point && ['duna', 'lumo', 'saltoVento'].includes(arena.last.special)) {
         paintPowerArt(ctx, {special: arena.last.special, x: point[0], y: point[1] - 12 * unitY,
@@ -709,6 +761,8 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
       ctx.restore();
     }
     if (fighter.shield > 0 || (active && projectile?.special === 'casca' && projectile.elapsed >= 0)) {
+      if (!performanceCompact) paintCombatArt(ctx, 'shield', x, y - 26 * spriteY,
+        {unitX, unitY, size: 67 * characterScale, alpha: .56});
       drawFighterPower(ctx, {...powerView, special: 'casca', x, y,
         bodyHeight: (fighter.kit === 'casca' ? 46 : 57) * characterScale * scaleY});
     }
@@ -719,6 +773,10 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
         phase: moving ? 'moving' : 'armed', elapsed: Math.max(0, projectile?.elapsed ?? 0)});
     }
     if (active && projectile?.repair > 0) {
+      if (!reduced.matches && !performanceCompact && projectile.elapsed < 410) {
+        paintCombatArt(ctx, 'heal', x, y - 34 * spriteY,
+          {unitX, unitY, size: 50, alpha: .9 * (1 - projectile.elapsed / 410)});
+      }
       drawHitResponse(ctx, {x, y, elapsed: projectile.elapsed, healed: projectile.repair, unitX, unitY});
     }
   });
@@ -735,11 +793,22 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   });
   if (projectile) {
     const actor = positions[arena.turn];
+    if (projectile.elapsed < 190) paintArmedShot(ctx,
+      projectile.special, arena.turn ? -1 : 1, actor, spriteY, unitX, unitY);
     if (projectile.powWindup !== undefined) {
+      if (!performanceCompact) paintCombatArt(ctx, 'aura', actor.x, actor.y - 26 * spriteY,
+        {unitX, unitY, size: 51 + 29 * projectile.powWindup / weaponPowActivationDuration, alpha: .8});
       drawWeaponPowActivation(ctx, {weapon: projectile.profile.id, x: actor.x, y: actor.y - 29 * spriteY,
         elapsed: projectile.powWindup, ...powerView});
     }
     if (projectile.elapsed >= 0) {
+      if (!reduced.matches && !performanceCompact && projectile.elapsed < 220) {
+        const [x, y] = projectile.path[0];
+        const sprite = ['duplo', 'triplo', 'leque'].includes(projectile.special) ? 'spread'
+          : ['brisa', 'nevoa'].includes(projectile.special) ? 'wind' : 'contact';
+        paintCombatArt(ctx, sprite, x, y,
+          {unitX, unitY, size: sprite === 'contact' ? 35 : 57, alpha: .82 * (1 - projectile.elapsed / 220)});
+      }
       if (!reduced.matches && !performanceCompact && !isWeaponPow(projectile.profile.id, projectile.special)) {
         paintWeaponArt(ctx, {weapon: projectile.profile.id, point: projectile.path[0], elapsed: projectile.elapsed,
           unitX, unitY, compact: powerView.compact, phase: 'launch', special: projectile.special});
@@ -751,6 +820,8 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
         compact: powerView.compact || projectile.compact});
       drawShotWake(ctx, projectile.profile, projectile.path, projectile.index, projectile.point, unitX, unitY, projectile.special,
         {compact: powerView.compact || projectile.compact});
+      if (!reduced.matches) paintFlightArt(ctx,
+        {...projectile, weapon: projectile.profile.id, unitX, unitY, compact: powerView.compact || projectile.compact});
       drawProjectile(ctx, projectile.profile, projectile.point, projectile.tail, unitX, unitY,
         projectile.special, projectile.elapsed, {compact: powerView.compact || projectile.compact});
       for (const ray of projectile.rays ?? []) {
@@ -767,18 +838,49 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   if (impact) {
     const shooter = positions[arena.last.seat];
     const target = positions[1 - arena.last.seat];
+    const {damage, feedback, absorbedDamage, landing} = arena.last;
+    const blocked = impact.shieldSpent && absorbedDamage > 0;
+    const critical = damage >= 30;
+    const miss = !damage && (feedback === 'short' || feedback === 'long');
+    if (blocked || critical || miss) {
+      const point = miss && !blocked ? landing : [target.x, target.y];
+      if (point) paintImpactReadout(ctx, {
+        key: blocked ? 2 : critical ? 1 : 3,
+        label: blocked ? `Bloqueou ${absorbedDamage}` : critical ? 'Crítico!' : feedback === 'short' ? 'Caiu curto' : 'Passou do alvo',
+        x: Math.max(view.x + 85 * unitX, Math.min(view.x + (box.width - 85) * unitX, point[0])),
+        y: Math.max(view.y + 100 * unitY, Math.min(view.y + (box.height - 30) * unitY, point[1] + 24 * unitY)),
+        unitX, unitY, elapsed: impact.elapsed,
+      });
+    }
     if (impact.healed > 0 && !reduced.matches && !performanceCompact) {
+      if (impact.elapsed < 470) paintCombatArt(ctx, 'heal', shooter.x, shooter.y - 30 * unitY,
+        {unitX, unitY, size: 58, alpha: .9 * (1 - impact.elapsed / 470)});
       paintWeaponArt(ctx, {weapon: 'kitmedico', point: [shooter.x, shooter.y - 24 * unitY],
         elapsed: impact.elapsed, unitX, unitY, compact: powerView.compact});
     }
     drawHitResponse(ctx, {...shooter, elapsed: impact.elapsed, healed: impact.healed, unitX, unitY});
     drawHitResponse(ctx, {...target, ...powerView, elapsed: impact.elapsed, shield: impact.shieldSpent,
       bodyHeight: (arena.fighters[1 - arena.last.seat].kit === 'casca' ? 46 : 57) * characterScale * scaleY});
+    for (const fall of arena.last.falls ?? []) {
+      const position = positions[fall.seat];
+      const rise = Math.min(1, impact.elapsed / 510);
+      if (!reduced.matches && !performanceCompact) {
+        const x = fall.voidFall ? fall.fromX : position.x;
+        const y = fall.voidFall ? fall.fromY + rise * 48 * unitY : position.y;
+        paintCombatArt(ctx, 'fall', x, y - 18 * unitY, {unitX, unitY, size: 55, alpha: .82 * (1 - rise)});
+      }
+      if (fall.damage > 0) drawDamage(ctx, {x: position.x, y: position.y - 47 * spriteY,
+        elapsed: impact.elapsed, amount: fall.damage, unitX, unitY});
+    }
   }
   if (impact && arena.last.damage > 0) {
     const victimSeat = 1 - arena.last.seat;
     const victim = positions[victimSeat];
     if (arena.fighters[victimSeat].hp === 0 && arena.outcome === arena.last.seat) {
+      if (!reduced.matches && !performanceCompact && impact.elapsed < 550) {
+        paintCombatArt(ctx, 'knockout', victim.x, victim.y - 29 * spriteY,
+          {unitX, unitY, size: 78, alpha: .86 * (1 - impact.elapsed / 550)});
+      }
       drawFinalBurst(ctx, {x: victim.x, y: victim.y - 22 * spriteY, elapsed: impact.elapsed,
         unitX, unitY, compact: powerView.compact || impact.compact});
     }
@@ -791,12 +893,12 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
     const aboveBadge = badgeTop - (weaponPow ? 25 : 14) * unitY;
     if (aboveBadge >= safeTop) {
       drawDamage(ctx, {x, y: aboveBadge, amount: arena.last.damage, elapsed: impact.elapsed, unitX, unitY,
-        special: arena.last.special, reducedMotion: reduced.matches});
+        special: arena.last.special, reducedMotion: reduced.matches, showHitLabel: arena.last.damage < 30});
     } else {
       const side = victim.x < view.x + box.width * unitX / 2 ? 1 : -1;
       const labelX = Math.max(view.x + 25 * unitX, Math.min(view.x + (box.width - 25) * unitX, x + side * 45 * unitX));
       drawDamage(ctx, {x: labelX, y: badgeTop + 34 * unitY, amount: arena.last.damage, elapsed: impact.elapsed,
-        unitX, unitY, special: arena.last.special, reducedMotion: reduced.matches});
+        unitX, unitY, special: arena.last.special, reducedMotion: reduced.matches, showHitLabel: arena.last.damage < 30});
     }
   }
   return {width, height, view, unitX, unitY};
@@ -969,6 +1071,12 @@ function renderGame(arena, previous) {
   const weaponId = newShot ? arena.fighters[arena.last.seat]?.weapon : null;
   const weaponPow = isWeaponPow(weaponId, arena.last?.special);
   const powLabel = weaponPow ? weaponPowName(weaponId) : '';
+  if (newShot) {
+    hideCombatCue();
+    const special = arena.last.special;
+    const cue = specialProfile(special) || (special === 'saltoVento' && {label: 'Salto de Vento', color: '#b7ddff'});
+    if (cue) announceCombatCue(special, powLabel || cue.label, cue.color);
+  }
   const hit = newShot ? terrainHit(previous, arena) : null;
   const shieldBlocked = shieldSpent && (arena.last.absorbedDamage ?? arena.last.damage) > 0;
   if (newShot && !animateShot) {
@@ -981,7 +1089,6 @@ function renderGame(arena, previous) {
       damage.textContent = '−' + arena.last.damage;
       staticDamageTimer = setTimeout(() => { damage.hidden = true; }, 850);
     }
-    if (weaponPow) announceSupply(powLabel);
     playWeaponSound.flightStop();
     playWeaponSound(weaponId, 'launch', arena.last.special, null,
       {position: audioPosition(arena.last.seat, arena)});
@@ -1067,7 +1174,6 @@ function renderGame(arena, previous) {
         const target = focusCamera([muzzleX, previous.terrain[Math.round(muzzleX / 4)] - 20], arena.map, zoom, .7);
         if (weaponPow && !windupPlayed) {
           windupPlayed = true;
-          text('turn', powLabel);
           playWeaponSound.event('weapon-pow-windup', {weapon: weaponId, position: audioPosition(seat, previous)});
         }
         drawArena(previous, {muzzleX, stride: fromX === toX ? null : progress, angle: arena.last.angle, elapsed, special: arena.last.special, profile,
@@ -1081,10 +1187,6 @@ function renderGame(arena, previous) {
       const path = shot.points;
       if (!clip.launchPlayed) {
         clip.launchPlayed = true;
-        if (weaponPow && !windupPlayed) {
-          windupPlayed = true;
-          announceSupply(powLabel);
-        }
         if (repair && clipIndex === 0) {
           airborneArena = launchArena;
           showShotReadout(launchArena, aimSeat);
@@ -1141,6 +1243,7 @@ function renderGame(arena, previous) {
         frame.fighters.forEach((fighter, i) => { fighter.drop = clip.drops[i]; });
         drawArena(landed, null, null, null, {...frame,
           elapsed: impactElapsed, profile, healed, compact, hit, shieldSpent: clip.blocked,
+          openedChest: shot.chestReward && before.chest,
           extraShots: fanShots?.slice(0, -1)}, camera);
       } else {
         const index = elapsed / travel * (path.length - 1);
@@ -1241,6 +1344,8 @@ function showShotReadout(arena, seat, shieldSpent = false, healed) {
     ? `O Casulo de ${shieldOwner} terminou sem absorver dano.` : shieldSpent
       ? last.damage > 0 ? `O Casulo de ${shieldOwner} reduziu o dano.` : `O Casulo de ${shieldOwner} terminou.` : '';
   const activePower = shieldActive ? 'Casulo ativo até o próximo tiro rival.' : '';
+  const fallFeedback = last?.falls?.filter(fall => fall.voidFall).map(fall =>
+    `${combatName(arena, fall.seat)} caiu e perdeu ${fall.damage} de vida.`).join(' ');
   const weapon = last && arena.fighters[last.seat].weapon;
   const powerLabel = last && isWeaponPow(weapon, last.special) ? weaponPowName(weapon) : special?.label;
   const usedPower = powerLabel && !(activePower && last.special === 'casca') ? `${actor} usou ${powerLabel}` : '';
@@ -1251,7 +1356,7 @@ function showShotReadout(arena, seat, shieldSpent = false, healed) {
     status.dataset.shot = arena.shot;
   }
   const healing = actor && Number(status.dataset.healed) > 0 ? `${actor} recuperou ${status.dataset.healed} de vida` : '';
-  text('shot-status', [usedPower, highlight, feedback, healing, shieldFeedback, activePower].filter(Boolean).join(' · '));
+  text('shot-status', [usedPower, highlight, feedback, fallFeedback, healing, shieldFeedback, activePower].filter(Boolean).join(' · '));
 }
 
 function announceImpact() {
@@ -1300,16 +1405,20 @@ reduced.addEventListener('change', () => {
 
 function drawResultPoses(arena, now = 240) {
   const node = $('result-poses');
-  node.hidden = typeof arena.outcome !== 'number';
+  const draw = arena.outcome === 'draw';
+  node.hidden = typeof arena.outcome !== 'number' && !draw;
   if (node.hidden) return;
   const pen = node.getContext('2d');
   pen.clearRect(0, 0, node.width, node.height);
   pen.save();
   pen.scale(2, 2);
+  if (draw) paintCombatArt(pen, 'draw', 80, 27, {size: 41});
   arena.fighters.forEach((fighter, i) => {
-    drawCharacter(pen, {...fighter, x: i ? 114 : 46}, 69, {seat: i, now,
+    const x = i ? 114 : 46;
+    if (!draw) paintCombatArt(pen, i === arena.outcome ? 'victory' : 'defeat', x, 20, {size: 38});
+    drawCharacter(pen, {...fighter, x}, 70, {seat: i, now,
       variant: i === 1 && fighter.kit === arena.fighters[0].kit,
-      result: i === arena.outcome ? 1 : -1, reduced: reduced.matches, showWeapon: false});
+      result: draw ? 0 : i === arena.outcome ? 1 : -1, reduced: reduced.matches, showWeapon: false});
   });
   pen.restore();
 }
@@ -1527,6 +1636,7 @@ function send(type, fields = {}) {
 }
 
 function closeSession(leave = false) {
+  hideCombatCue();
   clearTimeout(staticDamageTimer);
   $('static-damage').hidden = true;
   mobilePaletteTurn = '';
@@ -1681,6 +1791,7 @@ function exit() {
 }
 
 function resetPractice(resetAim = false) {
+  hideCombatCue();
   cancelAnimationFrame(flight);
   flight = 0;
   airborneArena = null;
@@ -1741,6 +1852,7 @@ function startConfiguredMatch(computer, difficulty) {
 }
 
 function startLocal(replay = false) {
+  hideCombatCue();
   cancelAnimationFrame(flight);
   clearTimeout(cpuTimer);
   flight = 0;

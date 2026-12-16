@@ -11,13 +11,84 @@ function loadAtlas(name) {
 const weaponArt = loadAtlas('weapon');
 const powerArt = loadAtlas('power');
 
-function drawTile(ctx, image, index, x, y, unitX, unitY, size, alpha) {
+function drawTile(ctx, image, index, x, y, unitX, unitY, size, alpha, columns = 4, cell = cellSize) {
   if (index < 0 || !image.naturalWidth || alpha <= 0) return;
   const width = size * unitX, height = size * unitY;
   ctx.save();
   ctx.globalAlpha *= alpha;
-  ctx.drawImage(image, index % 4 * cellSize + 1, Math.floor(index / 4) * cellSize + 1,
-    cellSize - 2, cellSize - 2, x - width / 2, y - height / 2, width, height);
+  ctx.drawImage(image, index % columns * cell + 1, Math.floor(index / columns) * cell + 1,
+    cell - 2, cell - 2, x - width / 2, y - height / 2, width, height);
+  ctx.restore();
+  return true;
+}
+
+const eventArt = new Image();
+eventArt.src = new URL('./art/fx-combat-atlas.webp', import.meta.url).href;
+const flightArt = new Image();
+flightArt.src = new URL('./art/fx-flight-atlas.webp', import.meta.url).href;
+const readoutArt = new Image();
+readoutArt.src = new URL('./art/fx-readout-atlas.webp', import.meta.url).href;
+const eventKeys = ['contact', 'blast', 'smoke', 'prism', 'lightning', 'knockout',
+  'shield', 'heal', 'wind', 'portal', 'aura', 'spread',
+  'chest', 'chest-open', 'fall', 'victory', 'defeat', 'draw'];
+
+export function paintCombatArt(ctx, key, x, y, {unitX = 1, unitY = 1, size, alpha = 1} = {}) {
+  return drawTile(ctx, eventArt, eventKeys.indexOf(key), x, y, unitX, unitY, size, alpha, 6, 112);
+}
+
+export function paintImpactReadout(ctx, {key, label, x, y, unitX, unitY, elapsed}) {
+  if (elapsed < 0 || elapsed > 710) return;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(unitX, unitY);
+  ctx.globalAlpha *= Math.min(1, (710 - elapsed) / 190);
+  ctx.font = '800 12px system-ui, sans-serif';
+  ctx.textBaseline = 'middle';
+  const width = ctx.measureText(label).width + 32;
+  ctx.fillStyle = '#182725f2';
+  ctx.strokeStyle = '#b6c8b1';
+  ctx.beginPath();
+  ctx.roundRect(-width / 2, -12, width, 24, 6);
+  ctx.fill();
+  ctx.stroke();
+  drawTile(ctx, readoutArt, key, -width / 2 + 13, 0, 1, 1, 21, 1, 4, 56);
+  ctx.fillStyle = '#fff2ca';
+  ctx.textAlign = 'left';
+  ctx.fillText(label, -width / 2 + 25, 0);
+  ctx.restore();
+}
+
+export function paintCombatImpact(ctx, {point, elapsed, unitX, unitY, profile, special, damage, compact}) {
+  if (!point || elapsed < 0 || elapsed >= 430) return;
+  const [x, y] = point;
+  const intense = special === 'pow' || damage >= 24;
+  const start = Math.min(1, elapsed / 225);
+  const shape = profile.id === 'trovao' ? 'lightning' : profile.id === 'arcoiris' ? 'prism' : intense ? 'blast' : 'contact';
+  const size = (compact ? 62 : 82) * (intense ? 1.25 : 1) * (.76 + start * .28);
+  paintCombatArt(ctx, shape, x, y - 12 * unitY, {unitX, unitY, size, alpha: .84 * (1 - start)});
+  if (compact || elapsed < 75) return;
+  const smoke = (elapsed - 75) / 355;
+  paintCombatArt(ctx, 'smoke', x, y - (12 + smoke * 21) * unitY,
+    {unitX, unitY, size: 54 + smoke * 34, alpha: Math.min(smoke * 4, 1 - smoke) * .66});
+}
+
+export function paintFlightArt(ctx, {weapon, point, tail, elapsed, unitX, unitY, compact, special}) {
+  if (!flightArt.naturalWidth || elapsed < 45) return;
+  const index = weaponKeys.indexOf(weapon);
+  if (index < 0) return;
+  const dx = (point[0] - tail[0]) / unitX;
+  const dy = (point[1] - tail[1]) / unitY;
+  const distance = Math.hypot(dx, dy);
+  if (distance < 1) return;
+  const width = Math.min(compact ? 40 : 64, 28 + distance * 2.8) * (special === 'pow' ? 1.3 : 1);
+  const height = width * .46;
+  ctx.save();
+  ctx.translate(...point);
+  ctx.scale(unitX, unitY);
+  ctx.rotate(Math.atan2(dy, dx));
+  ctx.globalAlpha *= (compact ? .66 : .8) * Math.min(1, (elapsed - 45) / 100);
+  ctx.drawImage(flightArt, index % 4 * 136, Math.floor(index / 4) * 64, 136, 64,
+    -width - 4, -height / 2, width, height);
   ctx.restore();
 }
 

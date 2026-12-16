@@ -594,7 +594,7 @@ export function hitLabel(amount) {
   return amount >= 30 ? 'Crítico!' : amount >= 24 ? 'Dano alto!' : '';
 }
 
-export function drawDamage(ctx, {x, y, amount, elapsed, unitX = 1, unitY = 1, special = null, reducedMotion = false}) {
+export function drawDamage(ctx, {x, y, amount, elapsed, unitX = 1, unitY = 1, special = null, reducedMotion = false, showHitLabel = true}) {
   if (!(amount > 0) || elapsed < 0 || elapsed >= impactDuration) return;
   const rise = reducedMotion ? 0 : 1 - (1 - progressAt(elapsed, impactDuration)) ** 2;
   ctx.save();
@@ -613,7 +613,7 @@ export function drawDamage(ctx, {x, y, amount, elapsed, unitX = 1, unitY = 1, sp
   ctx.strokeText(label, 0, labelY);
   ctx.fillText(label, 0, labelY);
   const modifier = special === 'pow' ? 'POW' : special === 'tiroForte' ? '+20%'
-    : special?.startsWith('dano') ? '+' + special.slice(4) + '%' : hitLabel(amount);
+    : special?.startsWith('dano') ? '+' + special.slice(4) + '%' : showHitLabel && hitLabel(amount);
   if (modifier) {
     ctx.font = '800 11px system-ui, sans-serif';
     ctx.lineWidth = 3;

@@ -125,6 +125,58 @@ main.playing {
   height: 100%;
   pointer-events: none;
 }
+#combat-cue {
+  position: absolute;
+  z-index: 2;
+  inset: clamp(76px, 31%, 38dvh) 0 auto;
+  display: grid;
+  justify-items: center;
+  pointer-events: none;
+}
+#combat-cue-content {
+  display: flex;
+  align-items: center;
+  gap: .32rem;
+  max-inline-size: 76vw;
+  padding: .12rem .65rem .12rem .2rem;
+  border: 1px solid var(--cue-color);
+  border-radius: .6rem;
+  background: #152422f2;
+  color: var(--arena-ink);
+  font-size: clamp(.875rem, 2.5dvh, 1.125rem);
+  font-weight: 800;
+  text-align: center;
+  text-wrap: balance;
+}
+#combat-cue[data-pow] #combat-cue-content {
+  flex-direction: column;
+  gap: .08rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+#combat-cue-pow-art {
+  display: block;
+  inline-size: clamp(130px, 45dvh, 258px);
+  aspect-ratio: 558 / 240;
+  object-fit: contain;
+}
+#combat-cue[data-pow] #combat-cue-name {
+  padding: .22rem .58rem;
+  border: 1px solid var(--cue-color);
+  border-radius: .5rem;
+  background: #201b31f2;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #combat-cue-content { animation: combat-cue-in .62s both }
+  #combat-cue[data-pow] #combat-cue-content { animation-duration: .76s }
+  @keyframes combat-cue-in {
+    0% { opacity: 0; transform: scale(.9) }
+    16% { opacity: 1; transform: scale(1.035) }
+    28%, 78% { opacity: 1; transform: scale(1) }
+    100% { opacity: 0; transform: scale(.98) }
+  }
+}
 .arena-readout {
   position: absolute;
   inset: var(--arena-top) max(.55rem, env(safe-area-inset-right)) auto max(.55rem, env(safe-area-inset-left));
@@ -243,6 +295,15 @@ main.playing {
   overflow-wrap: anywhere;
 }
 .arena-turn-banner[data-rival] { background: var(--arena-field); color: var(--arena-ink) }
+.arena-turn-banner::before {
+  content: '';
+  display: inline-block;
+  width: 22px;
+  height: 22px;
+  margin-inline-end: .3rem;
+  vertical-align: middle;
+  background: url('./art/fx-readout-atlas.webp') left center / 400% 100% no-repeat;
+}
 @media (prefers-reduced-motion: no-preference) {
   .arena-turn-banner:not([hidden]) { animation: arena-turn-in 1.3s ease-out both }
   @keyframes arena-turn-in {
