@@ -24,7 +24,7 @@ O tabuleiro foi gerado como uma faixa frontal de cedro âmbar, com veios horizon
 
 ## Revisões anteriores
 
-Os nove mapas têm pinturas dedicadas para o terreno. A arte acompanha a máscara de colisão e cobre a extensão inferior da câmera. O atlas antigo serve de reserva enquanto os arquivos do mapa carregam.
+Registro dos prompts anteriores ao conjunto atual. Os JPGs e atlas antigos estão no histórico até o commit `c90c64b`. Enquanto a arte atual carrega, o Canvas desenha o fundo e o terreno básicos.
 
 **Instrução comum para as nove células** Pintura digital de seção lateral para um jogo de artilharia, luz ambiente suave, textura legível no celular. Desenhar superfície fina, material intermediário e interior escuro em transição contínua. Distribuir detalhes de forma irregular por toda a largura. Evitar padrões, formas espelhadas, emendas horizontais, perspectiva oblíqua, texto, personagens e marcas d’água.
 
@@ -40,9 +40,9 @@ Os nove mapas têm pinturas dedicadas para o terreno. A arte acompanha a máscar
 | 7 · Lagoa | Ardósia lavanda, cinza-azulada e violeta sob luz de fim de tarde. Veios suaves e espaçados para tolerar as margens em degraus. |
 | 8 · Ponte | Margens com raízes e terra sob musgo. O tabuleiro tem pintura própria de cedro. |
 
-Se uma nova composição pedir troca de fundo, mantenha `arco/art/arena-<id>-mobile.jpg` em **900 × 750 px** e `arco/art/arena-<id>-hd.jpg` em **1374 × 1145 px**, usando a paisagem existente de cada mapa como referência de estilo. A pintura deve preencher a área visível e a extensão inferior de câmera, com as estruturas jogáveis reservadas à camada do terreno.
+O conjunto anterior tinha fundos JPG de 900 × 750 px para celular e de 1374 × 1145 px para notebook.
 
-## Ilhas do Céu
+### Ilhas do Céu
 
 As cinco ilhas fixas usam pinturas próprias no atlas WebP de 1536 × 1024 px para desktop e de 960 × 640 px para celular. A ilha móvel passou a usar uma pintura transparente própria, com musgo, ardósia e cristais lilás.
 
@@ -54,7 +54,7 @@ As cinco ilhas fixas usam pinturas próprias no atlas WebP de 1536 × 1024 px pa
 
 > Create an original transparent-background 2D side-view terrain sprite for Ilhas do Céu, a polished painterly fantasy artillery game. A SINGLE small horizontal floating island, wide and squat, active silhouette ratio 2.5:1 width to height. The upper edge is an exactly flat walkable strip of lush green moss with just tiny organic speckles and roots below; entire left-to-right strip readable at a tiny 40x16 pixel scale. The bottom edge is naturally irregular like a chipped wedge, with just three large rocky shapes and deep teal-blue layered slate. A couple of bright chunky lilac crystal facets embedded in the left and right flanks below the moss, to distinguish this moving platform. Front-on side-view flat cross-section only. Crisp illustrated game terrain asset, full rich painted material detail, use silhouette and clear shapes over noise. Center it and leave transparent margins around it. No framed rectangle, no metallic trim, no light bars, no UI or outline stroke, no text, no drop shadow, no particles, no background.
 
-## Colinas, Convés, Caverna e Cânion
+### Colinas, Convés, Caverna e Cânion
 
 Quatro pinturas em WebP de 1536 × 1024 px para desktop e 960 × 640 px para celular. O recorte proporcional fica ancorado no relevo original e segue a máscara atual da cratera.
 
@@ -62,9 +62,9 @@ Quatro pinturas em WebP de 1536 × 1024 px para desktop e 960 × 640 px para cel
 
 > Create one max resolution landscape 3:2 game terrain material atlas, exact 2 columns and 2 rows of four rectangular edge-to-edge continuous side-view cross-section paintings. Every quadrant fully filled, no grid marks, no borders or whitespace, no sky, no silhouettes, no objects or lettering. Original detailed painterly fantasy game art, high clarity at small scales, natural irregular variation. TOP LEFT Colinas: fertile warm chestnut soil, prominent curving roots, lively thin grass at top. TOP RIGHT Convés: weathered nautical honey-walnut timber along horizontal layers, subtle irregular seams and occasional woodworking join, no metal. BOTTOM LEFT Caverna: blue-violet fractured rock, a few irregular naturally embedded cyan and purple mineral clusters amid deep indigo planes. BOTTOM RIGHT Cânion: rust and ochre sandstone strata, crack detail, copper cliffs with warm patina, thin darker stone layers. Each exact quarter is its own different cohesive painting. The top 8 percent of each of the four cells transitions naturally from that material's finished surface into its interior; shading becomes deeper gradually. Distinct materials, no repeated tiling, no mirrored forms. Intended to crop at exact halves of canvas.
 
-## Ponte Suspensa, Praia da Casca, Dunas e Lagoa
+### Ponte Suspensa, Praia da Casca, Dunas e Lagoa
 
-As quatro pinturas usam `arco/art/terrenos-margens-hd.webp` (1536 × 1024 px) e `arco/art/terrenos-margens-mobile.webp` (960 × 640 px). O tabuleiro usa `arco/art/ponte-tabuleiro-hd.webp` (1280 × 160 px) e `arco/art/ponte-tabuleiro-mobile.webp` (640 × 80 px). As imagens foram criadas com a ferramenta de geração de imagens integrada.
+As quatro pinturas usavam um atlas de 1536 × 1024 px no notebook e de 960 × 640 px no celular. O tabuleiro usava uma imagem de 1280 × 160 px no notebook e de 640 × 80 px no celular.
 
 **Prompt dos terrenos**
 

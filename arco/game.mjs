@@ -74,10 +74,6 @@ export const MAPS = {
     planks: {hp: 24, count: 8}},
 };
 
-for (const [id, map] of Object.entries(MAPS)) {
-  map.backdrop = {mobile: `arena-${id}-mobile.jpg`, hd: `arena-${id}-hd.jpg`, fallback: `arena-${id}.jpg`};
-}
-
 const mapPhase = (arena, every, length) => Math.floor((arena.shot + (arena.mapSeed ?? 0) % every) / every) % length;
 const featureCache = new WeakMap();
 export function mapFeature(arena) {
