@@ -21,6 +21,7 @@ A arte é original. As folhas de sprites e o letreiro ficam em `arco/art/`. O Ca
 | `fx-combat-atlas.webp` | Três folhas transparentes em estilo arcade pintado à mão. Uma com seis sprites de impacto, outra com seis sprites de poderes, e uma terceira com seis sprites de baú, queda e resultado. As 18 artes foram reunidas em um atlas. |
 | `fx-flight-atlas.webp` | Oito rastros horizontais transparentes, um por arma, com a ponta luminosa à direita. O jogo gira a arte para acompanhar a direção do voo. |
 | `fx-readout-atlas.webp` | Quatro ícones transparentes: bandeirola de turno, explosão estrelada de crítico, escudo de bloqueio e marcador de alcance. O texto acompanha o ícone e continua em HTML ou Canvas. |
+| `fx-weapon-gesture-atlas.webp` | Duas folhas de oito artes transparentes, geradas com a ferramenta integrada. O prompt da carga pediu efeitos compactos convergindo para a arma. O do disparo pediu a mesma identidade por arma, com a energia saindo para a direita. Motivos: cacos de tijolo, frutas e gotas, anéis de ventosa, prisma, arcos elétricos, cruz de cura, papel e fitas, sino e ondas sonoras. O atlas único de cerca de 60 KiB é usado da pequena camada do personagem durante a carga e nos quadros de voo já existentes durante a soltura. |
 
 ## Verificação local
 

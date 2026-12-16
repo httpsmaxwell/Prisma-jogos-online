@@ -371,6 +371,7 @@ main.playing {
   gap: .3rem .6rem;
 }
 #practice-kit-wrap select { width: auto; min-height: 36px; padding-block: .2rem }
+#shot-form[data-charging] #practice-kit-wrap { visibility: hidden }
 #practice-kit-wrap .fld { margin: 0; color: var(--arena-muted) }
 @media (max-height: 460px) and (min-width: 560px) {
   #practice-kit-wrap { flex-wrap: nowrap; gap: .3rem }
@@ -1033,12 +1034,17 @@ main.playing {
 #selected-power-marker {
   position: absolute;
   z-index: 2;
-  transform: translate(-50%, -100%);
+  width: 32px;
+  height: 29px;
   border: 1px solid #eed297;
-  border-radius: .55rem;
+  border-radius: .4rem;
   background: #142822ef;
   pointer-events: none;
 }
+#selected-power-marker svg { width: 23px; height: 23px }
+#selected-power-marker[data-amount]:not([data-amount=""]) svg { width: 19px; height: 19px }
+#selected-power-marker .power-icon-amount { font-size: .59rem }
+#selected-power-marker[data-pow] { box-shadow: 0 0 6px #ffde7a99 }
 #static-damage {
   position: absolute;
   z-index: 2;

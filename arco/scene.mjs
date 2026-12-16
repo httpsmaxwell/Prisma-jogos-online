@@ -403,4 +403,5 @@ export function drawFighterBadge(ctx, {x, y, name, life, value = life, active, s
   ctx.fillStyle = seat ? '#ffad79' : '#9ce3c1';
   ctx.fillRect(barLeft, top + 16, barWidth * health / 100, 5);
   ctx.restore();
+  return {left, top, width};
 }

@@ -26,11 +26,39 @@ const eventArt = new Image();
 eventArt.src = new URL('./art/fx-combat-atlas.webp', import.meta.url).href;
 const flightArt = new Image();
 flightArt.src = new URL('./art/fx-flight-atlas.webp', import.meta.url).href;
+const gestureArt = new Image();
+gestureArt.src = new URL('./art/fx-weapon-gesture-atlas.webp', import.meta.url).href;
 const readoutArt = new Image();
 readoutArt.src = new URL('./art/fx-readout-atlas.webp', import.meta.url).href;
 const eventKeys = ['contact', 'blast', 'smoke', 'prism', 'lightning', 'knockout',
   'shield', 'heal', 'wind', 'portal', 'aura', 'spread',
   'chest', 'chest-open', 'fall', 'victory', 'defeat', 'draw'];
+
+// The art stays within the small fighter canvas during charge and uses the regular flight frames on release.
+const chargeShape = [
+  [1, .8, -.20], [.9, 1.05, .35], [.78, 1.17, 0], [1, 1, .65],
+  [1.12, .92, .24], [1, 1, 0], [1.13, .8, -.65], [.93, 1.12, .14],
+];
+
+export function paintWeaponGesture(ctx, {weapon, x, y, facing, angle, unitX = 1, unitY = 1,
+  charge = 0, elapsed = 0, compact}) {
+  const index = weaponKeys.indexOf(weapon);
+  if (index < 0 || !gestureArt.naturalWidth || (!charge && (elapsed < 0 || elapsed >= 245))) return false;
+  const [stretch, height, twist] = chargeShape[index];
+  const age = charge || elapsed / 245;
+  const size = charge ? (compact ? 18 : 20) + charge * (compact ? 15 : 17)
+    : (compact ? 46 : 60) * (.62 + age * .53);
+  const radians = angle * Math.PI / 180;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(facing * unitX, unitY);
+  ctx.rotate(-radians + (charge ? twist * age : 0));
+  if (charge) ctx.scale(stretch, height);
+  const drawn = drawTile(ctx, gestureArt, index + (charge ? 0 : 8), charge ? 0 : size * .24, 0,
+    1, 1, size, charge ? .62 + age * .36 : Math.min(1, (1 - age) * 1.65), 8, 80);
+  ctx.restore();
+  return drawn;
+}
 
 export function paintCombatArt(ctx, key, x, y, {unitX = 1, unitY = 1, size, alpha = 1} = {}) {
   return drawTile(ctx, eventArt, eventKeys.indexOf(key), x, y, unitX, unitY, size, alpha, 6, 112);
@@ -92,13 +120,12 @@ export function paintFlightArt(ctx, {weapon, point, tail, elapsed, unitX, unitY,
   ctx.restore();
 }
 
-export function paintWeaponArt(ctx, {weapon, point, elapsed, unitX, unitY, compact, phase, special}) {
-  if (!point || elapsed < 0 || elapsed >= (phase === 'launch' ? 190 : 310)) return;
-  const launch = phase === 'launch';
-  const t = elapsed / (launch ? 190 : 310);
-  const size = (launch ? 42 : compact ? 75 : 103) * (.68 + t * .55) * (special === 'pow' ? 1.12 : 1);
-  drawTile(ctx, weaponArt, weaponKeys.indexOf(weapon), point[0], point[1] - (launch ? 0 : 9 * unitY),
-    unitX, unitY, size, (1 - t) * (launch ? .60 : .83));
+export function paintWeaponArt(ctx, {weapon, point, elapsed, unitX, unitY, compact, special}) {
+  if (!point || elapsed < 0 || elapsed >= 310) return;
+  const t = elapsed / 310;
+  const size = (compact ? 75 : 103) * (.68 + t * .55) * (special === 'pow' ? 1.12 : 1);
+  drawTile(ctx, weaponArt, weaponKeys.indexOf(weapon), point[0], point[1] - 9 * unitY,
+    unitX, unitY, size, (1 - t) * .83);
 }
 
 export function paintPowerArt(ctx, {special, x, y, elapsed, unitX = 1, unitY = 1, compact, charge = 0}) {

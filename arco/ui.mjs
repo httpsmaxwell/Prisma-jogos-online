@@ -13,7 +13,7 @@ import {wireArcoAudio} from './audio.mjs';
 import {terrainHit} from './terrain.mjs';
 import {drawDebris} from './debris.mjs';
 import {advanceAir, drawPennant, paintAir} from './ambience.mjs';
-import {paintWeaponArt, paintPowerArt, paintCombatArt, paintCombatImpact, paintFlightArt, paintImpactReadout} from './battle-art.mjs';
+import {paintWeaponArt, paintPowerArt, paintCombatArt, paintCombatImpact, paintFlightArt, paintImpactReadout, paintWeaponGesture} from './battle-art.mjs';
 import {drawWeaponPowActivation, drawWeaponPowImpact, isWeaponPow, weaponPowActivationDuration} from './weapon-pow.mjs';
 import {powerIcon, setPowerIcon} from './power-icons.mjs';
 
@@ -51,7 +51,7 @@ const actorLayers = Array.from(document.querySelectorAll('.fighter-layer'), node
 }));
 let shieldFeedbackShot = '';
 let turnKey = '', turnReady = false, localUnlockAt = 0, turnTimer, turnBannerTimer;
-let mobilePaletteTurn = '', powerMarkerTimer;
+let mobilePaletteTurn = '';
 let staticDamageTimer;
 let serverTimeOffset = 0, lastClockSync = '';
 let nextTick = 5;
@@ -557,11 +557,12 @@ function paintActor(layer, now) {
   pen.save();
   pen.translate(48 + dx, 78 + dy);
   drawCharacter(pen, fighter, 0, {...options, now, stride, charge, direction: step?.direction});
-  if (charge > .04 && !reduced.matches && !performanceCompact) {
+  if (charge > .04 && !reduced.matches) {
     const angle = options.angle * Math.PI / 180;
     const facing = options.seat ? -1 : 1;
     const x = facing * (9 + 15 * Math.cos(angle)), y = -21 - 15 * Math.sin(angle);
-    if (!paintCombatArt(pen, 'aura', x, y, {size: 18 + charge * 25, alpha: .32 + charge * .55})) {
+    if (!paintWeaponGesture(pen, {weapon: fighter.weapon, x, y, facing, angle: options.angle, charge,
+      compact: touchScreen.matches || performanceCompact})) {
       paintPowerArt(pen, {special: 'charge', x, y, charge});
     }
   }
@@ -792,9 +793,11 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
     ctx.scale(unitX, unitY);
     const bounds = [view.x / unitX + 6, view.x / unitX + box.width - 6];
     const badgeBottom = Math.max(view.y / unitY + 30, (y - 68 * spriteY) / unitY - lift);
-    drawFighterBadge(ctx, {x: x / unitX, y: badgeBottom, name, life: hp, value: fighter.hp, active, seat: i, bounds});
+    const badge = drawFighterBadge(ctx, {x: x / unitX, y: badgeBottom, name, life: hp, value: fighter.hp, active, seat: i, bounds});
     ctx.restore();
+    if (guide && active) placePowerMarker(badge, view, unitX, unitY, box);
   });
+  if (!guide) $('selected-power-marker').hidden = true;
   if (projectile) {
     const actor = positions[arena.turn];
     if (projectile.elapsed < 190) paintArmedShot(ctx,
@@ -806,16 +809,20 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
         elapsed: projectile.powWindup, ...powerView});
     }
     if (projectile.elapsed >= 0) {
-      if (!reduced.matches && !performanceCompact && projectile.elapsed < 220) {
+      const special = projectile.special;
+      const spread = special === 'duplo' || special === 'triplo' || special === 'leque';
+      if (!reduced.matches && !performanceCompact && projectile.elapsed < 220 &&
+          (spread || special === 'brisa' || special === 'nevoa')) {
         const [x, y] = projectile.path[0];
-        const sprite = ['duplo', 'triplo', 'leque'].includes(projectile.special) ? 'spread'
-          : ['brisa', 'nevoa'].includes(projectile.special) ? 'wind' : 'contact';
-        paintCombatArt(ctx, sprite, x, y,
-          {unitX, unitY, size: sprite === 'contact' ? 35 : 57, alpha: .82 * (1 - projectile.elapsed / 220)});
+        paintCombatArt(ctx, spread ? 'spread' : 'wind', x, y,
+          {unitX, unitY, size: 50, alpha: .52 * (1 - projectile.elapsed / 220)});
+      }
+      if (!reduced.matches) {
+        const [x, y] = projectile.path[0];
+        paintWeaponGesture(ctx, {weapon: projectile.profile.id, x, y, unitX, unitY, facing: arena.turn ? -1 : 1,
+          angle: projectile.angle, elapsed: projectile.elapsed, compact: powerView.compact || projectile.compact});
       }
       if (!reduced.matches && !performanceCompact && !isWeaponPow(projectile.profile.id, projectile.special)) {
-        paintWeaponArt(ctx, {weapon: projectile.profile.id, point: projectile.path[0], elapsed: projectile.elapsed,
-          unitX, unitY, compact: powerView.compact, phase: 'launch', special: projectile.special});
         paintPowerArt(ctx, {special: projectile.special, x: actor.x, y: actor.y - 26 * unitY,
           elapsed: projectile.elapsed, unitX, unitY, compact: powerView.compact});
       }
@@ -1575,7 +1582,6 @@ function paintAim(arena) {
   if (!mapDrag) drawMiniMap($('mini-map'), arena, guide?.x);
   if (aimFrame && guide) Object.assign(aimFrame, {seat: arena.turn, x: guide.x});
   paintShotPreview(arena, hasShotPreview(arena) ? position : null);
-  placePowerMarker();
   const damage = $('static-damage');
   if (!damage.hidden && aimFrame && arena.last?.damage > 0) {
     const victim = arena.fighters[1 - arena.last.seat];
@@ -1644,7 +1650,6 @@ function closeSession(leave = false) {
   clearTimeout(staticDamageTimer);
   $('static-damage').hidden = true;
   mobilePaletteTurn = '';
-  clearTimeout(powerMarkerTimer);
   $('selected-power-marker').hidden = true;
   playWeaponSound.chargeEnd(false);
   playWeaponSound.flightStop();
@@ -2462,17 +2467,19 @@ function syncMobilePowers(canFire) {
   }
 }
 
-function placePowerMarker() {
+function placePowerMarker(badge, view, unitX, unitY, box) {
   const marker = $('selected-power-marker');
-  if (marker.hidden) return;
-  const actor = actorLayers[aimSeat];
-  if (!actor || actor.node.hidden) {
+  if (!marker.hasAttribute('data-armed')) return;
+  const left = badge.left - view.x / unitX;
+  const top = badge.top - view.y / unitY;
+  if (top < -25 || top + 29 > box.height) {
     marker.hidden = true;
     return;
   }
-  const {width, height} = canvas.getBoundingClientRect();
-  marker.style.left = Math.max(20, Math.min(width - 20, actor.x)) + 'px';
-  marker.style.top = Math.max(64, Math.min(height - 40, actor.y - actor.size * 89)) + 'px';
+  const x = left + badge.width + 4;
+  marker.style.left = (x + 32 <= box.width - 4 ? x : Math.max(4, left - 36)) + 'px';
+  marker.style.top = Math.max(4, top - 2) + 'px';
+  marker.hidden = false;
 }
 
 $('mobile-powers-toggle').append(powerIcon('tiros'));
@@ -2565,6 +2572,12 @@ function syncSpecialSelectionVisuals() {
   const selected = SHOT_MODIFIERS.find(modifier => modifierControls.get(modifier.id).checked);
   const selectedControl = specialBoxes.map($).find(input => input.checked);
   const selectedIcon = selectedControl?.closest('.arena-slot').querySelector('.power-icon');
+  const marker = $('selected-power-marker');
+  const armed = Boolean(selectedIcon && !selectedControl.disabled && !$('fire').disabled);
+  marker.toggleAttribute('data-armed', armed);
+  marker.toggleAttribute('data-pow', armed && selectedControl.id === 'use-pow');
+  if (armed) setPowerIcon(marker, selectedIcon.dataset.powerIcon, selectedIcon.dataset.amount);
+  else marker.hidden = true;
   setPowerIcon($('mobile-powers-toggle').firstElementChild, selectedIcon?.dataset.powerIcon || 'tiros', selectedIcon?.dataset.amount);
   const selectedName = selected?.name || selectedControl?.closest('.arena-slot').title;
   $('mobile-powers-toggle').setAttribute('aria-label', selectedName
@@ -2595,17 +2608,7 @@ for (const id of specialBoxes) {
     syncSpecialSelectionVisuals();
     const slot = $(id).closest('.arena-slot');
     if (slot && !mobilePowers.matches) showSpecialHint(slot.id, true);
-    if (mobilePowers.matches) {
-      const icon = slot?.querySelector('.power-icon');
-      const marker = $('selected-power-marker');
-      clearTimeout(powerMarkerTimer);
-      marker.hidden = !$(id).checked || !icon;
-      if (!marker.hidden) {
-        setPowerIcon(marker, icon.dataset.powerIcon, icon.dataset.amount);
-        powerMarkerTimer = setTimeout(() => { marker.hidden = true; }, 1350);
-      }
-      setMobilePowers(false);
-    }
+    if (mobilePowers.matches) setMobilePowers(false);
     if (!mobilePowers.matches && !desktopPowerRail.matches && slot?.parentElement.id === 'shot-modifiers' && $(id).checked) {
       if (slot.contains(document.activeElement)) $('shot-modifiers-toggle').focus();
       setModifierPanel(false);
