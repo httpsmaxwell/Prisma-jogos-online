@@ -29,8 +29,9 @@ panel.innerHTML = `
 <p id="ao-players"></p>
 <div class="ao-row"><button id="ao-share">Compartilhar convite</button><button id="ao-copy">Copiar link</button></div>
 <p>Código <strong id="ao-room-code"></strong></p>
-<section id="ao-result" aria-labelledby="ao-result-title" hidden>
-<h2 id="ao-result-title"></h2>
+<section id="ao-result" aria-labelledby="ao-result-title" aria-describedby="ao-result-reason ao-score" hidden>
+<h2 id="ao-result-title" tabindex="-1"></h2>
+<p id="ao-result-reason" hidden></p>
 <p id="ao-score"></p>
 <p id="ao-rematch-status" role="status"></p>
 <button id="ao-rematch" type="button">Aceitar revanche</button>
@@ -105,6 +106,8 @@ function drawResult() {
     state.players.every(player => player.online && !player.left);
   $('result-title').textContent = arena.outcome === 'draw' ? 'Empate' :
     arena.outcome === 'abandoned' ? 'Partida encerrada' : arena.outcome === state.seat ? 'Você venceu' : 'Você perdeu';
+  $('result-reason').textContent = arena.outcomeReason || '';
+  $('result-reason').hidden = !$('result-reason').textContent;
   $('score').textContent = state.players.map((player, i) => player.name + ' ' + arena.fighters[i].hp).join(' × ');
   $('rematch').hidden = !rematchable;
   $('rematch').textContent = both ? 'Começar revanche' : 'Aceitar revanche';
@@ -245,6 +248,8 @@ window.arcoGodotSend = payload => {
         presentedResult = value.match;
         drawLobby();
         togglePanel(true);
+        $('result-title').focus({preventScroll:true});
+        $('result').scrollIntoView({block:'nearest'});
       }
       break;
     case 'beginCharge': if (mayPlay()) { held = {}; reserveCharge(); } break;
