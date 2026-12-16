@@ -465,6 +465,8 @@ for (const id of ['lobby-kit', 'lobby-power']) {
 $('opponent-kit').value = $('opponent-power').value = 'casca';
 let quickChoice = {};
 try { quickChoice = JSON.parse(localStorage.getItem('arco_quick_choice') || '{}') || {}; } catch {}
+let previousQuickDraw = {};
+try { previousQuickDraw = JSON.parse(localStorage.getItem('arco_quick_draw') || '{}') || {}; } catch {}
 if (Object.hasOwn(KITS, quickChoice.kit)) $('setup-kit').value = quickChoice.kit;
 if (Object.hasOwn(POWERS, quickChoice.power)) $('setup-power').value = quickChoice.power;
 
@@ -1918,28 +1920,38 @@ function saveQuickChoice(choices) {
   } catch {}
 }
 
-function randomKey(options) {
-  const keys = Object.keys(options);
+function randomKey(options, previous) {
+  const keys = Object.keys(options).filter(key => key !== previous);
   return keys[Math.floor(Math.random() * keys.length)];
 }
 
+function drawQuickMatch() {
+  const draw = {
+    map: randomKey(MAPS, previousQuickDraw.map),
+    kit: randomKey(KITS, previousQuickDraw.kit),
+    weapon: randomKey(WEAPONS, previousQuickDraw.weapon),
+    power: randomKey(POWERS, previousQuickDraw.power),
+    opponentKit: randomKey(KITS, previousQuickDraw.opponentKit),
+    opponentWeapon: randomKey(WEAPONS, previousQuickDraw.opponentWeapon),
+    opponentPower: randomKey(POWERS, previousQuickDraw.opponentPower),
+  };
+  previousQuickDraw = draw;
+  try { localStorage.setItem('arco_quick_draw', JSON.stringify(draw)); } catch {}
+  return {...draw, rule: 'padrao'};
+}
+
 function startConfiguredMatch(computer, difficulty, quick = false) {
-  const chosen = quick ? {
-    kit: Object.hasOwn(KITS, quickChoice.kit) ? quickChoice.kit : 'brisa',
-    power: Object.hasOwn(POWERS, quickChoice.power) ? quickChoice.power : 'brisa',
-    weapon: Object.hasOwn(WEAPONS, quickChoice.weapon) ? quickChoice.weapon : 'tijolo',
-    map: Object.hasOwn(MAPS, quickChoice.map) ? quickChoice.map : randomKey(MAPS), rule: 'padrao',
-  } : {kit: $('setup-kit').value, power: $('setup-power').value, weapon: $('setup-weapon').value,
+  const chosen = quick ? drawQuickMatch() : {kit: $('setup-kit').value, power: $('setup-power').value, weapon: $('setup-weapon').value,
     ...resolveMatchSettings()};
-  if (computer) saveQuickChoice({kit: chosen.kit, power: chosen.power, weapon: chosen.weapon, map: chosen.map});
+  if (computer && !quick) saveQuickChoice({kit: chosen.kit, power: chosen.power, weapon: chosen.weapon, map: chosen.map});
   closeSession();
   setRoomHash();
   local = {
-    computer, difficulty, first: 0,
+    computer, difficulty, quick, first: 0,
     names: computer ? ['Você', 'Computador'] : ['Jogador 1', 'Jogador 2'],
-    kits: [chosen.kit, computer ? randomKey(KITS) : $('opponent-kit').value],
-    powers: [chosen.power, computer ? randomKey(POWERS) : $('opponent-power').value],
-    weapons: [chosen.weapon, computer ? randomKey(WEAPONS) : $('opponent-weapon').value],
+    kits: [chosen.kit, chosen.opponentKit ?? (computer ? randomKey(KITS) : $('opponent-kit').value)],
+    powers: [chosen.power, chosen.opponentPower ?? (computer ? randomKey(POWERS) : $('opponent-power').value)],
+    weapons: [chosen.weapon, chosen.opponentWeapon ?? (computer ? randomKey(WEAPONS) : $('opponent-weapon').value)],
     map: chosen.map, rule: chosen.rule,
   };
   startLocal();
@@ -2124,6 +2136,7 @@ $('rematch').onclick = () => {
   playWeaponSound.chargeEnd(false);
   playWeaponSound.flightStop();
   playWeaponSound.setBattleActive(false);
+  if (local?.quick) { startConfiguredMatch(true, 'easy', true); return; }
   if (local) { startLocal(true); return; }
   if (state.ready.length === 2) send('rematch');
   else send('message', {message: {type: 'prisma-rematch-ready', round: state.matchId}});

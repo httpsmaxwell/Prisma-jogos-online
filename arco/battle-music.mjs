@@ -157,7 +157,7 @@ async function renderMusic(context, score, menu, signal) {
     if (signal.aborted || context.state === 'closed') throw Error('Music render stopped');
   };
   checkActive();
-  const bpm = menu ? score.bpm : Math.round(score.bpm * .86);
+  const bpm = menu ? score.bpm : Math.round(score.bpm * .76);
   const step = 60 / bpm / 4;
   const length = Math.round(SAMPLE_RATE * 16 * score.chords.length * step);
   const buffer = context.createBuffer(2, length, SAMPLE_RATE);
