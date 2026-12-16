@@ -23,10 +23,14 @@
   <meta name="twitter:image" content="https://prisma-io.netlify.app/img/capas/arco.png">
   <meta name="twitter:image:alt" content="Capa do jogo Arco">
   <link rel="icon" href="../img/favicon-32.png?v=4">
+  <link rel="preload" as="image" href="art/menu/ilhas-abertura.jpg" media="(width > 680px)">
+  <link rel="preload" as="image" href="art/menu/ilhas-abertura-mobile.jpg" media="(width <= 680px)">
   <link rel="stylesheet" href="../tabuleiro/prisma.css">
   <link rel="stylesheet" href="../prisma-qr.css">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="../prisma-pregame.css">
+  <link rel="stylesheet" href="pregame.css">
+  <link rel="stylesheet" href="picker.css">
   <script src="../prisma-controls.js"></script>
   <script src="../prisma-dialogs.js"></script>
   <script src="../prisma-copy.js"></script>
@@ -36,23 +40,37 @@
 </head>
 <body>
 <main>
-  <section id="menu" class="card prisma-pregame prisma-menu">
-    <div class="nav-row"><a class="back" href="../index.html">← Página inicial</a><button id="sound-btn" class="sec prisma-menu-sound" type="button" aria-label="Som do jogo">🔊</button><button class="sec theme-toggle" type="button" aria-label="Alternar tema">◐</button></div>
-    <h1>Arco</h1>
-    <p class="sub">Duelos de pontaria por turnos.</p>
-    <button id="quick-play" class="full" type="button" aria-describedby="quick-play-help">Partida rápida · Fácil</button>
-    <p id="quick-play-help" class="hint quick-play-help">Contra o computador, com mapa, personagens, armas e habilidades sorteados.</p>
-    <div class="prisma-mode-menu">
-      <button id="create-menu" class="mc" type="button"><span class="mc-txt"><strong>Online</strong><span class="d">Duele com um amigo por convite</span></span><span class="chev" aria-hidden="true">›</span></button>
-      <button id="computer-menu" class="mc" type="button"><span class="mc-txt"><strong>Contra o computador</strong><span class="d">Duele no navegador, sem criar sala</span></span><span class="chev" aria-hidden="true">›</span></button>
-      <button id="local-menu" class="mc" type="button"><span class="mc-txt"><strong>2 jogadores</strong><span class="d">Alterne os turnos no mesmo aparelho</span></span><span class="chev" aria-hidden="true">›</span></button>
-      <button id="practice" class="mc" type="button"><span class="mc-txt"><strong>Treino</strong><span class="d">Experimente a mira e os personagens</span></span><span class="chev" aria-hidden="true">›</span></button>
+  <section id="menu" class="card prisma-pregame prisma-menu" aria-labelledby="arco-title">
+    <div class="nav-row arco-top">
+      <a class="back" href="../index.html">← Voltar ao Prisma</a>
+      <button id="arco-menu-fullscreen" class="sec arco-fullscreen" type="button" aria-label="Entrar em tela cheia" title="Tela cheia" hidden><span aria-hidden="true">⛶</span></button>
+      <button id="sound-btn" class="sec prisma-menu-sound" type="button" aria-label="Som do jogo">🔊</button>
+      <button class="sec theme-toggle" type="button" aria-label="Alternar tema">◐</button>
     </div>
-    <button id="join-menu" class="lk" type="button">Entrar com código</button>
-    <button id="open-achievements" class="lk" type="button" aria-haspopup="dialog" aria-controls="achievements-dialog">Conquistas <span id="achievement-count"></span></button>
-    <button class="pt-trigger how-to" type="button">ⓘ Tutorial · Como jogar</button>
-    <details class="audio-options">
-      <summary>Configurar áudio</summary>
+    <div class="arco-intro">
+      <h1 id="arco-title">Arco</h1>
+      <p class="sub">Duelos de pontaria por turnos</p>
+      <div id="arco-menu-resume" hidden>
+        <button class="full" type="button">Retomar partida <small data-resume-game hidden></small></button>
+        <p class="arco-resume-status" role="status"></p>
+      </div>
+      <details id="arco-play-menu" class="arco-play-menu">
+        <summary>Jogar <span aria-hidden="true">›</span></summary>
+        <div class="prisma-mode-menu">
+          <button id="create-menu" class="mc" type="button"><span class="mc-txt"><strong>Online</strong><span class="d">Todos contra todos, Duplas ou Cooperativo</span></span><span class="chev" aria-hidden="true">›</span></button>
+          <button id="computer-menu" class="mc" type="button"><span class="mc-txt"><strong>Contra o computador</strong></span><span class="chev" aria-hidden="true">›</span></button>
+          <button id="local-menu" class="mc" type="button"><span class="mc-txt"><strong>2 jogadores</strong><span class="d">No mesmo aparelho</span></span><span class="chev" aria-hidden="true">›</span></button>
+          <button id="join-menu" class="mc" type="button"><span class="mc-txt"><strong>Entrar com código</strong></span><span class="chev" aria-hidden="true">›</span></button>
+          <button id="quick-play" class="mc" type="button"><span class="mc-txt"><strong>Partida rápida</strong><span class="d">Contra o computador · Fácil</span></span><span class="chev" aria-hidden="true">›</span></button>
+        </div>
+      </details>
+      <div class="arco-shortcuts" role="group" aria-label="Menu do Arco">
+        <button id="practice" type="button">Treino</button>
+        <button id="open-achievements" type="button" aria-haspopup="dialog" aria-controls="achievements-dialog">Conquistas <span id="achievement-count"></span></button>
+        <button class="pt-trigger how-to" type="button">Tutorial</button>
+      </div>
+      <details class="audio-options">
+      <summary>Configurações de som</summary>
       <div class="audio-levels">
         <label class="audio-level" for="effects-volume"><span>Efeitos</span><input id="effects-volume" type="range" min="0" max="100" step="1" value="75"><output id="effects-volume-value" for="effects-volume">75%</output></label>
         <label class="audio-level" for="music-volume"><span>Música</span><input id="music-volume" type="range" min="0" max="100" step="1" value="45"><output id="music-volume-value" for="music-volume">45%</output></label>
@@ -137,7 +155,8 @@
           </section>
         </div>
       </details>
-    </details>
+      </details>
+    </div>
   </section>
   <section id="setup" class="card prisma-pregame prisma-step" hidden>
     <div class="nav-row"><button class="ghost back-menu" type="button">← Voltar</button></div>

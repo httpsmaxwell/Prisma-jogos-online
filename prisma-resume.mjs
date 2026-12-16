@@ -54,17 +54,18 @@ export function selectResumeRoom(candidates,rows,started,now=Date.now()){
   return null;
 }
 
-export function mountRoomResume(root,{getClient=getPrismaSupabase,storage,navigate=url=>location.assign(url)}={}){
+export function mountRoomResume(root,{getClient=getPrismaSupabase,storage,navigate=url=>location.assign(url),game}={}){
   if(!root)return;
   try{storage??=globalThis.localStorage;}catch{return;}
   const button=root.querySelector('button'),label=root.querySelector('[data-resume-game]'),status=root.querySelector('[role="status"]');
+  const readCandidates=()=>readResumeCandidates(storage).filter(candidate=>!game||candidate.game===game);
   let current=null,pending=null,disposed=false,opening=false,revision=0,recheckQueued=false;
   const hide=()=>{current=null;root.hidden=true;status.textContent='';};
   const show=value=>{current=value;label.textContent=value.name;root.hidden=false;status.textContent='';};
   async function check(){
     const run=revision;
     try{
-      const candidates=readResumeCandidates(storage);
+      const candidates=readCandidates();
       if(!candidates.length){hide();return null;}
       const client=await getClient();
       // Não usar getPrismaSession: visitar o catálogo não cria uma identidade.
@@ -79,7 +80,7 @@ export function mountRoomResume(root,{getClient=getPrismaSupabase,storage,naviga
       if(result.error)throw result.error;
       if(disposed||run!==revision)return null;
       // Uma saída em outra aba pode ter apagado o registro enquanto aguardávamos.
-      const fresh=readResumeCandidates(storage).filter(c=>c.userId===userId);
+      const fresh=readCandidates().filter(c=>c.userId===userId);
       const selected=selectResumeRoom(fresh,result.data,started);
       if(selected)show(selected);else hide();
       return selected;
@@ -105,7 +106,7 @@ export function mountRoomResume(root,{getClient=getPrismaSupabase,storage,naviga
   const update=()=>{if(!document.hidden)void refresh();};
   const changed=()=>{
     revision++;
-    if(current&&!readResumeCandidates(storage).some(c=>c.code===current.code&&c.userId===current.userId))hide();
+    if(current&&!readCandidates().some(c=>c.code===current.code&&c.userId===current.userId))hide();
     if(pending){if(!recheckQueued){recheckQueued=true;void pending.then(()=>{recheckQueued=false;update();});}}else update();
   };
   const stored=event=>{if(!event.key||games.some(g=>event.key.startsWith(g.key))||event.key.startsWith('sb-'))changed();};

@@ -1,4 +1,5 @@
 import {connectCloudTable, clearCloudSession, readCloudSession} from '../blackjack/cloud-client.mjs';
+import {mountRoomResume} from '../prisma-resume.mjs';
 import {connectionStatusText, playerPresenceLabel} from '../prisma-connection.mjs';
 import {PRECISION_CHALLENGES, newPrecisionArena, shootPrecision, precisionRecord, readPrecisionRecord} from './practice-challenges.mjs';
 import {missionAchievement, precisionAchievement} from './achievements.mjs';
@@ -57,6 +58,7 @@ let lobbyDraft = null;
 let supportComboNotice = '';
 let local, cpuTimer;
 let activeScreen = 'menu', flight = 0, lastShot = '', resultId = '', mapBannerTimer;
+let setupMenuTrigger, disposeMenuResume;
 let performanceCompact = false, performanceMatch = '';
 let fullscreenUnavailable = false, fullscreenPending = false, fullscreenSession = false;
 let viewportOffset = {x: 0, y: 0}, mapDrag;
@@ -376,6 +378,11 @@ const powerReadyText = {
 };
 
 function show(screen) {
+  const previousScreen = activeScreen;
+  if (screen === 'setup' && previousScreen !== 'setup') {
+    setupMenuTrigger = previousScreen === 'menu' && $('menu').contains(document.activeElement)
+      ? document.activeElement : null;
+  }
   if (screen !== 'game' && activeScreen === 'game') {
     playWeaponSound.chargeEnd(false);
     playWeaponSound.flightStop();
@@ -397,9 +404,19 @@ function show(screen) {
   activeScreen = screen;
   if (screen === 'setup') updateMapPreview();
   for (const id of screens) $(id).hidden = id !== screen;
+  if (screen === 'setup' && previousScreen !== 'setup') {
+    $('setup-title').tabIndex = -1;
+    $('setup-title').focus();
+  } else if (screen === 'menu' && previousScreen === 'setup') {
+    const target = setupMenuTrigger?.getClientRects().length ? setupMenuTrigger
+      : document.querySelector('#arco-play-menu > summary');
+    target?.focus();
+    setupMenuTrigger = null;
+  }
   document.querySelector('main').classList.toggle('playing', screen === 'game');
   playWeaponSound.setMenuActive(screen === 'menu');
   syncFullscreen();
+  if (screen !== previousScreen) syncMenuResume();
 }
 
 function note(id, value = '') {
@@ -566,9 +583,14 @@ function renderLobby() {
     detail.textContent = [teams ? teamName(i) : null, playerPresenceLabel(player), state.loadout
       ? state.loadoutReady[seat] ? 'Pronto' : 'Escolhendo' : null, kit?.name, power?.name,
       kit && weapon?.name, kit && specialization?.name].filter(Boolean).join(' · ');
-    row.style.setProperty('--player-color', teams ? teamColors[teamForSeat(i)] : rosterColors[i]);
+    const avatar = document.createElement('span');
+    avatar.className = 'player-avatar';
+    avatar.setAttribute('aria-hidden', 'true');
+    if (kit) avatar.append(setupArt('kit', state.kits[seat], kit));
+    else avatar.textContent = String(i + 1);
+    row.style.setProperty('--lobby-player-color', teams ? teamColors[teamForSeat(i)] : rosterColors[i]);
     info.append(name, detail);
-    row.append(info);
+    row.append(avatar, info);
     return row;
   });
   $('roster').replaceChildren(...rows);
@@ -2528,12 +2550,20 @@ $('leave-lobby').onclick = $('result-back').onclick = $('exit-confirm').onclick 
 const arenaMain = $('game').closest('main');
 const fullscreenPrompt = $('arena-fullscreen-prompt');
 const enterFullscreenButton = $('arena-enter-fullscreen');
+const menuFullscreenButton = $('arco-menu-fullscreen');
 const canRequestFullscreen = () => document.fullscreenEnabled && Boolean(arenaMain.requestFullscreen);
+const inArcoFullscreen = () => document.fullscreenElement === arenaMain || document.fullscreenElement === document.documentElement;
 function syncFullscreen() {
-  const entered = document.fullscreenElement === arenaMain;
+  const entered = inArcoFullscreen();
   const needsFullscreen = activeScreen === 'game' && canRequestFullscreen() && !entered && !fullscreenUnavailable;
   fullscreenPrompt.hidden = !needsFullscreen;
   enterFullscreenButton.disabled = fullscreenPending;
+  if (menuFullscreenButton) {
+    menuFullscreenButton.hidden = !canRequestFullscreen();
+    menuFullscreenButton.setAttribute('aria-pressed', String(entered));
+    menuFullscreenButton.setAttribute('aria-label', 'Tela cheia');
+    menuFullscreenButton.title = entered ? 'Sair da tela cheia' : 'Entrar em tela cheia';
+  }
   $('shot-form').inert = needsFullscreen;
   if (needsFullscreen && !fullscreenPending && fullscreenPrompt.getClientRects().length) enterFullscreenButton.focus();
 }
@@ -2543,7 +2573,7 @@ function refreshAfterFullscreen() {
   scheduleComputer();
 }
 async function enterArenaFullscreen() {
-  if (!canRequestFullscreen() || fullscreenUnavailable || fullscreenPending || document.fullscreenElement === arenaMain) return;
+  if (!canRequestFullscreen() || fullscreenUnavailable || fullscreenPending || inArcoFullscreen()) return;
   fullscreenPending = true;
   syncFullscreen();
   try {
@@ -2561,6 +2591,22 @@ async function enterArenaFullscreen() {
   }
 }
 enterFullscreenButton.onclick = enterArenaFullscreen;
+if (menuFullscreenButton) {
+  menuFullscreenButton.onclick = async () => {
+    if (fullscreenPending) return;
+    fullscreenPending = true;
+    try {
+      if (inArcoFullscreen()) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    } catch {
+      // A abertura ocupa a janela mesmo sem permissão para tela cheia.
+    } finally {
+      fullscreenPending = false;
+      syncFullscreen();
+    }
+  };
+}
+syncFullscreen();
 document.addEventListener('fullscreenchange', () => {
   cancelCharge();
   syncFullscreen();
@@ -2843,6 +2889,22 @@ function openLocationInvite() {
   if (saved) openTable({name: saved.name, roomCode: invite, create: false, saved});
   else openSetup(false, invite);
 }
+
+function syncMenuResume() {
+  const resume = $('arco-menu-resume');
+  if (!resume) return;
+  if (activeScreen !== 'menu') {
+    disposeMenuResume?.();
+    disposeMenuResume = null;
+    resume.hidden = true;
+    return;
+  }
+  disposeMenuResume ??= mountRoomResume(resume, {game: 'arco', navigate(url) {
+    if (activeScreen !== 'menu' || table) return;
+    setRoomHash(new URL(url, location.origin).hash.slice(1));
+    openLocationInvite();
+  }});
+}
 function refreshArt() { if (activeScreen === 'game' && !flight) render(); }
 loadCharacters(refreshArt);
 loadWeaponArt(refreshArt);
@@ -2917,18 +2979,27 @@ const CARD_NOTES = {
 function setupArt(category, key, item) {
   const art = document.createElement('span');
   art.className = 'setup-card-art';
+  art.dataset.art = category;
   art.setAttribute('aria-hidden', 'true');
-  if (category === 'power') {
-    art.append(powerIcon(key));
-    return art;
-  }
-  art.textContent = item.icon || CARD_ICONS[key] || '🎯';
+  const fallback = category === 'power' ? powerIcon(key) : document.createElement('span');
+  if (category !== 'power') fallback.textContent = item.icon || CARD_ICONS[key] || '🎯';
   const portrait = document.createElement('img');
   portrait.className = 'setup-card-portrait';
   portrait.alt = '';
+  portrait.loading = 'lazy';
   portrait.decoding = 'async';
-  portrait.addEventListener('load', () => art.replaceChildren(portrait), {once: true});
-  portrait.src = category === 'weapon' ? weaponArtUrl(key) : new URL('./art/' + key + '.png', import.meta.url);
+  const folder = category === 'weapon' ? 'arma-' : category === 'power' ? 'poder-' : 'personagem-';
+  portrait.addEventListener('error', () => {
+    if (category === 'power') {
+      portrait.remove();
+      return;
+    }
+    portrait.src = category === 'weapon' ? weaponArtUrl(key) : new URL('./art/' + key + '.png', import.meta.url);
+    art.setAttribute('data-fallback', '');
+  }, {once: true});
+  portrait.addEventListener('load', () => fallback.remove(), {once: true});
+  portrait.src = new URL('./art/menu/' + folder + key + '.jpg', import.meta.url);
+  art.append(fallback, portrait);
   return art;
 }
 
@@ -2947,36 +3018,39 @@ function initSetupChoices() {
     const refreshers = [];
     for (const {id, label, items} of categories) {
       const select = $(scope + '-' + id);
-      const row = document.createElement('div');
+      const row = document.createElement('button');
+      row.type = 'button';
       row.className = 'setup-choice';
+      row.dataset.choice = id;
+      row.dataset.audioCue = 'ui-panel';
+      row.setAttribute('aria-haspopup', 'dialog');
       const summary = document.createElement('span');
       summary.className = 'setup-choice-text';
       const caption = document.createElement('small');
       caption.textContent = label;
       const name = document.createElement('strong');
       summary.append(caption, name);
-      const change = document.createElement('button');
-      change.type = 'button';
-      change.className = 'sec';
-      change.dataset.audioCue = 'ui-panel';
-      change.setAttribute('aria-haspopup', 'dialog');
-      change.textContent = 'Trocar';
+      const change = document.createElement('span');
+      change.className = 'setup-choice-arrow';
+      change.setAttribute('aria-hidden', 'true');
+      change.textContent = '›';
       row.append(summary, change);
 
       let displayed;
       function sync() {
         const item = items[select.value];
-        change.disabled = select.disabled;
+        row.disabled = select.disabled;
         if (displayed === select.value) return;
         displayed = select.value;
         row.querySelector('.setup-card-art')?.remove();
         if (item) row.prepend(setupArt(id, select.value, item));
         name.textContent = item?.name || 'Escolha';
-        change.setAttribute('aria-label', 'Trocar ' + label.toLowerCase() + (item ? ' · ' + item.name : ''));
+        row.setAttribute('aria-label', 'Escolher ' + label.toLowerCase() + (item ? ' · ' + item.name : ''));
       }
-      change.onclick = () => {
-        trigger = change;
+      row.onclick = () => {
+        trigger = row;
         text('setup-picker-title', 'Escolher ' + label.toLowerCase());
+        dialog.dataset.choice = id;
         list.replaceChildren();
         for (const [key, item] of Object.entries(items)) {
           const option = document.createElement('button');
@@ -3036,6 +3110,7 @@ if (Object.hasOwn(WEAPONS, quickChoice.weapon)) $('setup-weapon').value = quickC
 if (Object.hasOwn(MAPS, quickChoice.map)) $('setup-map').value = quickChoice.map;
 initSetupChoices();
 openLocationInvite();
+syncMenuResume();
 addEventListener('hashchange', openLocationInvite);
 
 const modifierControls = new Map();

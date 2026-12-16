@@ -1,0 +1,251 @@
+/* Abertura, preparação da partida e sala do Arco. */
+body:has(main:not(.playing)) {
+  padding: 0;
+  background: #0c2026;
+}
+
+main:not(.playing) {
+  --arco-ink: #10272d;
+  --arco-gold: #f2cd85;
+  --arco-paper: #fff2d8;
+  --arco-art: url('art/menu/ilhas-abertura.jpg');
+  width: 100%;
+  max-width: none;
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin: 0;
+  isolation: isolate;
+}
+
+main:not(.playing)::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(90deg, #0b2028e8 0%, #0b2028c4 23%, #0b20281e 64%),
+    linear-gradient(0deg, #091a20b5, transparent 53%), var(--arco-art) center / cover no-repeat;
+}
+
+#menu,
+main:not(.playing) > :is(#setup, #lobby) {
+  --bg: #142f36;
+  --card: #153036;
+  --fg: #fff2d8;
+  --muted: #c7d3cf;
+  --line: #536a67;
+  --p1: #f2cd85;
+  color-scheme: dark;
+}
+
+#menu {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+  max-width: none;
+  padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right), 4vw)
+    max(1.75rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left), 4vw);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  animation: none;
+}
+
+#menu .arco-top {
+  gap: .5rem;
+  margin: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+#menu .arco-top .back {
+  margin-inline-end: auto;
+  background: #10272de8;
+}
+
+#menu .arco-fullscreen {
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  color: var(--fg);
+  border: 1px solid var(--line);
+  background: #10272de8;
+  font-size: 1.3rem;
+}
+
+.arco-intro {
+  width: min(100%, 23rem);
+  margin: auto 0;
+  padding-block: clamp(2.5rem, 9vh, 6rem) 1rem;
+}
+
+#menu #arco-title {
+  margin: 0;
+  color: var(--arco-paper);
+  font: 800 clamp(5.25rem, 15vw, 12rem)/.88 Georgia, serif;
+  letter-spacing: -.07em;
+  text-align: start;
+  text-shadow: 0 .05em .15em #071b22bd;
+}
+
+#menu .arco-intro > .sub {
+  margin: .9rem 0 1.9rem;
+  color: var(--fg);
+  text-align: start;
+  font-size: 1rem;
+}
+
+#menu .arco-play-menu > summary,
+#menu #arco-menu-resume > button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  margin: 0;
+  padding: .8rem 1.12rem;
+  min-height: 54px;
+  border: 1px solid var(--arco-gold);
+  border-radius: .65rem;
+  color: var(--arco-ink);
+  background: var(--arco-gold);
+  font-size: 1.125rem;
+  font-weight: 750;
+  cursor: pointer;
+  list-style: none;
+}
+
+#menu .arco-play-menu > summary::-webkit-details-marker { display: none; }
+#menu .arco-play-menu > summary:focus-visible { outline: 2px solid var(--arco-paper); outline-offset: 4px; }
+#menu .arco-play-menu > summary span { font-size: 1.6rem; line-height: 1; }
+#menu .arco-play-menu[open] > summary span { transform: rotate(90deg); }
+#menu #arco-menu-resume { margin-bottom: .6rem; }
+#menu #arco-menu-resume > button { background: var(--bg); color: var(--fg); }
+.arco-resume-status { font-size: .875rem; margin: .35rem 0 0; }
+.arco-resume-status:empty { display: none; }
+
+#menu .prisma-mode-menu {
+  gap: 0;
+  margin-block: .55rem .2rem;
+  padding-inline: .75rem;
+  border: 1px solid var(--line);
+  border-radius: .65rem;
+  background: #10272df7;
+}
+
+#menu .prisma-mode-menu .mc {
+  min-height: 47px;
+  margin: 0;
+  padding: .48rem .35rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+#menu .prisma-mode-menu .mc + .mc { border-block-start: 1px solid var(--line); }
+#menu .prisma-mode-menu strong { font-size: 1rem; }
+#menu .prisma-mode-menu .d { font-size: .875rem; }
+
+.arco-shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .15rem clamp(.5rem, 1.5vw, 1rem);
+  margin-top: .6rem;
+}
+
+#menu .arco-shortcuts > button,
+#menu .audio-options > summary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: start;
+  gap: .36rem;
+  min-height: 44px;
+  margin: 0;
+  padding: .35rem .1rem;
+  border: 0;
+  color: var(--fg);
+  background: transparent;
+  box-shadow: none;
+  font-size: .875rem;
+  font-weight: 640;
+  text-align: start;
+}
+
+#menu .audio-options { margin: 0; }
+#menu .audio-options > summary::after { content: '+'; font-size: 1.1rem; }
+#menu .audio-options[open] > summary::after { content: '−'; }
+#menu .audio-preview-options { background: #10272dee; padding-inline: .75rem; }
+
+@media (prefers-reduced-motion: no-preference) {
+  #menu:not([hidden]) .arco-intro,
+  #menu .arco-play-menu[open] .prisma-mode-menu {
+    animation: arco-menu-arrival .22s cubic-bezier(.22, 1, .36, 1) both;
+  }
+  @keyframes arco-menu-arrival {
+    from { opacity: .7; transform: translateY(.35rem); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+}
+
+@media (hover: hover) {
+  #menu .prisma-mode-menu .mc:hover { background: #263f43; }
+  #menu .arco-play-menu > summary:hover { background: #ffe3a9; }
+  #menu .arco-shortcuts > button:hover,
+  #menu .audio-options > summary:hover { color: var(--arco-gold); text-decoration: underline; }
+}
+
+main:not(.playing):has(#menu[hidden]) {
+  padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right))
+    max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+}
+
+main:not(.playing):has(#menu[hidden])::before {
+  background-image: linear-gradient(#0a2026b5, #0a2026de), var(--arco-art);
+  background-position: center;
+  background-size: cover;
+}
+
+main:has(#menu[hidden]):not(.playing) > :is(#setup, #lobby) {
+  max-width: 48rem;
+  padding: clamp(1rem, 3.3vw, 2.4rem);
+  background: var(--card);
+  border-top: 3px solid var(--arco-gold);
+  border-radius: .85rem;
+  box-shadow: 0 18px 60px #06141985;
+}
+
+:root[data-theme="light"] main:not(.playing) > :is(#setup, #lobby) {
+  --bg: #f3f6f1;
+  --card: #fdf7ec;
+  --fg: #172f33;
+  --muted: #455c5a;
+  --line: #9eaba2;
+  --p1: #76511d;
+  color-scheme: light;
+}
+
+main:not(.playing) > :is(#setup, #lobby) h1 {
+  font: 700 clamp(1.65rem, 4vw, 2.7rem)/1.1 Georgia, serif;
+  text-align: start;
+}
+
+main:not(.playing) > :is(#setup, #lobby) .full:not(.sec) {
+  background: var(--arco-gold);
+  color: var(--arco-ink);
+}
+
+@media (max-width: 680px) {
+  main:not(.playing) { --arco-art: url('art/menu/ilhas-abertura-mobile.jpg'); }
+  main:not(.playing)::before {
+    background: linear-gradient(0deg, #0b2028 2%, #0b2028bf 39%, #0b202812 82%),
+      var(--arco-art) center top / cover no-repeat;
+  }
+  #menu .arco-intro {
+    width: min(100%, 30rem);
+    margin: auto auto 0;
+    padding-top: clamp(9rem, 29vh, 20rem);
+  }
+  #menu #arco-title { font-size: clamp(5rem, 24vw, 8rem); }
+  #menu .arco-intro > .sub { margin-block-end: 1.3rem; }
+}
