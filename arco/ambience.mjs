@@ -1,5 +1,6 @@
 import {WIDTH, HEIGHT, MAPS, mapFeature} from './game.mjs';
 import {originalSurface} from './terrain.mjs';
+import {paintBeachTide} from './tide-visual.mjs';
 
 const wrap = (x, length) => ((x % length) + length) % length;
 const surface = (terrain, x) => terrain[Math.round(x / 4)];
@@ -251,6 +252,39 @@ function caveDrips(ctx, terrain, time) {
   ctx.fill();
 }
 
+export function drawUpdraftLanterns(ctx, feature, time, compact) {
+  const count = compact ? 3 : 5;
+  const rise = 104;
+  ctx.save();
+  ctx.lineWidth = .9;
+  for (let i = 0; i < count; i++) {
+    const height = wrap(time * 18 + 26 + i * rise / count, rise);
+    const fade = Math.min(1, height / 16, (rise - height) / 19);
+    const lane = (i / (count - 1) - .5) * feature.width * .68;
+    const x = feature.x + lane + Math.sin(time * 1.2 + i * 2) * 3;
+    const y = feature.y + 49 - height;
+
+    ctx.globalAlpha = fade * .24;
+    ctx.fillStyle = '#ffd68b';
+    ctx.beginPath();
+    ctx.ellipse(x, y, 7, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.globalAlpha = fade * .82;
+    ctx.fillStyle = '#ffce83';
+    ctx.strokeStyle = '#643d49';
+    ctx.beginPath();
+    ctx.roundRect(x - 3.5, y - 4.5, 7, 9, 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#a35547';
+    ctx.fillRect(x - 2, y - 5, 4, 1.5);
+    ctx.fillRect(x - 2, y + 3.5, 4, 1.5);
+  }
+  ctx.restore();
+}
+
 export function paintAir(ctx, arena, {time, drift, x = 0}, compact, quiet = false) {
   const {map, terrain, wind} = arena;
   ctx.clearRect(0, 0, WIDTH, HEIGHT);
@@ -263,15 +297,8 @@ export function paintAir(ctx, arena, {time, drift, x = 0}, compact, quiet = fals
     ctx.globalAlpha = 1;
   }
   const feature = mapFeature(arena);
-  if (feature?.kind === 'updraft') {
-    ctx.fillStyle = '#ffe5a6';
-    for (let i = 0; i < 3; i++) {
-      const y = 275 - wrap(time * 18 + i * 26, 84);
-      ctx.globalAlpha = .55;
-      ctx.fillRect(feature.x + (i - 1) * 14, y, 4, 5);
-    }
-    ctx.globalAlpha = 1;
-  }
+  if (feature?.kind === 'updraft') drawUpdraftLanterns(ctx, feature, time, compact || quiet);
+  if (feature?.kind === 'tide') paintBeachTide(ctx, arena, feature, time, compact || quiet);
   if (feature?.kind === 'gust' && feature.active) {
     ctx.strokeStyle = '#fff5ce';
     ctx.globalAlpha = .58;

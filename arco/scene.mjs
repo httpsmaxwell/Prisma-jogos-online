@@ -1,7 +1,8 @@
 import {HEIGHT, WIDTH, MAPS, bridgeBottom, bridgeSpans, fighterGround, groundAt, mapFeature} from './game.mjs';
 import {originalSurface, paintTerrain, terrainSections} from './terrain.mjs';
-import {drawPennant} from './ambience.mjs';
+import {drawPennant, drawUpdraftLanterns} from './ambience.mjs';
 import {arenaVisualHeight} from './camera.mjs';
+import {paintBeachTide} from './tide-visual.mjs';
 
 function oval(ctx, x, y, width, height, rotation = 0) {
   ctx.beginPath();
@@ -162,7 +163,7 @@ export function drawMiniMap(node, arena, movingX) {
   node.setAttribute('aria-label', labels.join('. '));
 }
 
-export function drawMapFeatures(ctx, arena, elapsed = Infinity) {
+export function drawMapFeatures(ctx, arena, elapsed = Infinity, renderAmbient = false) {
   if (arena.mapSeed == null) return;
   const spec = MAPS[arena.map];
   const feature = mapFeature(arena);
@@ -187,22 +188,9 @@ export function drawMapFeatures(ctx, arena, elapsed = Infinity) {
       ctx.lineTo(x + width / 2, y);
       ctx.stroke();
     } else if (kind === 'tide') {
-      ctx.globalAlpha = active ? .35 : .1;
-      ctx.fillRect(x - width / 2, y, width, 74);
-      ctx.globalAlpha = .65;
-      ctx.fillRect(x - width / 2, y, width, 1);
+      if (!renderAmbient) paintBeachTide(ctx, arena, feature, 0, true);
     } else if (kind === 'updraft') {
-      ctx.globalAlpha = .28;
-      ctx.fillRect(x - width / 2, 176, width, 110);
-      ctx.globalAlpha = .86;
-      for (let i = 0; i < 3; i++) {
-        const cy = 250 - i * 23;
-        ctx.beginPath();
-        ctx.moveTo(x - 5, cy + 6);
-        ctx.lineTo(x, cy);
-        ctx.lineTo(x + 5, cy + 6);
-        ctx.stroke();
-      }
+      if (!renderAmbient) drawUpdraftLanterns(ctx, feature, 0, true);
     } else if (kind === 'crystal') {
       ctx.globalAlpha = .9;
       ctx.beginPath();

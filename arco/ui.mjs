@@ -656,7 +656,8 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   ctx.scale(scaleX, scaleY);
   ctx.translate(-view.x, -view.y);
   ctx.drawImage(landscape, 0, 0, WIDTH, arenaVisualHeight);
-  drawMapFeatures(ctx, arena, impact?.elapsed);
+  const hideAir = reduced.matches || performanceCompact || (arena.outcome !== null && !impact);
+  drawMapFeatures(ctx, arena, impact?.elapsed, !hideAir);
   // A camada de ambiente acompanha o mapa por CSS, sem recalcular as partículas.
   if (air.scale !== scaleX || air.scaleY !== scaleY || air.x !== view.x || air.y !== view.y) {
     airCanvas.style.transform = `scale(${scaleX},${scaleY}) translate(${-view.x / WIDTH * 100}%,${-view.y / HEIGHT * 100}%)`;
@@ -665,7 +666,6 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
     air.x = view.x;
     air.y = view.y;
   }
-  const hideAir = reduced.matches || performanceCompact || (arena.outcome !== null && !impact);
   if (airCanvas.hidden !== hideAir) airCanvas.hidden = hideAir;
   if (airCanvas.hidden && arena.map === 'conves') drawPennant(ctx, arena.wind, 0);
   if ((projectile || impact) && canAnimateAir()) refreshAir(arena, performance.now(), true);
