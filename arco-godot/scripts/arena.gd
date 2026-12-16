@@ -6,6 +6,7 @@ const DuelAI = preload("res://scripts/duel_ai.gd")
 const Combat = preload("res://scripts/combat_options.gd")
 const CombatAudio = preload("res://scripts/combat_audio.gd")
 const ArenaJoystick = preload("res://scripts/arena_joystick.gd")
+const WeaponPow = preload("res://scripts/weapon_pow.gd")
 const STAGE_SIZE := Vector2(960, 516)
 const SCALE := 1.5
 const FIGHTER_ART := [preload("res://assets/personagens/brisa.png"), preload("res://assets/personagens/casca.png")]
@@ -124,6 +125,12 @@ var resolving_fan := false
 var online_fan := false
 var environment_time := 0.0
 var fan_flashes: Array[Dictionary] = []
+var pow_windup := 0.0
+var pow_impact_time := 0.0
+var pow_impact_point := Vector2.ZERO
+var pow_impact_id := ""
+var pow_impact_major := false
+var pow_button: Button
 
 func _ready() -> void:
 	maps = JSON.parse_string(FileAccess.get_file_as_string("res://assets/dados/mapas.json"))
@@ -225,6 +232,8 @@ func build_ui() -> void:
 	charge_button.button_up.connect(release_charge)
 	inputs.add_child(charge_button)
 	add_button(inputs, "Disparo manual", fire)
+	pow_button = add_button(inputs, "POW", func(): choose_power(Combat.OPTIONS.size() - 1))
+	pow_button.custom_minimum_size = Vector2(86, 62)
 	force_meter = ProgressBar.new()
 	force_meter.show_percentage = false
 	force_meter.custom_minimum_size.y = 8
@@ -367,6 +376,8 @@ func select_map(index: int) -> void:
 	fan.clear()
 	fan_impacts.clear()
 	fan_flashes.clear()
+	pow_windup = 0.0
+	pow_impact_time = 0.0
 	resolving_fan = false
 	next_launch = 0.0
 	badge_time = 0.0
@@ -570,11 +581,12 @@ func start_shot(shot_angle: float, shot_power: float, selected_weapon: Dictionar
 	volley_absorbed = 0
 	shot_queue = Combat.offsets(special)
 	if special != "":
-		audio.play_cue("pow" if special == "pow" else "poder", special)
-		show_badge(fighters[turn], Combat.label_for(special), Combat.COLORS.get(special, Color("#ffd77a")))
 		if special == "pow":
 			pow_charge[turn] = 0
+			show_pow_activation()
 		else:
+			audio.play_cue("poder", special)
+			show_badge(fighters[turn], Combat.label_for(special), Combat.COLORS.get(special, Color("#ffd77a")))
 			used_specials[turn]["habilidade" if Combat.is_skill(special) else special] = true
 		if special == "casulo":
 			shields[turn] = 15
@@ -582,7 +594,16 @@ func start_shot(shot_angle: float, shot_power: float, selected_weapon: Dictionar
 			var gain := mini(15, 100 - hp[turn])
 			hp[turn] += gain
 			show_badge(fighters[turn], "+%d HP" % gain, Combat.COLORS.reparo)
+	if shot_effect == 2:
+		shot_live = true
+		return
 	launch_next()
+
+func show_pow_activation() -> void:
+	pow_windup = WeaponPow.WINDUP
+	var id: String = shot_weapon.id
+	audio.play_cue("pow_ativar", id)
+	show_badge(fighters[turn], "POW · " + str(WeaponPow.NAMES[id]), WeaponPow.COLORS[id])
 
 func launch_next() -> void:
 	var offset := float(shot_queue.pop_front())
@@ -596,7 +617,7 @@ func launch_next() -> void:
 	flight_budget = 0.0
 	shot_live = true
 	pose_time = 0.23
-	audio.play_cue("tiro", shot_weapon.id)
+	audio.play_cue("pow_tiro" if shot_effect == 2 else "tiro", shot_weapon.id)
 	status.text = "%s disparou · %s." % [fighter_name(turn), Combat.label_for(shot_special)]
 	if shot_special == "leque":
 		fan.clear()
@@ -619,6 +640,10 @@ func _process(delta: float) -> void:
 		if not shot_live and not charging and int(environment_time * 12) != int((environment_time - delta) * 12):
 			actors.queue_redraw()
 	tick_joystick(delta)
+	var had_pow_impact := pow_impact_time > 0
+	pow_impact_time = maxf(0, pow_impact_time - delta)
+	if had_pow_impact:
+		actors.queue_redraw()
 	for i in range(fan_flashes.size() - 1, -1, -1):
 		fan_flashes[i].time -= delta
 		if fan_flashes[i].time <= 0:
@@ -626,6 +651,13 @@ func _process(delta: float) -> void:
 		actors.queue_redraw()
 	if online:
 		tick_online(delta)
+		return
+	if pow_windup > 0:
+		pow_windup = maxf(0, pow_windup - delta)
+		badge_time = maxf(0, badge_time - delta)
+		if pow_windup == 0:
+			launch_next()
+		actors.queue_redraw()
 		return
 	var was_animating := shot_live or marker_time > 0 or falls.has(true) or badge_time > 0 or pose_time > 0
 	pose_time = maxf(0, pose_time - delta)
@@ -681,6 +713,8 @@ func tick_joystick(delta: float) -> void:
 	if power_strip.visible and not can_choose_special():
 		power_strip.hide()
 	power_toggle.disabled = not can_choose_special()
+	var pow_index := Combat.OPTIONS.size() - 1
+	pow_button.disabled = not can_choose_special() or effect.is_item_disabled(pow_index)
 	if not joystick.held:
 		joystick_time = 0
 		return
@@ -792,7 +826,8 @@ func impact(point: Vector2, material: String, barrel_index: int = -1) -> void:
 	impact_weapon = shot_weapon.id
 	impact_color = Combat.COLORS.get(impact_weapon, Color("#ffd280"))
 	impact_pow = shot_effect == 2
-	audio.play_cue("impacto", impact_weapon)
+	if shot_effect != 2:
+		audio.play_cue("impacto", impact_weapon)
 	if shot_special == "salto":
 		var surface := model.support(point.x, 0)
 		if not is_inf(surface):
@@ -839,6 +874,8 @@ func impact(point: Vector2, material: String, barrel_index: int = -1) -> void:
 		show_badge(fighters[rival], "Casulo · %d absorvido" % absorbed, Combat.COLORS.casulo)
 		audio.play_cue("poder", "casulo")
 	damage = mini(damage, hp[rival])
+	if shot_effect == 2:
+		show_pow_impact(point, damage >= 24)
 	if damage > 0:
 		hp[rival] -= damage
 		volley_damage += damage
@@ -868,6 +905,14 @@ func impact(point: Vector2, material: String, barrel_index: int = -1) -> void:
 	finish_projectile("Impacto · %d de dano." % volley_damage +
 		(" · Casulo absorveu %d." % volley_absorbed if volley_absorbed > 0 else ""))
 
+func show_pow_impact(point: Vector2, major: bool) -> void:
+	pow_impact_time = WeaponPow.IMPACT_TIME
+	pow_impact_point = point
+	pow_impact_id = str(shot_weapon.id)
+	pow_impact_major = major
+	marker_time = 0
+	audio.play_cue("pow_impacto", pow_impact_id)
+
 func finish_projectile(message: String) -> void:
 	if resolving_fan:
 		fan_message = message
@@ -890,6 +935,7 @@ func show_badge(at: Vector2, message: String, color: Color) -> void:
 
 func end_shot(message: String) -> void:
 	shot_live = false
+	pow_windup = 0
 	turns_taken[turn] += 1
 	steps_used[turn] = 0
 	var old_island := model.moving_island()
@@ -952,6 +998,9 @@ func update_readout() -> void:
 	force_meter.value = power
 	var special_name := Combat.label_for(selected_special())
 	power_toggle.text = "Poderes" if selected_special().is_empty() else special_name + " ×"
+	pow_button.text = "POW livre" if practice else "POW %d/60" % pow_charge[online_seat if online else turn]
+	if selected_special() == "pow":
+		pow_button.text = "POW ×"
 	aim_points.clear()
 	if charging and power >= 8:
 		var muzzle := fighters[turn] - Vector2(0, 16)
@@ -1066,10 +1115,14 @@ func apply_online(message: Dictionary) -> void:
 			trace = PackedVector2Array([projectile])
 			shot_live = true
 			audio.start_music()
-			audio.play_cue("tiro", shot_weapon.id)
+			if shot_effect == 2:
+				show_pow_activation()
+			else:
+				audio.play_cue("tiro", shot_weapon.id)
 		else:
 			online_paths.clear()
 			shot_live = false
+			pow_windup = 0
 			apply_online_snapshot(snapshot)
 		online_shot = number
 	online_state = state
@@ -1142,6 +1195,13 @@ func online_point(pair: Array) -> Vector2:
 	return Vector2(float(pair[0]), float(pair[1]))
 
 func tick_online(delta: float) -> void:
+	if pow_windup > 0:
+		pow_windup = maxf(0, pow_windup - delta)
+		badge_time = maxf(0, badge_time - delta)
+		if pow_windup == 0 and not online_paths.is_empty():
+			audio.play_cue("pow_tiro", shot_weapon.id)
+		actors.queue_redraw()
+		return
 	if charging:
 		charge_time += delta
 		power = minf(100, charge_time * 100.0 / 3.8)
@@ -1197,8 +1257,11 @@ func tick_online(delta: float) -> void:
 				impact_weapon = str(shot_weapon.id)
 				impact_color = Combat.COLORS.get(impact_weapon, Color("#ffd280"))
 				impact_pow = shot_effect == 2
-				audio.play_cue("impacto", impact_weapon)
 				var damage := int(current.get("damage", 0))
+				if shot_effect == 2:
+					show_pow_impact(marker, damage >= 24)
+				else:
+					audio.play_cue("impacto", impact_weapon)
 				if damage > 0:
 					show_badge(fighters[1 - turn], "−%d" % damage, Color("#ffae9b"))
 			if current.get("after") is Dictionary:
@@ -1257,7 +1320,13 @@ func draw_actors() -> void:
 		var aim := Vector2(cos(radians) * sign_x, -sin(radians))
 		for i in range(5):
 			actors.draw_line(start + aim * (7 + i * 5), start + aim * (10 + i * 5), Color("#ffe49b"), 1.4, true)
-	if shot_live and online_fan and not online_paths.is_empty():
+	if pow_windup > 0:
+		var id: String = shot_weapon.id
+		WeaponPow.activation(actors, id, fighters[turn] - Vector2(0, 21), pow_windup, projectile_art.get(id))
+	elif shot_live and shot_effect == 2:
+		var id: String = shot_weapon.id
+		WeaponPow.flight(actors, id, trace, projectile, projectile_art.get(id), online_path_time / 42.0 if online else shot_frames / 42.0)
+	elif shot_live and online_fan and not online_paths.is_empty():
 		for flight: Dictionary in online_paths:
 			if online_path_time >= flight.points.size():
 				continue
@@ -1295,6 +1364,8 @@ func draw_actors() -> void:
 	for flash: Dictionary in fan_flashes:
 		var fade := float(flash.time) / 0.38
 		actors.draw_arc(flash.point, 4.0 + (1.0 - fade) * 12.0, 0, TAU, 16, Color(flash.color, fade), 1.8, true)
+	if pow_impact_time > 0:
+		WeaponPow.impact(actors, pow_impact_id, pow_impact_point, pow_impact_time, pow_impact_major)
 	if badge_time > 0:
 		var font := ThemeDB.fallback_font
 		var length := font.get_string_size(badge, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x

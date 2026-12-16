@@ -51,6 +51,8 @@ Na Praia da Casca, a espuma marca a faixa onde a maré alta reduz o deslocamento
 
 O botão **Som** controla a trilha e os efeitos sintetizados. A trilha começa com a primeira carga ou disparo para respeitar o gesto exigido pelo navegador. Os efeitos distinguem os disparos e impactos das oito armas, além dos eventos de combate. A preferência é salva no navegador.
 
+No **Treino**, selecione uma arma e procure **POW livre** na faixa de poderes. As oito armas têm ativação, disparo, rastro, impacto e três sons próprios. Tijolo solta fragmentos de alvenaria, Cesto espalha frutas, Ventosa abre anéis de pressão, Arco-Íris abre um prisma, Trovão desenha um raio, Kit Médico emite cruzes de cura, Cometa espalha brasas e Sino solta ondas douradas. Fora do Treino, acumule 60 pontos para liberar o POW.
+
 ## Duelo online
 
 Na beta de navegador, abra **Online**, informe seu nome e crie uma sala. Compartilhe o link ou copie o código. Depois que o convidado entrar, cada jogador escolhe personagem, habilidade, arma e três itens diferentes. Ao confirmar as duas combinações, quem criou a sala pode iniciar.
