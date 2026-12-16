@@ -10,6 +10,10 @@ const WeaponPow = preload("res://scripts/weapon_pow.gd")
 const MaterialEffects = preload("res://scripts/material_effects.gd")
 const STAGE_SIZE := Vector2(960, 516)
 const SCALE := 1.5
+const CAMERA_HOME := 60.0
+const CAMERA_VIEW_HEIGHT := STAGE_SIZE.y / SCALE
+const CAMERA_MAX_Y := TerrainModel.VIEW_BOTTOM - TerrainModel.HEIGHT
+const FALL_ACCELERATION := 570.0
 const FIGHTER_ART := [preload("res://assets/personagens/brisa.png"), preload("res://assets/personagens/casca.png")]
 const FIGHTER_NAMES := ["Brisa", "Casca"]
 const KITS := ["brisa", "duna", "casca", "salto", "lumo", "nevoa"]
@@ -26,11 +30,18 @@ var backdrop: Sprite2D
 var fighters: Array[Vector2] = []
 var hp: Array[int] = []
 var falls: Array[bool] = []
+var fall_speed := Vector2.ZERO
+var online_falls: Dictionary = {}
 var angle := 45.0
 var power := 60.0
 var wind := 2
 var turn := 0
-var camera_y := 60.0
+var camera_y := CAMERA_HOME
+var camera_active := false
+var camera_returning := false
+var camera_takeoff := 0.0
+var camera_impact_y := 0.0
+var camera_hold := 0.0
 var projectile := Vector2.ZERO
 var shot_origin := Vector2.ZERO
 var velocity := Vector2.ZERO
@@ -387,6 +398,8 @@ func select_map(index: int) -> void:
 	next_launch = 0.0
 	badge_time = 0.0
 	falls.assign([false, false])
+	fall_speed = Vector2.ZERO
+	online_falls.clear()
 	wind = 2
 	has_previous_wind = false
 	remaining = 20.0
@@ -402,8 +415,7 @@ func select_map(index: int) -> void:
 	outcome = false
 	trace.clear()
 	marker_time = 0.0
-	camera_y = 60.0
-	shift_camera(0)
+	reset_camera()
 	status.text = "Treino livre · teste armas e poderes · repita o último tiro" if practice else "Arraste o joystick ou use as setas · segure para disparar"
 	refresh_specials()
 	update_readout()
@@ -448,8 +460,81 @@ func pass_turn() -> void:
 		end_shot("%s passou a vez." % FIGHTER_NAMES[turn])
 
 func shift_camera(delta: float) -> void:
-	camera_y = clampf(camera_y + delta, 0, TerrainModel.VIEW_BOTTOM - TerrainModel.HEIGHT)
+	if shot_live or next_launch > 0 or falls.has(true) or not online_falls.is_empty():
+		return
+	camera_active = false
+	camera_returning = false
+	set_camera_y(camera_y + delta)
+
+func set_camera_y(value: float) -> void:
+	camera_y = clampf(value, 0, CAMERA_MAX_Y)
 	world.position.y = -camera_y * SCALE
+
+func reset_camera() -> void:
+	camera_active = false
+	camera_returning = false
+	camera_takeoff = 0.0
+	camera_hold = 0.0
+	set_camera_y(CAMERA_HOME)
+
+func begin_combat_camera() -> void:
+	camera_active = true
+	camera_returning = false
+	camera_takeoff = 0.12
+	camera_hold = 0.0
+
+func focus_impact(point: Vector2) -> void:
+	camera_impact_y = point.y
+	camera_hold = 0.28
+
+func tick_camera(delta: float) -> void:
+	if charging:
+		camera_active = false
+		camera_returning = false
+		return
+	var target := CAMERA_HOME
+	if camera_active:
+		if camera_hold > 0:
+			camera_hold = maxf(0.0, camera_hold - delta)
+			target = camera_impact_y - CAMERA_VIEW_HEIGHT * 0.61
+		elif (camera_takeoff > 0 and shot_live) or pow_windup > 0 or next_launch > 0:
+			target = fighters[turn].y - CAMERA_VIEW_HEIGHT * 0.68
+		elif shot_live:
+			target = flight_focus_y() - CAMERA_VIEW_HEIGHT * 0.51
+		elif falls.has(true) or not online_falls.is_empty():
+			target = maxf(fighter_visual_position(0).y, fighter_visual_position(1).y) - CAMERA_VIEW_HEIGHT * 0.78
+		else:
+			camera_active = false
+			camera_returning = true
+	elif not camera_returning:
+		return
+	if pow_windup <= 0:
+		camera_takeoff = maxf(0.0, camera_takeoff - delta)
+	var top := INF
+	var bottom := -INF
+	for seat in range(fighters.size()):
+		if hp[seat] <= 0 and not online_falls.has(seat):
+			continue
+		var feet := fighter_visual_position(seat).y
+		top = minf(top, feet - 54.0)
+		bottom = maxf(bottom, feet + 9.0)
+	var low := clampf(bottom - CAMERA_VIEW_HEIGHT, 0.0, CAMERA_MAX_Y)
+	var high := clampf(top, low, CAMERA_MAX_Y)
+	target = clampf(target, low, high)
+	var eased := lerpf(camera_y, target, 1.0 - exp(-delta * (7.5 if camera_active else 6.0)))
+	# The easing stays inside the frame that can contain both fighters.
+	set_camera_y(clampf(eased, low, high))
+	if camera_returning and absf(camera_y - target) < 0.35:
+		set_camera_y(target)
+		camera_returning = false
+
+func flight_focus_y() -> float:
+	if online_fan and not online_paths.is_empty():
+		var points: Array = online_paths[0].points
+		return online_point(points[mini(points.size() - 1, floori(online_path_time))]).y
+	if not fan.is_empty():
+		return fan[0].position.y
+	return projectile.y
 
 func drag_camera(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
@@ -572,6 +657,7 @@ func fire(finished_charge: bool = false) -> void:
 
 func start_shot(shot_angle: float, shot_power: float, selected_weapon: Dictionary, selected_effect: int, special := "") -> void:
 	audio.start_music()
+	begin_combat_camera()
 	power_strip.hide()
 	if practice:
 		practice_shot = {"angle": shot_angle, "power": shot_power, "weapon": selected_weapon, "effect": selected_effect, "special": special}
@@ -662,6 +748,7 @@ func _process(delta: float) -> void:
 		actors.queue_redraw()
 	if online:
 		tick_online(delta)
+		tick_camera(delta)
 		return
 	if pow_windup > 0:
 		pow_windup = maxf(0, pow_windup - delta)
@@ -669,6 +756,7 @@ func _process(delta: float) -> void:
 		if pow_windup == 0:
 			launch_next()
 		actors.queue_redraw()
+		tick_camera(delta)
 		return
 	var was_animating := shot_live or marker_time > 0 or falls.has(true) or badge_time > 0 or pose_time > 0
 	pose_time = maxf(0, pose_time - delta)
@@ -698,25 +786,40 @@ func _process(delta: float) -> void:
 	var redraw := was_animating or shot_live or marker_time > 0 or falls.has(true)
 	if marker_time > 0:
 		marker_time = maxf(0.0, marker_time - delta)
-	for i in range(fighters.size()):
-		if falls[i]:
-			var p := fighters[i]
-			var y := minf(p.y + delta * 125.0, model.VIEW_BOTTOM)
-			var target := model.support(p.x, p.y - 0.1)
-			if target <= y:
-				y = target
-				falls[i] = false
-				audio.play_cue("queda")
-			elif y >= model.HEIGHT + 30.0:
-				falls[i] = false
-				hp[i] = 0
-				audio.play_cue("queda")
-				finish_match()
-			fighters[i].y = y
+	if falls.has(true):
+		tick_local_falls(delta)
+	tick_camera(delta)
 	if redraw:
 		actors.queue_redraw()
 	if computer_turn() and not shot_live and not outcome and not falls.has(true):
 		tick_computer(delta)
+
+func tick_local_falls(delta: float) -> void:
+	var lost_fighter := false
+	for seat in range(fighters.size()):
+		if not falls[seat]:
+			continue
+		var p := fighters[seat]
+		var distance := (fall_speed[seat] + FALL_ACCELERATION * delta * 0.5) * delta
+		fall_speed[seat] += FALL_ACCELERATION * delta
+		var y := minf(p.y + distance, model.HEIGHT + 30.0)
+		var support := model.support(p.x, p.y - 0.1)
+		if support <= y:
+			y = support
+		elif y < model.HEIGHT + 30.0:
+			fighters[seat].y = y
+			continue
+		else:
+			hp[seat] = 0
+			lost_fighter = true
+		fighters[seat].y = y
+		falls[seat] = false
+		fall_speed[seat] = 0
+		audio.play_cue("queda")
+	if lost_fighter:
+		finish_match()
+	elif not falls.has(true):
+		update_readout()
 
 func tick_joystick(delta: float) -> void:
 	var can_move := not outcome and not charging and not shot_live and next_launch <= 0
@@ -832,6 +935,7 @@ func collect_chest(from: Vector2, to: Vector2) -> void:
 	audio.play_cue("poder", "sino")
 
 func impact(point: Vector2, material: String, barrel_index: int = -1) -> void:
+	focus_impact(point)
 	marker = point
 	marker_time = 0.5
 	impact_weapon = shot_weapon.id
@@ -1049,7 +1153,7 @@ func bridge_send(value: Dictionary) -> void:
 			browser.arcoGodotSend(JSON.stringify(value))
 
 func can_play_online() -> bool:
-	return online_ready and not online_pending and not outcome and turn == online_seat and online_paths.is_empty()
+	return online_ready and not online_pending and not outcome and turn == online_seat and online_paths.is_empty() and online_falls.is_empty()
 
 func send_online(command: Dictionary) -> void:
 	online_pending = true
@@ -1067,6 +1171,7 @@ func receive_online(args: Array) -> void:
 			online = false
 			online_paths.clear()
 			online_final.clear()
+			online_falls.clear()
 			online_match = ""
 			online_state.clear()
 			for control in lobby_controls:
@@ -1137,6 +1242,7 @@ func apply_online(message: Dictionary) -> void:
 			projectile = online_point(online_paths[0].points[0])
 			trace = PackedVector2Array([projectile])
 			shot_live = true
+			begin_combat_camera()
 			audio.start_music()
 			if shot_effect == 2:
 				show_pow_activation()
@@ -1156,7 +1262,7 @@ func apply_online(message: Dictionary) -> void:
 	status.text = "Disparo online" if not online_paths.is_empty() else str(message.get("text", ""))
 	update_readout()
 
-func apply_online_snapshot(snapshot: Dictionary) -> void:
+func apply_online_snapshot(snapshot: Dictionary, animate_falls := false) -> void:
 	online_move = 0
 	model.profile = PackedFloat32Array(snapshot.terrain)
 	model.shot = int(snapshot.shot)
@@ -1169,8 +1275,6 @@ func apply_online_snapshot(snapshot: Dictionary) -> void:
 	turn = int(snapshot.turn)
 	wind = int(snapshot.wind)
 	outcome = snapshot.get("outcome") != null
-	if outcome:
-		bridge_send.call_deferred({"type": "result", "match": online_match})
 	for i in range(2):
 		var fighter: Dictionary = snapshot.fighters[i]
 		var x := float(fighter.x)
@@ -1182,14 +1286,49 @@ func apply_online_snapshot(snapshot: Dictionary) -> void:
 		shields[i] = int(fighter.get("shield", 0))
 		pow_charge[i] = int(fighter.get("pow", 0))
 	var last: Variant = snapshot.get("last")
+	online_falls.clear()
 	if last is Dictionary:
 		if last.get("power") != null:
 			last_power = float(last.power)
 		if last.get("turnWind") != null:
 			has_previous_wind = true
 			previous_wind = int(last.turnWind)
+		if animate_falls:
+			for event: Dictionary in last.get("falls", []):
+				var seat := int(event.seat)
+				if online_falls.has(seat):
+					continue
+				var from := Vector2(float(event.fromX), float(event.fromY))
+				var into_void := bool(event.voidFall)
+				var destination := Vector2(from.x, model.HEIGHT + 30.0) if into_void else fighters[seat]
+				var duration := clampf(sqrt(2.0 * maxf(0.0, destination.y - from.y) / FALL_ACCELERATION), 0.13, 0.56)
+				online_falls[seat] = {"from": from, "to": destination, "time": 0.0, "duration": duration}
+	if outcome and online_falls.is_empty():
+		bridge_send.call_deferred({"type": "result", "match": online_match})
 	terrain_view.rebuild()
 	refresh_online_specials()
+
+func fighter_visual_position(seat: int) -> Vector2:
+	if not online_falls.has(seat):
+		return fighters[seat]
+	var motion: Dictionary = online_falls[seat]
+	var phase := pow(float(motion.time) / float(motion.duration), 2.0)
+	var from: Vector2 = motion.from
+	return from.lerp(motion.to, phase)
+
+func tick_online_falls(delta: float) -> void:
+	if online_falls.is_empty():
+		return
+	for seat: int in online_falls.keys():
+		var motion: Dictionary = online_falls[seat]
+		motion.time += delta
+		if motion.time >= motion.duration:
+			online_falls.erase(seat)
+			audio.play_cue("queda")
+	if online_falls.is_empty():
+		if outcome:
+			bridge_send.call_deferred({"type": "result", "match": online_match})
+		update_readout()
 
 func refresh_online_specials() -> void:
 	effect.clear()
@@ -1218,6 +1357,7 @@ func online_point(pair: Array) -> Vector2:
 	return Vector2(float(pair[0]), float(pair[1]))
 
 func tick_online(delta: float) -> void:
+	tick_online_falls(delta)
 	if pow_windup > 0:
 		pow_windup = maxf(0, pow_windup - delta)
 		badge_time = maxf(0, badge_time - delta)
@@ -1262,8 +1402,9 @@ func tick_online(delta: float) -> void:
 			online_paths.clear()
 			online_fan = false
 			shot_live = false
-			apply_online_snapshot(online_final)
+			apply_online_snapshot(online_final, true)
 			if material_target.is_finite():
+				focus_impact(material_target)
 				show_material(before, model.profile, material_target)
 			status.text = "Impactos confirmados." if not outcome else "Partida encerrada."
 			update_readout()
@@ -1283,6 +1424,7 @@ func tick_online(delta: float) -> void:
 			var material_target := Vector2.INF
 			if current.get("impact") is Array:
 				marker = online_point(current.impact)
+				focus_impact(marker)
 				material_target = marker
 				marker_time = 0.5
 				impact_weapon = str(shot_weapon.id)
@@ -1307,7 +1449,7 @@ func tick_online(delta: float) -> void:
 			trace.clear()
 			if online_paths.is_empty():
 				shot_live = false
-				apply_online_snapshot(online_final)
+				apply_online_snapshot(online_final, true)
 				status.text = "Impacto confirmado." if not outcome else "Partida encerrada."
 				update_readout()
 			else:
@@ -1323,13 +1465,20 @@ func draw_actors() -> void:
 	for burst: Dictionary in material_bursts:
 		MaterialEffects.draw(actors, burst, compact_effects)
 	for i in range(fighters.size()):
-		if hp[i] <= 0:
+		if hp[i] <= 0 and not online_falls.has(i):
 			continue
-		var p := fighters[i]
+		var p := fighter_visual_position(i)
 		var art: Texture2D = online_kits[i] if online and online_kits.size() == 2 else kit_art[selected_kits[i]]
 		var size := Vector2(39.0 * art.get_width() / art.get_height(), 39)
 		var recoil := Vector2((-1 if i == 0 else 1) * pose_time * 18, 0) if i == turn else Vector2.ZERO
-		actors.draw_texture_rect(art, Rect2(p + recoil - Vector2(size.x * 0.5, size.y), size), false)
+		var falling := falls[i] or online_falls.has(i)
+		var tilt := 0.16 * (1.0 if i == 0 else -1.0) if falling else 0.0
+		if falling:
+			actors.draw_set_transform(p + recoil, tilt)
+			actors.draw_texture_rect(art, Rect2(Vector2(-size.x * 0.5, -size.y), size), false)
+			actors.draw_set_transform(Vector2.ZERO)
+		else:
+			actors.draw_texture_rect(art, Rect2(p + recoil - Vector2(size.x * 0.5, size.y), size), false)
 		if i == turn:
 			var equipped := str(shot_weapon.get("id", "tijolo")) if shot_live else str(weapons[weapon.selected].id)
 			if online and not shot_live and online_state.has("arena"):
@@ -1340,8 +1489,8 @@ func draw_actors() -> void:
 			if sprite:
 				var direction := 1.0 if i == 0 else -1.0
 				var radians := deg_to_rad(shot_angle_value if shot_live else angle)
-				var grip := p + Vector2(direction * 6, -15) + recoil
-				actors.draw_set_transform(grip, -radians * direction, Vector2(direction, 1))
+				var grip := p + Vector2(direction * 6, -15).rotated(tilt) + recoil
+				actors.draw_set_transform(grip, tilt - radians * direction, Vector2(direction, 1))
 				actors.draw_texture_rect(sprite, Rect2(-4, -6, 17, 12), false)
 				actors.draw_set_transform(Vector2.ZERO)
 		if shields[i] > 0:
