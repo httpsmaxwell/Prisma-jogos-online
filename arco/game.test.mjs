@@ -1,10 +1,81 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {aim, bridgeBottom, fire, HEIGHT, islandSpans, KITS, POWERS, newArena, arcoAdapter, chooseComputerShot, passTurn, shotFeedback, turnDuration, turnPresentation, chargeDuration, chargeWindow, SHOT_MODIFIERS, modifierUsed} from './game.mjs';
+import {aim, bridgeBottom, fire, fighterGround, HEIGHT, islandSpans, KITS, MAPS, mapFeature, movementTarget, POWERS, newArena, arcoAdapter, chooseComputerShot, passTurn, shotFeedback, turnDuration, turnPresentation, chargeDuration, chargeWindow, SHOT_MODIFIERS, modifierUsed} from './game.mjs';
 import {persistentEngine} from '../blackjack/server-common.mjs';
 import {withDuelPause} from '../supabase/functions/_shared/duel-pause.mjs';
 
 const shot = {angle: 45, power: 78, move: 0, skill: false};
+
+test('a seed e o turno reproduzem o vento e os elementos após restaurar uma partida', () => {
+  for (const map of Object.keys(MAPS)) {
+    let arena = newArena(['brisa', 'casca'], 0, 0, undefined, map, undefined, 'padrao', 9181);
+    assert.equal(arena.rule, 'padrao');
+    const positions = new Set();
+    for (let i = 0; i < 18; i++) {
+      const copy = JSON.parse(JSON.stringify(arena));
+      assert.deepEqual(mapFeature(arena), mapFeature(copy));
+      assert.deepEqual(passTurn(arena), passTurn(copy));
+      positions.add(mapFeature(arena)?.x);
+      arena = passTurn(arena);
+    }
+    if (map === 'lagoa' || map === 'ilhas') assert.ok(positions.size > 1);
+  }
+  const hills = newArena(['brisa', 'casca'], 0, 0);
+  const gust = passTurn(passTurn(hills, 'pass', 0), 'pass', 0);
+  assert.equal(mapFeature(gust).active, true);
+  assert.equal(gust.wind, 2);
+});
+
+test('a ilha móvel carrega o personagem e a maré reduz o passo só quando está alta', () => {
+  const islands = newArena(['brisa', 'casca'], 0, 0, undefined, 'ilhas');
+  const boarded = fire(islands, {...shot, angle: 61, power: 53, item: 'saltoVento'}, 0);
+  assert.equal(boarded.last.teleport.moved, true);
+  assert.equal(boarded.fighters[0].platform, 'island');
+  const carried = passTurn(boarded, 'pass', 0);
+  assert.equal(carried.fighters[0].x - boarded.fighters[0].x, mapFeature(carried).x - mapFeature(boarded).x);
+  assert.equal(fighterGround(carried, carried.fighters[0]), mapFeature(carried).y);
+  const beach = newArena(['brisa', 'casca'], 1, 0, undefined, 'praia');
+  beach.fighters[1].x = 465;
+  assert.equal(movementTarget(beach, 18), 483);
+  beach.shot = 3;
+  assert.equal(movementTarget(beach, 18), 474);
+});
+
+test('o Convés mantém a integridade dos barris e o cristal da Caverna fortalece só tiros que o cruzam', () => {
+  const deck = newArena(['brisa', 'casca'], 0, 0, undefined, 'conves');
+  const shotAtBarrel = {...shot, angle: 8, power: 29};
+  assert.equal(aim(deck, shotAtBarrel).obstacle, 0);
+  const damaged = fire(deck, shotAtBarrel, 0);
+  assert.equal(damaged.mapState.barrels[0], 1);
+  const next = passTurn(damaged, 'pass', 0);
+  const exploded = fire(next, shotAtBarrel, 0);
+  assert.equal(exploded.mapState.barrels[0], 0);
+  assert.ok(exploded.last.mapEvents.some(event => event.kind === 'barrel'));
+  const cave = newArena(['brisa', 'casca'], 0, 0, undefined, 'caverna');
+  const overCrystal = {...shot, angle: 39, power: 81};
+  assert.equal(aim(cave, overCrystal).charged, false);
+  cave.shot = 15;
+  assert.equal(aim(cave, overCrystal).charged, true);
+  assert.ok(fire(cave, overCrystal, 0).last.mapEvents.some(event => event.kind === 'crystal'));
+});
+
+test('areia, arenito e tabuleiro acumulam alterações apenas no próprio mapa', () => {
+  const dune = newArena(['duna', 'casca'], 0, 0, undefined, 'dunas');
+  const sand = fire(dune, {...shot, power: 48, skill: true}, 0);
+  assert.ok(sand.last.mapEvents.some(event => event.kind === 'sand'));
+  assert.ok(sand.terrain.slice(1).every((height, i) => Math.abs(height - sand.terrain[i]) <= MAPS.dunas.sand.rise));
+  const canyon = newArena(['brisa', 'casca'], 0, 0, undefined, 'canyon');
+  canyon.mapState.ledgeHp = 1;
+  const fallen = fire(canyon, {...shot, angle: 8, power: 59}, 0);
+  assert.equal(fallen.mapState.collapsed, true);
+  assert.equal(mapFeature(fallen), null);
+  const bridge = newArena(['brisa', 'casca'], 0, 0, undefined, 'ponte');
+  bridge.mapState.planks = Array(MAPS.ponte.planks.count).fill(1);
+  const broken = fire(bridge, {...shot, angle: 16, power: 96}, 0);
+  const column = Math.round(broken.last.impact[0] / 4);
+  assert.equal(broken.terrain[column], bridgeBottom(column));
+  assert.ok(broken.mapState.planks.includes(0));
+});
 
 test('Salto de Vento preserva a origem e libera passos dos dois lados no turno seguinte', () => {
   const arena = newArena(['brisa', 'casca'], 0, 0);
@@ -116,7 +187,8 @@ test('a ponte permite disparos sobre e sob o piso, com colisão e destruição d
     const [x] = broken.last.impact;
     assert.ok(x >= 192 && x <= 448);
     const column = Math.round(x / 4);
-    assert.equal(broken.terrain[column], bridgeBottom(column));
+    assert.ok(broken.terrain[column] > arena.terrain[column]);
+    assert.ok(broken.terrain[column] < bridgeBottom(column));
     assert.equal(broken.terrain[44], HEIGHT);
     assert.equal(broken.terrain[118], HEIGHT);
     const restored = JSON.parse(JSON.stringify(broken));
@@ -233,7 +305,7 @@ test('Casulo registra a absorção real no Tiro Duplo e zero quando a proteção
   const raw = fire(unshielded, counter, 0).last.damage;
   const blocked = fire(shielded, counter, 0);
   assert.ok(raw > 0);
-  assert.equal(blocked.last.absorbedDamage, Math.min(15, Math.round(raw / 2)));
+  assert.equal(blocked.last.absorbedDamage, Math.min(15, Math.round(fire(unshielded, counter, 0).last.projectiles[0].damage / 2)));
   assert.equal(blocked.last.damage + blocked.last.absorbedDamage, raw);
   assert.equal(blocked.fighters[0].shield, 0);
   assert.equal(JSON.parse(JSON.stringify(blocked)).lastBySeat[1].absorbedDamage, blocked.last.absorbedDamage);

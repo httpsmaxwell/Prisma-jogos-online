@@ -322,7 +322,17 @@ var KITS = {
 var POWERS = Object.fromEntries(Object.entries(KITS).map(([id, kit]) => [id, { name: kit.skill, detail: kit.detail }]));
 var clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 var wind = () => crypto.getRandomValues(new Uint32Array(1))[0] % 9 - 4;
-var groundAt = (terrain, x) => terrain[clamp(Math.round(x / 4), 0, terrain.length - 1)];
+var gentleTerrainRise = 12;
+var terrainSlopeHalfWidth = 1.5;
+function groundAt(terrain, x, map) {
+  const column = clamp(x / 4, 0, terrain.length - 1);
+  const left = Math.floor(column);
+  const a = terrain[left], b = terrain[left + 1] ?? a;
+  if (map === "ilhas" || map === "ponte" || Math.abs(a - b) > gentleTerrainRise)
+    return terrain[Math.round(column)];
+  const distance = (column - left) * 4 - 2;
+  return terrainBetween(a, b, clamp((distance + terrainSlopeHalfWidth) / (2 * terrainSlopeHalfWidth), 0, 1));
+}
 var terrainBetween = (left, right, phase) => left + (right - left) * phase;
 var validKit = (id) => Object.hasOwn(KITS, id);
 var validPower = (id) => Object.hasOwn(POWERS, id);
@@ -342,16 +352,105 @@ var WEAPONS = {
   sino: { name: "Sino de Bolso", icon: "🔔", detail: "O impacto alcança mais longe e abre uma cratera rasa.", damageScale: 0.8, craterScale: 0.58, splashScale: 1.24 }
 };
 var MAPS = {
-  colinas: { name: "Colinas da Brisa", detail: "Duas colinas suaves com vale raso no centro." },
-  dunas: { name: "Dunas da Duna", detail: "Areia ondulada com crista alta no centro." },
-  ilhas: { name: "Ilhas do Céu", detail: "Cinco plataformas flutuantes em alturas diferentes." },
-  conves: { name: "Convés do Salto", detail: "Convés de madeira com mastro central." },
-  praia: { name: "Praia da Casca", detail: "Areia plana com concha gigante no centro." },
-  caverna: { name: "Caverna de Cristal", detail: "Chão rochoso com cristais brilhantes." },
-  canyon: { name: "Cânion dos Ventos", detail: "Mirantes em alturas diferentes e rajadas mais fortes." },
-  lagoa: { name: "Lagoa das Lanternas", detail: "Margens altas e uma corrente de ar que levanta o tiro sobre a água." },
-  ponte: { name: "Ponte Suspensa", detail: "Dispare sobre o piso ou pelo vão. As cordas são decorativas." }
+  colinas: {
+    name: "Colinas da Brisa",
+    detail: "Colinas desiguais, ruína de pedra e rajadas a cada três turnos.",
+    hills: [[153, 106, 38], [488, 92, 57], [296, 25, 37]],
+    gust: { every: 3, bonus: 2, x: 320 }
+  },
+  dunas: {
+    name: "Dunas da Duna",
+    detail: "Duas cristas, uma bacia e areia que desmorona nas crateras.",
+    hills: [[320, 57, 57], [135, 33, 27], [216, 34, -17]],
+    sand: { rise: 12 }
+  },
+  ilhas: {
+    name: "Ilhas do Céu",
+    detail: "Plataformas em alturas diferentes e uma pequena ilha móvel.",
+    movingIsland: { from: 212, to: 428, y: 118, width: 30, depth: 12, every: 5 }
+  },
+  conves: {
+    name: "Convés do Salto",
+    detail: "Popa alta, mastro indestrutível e barris explosivos.",
+    deck: { stern: 250, bow: 283 },
+    mast: { x: 320, y: 191, width: 9, depth: 85 },
+    barrels: { positions: [186, 455], hp: 2, radius: 42, damage: 16 }
+  },
+  praia: {
+    name: "Praia da Casca",
+    detail: "Duna arredondada e banco de areia que a maré cobre.",
+    hills: [[307, 61, 38], [457, 47, 13]],
+    tide: { from: 395, to: 532, every: 3, moveScale: 0.5 }
+  },
+  caverna: {
+    name: "Caverna de Cristal",
+    detail: "Estalactites com vãos e cristais que fortalecem o disparo.",
+    ceiling: [[60, 31, 58], [222, 35, 64], [416, 42, 50], [574, 31, 68]],
+    crystal: { fromTurn: 15, positions: [225, 415], y: 167, radius: 17, bonus: 20 }
+  },
+  canyon: {
+    name: "Cânion dos Ventos",
+    detail: "Vento mais forte e um mirante de arenito que pode ruir.",
+    hills: [[94, 95, 87], [551, 83, 48], [393, 29, 39]],
+    windScale: 1.5,
+    ledge: { x: 393, width: 54, hp: 36, drop: 38 }
+  },
+  lagoa: {
+    name: "Lagoa das Lanternas",
+    detail: "Margens em degraus e corrente ascendente que muda de posição.",
+    updraft: { centers: [320, 232, 408], every: 4, halfWidth: 70, lift: 0.72 }
+  },
+  ponte: {
+    name: "Ponte Suspensa",
+    detail: "Tabuleiro destrutível e cordas que balançam com os impactos.",
+    planks: { hp: 24, count: 8 }
+  }
 };
+for (const [id, map] of Object.entries(MAPS)) {
+  map.backdrop = { mobile: `arena-${id}-mobile.jpg`, hd: `arena-${id}-hd.jpg`, fallback: `arena-${id}.jpg` };
+}
+var mapPhase = (arena, every, length) => Math.floor((arena.shot + (arena.mapSeed ?? 0) % every) / every) % length;
+var featureCache = /* @__PURE__ */ new WeakMap();
+function mapFeature(arena) {
+  if (arena.mapSeed == null) return null;
+  const cached = featureCache.get(arena);
+  if (cached?.shot === arena.shot && cached.terrain === arena.terrain && cached.collapsed === arena.mapState?.collapsed) return cached.feature;
+  const feature = resolveMapFeature(arena);
+  featureCache.set(arena, { shot: arena.shot, terrain: arena.terrain, collapsed: arena.mapState?.collapsed, feature });
+  return feature;
+}
+function resolveMapFeature(arena) {
+  const spec = MAPS[arena.map];
+  const { movingIsland, updraft, tide, gust, crystal, ledge } = spec;
+  if (movingIsland) {
+    const { from, to, y, width, depth, every } = movingIsland;
+    const phase = (arena.shot + arena.mapSeed % (2 * every)) % (2 * every);
+    const x = Math.round(from + (to - from) * (1 - Math.abs(phase - every) / every));
+    return { kind: "island", x, y, width, depth, label: "Ilha móvel" };
+  }
+  if (updraft) {
+    const x = updraft.centers[mapPhase(arena, updraft.every, updraft.centers.length)];
+    return { kind: "updraft", x, y: 220, width: updraft.halfWidth * 2, label: "Corrente ascendente" };
+  }
+  if (tide) return {
+    kind: "tide",
+    x: (tide.from + tide.to) / 2,
+    y: 286,
+    width: tide.to - tide.from,
+    active: mapPhase(arena, tide.every, 2) === 1,
+    label: "Maré"
+  };
+  if (gust) return { kind: "gust", x: gust.x, y: 105, active: (arena.shot + 1) % gust.every === 0, label: "Rajada" };
+  if (crystal && arena.shot >= crystal.fromTurn) return {
+    kind: "crystal",
+    x: crystal.positions[arena.mapSeed % crystal.positions.length],
+    y: crystal.y,
+    radius: crystal.radius,
+    label: "Cristal de poder"
+  };
+  if (ledge && !arena.mapState?.collapsed) return { kind: "ledge", x: ledge.x, y: groundAt(arena.terrain, ledge.x, arena.map), label: "Mirante frágil" };
+  return null;
+}
 var bridgeSpans = [[0, 36], [48, 112], [124, WIDTH / 4]];
 var bridgeDeck = bridgeSpans[1];
 function bridgeTop(column) {
@@ -391,6 +490,8 @@ var skyIslands = [
   [404, 444, 226, 5],
   [468, 624, 250, 8]
 ];
+MAPS.ilhas.platforms = skyIslands;
+MAPS.ponte.spans = bridgeSpans;
 function islandSpans(terrain) {
   const spans = [];
   let first = null;
@@ -409,35 +510,21 @@ function islandDepth(terrain, first, last, column) {
   return Math.min(HEIGHT, terrain[column] + depth);
 }
 function buildTerrain(mapId) {
+  const spec = MAPS[mapId];
   const len = WIDTH / 4 + 1;
   return Array.from({ length: len }, (_, i) => {
     const x = i * 4;
     const d = Math.abs(x - 320);
-    if (mapId === "dunas") {
-      return Math.round(285 - 58 * Math.exp(-(d * d) / 3600) + 12 * Math.sin(i * Math.PI / 22));
-    }
     if (mapId === "ilhas") {
-      const platform = skyIslands.find(([first2, last2]) => x >= first2 && x <= last2);
+      const platform = spec.platforms.find(([first2, last2]) => x >= first2 && x <= last2);
       if (!platform) return HEIGHT;
       const [first, last, height, ridge] = platform;
       const along = (x - first) / (last - first);
       return Math.round(height - ridge * Math.sin(Math.PI * along) + 3 * Math.sin(Math.PI * 4 * along));
     }
-    if (mapId === "conves") {
-      if (d <= 28) return 220;
-      if (x < 24 || x > WIDTH - 24) return 310;
-      return 276;
-    }
-    if (mapId === "praia") {
-      if (d <= 44) return 230;
-      if (x < 36 || x > WIDTH - 36) return 304;
-      return 282;
-    }
+    if (spec.deck) return Math.round(terrainBetween(spec.deck.stern, spec.deck.bow, x / WIDTH));
     if (mapId === "caverna") {
       return Math.round(286 - 24 * Math.cos(d * Math.PI / 160) + 8 * Math.sin(i * Math.PI / 14));
-    }
-    if (mapId === "canyon") {
-      return Math.round(307 - 87 * Math.exp(-(((x - 94) / 95) ** 2)) - 48 * Math.exp(-(((x - 551) / 83) ** 2)) + 5 * Math.sin(x / 22));
     }
     if (mapId === "lagoa") {
       const bank = d > 180 ? 72 : d > 115 ? 42 : d > 56 ? 18 : 0;
@@ -449,11 +536,14 @@ function buildTerrain(mapId) {
       if (i >= bridgeDeck[0] && i <= bridgeDeck[1]) return bridgeTop(i);
       return HEIGHT;
     }
-    return Math.round(280 - 31 * Math.cos((i - 80) * Math.PI / 80) + 10 * Math.sin(i * Math.PI / 40) ** 2);
+    return Math.round(300 - spec.hills.reduce((height, [center, spread, rise]) => height + rise * Math.exp(-(((x - center) / spread) ** 2)), 0));
   });
 }
-function mapWind(map, breeze, rule = "padrao") {
-  const scaled = map === "canyon" ? Math.sign(breeze) * Math.ceil(Math.abs(breeze) * 1.5) : breeze;
+function mapWind(map, breeze, rule = "padrao", shot = 0, seed = 0) {
+  const { windScale = 1, gust } = MAPS[map];
+  const boost = gust && (shot + 1) % gust.every === 0 ? gust.bonus : 0;
+  const direction = Math.sign(breeze) || (seed % 2 ? -1 : 1);
+  const scaled = direction * Math.ceil((Math.abs(breeze) + boost) * windScale) || 0;
   return rule === "ventoForte" ? scaled * 2 : scaled;
 }
 var WEAPON_POW = {
@@ -466,12 +556,14 @@ var WEAPON_POW = {
   cometa: { damageScale: 1.4, directBonus: 0, splashScale: 1, craterScale: 1.1, craterDepth: 1, speedScale: 1.18, healOnHit: 0, summary: "Alcance +18% com o mesmo ângulo e força." },
   sino: { damageScale: 1.35, directBonus: 0, splashScale: 1.55, craterScale: 0.45, craterDepth: 0.7, speedScale: 1, healOnHit: 0, summary: "Onda ampla (+55% de alcance) com pouca escavação." }
 };
-function newArena(kits, first = 0, breeze = wind(), powers = kits, mapId = "colinas", weapons = ["tijolo", "tijolo"], rule = "padrao") {
+function newArena(kits, first = 0, breeze = wind(), powers = kits, mapId = "colinas", weapons = ["tijolo", "tijolo"], rule = "padrao", mapSeed = Math.abs(breeze)) {
   const resolvedMap = Object.hasOwn(MAPS, mapId) ? mapId : "colinas";
   const terrain = buildTerrain(resolvedMap);
   const resolvedRule = ["demolicao", "ventoForte", "delay"].includes(rule) ? rule : "padrao";
   return {
     map: resolvedMap,
+    mapSeed,
+    mapState: {},
     rule: resolvedRule,
     terrain,
     wind: mapWind(resolvedMap, breeze, resolvedRule),
@@ -500,6 +592,11 @@ function newArena(kits, first = 0, breeze = wind(), powers = kits, mapId = "coli
 function movementTarget(arena, move) {
   const actor = arena.fighters[arena.turn];
   const rival = arena.fighters[1 - arena.turn];
+  const feature = mapFeature(arena), tide = MAPS[arena.map].tide;
+  if (feature?.kind === "tide" && feature.active && actor.x >= tide.from && actor.x <= tide.to)
+    move = Math.trunc(move * tide.moveScale);
+  if (feature?.kind === "island" && actor.platform === "island")
+    return clamp(actor.x + move, Math.ceil(feature.x - feature.width / 2), Math.floor(feature.x + feature.width / 2));
   let min = arena.turn ? Math.max(332, rival.x + 24) : 12;
   let max = arena.turn ? WIDTH - 12 : Math.min(308, rival.x - 24);
   if (actor.x < min || actor.x > max) {
@@ -521,7 +618,8 @@ function aim(arena, { angle, power, move = 0, skill = false, pow = false }) {
   const x = movementTarget(arena, move);
   const islands = arena.map === "ilhas" ? islandSpans(arena.terrain) : [];
   const bridge = arena.map === "ponte";
-  const y = groundAt(arena.terrain, x) - 16;
+  const spec = MAPS[arena.map], feature = mapFeature(arena);
+  const y = fighterGround(arena, actor, x, feature) - 16;
   const radians = angle * Math.PI / 180;
   const powSpec = pow ? WEAPON_POW[actor.weapon] ?? WEAPON_POW.tijolo : null;
   const velocity = (2 + power * 0.115) * (WEAPONS[actor.weapon]?.speedScale ?? 1) * (powSpec?.speedScale ?? 1);
@@ -532,11 +630,11 @@ function aim(arena, { angle, power, move = 0, skill = false, pow = false }) {
   const airflow = effectiveWind * (arena.practiceAssist ? 5e-3 : 9e-3);
   const points = [[x, y]];
   let updraft = 0;
-  let impact = null;
+  let impact = null, obstacle, charged = false;
   let lastX = x, lastY = y;
   for (let t = 1; t < 220; t++) {
     const px = x + vx * t + airflow * t * t;
-    if (arena.map === "lagoa" && px >= 250 && px <= 390) updraft += 0.72;
+    if (spec.updraft && Math.abs(px - (feature?.x ?? 320)) <= spec.updraft.halfWidth) updraft += spec.updraft.lift;
     const py = y + vy * t + 0.115 * t * t - updraft;
     if (bridge) {
       impact = bridgeContact(arena.terrain, lastX, lastY, px, py);
@@ -548,10 +646,16 @@ function aim(arena, { angle, power, move = 0, skill = false, pow = false }) {
       lastY = py;
     }
     points.push([Math.round(px) || 0, Math.round(py) || 0]);
+    if (feature?.kind === "crystal" && (px - feature.x) ** 2 + (py - feature.y) ** 2 <= feature.radius ** 2) charged = true;
+    obstacle = obstacleAt(arena, feature, spec, px, py);
+    if (obstacle !== void 0) {
+      impact = points.at(-1);
+      break;
+    }
     if (px < 0 || px > WIDTH || (bridge || arena.map === "ilhas") && py > HEIGHT) break;
     const column = px / 4;
     const island = islands.find(([first, last]) => column >= first && column <= last);
-    let groundHit = !bridge && py >= groundAt(arena.terrain, px);
+    let groundHit = !bridge && py >= groundAt(arena.terrain, px, arena.map);
     if (arena.map === "ilhas") {
       groundHit = false;
       if (island) {
@@ -562,12 +666,32 @@ function aim(arena, { angle, power, move = 0, skill = false, pow = false }) {
         groundHit = py >= top && py <= bottom;
       }
     }
-    if (Math.hypot(px - rival.x, py - groundAt(arena.terrain, rival.x) + 12) < 14 || groundHit) {
+    if (Math.hypot(px - rival.x, py - fighterGround(arena, rival, rival.x, feature) + 12) < 14 || groundHit) {
       impact = [Math.round(px), Math.round(py)];
       break;
     }
   }
-  return { x, y, points, impact, wind: effectiveWind };
+  return { x, y, points, impact, wind: effectiveWind, obstacle, charged };
+}
+function fighterGround(arena, fighter, x = fighter.x, feature = mapFeature(arena)) {
+  return fighter.platform === "island" && feature?.kind === "island" ? feature.y : groundAt(arena.terrain, x, arena.map);
+}
+function obstacleAt(arena, feature, spec, x, y) {
+  if (arena.mapSeed == null) return;
+  if (feature?.kind === "island" && Math.abs(x - feature.x) <= feature.width / 2 && y >= feature.y && y <= feature.y + feature.depth) return "island";
+  const mast = spec.mast;
+  if (mast && Math.abs(x - mast.x) <= mast.width / 2 && y >= mast.y && y <= mast.y + mast.depth) return "mast";
+  if (spec.ceiling) {
+    for (const [center, halfWidth, depth] of spec.ceiling) {
+      const fraction = 1 - Math.abs(x - center) / halfWidth;
+      if (fraction >= 0 && y >= 0 && y <= depth * fraction) return "ceiling";
+    }
+  }
+  const barrels = spec.barrels;
+  if (barrels) {
+    const index = barrels.positions.findIndex((bx, i) => (arena.mapState?.barrels?.[i] ?? barrels.hp) > 0 && (x - bx) ** 2 + (y - groundAt(arena.terrain, bx, arena.map) + 10) ** 2 < 12 ** 2);
+    if (index >= 0) return index;
+  }
 }
 var SHOT_MODIFIERS = [
   { id: "triplo", icon: "+2", name: "Rajada Tripla", turn: 5, detail: "Três tiros em sequência, com 45% do dano base por tiro." },
@@ -592,7 +716,7 @@ var validSupportItems = (items) => Array.isArray(items) && items.length === 3 &&
 function modifierUsed(fighter, modifier) {
   return Boolean(fighter.items?.[modifier.id]);
 }
-function fire(arena, shot, nextWind = wind()) {
+function fire(arena, shot, nextWind = turnWind(arena)) {
   const { angle, power, move, skill, item = null, pow = false } = shot;
   const shooter = arena.fighters[arena.turn];
   if (arena.outcome !== null) throw Error("O duelo terminou.");
@@ -621,8 +745,19 @@ function fire(arena, shot, nextWind = wind()) {
   const trajectory = aim(arena, shot);
   if (item === "saltoVento") {
     const { points, impact, wind: effectiveWind, x: startX } = trajectory;
-    const valid = Boolean(impact) && impact[0] >= 12 && impact[0] <= WIDTH - 12 && impact[1] < HEIGHT - 20 && Math.hypot(impact[0] - rival.x, impact[1] - groundAt(next.terrain, rival.x) + 12) >= 14 && Math.abs(impact[0] - rival.x) >= 24;
+    const island = mapFeature(next);
+    const islandLanding = trajectory.obstacle === "island" && impact[1] >= island.y && points.at(-2)?.[1] <= island.y;
+    const valid = Boolean(impact) && (trajectory.obstacle === void 0 || islandLanding) && impact[0] >= 12 && impact[0] <= WIDTH - 12 && impact[1] < HEIGHT - 20 && Math.hypot(impact[0] - rival.x, impact[1] - groundAt(next.terrain, rival.x, next.map) + 12) >= 14 && Math.abs(impact[0] - rival.x) >= 24;
     actor.x = valid ? Math.round(impact[0]) : startX;
+    if (valid) {
+      if (islandLanding) {
+        actor.platform = "island";
+        actor.y = island.y;
+      } else {
+        delete actor.platform;
+        actor.y = groundAt(next.terrain, actor.x, next.map);
+      }
+    }
     const [endX, endY] = impact ?? points.at(-1);
     const summary2 = {
       points,
@@ -659,7 +794,8 @@ function fire(arena, shot, nextWind = wind()) {
     projectile.after = {
       fighters: next.fighters.map(({ x, hp, pow: pow2, shield }) => ({ x, hp, pow: pow2, shield })),
       terrainPatch: next.terrain.flatMap((height, column) => height === beforeTerrain[column] ? [] : [[column, height]]),
-      chest: next.chest ?? null
+      chest: next.chest ?? null,
+      ...next.mapState ? { mapState: structuredClone(next.mapState) } : {}
     };
     beforeTerrain = next.terrain;
   }
@@ -674,6 +810,8 @@ function fire(arena, shot, nextWind = wind()) {
   }
   const falls = shots.flatMap((entry) => entry.falls ?? []);
   if (falls.length) summary.falls = falls;
+  const mapEvents = shots.flatMap((entry) => entry.mapEvents ?? []);
+  if (mapEvents.length) summary.mapEvents = mapEvents;
   if (shots.some((entry) => entry.absorbedDamage !== void 0)) {
     summary.absorbedDamage = shots.reduce((total, entry) => total + (entry.absorbedDamage ?? 0), 0);
   }
@@ -711,9 +849,13 @@ function settleFighter(next, seat) {
   const rival = next.fighters[1 - seat];
   const col = Math.round(clamp(fighter.x, 0, WIDTH) / 4);
   const fromX = fighter.x;
-  const fromY = fighter.y ?? groundAt(next.terrain, fromX);
+  const fromY = fighter.y ?? fighterGround(next, fighter);
+  if (fighter.platform === "island") {
+    fighter.y = fighterGround(next, fighter);
+    return null;
+  }
   if (hasSolidColumn(next.map, next.terrain, col)) {
-    const toY2 = groundAt(next.terrain, fromX);
+    const toY2 = groundAt(next.terrain, fromX, next.map);
     fighter.y = toY2;
     if (toY2 > fromY + 2) {
       return { seat, fromX, fromY, toX: fromX, toY: toY2, voidFall: false, damage: 0 };
@@ -723,12 +865,12 @@ function settleFighter(next, seat) {
   const damage = Math.min(fighter.hp, VOID_FALL_DAMAGE);
   fighter.hp = Math.max(0, fighter.hp - VOID_FALL_DAMAGE);
   const toX = findNearestSolidX(next.map, next.terrain, fromX, rival?.x);
-  const toY = groundAt(next.terrain, toX);
+  const toY = groundAt(next.terrain, toX, next.map);
   fighter.x = toX;
   fighter.y = toY;
   return { seat, fromX, fromY, toX, toY, voidFall: true, damage };
 }
-function applyProjectile(next, shot, { x, points, impact, wind: effectiveWind }) {
+function applyProjectile(next, shot, { x, points, impact, wind: effectiveWind, obstacle, charged }) {
   const { angle, power, skill, item = null, pow = false } = shot;
   const actor = next.fighters[next.turn], rival = next.fighters[1 - next.turn];
   const terrain = next.terrain;
@@ -736,6 +878,8 @@ function applyProjectile(next, shot, { x, points, impact, wind: effectiveWind })
   actor.stats.shots = (actor.stats.shots || 0) + 1;
   let damage = 0;
   let absorbedDamage = 0;
+  const mapEvents = [];
+  const spec = MAPS[next.map];
   const hadShield = rival.shield > 0;
   if (impact) {
     const [ix, iy] = impact;
@@ -744,13 +888,26 @@ function applyProjectile(next, shot, { x, points, impact, wind: effectiveWind })
     const pulse = skill && powerOf(actor) === "lumo";
     const damageScale = weapon.damageScale * (actor.kit === "duna" ? 0.92 : 1) * (item === "duplo" ? 0.65 : item === "triplo" || item === "leque" ? 0.45 : 1) * (1 + damageBonus(item) / 100) * (powSpec ? powSpec.damageScale : 1) * (pulse ? 0.78 : 1);
     const craterScale = weapon.craterScale * (actor.kit === "brisa" || actor.kit === "salto" ? 0.9 : actor.kit === "duna" ? 1.1 : 1) * (powSpec ? powSpec.craterScale : 1);
-    const distance = Math.hypot(ix - rival.x, iy - groundAt(terrain, rival.x) + 12);
+    const distance = Math.hypot(ix - rival.x, iy - fighterGround(next, rival) + 12);
     const computerLearning = next.practiceAssist && next.turn === 1 ? Math.min(1, 0.55 + (actor.stats.shots - 1) * 0.05) : 1;
-    const cap = Math.round((skill && powerOf(actor) === "duna" ? 24 : 37) * damageScale * computerLearning);
+    const cap = Math.round((skill && powerOf(actor) === "duna" ? 24 : 37) * damageScale * computerLearning * (charged ? 1 + spec.crystal.bonus / 100 : 1));
     const damageRadius = (next.practiceAssist && next.turn === 0 ? 150 : 60) * (weapon.splashScale ?? 1) * (pulse ? 1.28 : 1) * (powSpec ? powSpec.splashScale : 1);
     let rawDamage = Math.max(0, Math.round(cap * (1 - distance / damageRadius)));
     if (skill && powerOf(actor) === "duna" && rawDamage > 0) rawDamage += 5;
     if (powSpec?.directBonus && distance < 14 && rawDamage > 0) rawDamage += powSpec.directBonus;
+    if (typeof obstacle === "number") {
+      const { positions, hp, radius: radius2, damage: blast } = spec.barrels;
+      const barrels = (next.mapState ??= {}).barrels ??= positions.map(() => hp);
+      if (--barrels[obstacle] === 0) {
+        for (const fighter of next.fighters) {
+          if (fighter !== rival && Math.hypot(fighter.x - ix, fighterGround(next, fighter) - iy) < radius2)
+            fighter.hp = Math.max(0, fighter.hp - blast);
+        }
+        if (distance < radius2) rawDamage += blast;
+        mapEvents.push({ kind: "barrel", x: ix, y: iy });
+      }
+    }
+    if (charged) mapEvents.push({ kind: "crystal", x: ix, y: iy });
     if (hadShield && rawDamage > 0) {
       absorbedDamage = Math.min(rival.shield, Math.round(rawDamage * 0.5));
       rawDamage -= absorbedDamage;
@@ -772,14 +929,50 @@ function applyProjectile(next, shot, { x, points, impact, wind: effectiveWind })
       actor.hp = Math.min(100, actor.hp + powSpec.healOnHit);
     }
     const radius = Math.round((skill && powerOf(actor) === "duna" ? 55 : 28) * craterScale);
-    const craterBase = Math.max(iy, groundAt(terrain, ix));
-    next.terrain = terrain.map((height, i) => {
+    const craterBase = Math.max(iy, groundAt(terrain, ix, next.map));
+    if (obstacle !== "ceiling" && obstacle !== "island" && obstacle !== "mast") next.terrain = terrain.map((height, i) => {
       if (next.map === "ponte" && height >= bridgeBottom(i)) return height;
       const offset = Math.abs(i * 4 - ix);
       if (offset >= radius) return height;
       const carved = Math.min(HEIGHT - 20, craterBase + Math.round((radius - offset) * 0.55 * (powSpec?.craterDepth ?? 1)));
       return Math.max(height, next.map === "ponte" ? Math.min(carved, bridgeBottom(i)) : carved);
     });
+    if (spec.sand && next.terrain !== terrain) {
+      for (let i = 1; i < terrain.length; i++)
+        next.terrain[i] = Math.max(next.terrain[i], next.terrain[i - 1] - spec.sand.rise);
+      for (let i = terrain.length - 2; i >= 0; i--)
+        next.terrain[i] = Math.max(next.terrain[i], next.terrain[i + 1] - spec.sand.rise);
+      mapEvents.push({ kind: "sand", x: ix, y: iy });
+    }
+    if (spec.ledge && Math.abs(ix - spec.ledge.x) < spec.ledge.width / 2 && !next.mapState?.collapsed) {
+      const state = next.mapState ??= {};
+      state.ledgeHp = Math.max(0, (state.ledgeHp ?? spec.ledge.hp) - radius);
+      if (!state.ledgeHp) {
+        state.collapsed = true;
+        for (let i = 0; i < next.terrain.length; i++) {
+          const scale = 1 - Math.abs(i * 4 - spec.ledge.x) / (spec.ledge.width / 2);
+          if (scale > 0) next.terrain[i] = Math.min(HEIGHT - 20, next.terrain[i] + Math.round(spec.ledge.drop * scale));
+        }
+        mapEvents.push({ kind: "ledge", x: ix, y: iy });
+      }
+    }
+    if (spec.planks && ix >= bridgeDeck[0] * 4 && ix <= bridgeDeck[1] * 4) {
+      const state = next.mapState ??= {};
+      const health = state.planks ??= Array(spec.planks.count).fill(spec.planks.hp);
+      const span = bridgeDeck[1] - bridgeDeck[0] + 1;
+      const column = Math.round(ix / 4);
+      const plank = Math.min(health.length - 1, Math.floor((column - bridgeDeck[0]) * health.length / span));
+      health[plank] = Math.max(0, health[plank] - Math.ceil(radius / 2));
+      for (let j = 0; j < health.length; j++) {
+        const first = bridgeDeck[0] + Math.ceil(j * span / health.length);
+        const stop = bridgeDeck[0] + Math.ceil((j + 1) * span / health.length);
+        for (let i = first; i < stop; i++) {
+          if (!health[j]) next.terrain[i] = bridgeBottom(i);
+          else if (terrain[i] < bridgeBottom(i) && next.terrain[i] >= bridgeBottom(i)) next.terrain[i] = bridgeBottom(i) - 1;
+        }
+      }
+      mapEvents.push({ kind: "plank", x: ix, y: iy });
+    }
   }
   let chestReward, chestGain;
   if (next.chest && actor.hp >= 20 && rival.hp >= 20) {
@@ -830,10 +1023,17 @@ function applyProjectile(next, shot, { x, points, impact, wind: effectiveWind })
     special: skill ? powerOf(actor) : pow ? "pow" : item,
     ...chestReward ? { chestReward, ...chestGain === void 0 ? {} : { chestGain } } : {},
     ...falls.length ? { falls } : {},
+    ...mapEvents.length ? { mapEvents } : {},
     ...hadShield ? { absorbedDamage } : {}
   };
 }
-function passTurn(arena, reason = "pass", nextWind = wind()) {
+function turnWind(arena) {
+  if (arena.mapSeed == null) return wind();
+  let value = Math.imul(arena.mapSeed ^ arena.shot + 1, 73244475);
+  value = Math.imul(value ^ value >>> 16, 73244475);
+  return ((value ^ value >>> 16) >>> 0) % 9 - 4;
+}
+function passTurn(arena, reason = "pass", nextWind = turnWind(arena)) {
   if (arena.outcome !== null) throw Error("O duelo terminou.");
   const next = structuredClone(arena);
   const actor = next.fighters[next.turn];
@@ -845,7 +1045,14 @@ function passTurn(arena, reason = "pass", nextWind = wind()) {
   return finishTurn(next, nextWind);
 }
 function finishTurn(next, nextWind) {
+  const oldFeature = mapFeature(next);
   next.shot++;
+  const nextFeature = mapFeature(next);
+  if (oldFeature?.kind === "island") {
+    for (const fighter of next.fighters) {
+      if (fighter.platform === "island") fighter.x += nextFeature.x - oldFeature.x;
+    }
+  }
   if (next.rule === "demolicao") {
     const falls = next.last?.falls ?? [];
     const out0 = falls.some((f) => f.seat === 0 && f.voidFall);
@@ -868,7 +1075,7 @@ function finishTurn(next, nextWind) {
   if (!eligibleForChest) next.chest = null;
   else if (next.shot === (next.chestTurn ?? 8) && !next.chestUsed) {
     const x = WIDTH / 2;
-    const y = clamp(groundAt(next.terrain, x) - 64, 94, 166);
+    const y = clamp(groundAt(next.terrain, x, next.map) - 64, 94, 166);
     const reward = next.fighters.every((fighter) => fighter.hp <= 90) ? "hp" : "pow";
     next.chest = { x, y, reward };
     next.chestUsed = true;
@@ -878,7 +1085,7 @@ function finishTurn(next, nextWind) {
   } else {
     next.turn = 1 - next.turn;
   }
-  next.wind = mapWind(next.map, nextWind, next.rule);
+  next.wind = mapWind(next.map, nextWind, next.rule, next.mapSeed == null ? 0 : next.shot, next.mapSeed);
   return next;
 }
 function startTurnClock(data, time, presentation = 0) {

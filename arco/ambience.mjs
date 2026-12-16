@@ -1,4 +1,4 @@
-import {WIDTH, HEIGHT} from './game.mjs';
+import {WIDTH, HEIGHT, MAPS, mapFeature} from './game.mjs';
 import {originalSurface} from './terrain.mjs';
 
 const wrap = (x, length) => ((x % length) + length) % length;
@@ -176,7 +176,7 @@ export function drawPennant(ctx, wind, time) {
   const wave = Math.sin(time * (2.3 + Math.abs(wind))) * 3;
   const length = wind ? 20 + Math.abs(wind) * 3 : 13;
   ctx.save();
-  ctx.translate(320, 184);
+  ctx.translate(MAPS.conves.mast.x, MAPS.conves.mast.y);
   ctx.scale(wind < 0 ? -1 : 1, 1);
   ctx.fillStyle = '#db2042';
   ctx.strokeStyle = '#9c2535';
@@ -251,7 +251,8 @@ function caveDrips(ctx, terrain, time) {
   ctx.fill();
 }
 
-export function paintAir(ctx, {map, terrain, wind}, {time, drift, x = 0}, compact, quiet = false) {
+export function paintAir(ctx, arena, {time, drift, x = 0}, compact, quiet = false) {
+  const {map, terrain, wind} = arena;
   ctx.clearRect(0, 0, WIDTH, HEIGHT);
   ctx.save();
   ctx.lineCap = 'round';
@@ -260,6 +261,42 @@ export function paintAir(ctx, {map, terrain, wind}, {time, drift, x = 0}, compac
   if (map !== 'caverna') {
     driftingClouds(ctx, time, drift, x, compact, map === 'dunas' || map === 'canyon');
     ctx.globalAlpha = 1;
+  }
+  const feature = mapFeature(arena);
+  if (feature?.kind === 'updraft') {
+    ctx.fillStyle = '#ffe5a6';
+    for (let i = 0; i < 3; i++) {
+      const y = 275 - wrap(time * 18 + i * 26, 84);
+      ctx.globalAlpha = .55;
+      ctx.fillRect(feature.x + (i - 1) * 14, y, 4, 5);
+    }
+    ctx.globalAlpha = 1;
+  }
+  if (feature?.kind === 'gust' && feature.active) {
+    ctx.strokeStyle = '#fff5ce';
+    ctx.globalAlpha = .58;
+    ctx.beginPath();
+    for (let i = 0; i < 3; i++) {
+      const left = 226 + wrap(time * 35 + i * 47, 180), y = 99 + i * 9;
+      ctx.moveTo(left, y);
+      ctx.lineTo(left + 24, y);
+    }
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+  if (map === 'colinas') {
+    const rotation = time * (.38 + Math.abs(wind) * .24) * (wind < 0 ? -1 : 1);
+    ctx.save();
+    ctx.translate(124, 139);
+    ctx.fillStyle = '#9d7953';
+    ctx.fillRect(-3, 0, 6, 20);
+    ctx.rotate(rotation);
+    ctx.strokeStyle = '#f3d7a4';
+    ctx.beginPath();
+    ctx.moveTo(-8, 0); ctx.lineTo(8, 0);
+    ctx.moveTo(0, -8); ctx.lineTo(0, 8);
+    ctx.stroke();
+    ctx.restore();
   }
   if (quiet) {
     if (map === 'caverna') lights(ctx, terrain, time, drift, 3, true);

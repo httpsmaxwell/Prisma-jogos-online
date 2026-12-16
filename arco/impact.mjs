@@ -1,4 +1,5 @@
 import {specialProfile} from './arsenal.mjs';
+import {fighterGround} from './game.mjs';
 import {drawWeaponPowImpact, isWeaponPow} from './weapon-pow.mjs';
 
 export const impactDuration = 720;
@@ -387,9 +388,8 @@ export function impactFrame(arena, previous, elapsed) {
   const drain = 1 - (1 - progressAt(elapsed, 385)) ** 2;
   return {
     fighters: arena.fighters.map((fighter, seat) => {
-      const column = Math.round(fighter.x / 4);
-      const ground = arena.terrain[column];
-      const heightBeforeCrater = previous?.terrain[column] ?? ground;
+      const ground = fighterGround(arena, fighter);
+      const heightBeforeCrater = previous ? fighterGround(previous, fighter) : ground;
       const lifeBeforeImpact = previous?.fighters[seat].hp ?? fighter.hp;
       return {
         y: lerp(heightBeforeCrater, ground, descent ** 2),

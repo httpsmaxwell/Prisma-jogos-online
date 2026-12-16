@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {bridgeBottom, bridgeSpans, HEIGHT, islandDepth, islandSpans, MAPS, newArena, WIDTH} from './game.mjs';
+import {bridgeBottom, bridgeSpans, groundAt, HEIGHT, islandDepth, islandSpans, MAPS, newArena, WIDTH} from './game.mjs';
 import {terrainHit, terrainSections} from './terrain.mjs';
 import {advanceAir} from './ambience.mjs';
 
@@ -49,14 +49,14 @@ function heightAt(points, x) {
   return null;
 }
 
-test('o corte dos terrenos contínuos muda na metade entre colunas, inclusive após escavar', () => {
+test('o recorte e a colisão dos terrenos contínuos seguem a mesma rampa, inclusive após escavar', () => {
   for (const map of Object.keys(MAPS).filter(id => !['ilhas', 'ponte'].includes(id))) {
     const terrain = profile(map);
     for (const depth of [0, 37]) {
       terrain[80] += depth;
       const [section] = terrainSections(map, terrain);
       for (let x = 0; x < WIDTH; x += .5) {
-        assert.equal(heightAt(section.top, x), terrain[Math.round(x / 4)], map);
+        assert.ok(Math.abs(heightAt(section.top, x) - groundAt(terrain, x, map)) < 1e-8, map);
         assert.equal(heightAt(section.bottom, x), HEIGHT, map);
       }
     }

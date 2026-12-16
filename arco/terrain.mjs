@@ -1,4 +1,4 @@
-import {HEIGHT, WIDTH, bridgeBottom, bridgeSpans, islandDepth, islandSpans, newArena} from './game.mjs';
+import {HEIGHT, WIDTH, bridgeBottom, bridgeSpans, gentleTerrainRise, islandDepth, islandSpans, newArena, terrainSlopeHalfWidth} from './game.mjs';
 
 // Índice na folha de texturas, sombra, luz e material do impacto.
 const materials = {
@@ -55,7 +55,8 @@ export function terrainSections(map, terrain) {
       if (i !== first) {
         if (linear) top.push([i * 4, terrain[i]]);
         else if (terrain[i] !== terrain[i - 1]) {
-          top.push([i * 4 - 2, terrain[i - 1]], [i * 4 - 2, terrain[i]]);
+          const half = Math.abs(terrain[i] - terrain[i - 1]) <= gentleTerrainRise ? terrainSlopeHalfWidth : 0;
+          top.push([i * 4 - 2 - half, terrain[i - 1]], [i * 4 - 2 + half, terrain[i]]);
         }
       }
       const floor = deck ? bridgeBottom(i) : map === 'ilhas' ? islandDepth(terrain, first, last, i) : HEIGHT;
@@ -82,8 +83,10 @@ function roundedRim(points) {
     const [toX, toY] = points[i + 1];
     const before = Math.min(1.6, Math.hypot(x - fromX, y - fromY) / 2);
     const after = Math.min(1.6, Math.hypot(toX - x, toY - y) / 2);
-    path.lineTo(x + Math.sign(fromX - x) * before, y + Math.sign(fromY - y) * before);
-    path.quadraticCurveTo(x, y, x + Math.sign(toX - x) * after, y + Math.sign(toY - y) * after);
+    const incoming = Math.hypot(fromX - x, fromY - y) || 1;
+    const outgoing = Math.hypot(toX - x, toY - y) || 1;
+    path.lineTo(x + (fromX - x) / incoming * before, y + (fromY - y) / incoming * before);
+    path.quadraticCurveTo(x, y, x + (toX - x) / outgoing * after, y + (toY - y) / outgoing * after);
   }
   path.lineTo(...points.at(-1));
   return path;
@@ -98,17 +101,18 @@ function layerHeight(base, i, neighbor) {
 
 // Ancorar no relevo intacto faz a escavação remover a superfície em vez de
 // esticar a grama até o fundo do buraco. O recorte usa sempre o relevo atual.
-function texture(ctx, atlas, index, base, section) {
+function texture(ctx, atlas, index, base, section, visualHeight) {
   const {first, last, deck, linear} = section;
   const w = atlas.naturalWidth / 3, h = atlas.naturalHeight / 3;
   const inset = 2;
   const tile = deck ? materials.conves[0] : index;
   const sx = tile % 3 * w, sy = Math.floor(tile / 3) * h;
-  const repeat = deck ? 32 : 54;
-  const height = deck ? 62 : 152;
+  const repeat = deck ? bridgeSpans[1][1] - bridgeSpans[1][0] : WIDTH / 4 + 1;
+  const origin = deck ? bridgeSpans[1][0] : 0;
+  const height = deck ? 62 : visualHeight > HEIGHT ? visualHeight - 150 : 152;
   const limit = linear ? last : last + 1;
   for (let i = first; i < limit;) {
-    const j = i % repeat, flipped = Math.floor(i / repeat) % 2;
+    const j = i - origin;
     const x = i * 4 - (linear ? 0 : 2);
     const y = linear ? base[i] : layerHeight(base, i, i - 1);
     const rise = (linear ? base[i + 1] : layerHeight(base, i, i + 1)) - y;
@@ -121,13 +125,9 @@ function texture(ctx, atlas, index, base, section) {
       if (start !== y + rise * count || end - start !== rise) break;
       count++;
     }
-    const source = (flipped ? repeat - count - j : j) * (w - inset * 2) / repeat;
+    const source = j * (w - inset * 2) / repeat;
     ctx.save();
     ctx.transform(1, rise / 4, 0, 1, x, y - (linear ? 1 : 4));
-    if (flipped) {
-      ctx.translate(4 * count, 0);
-      ctx.scale(-1, 1);
-    }
     ctx.drawImage(atlas, sx + inset + source, sy + inset, count * (w - inset * 2) / repeat, h - inset * 2,
       -.35, 0, count * 4 + .7, height);
     ctx.restore();
@@ -141,22 +141,13 @@ function stroke(ctx, path, color, width) {
   ctx.stroke(path);
 }
 
-function deepTexture(ctx, atlas, tile, visualHeight) {
-  const w = atlas.naturalWidth / 3, h = atlas.naturalHeight / 3;
-  const left = tile % 3 * w + 2, top = Math.floor(tile / 3) * h + h * .57;
-  const width = 160, y = HEIGHT - 102;
-  for (let x = 0; x < WIDTH; x += width) {
-    ctx.save();
-    ctx.translate(x + (x / width % 2 ? width : 0), y);
-    if (x / width % 2) ctx.scale(-1, 1);
-    ctx.drawImage(atlas, left, top, w - 4, h * .42, 0, 0, width, visualHeight - y);
-    ctx.restore();
-  }
-  const blend = ctx.createLinearGradient(0, HEIGHT - 30, 0, visualHeight);
+function shadeDepth(ctx, shadow, visualHeight) {
+  const blend = ctx.createLinearGradient(0, HEIGHT - 8, 0, visualHeight);
   blend.addColorStop(0, '#11101d00');
-  blend.addColorStop(1, '#11101d8c');
+  blend.addColorStop(.55, shadow + '90');
+  blend.addColorStop(1, '#151522');
   ctx.fillStyle = blend;
-  ctx.fillRect(0, HEIGHT - 30, WIDTH, visualHeight - HEIGHT + 30);
+  ctx.fillRect(0, HEIGHT - 8, WIDTH, visualHeight - HEIGHT + 8);
 }
 
 function exposedEdges(ctx, section, terrain, base, material) {
@@ -247,8 +238,8 @@ export function paintTerrain(ctx, terrain, map, theme, atlas, dark, visualHeight
     ctx.fillStyle = theme.ground;
     ctx.fill(solid);
     if (atlas) {
-      if (extendsDown && visualHeight > HEIGHT) deepTexture(ctx, atlas, material[0], visualHeight);
-      texture(ctx, atlas, material[0], base, section);
+      texture(ctx, atlas, material[0], base, section, extendsDown ? visualHeight : HEIGHT);
+      if (extendsDown && visualHeight > HEIGHT) shadeDepth(ctx, material[1], visualHeight);
     }
     else stroke(ctx, edge, theme.band, 20);
     if (dark) {

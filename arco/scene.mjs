@@ -1,4 +1,4 @@
-import {HEIGHT, WIDTH, bridgeBottom, bridgeSpans} from './game.mjs';
+import {HEIGHT, WIDTH, MAPS, bridgeBottom, bridgeSpans, fighterGround, groundAt, mapFeature} from './game.mjs';
 import {originalSurface, paintTerrain, terrainSections} from './terrain.mjs';
 import {drawPennant} from './ambience.mjs';
 import {arenaVisualHeight} from './camera.mjs';
@@ -96,7 +96,7 @@ export function drawMiniMap(node, arena, movingX) {
   const labels = arena.fighters.map((fighter, seat) => {
     const active = seat === arena.turn;
     const x = active ? movingX ?? fighter.x : fighter.x;
-    const y = Math.max(9, my(arena.terrain[Math.round(x / 4)]) - 8);
+    const y = Math.max(9, my(fighterGround(arena, fighter, x)) - 8);
     pen.beginPath();
     if (seat) pen.roundRect(mx(x) - 5, y - 5, 10, 10, 2);
     else pen.arc(mx(x), y, 5.5, 0, Math.PI * 2);
@@ -107,6 +107,25 @@ export function drawMiniMap(node, arena, movingX) {
     pen.stroke();
     return 'Jogador ' + (seat + 1) + ' a ' + Math.round(x / WIDTH * 100) + '% da esquerda';
   });
+  const feature = mapFeature(arena);
+  const spec = MAPS[arena.map];
+  if (feature) {
+    pen.fillStyle = feature.active === false ? '#a9c4c4' : '#83e4f4';
+    pen.fillRect(mx(feature.x) - 5, Math.max(1, my(feature.y) - 3), 10, 5);
+    labels.push(feature.label);
+  }
+  if (spec.barrels) {
+    pen.fillStyle = '#ffad75';
+    for (let i = 0; i < spec.barrels.positions.length; i++) {
+      const x = spec.barrels.positions[i];
+      if ((arena.mapState?.barrels?.[i] ?? spec.barrels.hp) > 0) pen.fillRect(mx(x) - 3, my(groundAt(arena.terrain, x, arena.map)) - 5, 6, 4);
+    }
+  }
+  if (spec.sand || spec.planks || spec.windScale) {
+    pen.strokeStyle = '#ffcd85';
+    pen.strokeRect(mx(320) - 4, 3, 8, 4);
+    labels.push(spec.sand ? 'Areia instável' : spec.planks ? 'Tabuleiro destrutível' : 'Rajadas fortes');
+  }
   const landing = arena.last?.landing;
   if (landing) {
     const [x, y] = landing;
@@ -141,6 +160,112 @@ export function drawMiniMap(node, arena, movingX) {
       : reward === 'pow' ? 'Até 30 de POW' : 'Recarga de item'));
   }
   node.setAttribute('aria-label', labels.join('. '));
+}
+
+export function drawMapFeatures(ctx, arena, elapsed = Infinity) {
+  if (arena.mapSeed == null) return;
+  const spec = MAPS[arena.map];
+  const feature = mapFeature(arena);
+  ctx.save();
+  if (feature) {
+    const {kind, x, y, width, active} = feature;
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#d5f6ff';
+    ctx.fillStyle = '#87dfea';
+    if (kind === 'island') {
+      ctx.fillStyle = '#405360';
+      ctx.beginPath();
+      ctx.moveTo(x - width / 2, y);
+      ctx.lineTo(x + width / 2, y);
+      ctx.lineTo(x + width * .25, y + feature.depth);
+      ctx.lineTo(x - width * .2, y + feature.depth);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#b0d37e';
+      ctx.beginPath();
+      ctx.moveTo(x - width / 2, y);
+      ctx.lineTo(x + width / 2, y);
+      ctx.stroke();
+    } else if (kind === 'tide') {
+      ctx.globalAlpha = active ? .35 : .1;
+      ctx.fillRect(x - width / 2, y, width, 74);
+      ctx.globalAlpha = .65;
+      ctx.fillRect(x - width / 2, y, width, 1);
+    } else if (kind === 'updraft') {
+      ctx.globalAlpha = .28;
+      ctx.fillRect(x - width / 2, 176, width, 110);
+      ctx.globalAlpha = .86;
+      for (let i = 0; i < 3; i++) {
+        const cy = 250 - i * 23;
+        ctx.beginPath();
+        ctx.moveTo(x - 5, cy + 6);
+        ctx.lineTo(x, cy);
+        ctx.lineTo(x + 5, cy + 6);
+        ctx.stroke();
+      }
+    } else if (kind === 'crystal') {
+      ctx.globalAlpha = .9;
+      ctx.beginPath();
+      ctx.moveTo(x, y - 13);
+      ctx.lineTo(x + 8, y);
+      ctx.lineTo(x, y + 13);
+      ctx.lineTo(x - 8, y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (kind === 'ledge' || active) {
+      ctx.fillStyle = '#ffd18b';
+      ctx.beginPath();
+      ctx.moveTo(x, y - 18);
+      ctx.lineTo(x + 7, y - 8);
+      ctx.lineTo(x - 7, y - 8);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+  ctx.globalAlpha = 1;
+  if (spec.ceiling) {
+    ctx.fillStyle = '#283655';
+    ctx.strokeStyle = '#7ac2cf';
+    for (const [x, width, depth] of spec.ceiling) {
+      ctx.beginPath();
+      ctx.moveTo(x - width, 0);
+      ctx.lineTo(x, depth);
+      ctx.lineTo(x + width, 0);
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+  if (spec.barrels) {
+    ctx.strokeStyle = '#352120';
+    for (let i = 0; i < spec.barrels.positions.length; i++) {
+      const x = spec.barrels.positions[i];
+      const health = arena.mapState?.barrels?.[i] ?? spec.barrels.hp;
+      if (!health) continue;
+      const y = groundAt(arena.terrain, x, arena.map);
+      ctx.fillStyle = '#ad662f';
+      ctx.beginPath();
+      ctx.roundRect(x - 9, y - 20, 18, 20, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffc18a';
+      ctx.fillRect(x - 8, y - 12, 16 * health / spec.barrels.hp, 3);
+    }
+  }
+  if (elapsed < 430) {
+    for (const event of arena.last?.mapEvents ?? []) {
+      if (event.kind !== 'plank' && event.kind !== 'barrel') continue;
+      ctx.strokeStyle = event.kind === 'plank' ? '#e3c49b' : '#ffd18b';
+      ctx.globalAlpha = 1 - elapsed / 430;
+      ctx.beginPath();
+      if (event.kind === 'plank') {
+        ctx.moveTo(event.x, 154);
+        ctx.quadraticCurveTo(event.x + 8 * Math.sin(elapsed / 38), event.y - 14, event.x + 5, event.y + 12);
+      } else ctx.arc(event.x, event.y, 7 + elapsed * .09, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
 }
 
 export function previewMap(canvas, map) {
@@ -232,7 +357,8 @@ let landscapeReady;
 let landscapeCache;
 
 function requestBackdrop(map, renderWidth) {
-  if (!Object.hasOwn(MAP_THEMES, map)) return;
+  const assets = MAPS[map]?.backdrop;
+  if (!assets) return;
   const hd = renderWidth > 1000 && !matchMedia('(pointer: coarse)').matches;
   const key = map + (hd ? ':hd' : ':mobile');
   if (backdropRequests.has(key)) return;
@@ -247,10 +373,10 @@ function requestBackdrop(map, renderWidth) {
     if (hd) requestBackdrop(map, 0);
     else {
       image.onerror = null;
-      image.src = new URL('./art/arena-' + map + '.jpg', import.meta.url);
+      image.src = new URL('./art/' + assets.fallback, import.meta.url);
     }
   };
-  image.src = new URL('./art/arena-' + map + (hd ? '-hd' : '-mobile') + '.jpg', import.meta.url);
+  image.src = new URL('./art/' + (hd ? assets.hd : assets.mobile), import.meta.url);
 }
 
 export function landscapeFrame({width, height, terrain, map, dark}) {
@@ -298,7 +424,9 @@ function drawLandscape(ctx, terrain, mapId, dark, visualHeight = HEIGHT) {
   ctx.fillRect(0, 0, WIDTH, visualHeight);
   const backdrop = backdrops.get(mapId);
   if (backdrop) {
-    ctx.drawImage(backdrop, 0, 0, WIDTH, arenaVisualHeight);
+    const scale = Math.max(WIDTH / backdrop.naturalWidth, arenaVisualHeight / backdrop.naturalHeight);
+    const w = backdrop.naturalWidth * scale, h = backdrop.naturalHeight * scale;
+    ctx.drawImage(backdrop, (WIDTH - w) / 2, (arenaVisualHeight - h) / 2, w, h);
   } else if (mapId === 'caverna') {
     ctx.fillStyle = '#2d3348';
     ctx.beginPath();
@@ -370,10 +498,25 @@ function drawLandscape(ctx, terrain, mapId, dark, visualHeight = HEIGHT) {
     }
   }
   if (mapId === 'conves') {
+    const {x, y, width, depth} = MAPS.conves.mast;
     ctx.fillStyle = '#5c3c24';
-    ctx.fillRect(317, 179, 6, terrain[80] - 178);
+    ctx.fillRect(x - width / 2, y, width, depth);
     ctx.fillStyle = '#eda543';
-    oval(ctx, 320, 179, 4.5, 4.5);
+    oval(ctx, x, y, 4.5, 4.5);
+  }
+  if (mapId === 'praia') {
+    const x = 312, y = groundAt(terrain, x, mapId);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.fillStyle = '#f3c697';
+    ctx.strokeStyle = '#94673d';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.ellipse(0, -2, 11, 8, 0, Math.PI, 2 * Math.PI);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
   }
   if (mapId === 'ponte') drawSuspensionBridge(ctx, terrain);
   if (mapId === 'ilhas' && !backdrop) drawSkyIslands(ctx);

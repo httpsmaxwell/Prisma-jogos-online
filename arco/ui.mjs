@@ -1,11 +1,11 @@
 import {connectCloudTable, clearCloudSession, readCloudSession} from '../blackjack/cloud-client.mjs';
 import {connectionStatusText, playerPresenceLabel} from '../prisma-connection.mjs';
-import {KITS, POWERS, WEAPONS, WEAPON_POW, MAPS, WIDTH, HEIGHT, aim, chooseComputerShot, fire, shotFeedback, moveLimit, movementTarget, newArena,
-  passTurn, turnDuration, turnPresentation, chargeWindow, SHOT_MODIFIERS, modifierUsed,
+import {KITS, POWERS, WEAPONS, WEAPON_POW, MAPS, WIDTH, HEIGHT, aim, chooseComputerShot, fire, shotFeedback, moveLimit, movementTarget, fighterGround, groundAt, newArena,
+  passTurn, turnDuration, turnPresentation, chargeWindow, SHOT_MODIFIERS, modifierUsed, mapFeature,
   SUPPORT_ITEMS, DEFAULT_SUPPORT_ITEMS} from './game.mjs';
 import {drawCharacter, loadCharacters} from './characters.mjs';
 import {wireBattleControls} from './controls.mjs';
-import {landscapeFrame, drawFighterBadge, groundColor, loadLandscape, previewMap, drawShadow, drawMiniMap} from './scene.mjs';
+import {landscapeFrame, drawFighterBadge, groundColor, loadLandscape, previewMap, drawShadow, drawMiniMap, drawMapFeatures} from './scene.mjs';
 import {arenaViewport, arenaVisualHeight, blendCamera, cameraFrame, focusCamera} from './camera.mjs';
 import {impactDuration, impactFrame, drawImpact, drawDamage, drawFinalBurst, drawHitResponse, drawHealing,
   drawPowerEffect, drawFighterPower, hitLabel, repairFeedbackDuration} from './impact.mjs';
@@ -656,6 +656,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   ctx.scale(scaleX, scaleY);
   ctx.translate(-view.x, -view.y);
   ctx.drawImage(landscape, 0, 0, WIDTH, arenaVisualHeight);
+  drawMapFeatures(ctx, arena, impact?.elapsed);
   // A camada de ambiente acompanha o mapa por CSS, sem recalcular as partículas.
   if (air.scale !== scaleX || air.scaleY !== scaleY || air.x !== view.x || air.y !== view.y) {
     airCanvas.style.transform = `scale(${scaleX},${scaleY}) translate(${-view.x / WIDTH * 100}%,${-view.y / HEIGHT * 100}%)`;
@@ -735,7 +736,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
     const x = active ? projectile?.muzzleX ?? guide?.x ?? fighter.x : fighter.x;
     const hop = active && projectile?.special === 'salto' && projectile.stride
       ? 12 * spriteY * Math.sin(Math.PI * projectile.stride) : 0;
-    const y = (impact?.fighters[i].y ?? arena.terrain[Math.round(x / 4)]) - hop;
+    const y = (impact?.fighters[i].y ?? fighterGround(arena, fighter, x)) - hop;
     const margin = projectile ? 44 * spriteX : 24 * unitX;
     const displayX = camera ? Math.min(WIDTH - margin, Math.max(margin, x)) : x;
     return {active, x: displayX, y, hp: impact?.fighters[i].hp ?? fighter.hp};
@@ -756,7 +757,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
       }
       const teleport = arena.last.teleport;
       if (teleport?.moved && impact.elapsed < 420) {
-        const ground = arena.terrain[Math.round(teleport.from / 4)];
+        const ground = groundAt(arena.terrain, teleport.from, arena.map);
         const portal = {unitX, unitY, size: compact ? 50 : 66, alpha: .86 * (1 - impact.elapsed / 420)};
         paintCombatArt(ctx, 'portal', teleport.from, ground - 12 * unitY, portal);
         paintCombatArt(ctx, 'portal', arena.fighters[arena.last.seat].x, positions[arena.last.seat].y - 10 * unitY, portal);
@@ -1231,7 +1232,7 @@ function renderGame(arena, previous) {
       if (!final) {
         const terrain = before.terrain.slice();
         for (const [column, height] of shot.after.terrainPatch) terrain[column] = height;
-        after = {...before, terrain, chest: shot.after.chest,
+        after = {...before, terrain, chest: shot.after.chest, mapState: shot.after.mapState ?? before.mapState,
           fighters: before.fighters.map((fighter, i) => ({...fighter, ...shot.after.fighters[i]}))};
       }
       const landed = {...after, last: shot};
@@ -1330,7 +1331,7 @@ function renderGame(arena, previous) {
           camera = blendCamera(recoveryCamera, centered, t * t * (3 - 2 * t));
         } else {
           const hold = weaponPow && shot.damage > 0 ? landed.fighters[1 - seat] : null;
-          const point = hold ? [hold.x, landed.terrain[Math.round(hold.x / 4)] - 22]
+          const point = hold ? [hold.x, groundAt(landed.terrain, hold.x, landed.map) - 22]
             : shot.impact ?? shot.landing ?? path.at(-1);
           easeCamera(focusCamera(point, arena.map, zoom, .66), now);
         }
@@ -1453,7 +1454,10 @@ function showShotReadout(arena, seat, shieldSpent = false, healed) {
     status.dataset.shot = arena.shot;
   }
   const healing = actor && Number(status.dataset.healed) > 0 ? `${actor} recuperou ${status.dataset.healed} de vida` : '';
-  text('shot-status', [usedPower, highlight, feedback, fallFeedback, healing, shieldFeedback, activePower].filter(Boolean).join(' · '));
+  const feature = mapFeature(arena);
+  const warning = arena.outcome === null && (feature?.kind === 'gust' && feature.active ? 'Rajada neste turno'
+    : MAPS[arena.map].windScale ? 'Atenção às rajadas do cânion' : '');
+  text('shot-status', [usedPower, highlight, feedback, fallFeedback, healing, shieldFeedback, activePower, warning].filter(Boolean).join(' · '));
 }
 
 function announceImpact() {
@@ -1717,7 +1721,7 @@ function paintAim(arena) {
   const options = shotOptions();
   const x = canAim ? movementTarget(arena, options.move) : null;
   const guide = canAim && {
-    x, y: arena.terrain[Math.round(x / 4)] - 16, angle: options.angle,
+    x, y: fighterGround(arena, arena.fighters[arena.turn], x) - 16, angle: options.angle,
     impulse: options.skill && (arena.fighters[arena.turn].power || arena.fighters[arena.turn].kit) === 'salto',
   };
   aimFrame = drawArena(arena, null, guide, previous?.impact);
@@ -1735,7 +1739,7 @@ function paintAim(arena) {
     const {view, unitX, unitY} = aimFrame;
     const box = canvas.getBoundingClientRect();
     const x = (victim.x - view.x) / unitX;
-    const y = (arena.terrain[Math.round(victim.x / 4)] - view.y) / unitY;
+    const y = (fighterGround(arena, victim) - view.y) / unitY;
     damage.style.left = Math.max(28, Math.min(box.width - 28, x)) + 'px';
     damage.style.top = Math.max(62, y - box.height * .22) + 'px';
   }
