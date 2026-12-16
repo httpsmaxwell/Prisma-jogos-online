@@ -52,6 +52,7 @@ const actorLayers = Array.from(document.querySelectorAll('.fighter-layer'), node
 let shieldFeedbackShot = '';
 let turnKey = '', turnReady = false, localUnlockAt = 0, turnTimer, turnBannerTimer;
 let mobilePaletteTurn = '', powerMarkerTimer;
+let staticDamageTimer;
 let serverTimeOffset = 0, lastClockSync = '';
 let nextTick = 5;
 let localPausedAt, activeCharge, interruptedChargeId;
@@ -835,9 +836,6 @@ function renderGame(arena, previous) {
     : connected && !state.pause?.active && !pending &&
       state.players.every(p => p.online && !p.left) && arena.turn === seat));
   battleHud.hidden = !canFire;
-  const feedback = $('shot-status');
-  const feedbackParent = canFire ? $('power-ready').parentElement : canvas.parentElement;
-  if (feedback.parentElement !== feedbackParent) feedbackParent.append(feedback);
   moveStick.hidden = animating || arena.outcome !== null;
   moveStick.setAttribute('aria-label', canFire
     ? 'Joystick. Arraste para os lados para mover ou na vertical para olhar o mapa.'
@@ -972,6 +970,13 @@ function renderGame(arena, previous) {
   if (newShot && !animateShot) {
     viewportOffset = {x: 0, y: 0};
     announceImpact();
+    clearTimeout(staticDamageTimer);
+    const damage = $('static-damage');
+    damage.hidden = !(arena.last.damage > 0);
+    if (!damage.hidden) {
+      damage.textContent = '−' + arena.last.damage;
+      staticDamageTimer = setTimeout(() => { damage.hidden = true; }, 850);
+    }
     if (weaponPow) announceSupply(powLabel);
     playWeaponSound.flightStop();
     playWeaponSound(weaponId, 'launch', arena.last.special, null,
@@ -979,6 +984,7 @@ function renderGame(arena, previous) {
     soundShotLanding(arena, previous, weaponId, hit, shieldBlocked, shotHealing(arena, previous));
   }
   if (animateShot) {
+    $('static-damage').hidden = true;
     clearTimeout(ambientFrame);
     const visibleAim = aimFrame;
     aimFrame = null;
@@ -1235,7 +1241,6 @@ function showShotReadout(arena, seat, shieldSpent = false, healed) {
   const powerLabel = last && isWeaponPow(weapon, last.special) ? weaponPowName(weapon) : special?.label;
   const usedPower = powerLabel && !(activePower && last.special === 'casca') ? `${actor} usou ${powerLabel}` : '';
   const highlight = hitLabel(last?.damage);
-  $('shot-status').toggleAttribute('data-strong', Boolean(highlight));
   const status = $('shot-status');
   if (healed !== undefined || status.dataset.shot !== String(arena.shot)) {
     status.dataset.healed = healed || 0;
@@ -1454,6 +1459,16 @@ function paintAim(arena) {
   if (aimFrame && guide) Object.assign(aimFrame, {seat: arena.turn, x: guide.x});
   paintShotPreview(arena, hasShotPreview(arena) ? position : null);
   placePowerMarker();
+  const damage = $('static-damage');
+  if (!damage.hidden && aimFrame && arena.last?.damage > 0) {
+    const victim = arena.fighters[1 - arena.last.seat];
+    const {view, unitX, unitY} = aimFrame;
+    const box = canvas.getBoundingClientRect();
+    const x = (victim.x - view.x) / unitX;
+    const y = (arena.terrain[Math.round(victim.x / 4)] - view.y) / unitY;
+    damage.style.left = Math.max(28, Math.min(box.width - 28, x)) + 'px';
+    damage.style.top = Math.max(62, y - box.height * .22) + 'px';
+  }
 }
 
 function showPower(power) {
@@ -1508,6 +1523,8 @@ function send(type, fields = {}) {
 }
 
 function closeSession(leave = false) {
+  clearTimeout(staticDamageTimer);
+  $('static-damage').hidden = true;
   mobilePaletteTurn = '';
   clearTimeout(powerMarkerTimer);
   $('selected-power-marker').hidden = true;

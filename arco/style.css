@@ -534,26 +534,8 @@ main.playing {
   gap: .5rem;
   min-width: 0;
 }
-.arena-feedback .hint { text-align: start; overflow-wrap: anywhere }
-#power-ready, #shot-status { margin: 0; min-width: 0; font-size: .8125rem }
-#power-ready { color: var(--arena-gold); font-weight: 650 }
-#shot-status { margin-inline-start: auto; text-align: end; color: var(--arena-ink); max-width: 100% }
-#shot-status[data-strong] { color: var(--arena-gold); font-weight: 700 }
-#shot-status:not(:empty) {
-  width: fit-content;
-  padding: .25rem .55rem;
-  border-inline-start: 2px solid #afc8b0;
-  border-radius: .35rem;
-  background: #112322bc;
-}
-#shot-status[data-strong] { border-inline-start-color: var(--arena-gold) }
-.arena-stage > #shot-status:not(:empty) {
-  position: absolute;
-  z-index: 2;
-  inset: auto max(.55rem, env(safe-area-inset-right)) max(.55rem, env(safe-area-inset-bottom)) auto;
-  max-inline-size: min(29rem, 70%);
-  pointer-events: none;
-}
+.arena-feedback:has(> [hidden]:only-child) { display: none }
+#power-ready { margin: 0; min-width: 0; font-size: .8125rem; color: var(--arena-gold); font-weight: 650 }
 @media (max-height: 480px) {
   .arena-feedback {
     grid-column: 1 / 3;
@@ -563,7 +545,7 @@ main.playing {
     flex-direction: column;
     gap: .15rem;
   }
-  .arena-feedback :is(#shot-status, #power-ready) {
+  .arena-feedback #power-ready {
     margin: 0;
     padding: .14rem .35rem;
     border-radius: .3rem;
@@ -571,7 +553,6 @@ main.playing {
     text-align: start;
     line-height: 1.2;
   }
-  .arena-feedback #shot-status:empty { padding: 0 }
 }
 #performance-note { grid-column: 1 / -1; margin: 0; text-align: center; font-size: .8125rem; color: var(--arena-muted) }
 .aim-hint { margin-bottom: .7rem; border-bottom: 1px solid var(--line) }
@@ -994,6 +975,17 @@ main.playing {
   background: #142822ef;
   pointer-events: none;
 }
+#static-damage {
+  position: absolute;
+  z-index: 2;
+  transform: translate(-50%, -100%);
+  color: #ffcd96;
+  background: #182923e8;
+  padding: .06rem .3rem;
+  border-radius: .3rem;
+  font-weight: 850;
+  pointer-events: none;
+}
 .modifier-key, .modifier-state, .arena-slot > .power-icon { display: none }
 .power-icon {
   position: relative;
@@ -1098,34 +1090,52 @@ main.playing {
 }
 
 @media (hover: none) and (pointer: coarse) {
+  #shot-form { grid-template-columns: auto auto minmax(0, 1fr) 44px auto }
+  #shot-form .arena-movement { grid-column: 1; grid-row: 3; padding-bottom: 0; align-self: start }
+  #shot-form .arena-angle { grid-column: 2; grid-row: 3 }
+  #shot-form .arena-power { grid-column: 3; grid-row: 3 }
+  #shot-form .arena-specials { grid-column: 4; grid-row: 3; align-self: end }
+  #shot-form .arena-fire { grid-column: 5; grid-row: 3 }
+  #mobile-powers-toggle { width: 44px; padding: 0 }
+  #aim-history > span:first-child { display: none }
   #mobile-powers-toggle:not([hidden]), #mobile-powers-close { display: grid }
   #mobile-powers-toggle > .power-icon { display: grid }
   #mobile-powers-toggle[aria-expanded="true"] { border-color: var(--arena-gold) }
   #mobile-powers-panel:not([data-open]) { display: none }
   #mobile-powers-panel[data-open] {
     display: flex;
-    flex-wrap: wrap;
-    gap: .3rem;
+    flex-direction: column;
+    gap: .25rem;
     align-items: center;
-    position: absolute;
-    bottom: calc(100% + .35rem);
-    inset-inline-start: 0;
-    width: max-content;
-    max-width: min(82vw, 29rem);
-    padding: .45rem;
+    position: fixed;
+    top: max(68px, calc(env(safe-area-inset-top) + 58px));
+    bottom: max(90px, calc(env(safe-area-inset-bottom) + 86px));
+    inset-inline-end: max(.5rem, env(safe-area-inset-right));
+    width: 59px;
+    padding: 0 .3rem .35rem;
     border: 1px solid var(--arena-line);
     border-radius: .65rem;
     background: #142822f2;
     pointer-events: auto;
     z-index: 3;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+    scrollbar-width: thin;
   }
-  #mobile-powers-close { width: 44px; order: 1 }
+  #mobile-powers-close {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: #142822;
+  }
   #mobile-powers-panel #shot-modifiers:not([hidden]) { display: contents }
   #mobile-powers-panel .arena-slot {
     width: 44px;
     min-width: 44px;
     min-height: 44px;
     padding: 0;
+    flex: none;
   }
   #mobile-powers-panel .arena-slot > .power-icon { display: grid }
   #mobile-powers-panel .arena-slot > :is(span:not(.power-icon):not(.arena-visually-hidden), small:not(.arena-visually-hidden)) {
