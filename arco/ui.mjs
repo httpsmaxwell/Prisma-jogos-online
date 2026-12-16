@@ -12,8 +12,8 @@ import {KITS, POWERS, WEAPONS, WEAPON_POW, WEAPON_SPECIALIZATIONS, weaponSpecial
   RANGED_SUPPORT_ITEMS, rangedSupport, availableSupport} from './game.mjs';
 import {drawCharacter, loadCharacters} from './characters.mjs';
 import {wireBattleControls} from './controls.mjs';
-import {landscapeFrame, drawFighterBadge, groundColor, loadLandscape, previewMap, drawShadow, drawMiniMap, drawMapFeatures, drawMissionObjectives, drawPrecisionTarget, teamColors} from './scene.mjs';
-import {arenaViewport, arenaVisualHeight, blendCamera, cameraFrame, focusCamera} from './camera.mjs';
+import {landscapeFrame, drawLandscapeLayers, drawFighterBadge, groundColor, loadLandscape, previewMap, drawShadow, drawMiniMap, drawMapFeatures, drawMissionObjectives, drawPrecisionTarget, teamColors} from './scene.mjs';
+import {arenaViewport, blendCamera, cameraFrame, flightCamera, focusCamera} from './camera.mjs';
 import {impactDuration, impactFrame, drawImpact, drawDamage, drawFinalBurst, drawHitResponse, drawHealing,
   drawPowerEffect, drawFighterPower, hitLabel, repairFeedbackDuration} from './impact.mjs';
 import {drawMuzzle, drawProjectile, drawShotWake, flightDuration, loadWeaponArt, specialProfile, weaponArtUrl, weaponProfile} from './arsenal.mjs';
@@ -122,8 +122,7 @@ function soundShotLanding(arena, previous, weapon, hit, shieldBlocked, healed = 
   if (!last || !previous) return;
   if (last.support) {
     const position = audioPosition(last.support.seat ?? last.seat, arena);
-    if (last.support.healed > 0) playWeaponSound.event('repair', {position});
-    if (last.support.shield > 0) playWeaponSound.event('power-armed', {power: 'casca', position});
+    playWeaponSound.event(last.support.healed > 0 ? 'support-repair' : last.support.shield > 0 ? 'support-shield' : 'support-miss', {position});
     return;
   }
   const impactX = last.impact?.[0] ?? last.landing?.[0] ?? WIDTH / 2;
@@ -396,6 +395,7 @@ function show(screen) {
       ? document.activeElement : null;
   }
   if (screen !== 'game' && activeScreen === 'game') {
+    $('game').removeAttribute('data-flight');
     playWeaponSound.chargeEnd(false);
     playWeaponSound.flightStop();
     playWeaponSound.setBattleActive(false);
@@ -777,7 +777,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
     canvas.height = height;
   }
   let view = camera ?? visibleArena();
-  if (impact && !mapDrag && !reduced.matches && !performanceCompact &&
+  if (impact && view.y >= 0 && !mapDrag && !reduced.matches && !performanceCompact &&
       (arena.last.damage >= 24 || arena.last.special === 'pow')) {
     const shake = Math.max(0, 1 - impact.elapsed / 140) * (touchScreen.matches ? 1 : 2);
     view = cameraFrame(view.x - Math.sin(impact.elapsed / 12) * shake,
@@ -792,7 +792,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
   ctx.scale(scaleX, scaleY);
   ctx.translate(-view.x, -view.y);
-  ctx.drawImage(landscape, 0, 0, WIDTH, arenaVisualHeight);
+  drawLandscapeLayers(ctx, landscape, view, {depth: !reduced.matches && !performanceCompact});
   const hideAir = reduced.matches || performanceCompact || (arena.outcome !== null && !impact);
   drawMapFeatures(ctx, arena, impact?.elapsed, !hideAir);
   // A camada de ambiente acompanha o mapa por CSS, sem recalcular as partículas.
@@ -890,6 +890,12 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   positions.forEach(({x, platform}, i) => {
     if (visibleFighter(i)) drawShadow(ctx, arena, x, spriteX, spriteY, platform);
   });
+  if (impact && arena.last.support?.shield > 0 && !reduced.matches && !performanceCompact) {
+    const recipient = positions[arena.last.support.seat];
+    const progress = Math.min(1, impact.elapsed / 450);
+    if (progress < 1) paintCombatArt(ctx, 'shield', recipient.x, recipient.y - 26 * spriteY,
+      {unitX, unitY, size: 48 + progress * 72, alpha: .8 * (1 - progress)});
+  }
   if (impact && !arena.last.support) {
     const point = arena.last.impact;
     const compact = powerView.compact || impact.compact;
@@ -918,7 +924,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
     if (impact.hit) drawDebris(ctx, {...impact.hit, elapsed: impact.elapsed, unitX, unitY, compact});
     drawImpact(ctx, {point: arena.last.impact, elapsed: impact.elapsed, unitX, unitY,
       profile: impact.profile, special: arena.last.special, damage: arena.last.damage, reducedMotion: reduced.matches,
-      ground: groundColor(arena.map), compact});
+      ground: groundColor(arena.map), compact, contact: arena.last.damage > 0 ? 'hit' : impact.hit ? 'ground' : 'object'});
     for (const shot of impact.extraShots ?? []) {
       if (!powerView.compact && !reduced.matches && !performanceCompact) {
         paintWeaponArt(ctx, {weapon: impact.profile.id, point: shot.impact, elapsed: impact.elapsed,
@@ -1347,7 +1353,7 @@ function renderGame(arena, previous) {
     if (support) announceCombatCue(support.icon, support.name, '#a0dfca');
     else if (cue) announceCombatCue(special, powLabel || cue.label, cue.color);
   }
-  const hit = newShot ? terrainHit(previous, arena) : null;
+  const hit = newShot ? terrainHit(previous, arena, {withRadius: true}) : null;
   const shieldBlocked = shieldSpent && (arena.last.absorbedDamage ?? arena.last.damage) > 0;
   if (newShot && !animateShot) {
     viewportOffset = {x: 0, y: 0};
@@ -1374,6 +1380,7 @@ function renderGame(arena, previous) {
     soundShotLanding(arena, previous, weaponId, hit, shieldBlocked, Math.max(0, shotHealing(arena, previous) - repair));
   }
   if (animateShot) {
+    $('game').setAttribute('data-flight', '');
     $('static-damage').hidden = true;
     clearTimeout(ambientFrame);
     const visibleAim = aimFrame;
@@ -1385,11 +1392,14 @@ function renderGame(arena, previous) {
     const windupCamera = visibleAim?.view ?? visibleArena();
     let camera = windupCamera;
     const centered = arenaViewport({x: 0, y: 0}, arena.map);
+    const nextFighter = arena.outcome === null ? arena.fighters[arena.turn] : null;
+    const recoveryTarget = nextFighter ? focusCamera([nextFighter.x, fighterGround(arena, nextFighter) - 20],
+      arena.map, 1, .55) : centered;
     const fullArena = cameraFrame(0, 0, 1);
     const zoom = touchScreen.matches ? 1.06 : 1.12;
     let lastCameraTime = start, recoveryCamera;
-    const easeCamera = (target, now) => {
-      camera = blendCamera(camera, target, 1 - Math.exp(-(now - lastCameraTime) / 135));
+    const easeCamera = (target, now, response = 135) => {
+      camera = blendCamera(camera, target, 1 - Math.exp(-(now - lastCameraTime) / response));
       lastCameraTime = now;
       return camera;
     };
@@ -1437,7 +1447,7 @@ function renderGame(arena, previous) {
       const linger = final ? (hasImpact ? finalImpact : 340) : hasImpact ? 385 : 160;
       snapshot = landed;
       return {before, landed, shot, drops, healed, blocked, travel, duration: travel + linger,
-        hit: shots.length === 1 ? hit : terrainHit(before, landed), launchPlayed: false, impactPlayed: false, final};
+        hit: shots.length === 1 ? hit : terrainHit(before, landed, {withRadius: true}), launchPlayed: false, impactPlayed: false, final};
     });
     let clipIndex = 0, clipOffset = 0, windupPlayed = false;
     const animate = now => {
@@ -1505,7 +1515,9 @@ function renderGame(arena, previous) {
         playWeaponSound.flightStop();
         airborneArena = null;
         flight = 0;
-        viewportOffset = {x: 0, y: 0};
+        $('game').removeAttribute('data-flight');
+        viewportOffset = reduced.matches ? {x: 0, y: 0}
+          : {x: recoveryTarget.x - centered.x, y: recoveryTarget.y - centered.y};
         render();
         if (local?.computer) scheduleComputer();
         return;
@@ -1517,7 +1529,7 @@ function renderGame(arena, previous) {
         if (clip.final && elapsed >= returnStart) {
           recoveryCamera ??= camera;
           const t = (elapsed - returnStart) / returnTime;
-          camera = blendCamera(recoveryCamera, centered, t * t * (3 - 2 * t));
+          camera = blendCamera(recoveryCamera, recoveryTarget, t * t * (3 - 2 * t));
         } else {
           const hold = weaponPow && shot.damage > 0 ? landed.fighters[primaryTarget(shot)?.seat] : null;
           const point = hold ? [hold.x, fighterGround(landed, hold) - 22]
@@ -1543,8 +1555,9 @@ function renderGame(arena, previous) {
         });
         playWeaponSound.flightProgress(Math.hypot(next[0] - point[0], next[1] - point[1]),
           1 - dot[1] / HEIGHT, {x: dot[0] / WIDTH});
-        camera = fullArena;
-        lastCameraTime = now;
+        const ahead = path[Math.min(path.length - 1, Math.ceil(index) + 4)];
+        const target = flightCamera(dot, ahead, {compact: touchScreen.matches || compact});
+        easeCamera(target, now, 82);
         drawArena(before, {point: dot, tail: path[Math.max(0, Math.floor(index) - 1)], repair: clipIndex === 0 ? repair : 0,
           profile, path, index, special: shot.special, muzzleX: toX, angle: shot.angle, facing: shot.facing, elapsed, compact, rays},
           null, null, null, camera);
@@ -2104,7 +2117,14 @@ function renderTimeline(arena, shot) {
     if (current > 0) order.unshift(order.splice(current, 1)[0]);
   }
   const surcharge = shot && shotSupportItems(shot).length === 2 ? ' (' + ITEM_COMBO_SURCHARGE + ' da combinação)' : '';
-  text('timeline-label', shot ? 'Se disparar · +' + shotDelay(shot) + ' de atraso' + surcharge : 'Linha do Tempo');
+  const first = order[0] && combatName(arena, order[0].seat);
+  const delay = shot ? shotDelay(shot) : 0;
+  const label = $('timeline-label');
+  const description = shot ? 'Próxima vez prevista: ' + first + '. +' + delay + ' de atraso no disparo' + surcharge
+    : 'Linha do Tempo. Na vez: ' + first;
+  text('timeline-label', shot ? 'Próx. ' + first + ' · +' + delay : 'Na vez: ' + first);
+  label.setAttribute('aria-label', description);
+  label.title = description;
   const entries = order.map(({seat, delay}) => ({
     label: combatName(arena, seat), delay,
     color: arena.mode === 'duplas' ? teamColors[teamForSeat(seat)] : null,
@@ -2216,6 +2236,7 @@ function closeSession(leave = false) {
   cancelAnimationFrame(flight);
   viewportOffset = {x: 0, y: 0};
   flight = 0;
+  $('game').removeAttribute('data-flight');
   if (leave) table?.leave(); else table?.close();
   table = state = identity = pending = practice = null;
   lobbyDraft = null;
@@ -2397,6 +2418,7 @@ function resetPractice(resetAim = false) {
   staticRepair = null;
   cancelAnimationFrame(flight);
   flight = 0;
+  $('game').removeAttribute('data-flight');
   airborneArena = null;
   lastShot = '';
   aimMatch = null;
@@ -2487,6 +2509,7 @@ function startLocal(replay = false) {
   cancelAnimationFrame(flight);
   clearTimeout(cpuTimer);
   flight = 0;
+  $('game').removeAttribute('data-flight');
   airborneArena = null;
   rememberedAim.fill(null);
   syncPowerMode();

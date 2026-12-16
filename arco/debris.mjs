@@ -49,15 +49,20 @@ const fragments = {
   roots: [root, leaf, earth],
 };
 
-// A nuvem fica junto ao chão enquanto os grãos seguem o vento.
-function dust(ctx, elapsed, wind, material) {
+const dustColors = {
+  grass: '#bbac7b', sand: '#f7c864', granite: '#b0a1a0', wood: '#bd8a64',
+  shell: '#f4d4a0', crystal: '#ad9ed6', sandstone: '#ea8450', slate: '#a29ab9', roots: '#ae9877',
+};
+
+// A nuvem fica junto ao chão enquanto os fragmentos seguem o vento.
+function dust(ctx, elapsed, wind, material, extent, opacity) {
   const t = elapsed / 465;
   if (t >= 1) return;
   ctx.save();
   ctx.translate(wind * t * 3, -10 * t);
-  ctx.scale(.2 + t, .2 + t * .85);
-  ctx.fillStyle = material === 'sandstone' ? '#ea8450' : '#f7c864';
-  ctx.globalAlpha = .78 * (1 - t * t);
+  ctx.scale((.2 + t) * extent, (.2 + t * .85) * extent);
+  ctx.fillStyle = dustColors[material];
+  ctx.globalAlpha = opacity * (1 - t * t);
   ctx.beginPath();
   ctx.moveTo(-50, 3);
   ctx.quadraticCurveTo(-49, -8, -36, -7);
@@ -86,7 +91,7 @@ const paths = [
   [-46, 13, 330, .62], [23, 34, 490, .64], [-40, 41, 510, .68],
 ];
 
-export function drawDebris(ctx, {point, elapsed, unitX = 1, unitY = 1, material, compact, wind = 0}) {
+export function drawDebris(ctx, {point, elapsed, unitX = 1, unitY = 1, material, compact, wind = 0, radius}) {
   const pieces = fragments[material];
   if (!point || !pieces || elapsed < 0 || elapsed >= 570) return;
   ctx.save();
@@ -94,9 +99,9 @@ export function drawDebris(ctx, {point, elapsed, unitX = 1, unitY = 1, material,
   ctx.scale(unitX, unitY);
   ctx.lineJoin = 'round';
   ctx.lineWidth = 1.35;
-  if (material === 'sand' || material === 'sandstone' || material === 'shell') {
-    dust(ctx, elapsed, wind, material);
-  }
+  const grainy = material === 'sand' || material === 'sandstone' || material === 'shell';
+  const extent = radius === undefined ? 1 : Math.max(.45, Math.min(1.4, radius / 28));
+  if (!compact || grainy) dust(ctx, elapsed, wind, material, extent, grainy ? .62 : .32);
   const count = compact ? 4 : paths.length;
   for (let i = 0; i < count; i++) {
     const [range, height, duration, size] = paths[i];
@@ -106,7 +111,7 @@ export function drawDebris(ctx, {point, elapsed, unitX = 1, unitY = 1, material,
     const drift = wind * t * t * (piece === leaf || piece === grain ? 5 : 1.2);
     ctx.save();
     ctx.globalAlpha = Math.min(1, t * 9, (1 - t) * 3);
-    ctx.translate(range * t + drift, -height * 4 * t * (1 - t));
+    ctx.translate((range * t + drift) * extent, -height * extent * 4 * t * (1 - t));
     ctx.rotate(i * 1.7 + Math.sign(range) * t * (piece === leaf ? 3 : 6));
     ctx.scale(size, size);
     piece(ctx);

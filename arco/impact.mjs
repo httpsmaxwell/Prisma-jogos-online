@@ -530,7 +530,7 @@ function drawImpactSignature(ctx, elapsed, profile, ground, compact) {
 }
 
 export function drawImpact(ctx, {point, elapsed, unitX = 1, unitY = 1, profile, special, damage = 0,
-  ground = profile.color, compact = false, reducedMotion = false}) {
+  ground = profile.color, compact = false, reducedMotion = false, contact = 'object'}) {
   if (!point || elapsed < 0 || elapsed >= 415) return;
   if (isWeaponPow(profile.id, special)) {
     drawWeaponPowImpact(ctx, {weapon: profile.id, point, elapsed, unitX, unitY, compact, reducedMotion});
@@ -551,6 +551,21 @@ export function drawImpact(ctx, {point, elapsed, unitX = 1, unitY = 1, profile, 
   }
 
   drawImpactSmoke(ctx, elapsed, ground, compact, strong);
+  if (contact === 'hit' && elapsed < 185) {
+    const progress = elapsed / 185;
+    const radius = 8 + progress * 17;
+    ctx.save();
+    ctx.globalAlpha = 1 - progress;
+    ctx.lineWidth = 2.3;
+    ctx.strokeStyle = '#fff1bb';
+    ctx.beginPath();
+    for (const x of [-1, 1]) for (const y of [-1, 1]) {
+      ctx.moveTo(x * radius * .45, y * radius * .45);
+      ctx.lineTo(x * radius, y * radius);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
   const burst = profile.shape === 'block' || profile.shape === 'fruit' || profile.shape === 'kite';
   if (burst || !compact && strong && profile.shape !== 'bolt') {
     drawImpactBurst(ctx, elapsed, profile, compact, strong);
@@ -570,7 +585,7 @@ export function drawImpact(ctx, {point, elapsed, unitX = 1, unitY = 1, profile, 
       ctx.restore();
     }
   }
-  if (profile.shape !== 'bolt' && !compact) drawContactFlash(ctx, elapsed, profile);
+  if (profile.shape !== 'bolt' && !compact && contact !== 'ground') drawContactFlash(ctx, elapsed, profile);
   drawImpactSignature(ctx, elapsed, profile, ground, compact);
   ctx.restore();
   if (special === 'duna' || special === 'lumo') {

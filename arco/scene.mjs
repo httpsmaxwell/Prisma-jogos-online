@@ -402,16 +402,20 @@ export function previewMap(canvas, map) {
 
 export function drawShadow(ctx, arena, x, scaleX, scaleY, platform) {
   const ground = arenaGroundAt(arena, x);
-  const radius = 16 * scaleX;
+  const radius = 21 * scaleX;
   ctx.save();
   ctx.fillStyle = '#160f25';
   if (platform) {
     ctx.beginPath();
     ctx.rect(platform.x - platform.width / 2, platform.y, platform.width, platform.depth);
     ctx.clip();
-    ctx.globalAlpha = .38;
+    ctx.globalAlpha = .24;
     ctx.beginPath();
-    ctx.ellipse(x, platform.y, radius, 2.5 * scaleY, 0, 0, Math.PI * 2);
+    ctx.ellipse(x + 3 * scaleX, platform.y + scaleY, radius, 4 * scaleY, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = .45;
+    ctx.beginPath();
+    ctx.ellipse(x, platform.y + scaleY, radius * .58, 2.3 * scaleY, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
     return;
@@ -420,8 +424,12 @@ export function drawShadow(ctx, arena, x, scaleX, scaleY, platform) {
     const y = arenaGroundAt(arena, i * 4);
     const weight = 1 - ((i * 4 - x) / radius) ** 2;
     if (weight <= 0 || Math.abs(y - ground) > 6 || !(y < HEIGHT)) continue;
-    ctx.globalAlpha = .38 * weight;
-    ctx.fillRect(i * 4 - 2, y - scaleY, 4, 4 * scaleY * Math.sqrt(weight));
+    ctx.globalAlpha = .36 * weight ** 2;
+    ctx.fillRect(i * 4 - 2, y + .6 * scaleY, 4, 4.8 * scaleY * Math.sqrt(weight));
+    if (weight > .58) {
+      ctx.globalAlpha = .32 * weight ** 3;
+      ctx.fillRect(i * 4 - 2, y - .4 * scaleY, 4, 2 * scaleY);
+    }
   }
   ctx.restore();
 }
@@ -477,6 +485,7 @@ function drawSuspensionBridge(ctx, terrain) {
 const mapArtwork = new Map();
 let landscapeReady;
 let landscapeCache;
+let backdropCache;
 
 function requestImage(entry, name, variant, onReady) {
   if (Object.hasOwn(entry, variant)) return;
@@ -519,24 +528,85 @@ function requestMapArtwork(map, renderWidth) {
 
 export function landscapeFrame({width, height, terrain, map, dark, revision = 1}) {
   const art = requestMapArtwork(map, width);
-  const key = [width, height, terrain, map, dark, revision, art.backdrop, art.groundArt, art.bridgeArt];
-  if (landscapeCache?.key.every((value, i) => value === key[i])) return landscapeCache.canvas;
-
-  const canvas = landscapeCache?.canvas || document.createElement('canvas');
-  if (canvas.width !== width) canvas.width = width;
   const cacheHeight = Math.ceil(height * arenaVisualHeight / HEIGHT);
-  if (canvas.height !== cacheHeight) canvas.height = cacheHeight;
+  const aspect = width * HEIGHT / (height * WIDTH);
+  const theme = MAP_THEMES[map] || MAP_THEMES.colinas;
+  const skyKey = [width, height, map, dark, art.backdrop];
+  if (!cacheMatches(backdropCache, skyKey)) {
+    const backdrop = redrawLayer(backdropCache, skyKey, width, cacheHeight, ctx => {
+      if (dark) ctx.filter = 'brightness(.78) saturate(.8)';
+      drawBackdrop(ctx, map, art.backdrop, theme, arenaVisualHeight, aspect);
+    });
+    backdropCache = {...backdrop, mist: foregroundMist(theme)};
+  }
+  const terrainKey = [width, height, terrain, map, dark, revision, art.groundArt, art.bridgeArt];
+  if (!cacheMatches(landscapeCache, terrainKey)) {
+    landscapeCache = redrawLayer(landscapeCache, terrainKey, width, cacheHeight, ctx => {
+      drawTerrainLayer(ctx, terrain, map, art, theme, dark, arenaVisualHeight, aspect, revision);
+    });
+  }
+  return {backdrop: backdropCache.canvas, ground: landscapeCache.canvas, mist: backdropCache.mist};
+}
+
+function cacheMatches(cache, key) {
+  return cache?.key.every((value, index) => value === key[index]);
+}
+
+function redrawLayer(cache, key, width, height, draw) {
+  const canvas = cache?.canvas ?? document.createElement('canvas');
+  if (canvas.width !== width) canvas.width = width;
+  if (canvas.height !== height) canvas.height = height;
   const ctx = canvas.getContext('2d');
   ctx.resetTransform();
-  ctx.fillStyle = '#263a30';
-  ctx.fillRect(0, 0, width, cacheHeight);
-  ctx.setTransform(width / WIDTH, 0, 0, cacheHeight / arenaVisualHeight, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+  ctx.setTransform(width / WIDTH, 0, 0, height / arenaVisualHeight, 0, 0);
   ctx.save();
-  if (dark) ctx.filter = 'brightness(.78) saturate(.8)';
-  drawLandscape(ctx, terrain, map, art, dark, arenaVisualHeight, width * HEIGHT / (height * WIDTH), revision);
+  draw(ctx);
   ctx.restore();
-  landscapeCache = {key, canvas};
+  return {key, canvas};
+}
+
+function foregroundMist(theme) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 192;
+  canvas.height = 44;
+  const ctx = canvas.getContext('2d');
+  const shadow = ctx.createLinearGradient(0, 0, 0, canvas.height);
+  shadow.addColorStop(0, theme.edge + '00');
+  shadow.addColorStop(1, theme.edge + '75');
+  ctx.fillStyle = shadow;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  for (const x of [38, 138]) {
+    const haze = ctx.createRadialGradient(x, 42, 0, x, 42, 30);
+    haze.addColorStop(0, theme.band + '45');
+    haze.addColorStop(1, theme.band + '00');
+    ctx.save();
+    ctx.scale(1, .68);
+    ctx.fillStyle = haze;
+    ctx.fillRect(x - 30, 12, 60, 60);
+    ctx.restore();
+  }
   return canvas;
+}
+
+export function drawLandscapeLayers(ctx, layers, view, {depth = true} = {}) {
+  const {x, y, scaleX, scaleY} = view;
+  const distant = depth ? .7 : 0;
+  const backdropX = x * distant;
+  const backdropY = Math.max(0, y) * distant;
+  const width = WIDTH * (1 - distant + distant / scaleX);
+  const height = arenaVisualHeight * (1 - distant + distant / scaleY);
+  if (y < backdropY) {
+    // Above the horizon, continue the top row of the artwork without a seam.
+    ctx.drawImage(layers.backdrop, 0, 0, layers.backdrop.width, 1, backdropX, y, width, backdropY - y + 1);
+  }
+  ctx.drawImage(layers.backdrop, backdropX, backdropY, width, height);
+  ctx.drawImage(layers.ground, 0, 0, WIDTH, arenaVisualHeight);
+  if (depth) {
+    const edge = 40 / scaleY;
+    ctx.drawImage(layers.mist, x - 20 - 16 * (x / WIDTH), y + HEIGHT / scaleY - edge,
+      WIDTH / scaleX + 48, edge);
+  }
 }
 
 export function loadLandscape(onReady) {
@@ -545,13 +615,17 @@ export function loadLandscape(onReady) {
 
 function drawLandscape(ctx, terrain, mapId, art, dark, visualHeight, pixelAspect, revision) {
   const theme = MAP_THEMES[mapId] || MAP_THEMES.colinas;
+  drawBackdrop(ctx, mapId, art.backdrop, theme, visualHeight, pixelAspect);
+  drawTerrainLayer(ctx, terrain, mapId, art, theme, dark, visualHeight, pixelAspect, revision);
+}
+
+function drawBackdrop(ctx, mapId, backdrop, theme, visualHeight, pixelAspect) {
   ctx.save();
   const sky = ctx.createLinearGradient(0, 0, 0, visualHeight);
   sky.addColorStop(0, theme.skyTop);
   sky.addColorStop(.75, theme.skyBottom);
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, WIDTH, visualHeight);
-  const {backdrop} = art;
   if (backdrop) {
     paintArtwork(ctx, backdrop, 0, 0, WIDTH, arenaVisualHeight, pixelAspect);
   } else if (mapId === 'caverna') {
@@ -624,6 +698,20 @@ function drawLandscape(ctx, terrain, mapId, art, dark, visualHeight, pixelAspect
       ctx.fillRect(WIDTH - 36, 304, 36, HEIGHT - 304);
     }
   }
+  if (mapId === 'ilhas' && !backdrop) drawSkyIslands(ctx);
+  if (visualHeight > HEIGHT && !backdrop) {
+    const tail = ctx.createLinearGradient(0, HEIGHT, 0, visualHeight);
+    tail.addColorStop(0, theme.skyBottom);
+    tail.addColorStop(1, theme.skyTop);
+    ctx.fillStyle = tail;
+    ctx.fillRect(0, HEIGHT, WIDTH, visualHeight - HEIGHT);
+  }
+  ctx.restore();
+}
+
+function drawTerrainLayer(ctx, terrain, mapId, art, theme, dark, visualHeight, pixelAspect, revision) {
+  ctx.save();
+  if (dark) ctx.filter = 'brightness(.78) saturate(.8)';
   if (mapId === 'conves') {
     const {x, y, width, depth} = MAPS.conves.mast;
     ctx.fillStyle = '#5c3c24';
@@ -646,14 +734,6 @@ function drawLandscape(ctx, terrain, mapId, art, dark, visualHeight, pixelAspect
     ctx.restore();
   }
   if (mapId === 'ponte') drawSuspensionBridge(ctx, terrain);
-  if (mapId === 'ilhas' && !backdrop) drawSkyIslands(ctx);
-  if (visualHeight > HEIGHT && !backdrop) {
-    const tail = ctx.createLinearGradient(0, HEIGHT, 0, visualHeight);
-    tail.addColorStop(0, theme.skyBottom);
-    tail.addColorStop(1, theme.skyTop);
-    ctx.fillStyle = tail;
-    ctx.fillRect(0, HEIGHT, WIDTH, visualHeight - HEIGHT);
-  }
   ctx.filter = 'none';
   paintTerrain(ctx, terrain, mapId, theme, art, dark, visualHeight, pixelAspect, revision);
   ctx.restore();

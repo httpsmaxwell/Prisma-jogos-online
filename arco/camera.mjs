@@ -5,12 +5,12 @@ export const arenaVisualHeight = HEIGHT + 176;
 const baseScale = map => map === 'ponte' ? 1 : arenaScale;
 const clamp = (value, max) => Math.max(0, Math.min(max, value));
 
-export function cameraFrame(x, y, scale) {
+export function cameraFrame(x, y, scale, skyRoom = 0) {
   const horizontalRoom = WIDTH - WIDTH / scale;
   const verticalRoom = arenaVisualHeight - HEIGHT / scale;
   return {
     x: clamp(x, horizontalRoom),
-    y: clamp(y, verticalRoom),
+    y: Math.max(-skyRoom, Math.min(verticalRoom, y)),
     scaleX: scale, scaleY: scale,
   };
 }
@@ -26,6 +26,14 @@ export function arenaViewport(offset, map) {
 export function focusCamera(point, map, zoom, verticalAnchor = .5) {
   const scale = baseScale(map) * zoom;
   return cameraFrame(point[0] - WIDTH / scale / 2, point[1] - HEIGHT / scale * verticalAnchor, scale);
+}
+
+export function flightCamera(point, ahead, {compact = false} = {}) {
+  // Anticipe a curva sem tirar o projétil do quadro nem revelar as laterais do terreno.
+  const scale = compact ? 1.09 : 1.23;
+  const x = point[0] + Math.max(-56, Math.min(56, ahead[0] - point[0])) * .45;
+  const y = point[1] + Math.max(-55, Math.min(55, ahead[1] - point[1])) * .35;
+  return cameraFrame(x - WIDTH / scale * .5, y - HEIGHT / scale * .5, scale, HEIGHT * 1.7);
 }
 
 export function blendCamera(from, to, weight) {

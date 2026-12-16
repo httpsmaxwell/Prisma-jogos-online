@@ -157,8 +157,10 @@ export function wireArcoAudio(button, options = {}) {
   });
 
   const play = (weapon, phase, special, surface = null, detail = {}) => {
+    if (!enabled || document.hidden) return;
     if (phase === 'ambience') return callEngine('playAmbience', surface);
     if (phase === 'launch') {
+      if (special === 'reparoAliado' || special === 'escudoAliado') return cue('support-launch', detail);
       if (special === 'pow') return playPow(weapon, 'launch', detail.position);
       if (special === 'duplo') callEngine('playDoubleShot', detail.position);
       else if (special && special !== 'reparo') callEngine('playPower', special, detail.position);
@@ -178,7 +180,10 @@ export function wireArcoAudio(button, options = {}) {
   play.landing = ({weapon, special, impact, position, damagePosition, fallPosition, healPosition,
     radius, damage = 0, absorbedDamage = 0, surface, nearMiss = false, feedback, craterFall = false,
     healed = 0, chest = false, chestReward, chestPosition} = {}) => {
-    if (document.hidden) return;
+    if (!enabled || document.hidden) return;
+    const focus = damage > 0 ? 'hit' : absorbedDamage > 0 ? 'shield' : healed > 0 ? 'repair'
+      : impact || surface || radius > 0 ? 'ground' : null;
+    if (focus) callEngine('focusCombatAudio', focus);
     if (surface) callEngine('playSurfaceImpact', surface, position);
     if (special === 'pow') {
       if (impact || radius > 0 || damage > 0 || absorbedDamage > 0) {
@@ -193,6 +198,7 @@ export function wireArcoAudio(button, options = {}) {
     if (chest) cue(chestCues[chestReward] || 'chest-restock', {position: chestPosition || position});
   };
   play.event = (name, detail = {}) => {
+    if (!enabled || document.hidden) return;
     switch (name) {
       case 'pow-ready': callEngine('playPowReady', detail.position); break;
       case 'weapon-pow-windup': playPow(detail.weapon, 'windup', detail.position); break;
@@ -206,6 +212,11 @@ export function wireArcoAudio(button, options = {}) {
       case 'defeat': callEngine('playDefeat', detail.position); callEngine('playVoice', detail.character, 'defeat', detail.position); break;
       case 'movement': callEngine('playMovement', detail.position); break;
       case 'repair': callEngine('playRepair', detail.position); break;
+      case 'support-repair':
+      case 'support-shield':
+        callEngine('focusCombatAudio', name === 'support-repair' ? 'repair' : 'shield');
+        cue(name, detail);
+        break;
       case 'ui-click': callEngine('playUIClick', detail.position); break;
       case 'character-reaction': callEngine('playVoice', detail.character, detail.cue, detail.position); break;
       default: cue(name, detail);

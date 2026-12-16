@@ -16,14 +16,17 @@ const materials = {
 
 // O tiro pode acertar o personagem acima do chão ou a face inferior da ponte.
 // Só há detritos onde o motor realmente removeu material.
-export function terrainHit(previous, arena) {
+export function terrainHit(previous, arena, {withRadius = false} = {}) {
   const hit = arena.last?.impact;
   if (!hit) return null;
   const [x, y] = hit;
   const before = previous.terrain;
   let nearest = -1;
+  let first = -1, last = -1;
   for (let i = 0; i < before.length; i++) {
     if (arena.terrain[i] <= before[i]) continue;
+    if (first < 0) first = i;
+    last = i;
     if (nearest < 0 || Math.abs(i * 4 - x) < Math.abs(nearest * 4 - x)) nearest = i;
   }
   if (nearest < 0) return null;
@@ -32,7 +35,8 @@ export function terrainHit(previous, arena) {
   const material = materials[deck ? 'conves' : arena.map][2];
   const px = Math.abs(nearest * 4 - x) <= 2 ? x : nearest * 4;
   const py = deck ? Math.min(bridgeBottom(nearest), Math.max(before[nearest], y)) : before[nearest];
-  return {material, point: [px, py], wind: previous.wind};
+  const result = {material, point: [px, py], wind: previous.wind};
+  return withRadius ? {...result, radius: Math.max(4, (last - first + 1) * 2)} : result;
 }
 
 const originals = new Map();

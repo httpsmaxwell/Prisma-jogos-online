@@ -54,6 +54,13 @@ const keyFor = weapon => {
   return 'tijolo';
 };
 
+const combatMusicFocus = {
+  ground: [.83, .27],
+  hit: [.63, .4],
+  shield: [.69, .32],
+  repair: [.73, .44],
+};
+
 /** Lightweight, procedural sound engine for Arco. No downloaded audio assets. */
 export class AudioEngine {
   constructor({effectsVolume = 0.8, musicVolume = 0.45, ambienceVolume = 0.24, enabled = true, musicEnabled = true} = {}) {
@@ -714,6 +721,11 @@ export class AudioEngine {
     }, this.duckUntil - now);
   }
 
+  focusCombatAudio(kind) {
+    const settings = combatMusicFocus[kind];
+    if (settings && this.battleActive) this._duckMusic(...settings);
+  }
+
   playBuff(comboIndex = 0, position) {
     const pitch = 680 + clamp(Number(comboIndex), 0, 3) * 65;
     this._noise({kind: 'white', filter: 'bandpass', frequency: 2100, endFrequency: 1100, duration: .18, peak: .0045, position,
@@ -742,7 +754,7 @@ export class AudioEngine {
 
   playHitDamage(damage = 10, position) {
     const heavy = Number(damage) >= 25;
-    this._noise({kind: 'white', filter: 'bandpass', frequency: heavy ? 950 : 1450, endFrequency: 520, duration: heavy ? .22 : .14,
+    this._noise({kind: 'white', filter: 'bandpass', frequency: heavy ? 1240 : 2090, endFrequency: 540, duration: heavy ? .15 : .095,
       peak: heavy ? .018 : .011, position, attack: .002, decay: .025, sustain: .15, release: .06, q: 1.05});
     this._tone({frequency: heavy ? 175 : 300, endFrequency: heavy ? 64 : 140, duration: heavy ? .24 : .15,
       peak: heavy ? .027 : .016, position, attack: .004, decay: .035, sustain: .18, release: .07});
