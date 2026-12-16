@@ -73,7 +73,7 @@ export const groundColor = map => (MAP_THEMES[map] || MAP_THEMES.colinas).ground
 
 export function drawMiniMap(node, arena, movingX) {
   const pen = node.getContext('2d');
-  const mx = x => 6 + x * (node.width - 12) / WIDTH;
+  const mx = x => 9 + x * (node.width - 18) / WIDTH;
   const my = y => node.height - (HEIGHT - y) * .23;
   pen.clearRect(0, 0, node.width, node.height);
   pen.strokeStyle = 'rgba(255, 248, 217, 0.28)';
@@ -96,13 +96,14 @@ export function drawMiniMap(node, arena, movingX) {
   const labels = arena.fighters.map((fighter, seat) => {
     const active = seat === arena.turn;
     const x = active ? movingX ?? fighter.x : fighter.x;
-    const y = my(arena.terrain[Math.round(x / 4)]) - 8;
+    const y = Math.max(9, my(arena.terrain[Math.round(x / 4)]) - 8);
     pen.beginPath();
-    pen.arc(mx(x), y, 6, 0, Math.PI * 2);
+    if (seat) pen.roundRect(mx(x) - 5, y - 5, 10, 10, 2);
+    else pen.arc(mx(x), y, 5.5, 0, Math.PI * 2);
     pen.fillStyle = seat ? '#f59e68' : '#8edbb5';
     pen.fill();
-    pen.lineWidth = 2;
-    pen.strokeStyle = active ? '#fff8d9' : '#162722';
+    pen.lineWidth = active ? 2.5 : 1.5;
+    pen.strokeStyle = active ? '#fff8d9' : '#172621';
     pen.stroke();
     return 'Jogador ' + (seat + 1) + ' a ' + Math.round(x / WIDTH * 100) + '% da esquerda';
   });

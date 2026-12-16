@@ -179,11 +179,17 @@ function drawSpiral(ctx, x, y, radius) {
 function drawRivalRibbon(ctx, kit, accent) {
   // A fita acompanha a pose sem precisar recolorir o sprite ou carregar outro atlas.
   const y = kit === 'casca' ? -24 : -30;
+  const tail = y + accent * 3;
   ctx.lineWidth = 1.3;
   ctx.strokeStyle = ink;
-  shape(ctx, rivalOrange, [[-5, y - 2], [-13, y - 4], [-24, y + accent * 3],
-    [-22, y + 4 + accent * 3], [-13, y + 1], [-5, y + 3]]);
-  oval(ctx, -5, y, 3, 3, cream);
+  shape(ctx, rivalOrange, [[-5, y - 3], [-14, y - 5], [-29, tail - 3],
+    [-25, tail + 1], [-29, tail + 6], [-14, y + 3], [-5, y + 3]]);
+  ctx.beginPath();
+  ctx.moveTo(-10, y - 1);
+  ctx.quadraticCurveTo(-17, y - 2, -25, tail + 1);
+  ctx.strokeStyle = cream;
+  ctx.stroke();
+  oval(ctx, -5, y, 3.2, 3.2, rivalOrange);
 }
 
 function drawSurprise(ctx, intensity) {

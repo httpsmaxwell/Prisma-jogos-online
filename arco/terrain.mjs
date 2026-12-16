@@ -163,18 +163,24 @@ function exposedEdges(ctx, section, terrain, base, material) {
   const {top, first, last, linear, deck} = section;
   const [, shadow, light, type] = deck ? materials.conves : material;
   const rim = new Path2D(), cracks = new Path2D(), chips = new Path2D();
+  let edgePoints = [];
   let damaged = false;
   for (let j = 1; j < top.length; j++) {
     const [x, y] = top[j - 1], [end, next] = top[j];
     const horizontal = !linear && x !== end;
     const a = horizontal ? Math.round((x + end) / 8) : Math.floor(x / 4);
     const b = horizontal ? a : Math.ceil(end / 4);
-    if (terrain[a] <= base[a] && terrain[b] <= base[b]) continue;
-    rim.moveTo(x, y);
-    rim.lineTo(end, next);
+    if (terrain[a] <= base[a] && terrain[b] <= base[b]) {
+      if (edgePoints.length) rim.addPath(linear ? pathThrough(edgePoints) : roundedRim(edgePoints));
+      edgePoints = [];
+      continue;
+    }
+    if (!edgePoints.length) edgePoints.push([x, y]);
+    edgePoints.push([end, next]);
     damaged = true;
   }
   if (!damaged) return;
+  if (edgePoints.length) rim.addPath(linear ? pathThrough(edgePoints) : roundedRim(edgePoints));
   for (let i = first; i <= last; i++) {
     const depth = terrain[i] - base[i];
     if (depth <= 0) continue;
@@ -214,7 +220,7 @@ function exposedEdges(ctx, section, terrain, base, material) {
   stroke(ctx, rim, '#2015284d', 19);
   stroke(ctx, cracks, shadow, 1.25);
   stroke(ctx, rim, shadow, 10);
-  stroke(ctx, rim, light, 5);
+  stroke(ctx, rim, light, 3.5);
   ctx.fillStyle = light;
   ctx.fill(chips);
   stroke(ctx, rim, shadow, 2);

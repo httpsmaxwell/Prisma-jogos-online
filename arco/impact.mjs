@@ -16,11 +16,11 @@ const contactFlashes = {
   bell: [21, 6],
 };
 
-function drawContactFlash(ctx, elapsed, profile, compact) {
+function drawContactFlash(ctx, elapsed, profile) {
   if (elapsed >= 85) return;
   const progress = elapsed / 85;
   const [width, height] = contactFlashes[profile.shape] ?? contactFlashes.block;
-  const radiusX = width * (1 + progress * .55) * (compact ? .82 : 1);
+  const radiusX = width * (1 + progress * .55);
   const radiusY = height * (1 + progress * .35);
   ctx.fillStyle = profile.light;
   ctx.globalAlpha = .48 * (1 - progress) ** 2;
@@ -31,10 +31,10 @@ function drawContactFlash(ctx, elapsed, profile, compact) {
 }
 
 function drawImpactSmoke(ctx, elapsed, ground, compact, strong) {
-  const age = progressAt(elapsed - 48, 365);
+  const age = progressAt(elapsed - 64, compact ? 255 : 325);
   if (age <= 0 || age >= 1) return;
   const lift = 1 - (1 - age) ** 2;
-  const count = compact ? 3 : strong ? 7 : 5;
+  const count = compact ? 3 : strong ? 6 : 5;
   ctx.save();
   ctx.globalAlpha = Math.min(1, age * 7) * (1 - age) * .58;
   ctx.fillStyle = ground;
@@ -52,13 +52,16 @@ function drawImpactSmoke(ctx, elapsed, ground, compact, strong) {
 }
 
 function drawImpactBurst(ctx, elapsed, profile, compact, strong) {
-  const phase = progressAt(elapsed, 145);
+  const phase = progressAt(elapsed, compact ? 155 : 175);
   if (phase >= 1) return;
-  const reach = (strong ? 23 : 16) * (.48 + .52 * Math.sin(phase * Math.PI * .8));
+  const reach = (strong ? 25 : 17) * (.58 + .42 * Math.sin(phase * Math.PI * .8));
   const peaks = compact ? 5 : 7;
   ctx.save();
   ctx.globalAlpha = (1 - phase) ** 1.4 * .84;
   ctx.fillStyle = profile.color;
+  ctx.strokeStyle = '#272333';
+  ctx.lineWidth = compact ? 1.8 : 2.2;
+  ctx.lineJoin = 'round';
   ctx.beginPath();
   for (let i = 0; i <= peaks * 2; i++) {
     const angle = Math.PI + i * Math.PI / (peaks * 2);
@@ -67,6 +70,7 @@ function drawImpactBurst(ctx, elapsed, profile, compact, strong) {
   }
   ctx.closePath();
   ctx.fill();
+  ctx.stroke();
   ctx.fillStyle = profile.light;
   ctx.beginPath();
   ctx.ellipse(0, -3, reach * .58, reach * .26, 0, 0, Math.PI * 2);
@@ -183,7 +187,7 @@ function drawCupImpact(ctx, elapsed, profile) {
     ctx.quadraticCurveTo(0, rim + 2.5, width * .7, rim - .5);
     ctx.stroke();
   }
-  if (elapsed >= 100) {
+  if (elapsed >= 100 && elapsed < 330) {
     const ring = progressAt(elapsed - 100, 230);
     ctx.globalAlpha = .82 * (1 - ring);
     const spread = 10 + ring * 23;
@@ -198,9 +202,11 @@ function drawCupImpact(ctx, elapsed, profile) {
   }
 }
 
+const bellWaveDelays = [0, 82];
+
 function drawBellImpact(ctx, elapsed, profile) {
   // Each wave gets a dark edge so it stays legible over bright terrain.
-  for (const delay of [0, 82]) {
+  for (const delay of bellWaveDelays) {
     if (elapsed < delay) continue;
     const travel = progressAt(elapsed - delay, 295);
     if (travel === 1) continue;
@@ -511,6 +517,17 @@ export function drawPowerEffect(ctx, {special, x, y, elapsed, unitX = 1, unitY =
   ctx.restore();
 }
 
+function drawImpactSignature(ctx, elapsed, profile, ground, compact) {
+  if (profile.shape === 'block') drawBrickImpact(ctx, elapsed, profile, ground, compact);
+  else if (profile.shape === 'cup') drawCupImpact(ctx, elapsed, profile);
+  else if (profile.shape === 'bell') drawBellImpact(ctx, elapsed, profile);
+  else if (profile.shape === 'fruit') drawFruitImpact(ctx, elapsed, profile, compact);
+  else if (profile.shape === 'prism') drawPrismImpact(ctx, elapsed, compact);
+  else if (profile.shape === 'bolt') drawBoltImpact(ctx, elapsed, profile, compact);
+  else if (profile.shape === 'cross') drawMedicalImpact(ctx, elapsed, profile, compact);
+  else if (profile.shape === 'kite') drawPaperImpact(ctx, elapsed, profile, compact);
+}
+
 export function drawImpact(ctx, {point, elapsed, unitX = 1, unitY = 1, profile, special, damage = 0,
   ground = profile.color, compact = false, reducedMotion = false}) {
   if (!point || elapsed < 0 || elapsed >= 415) return;
@@ -518,7 +535,7 @@ export function drawImpact(ctx, {point, elapsed, unitX = 1, unitY = 1, profile, 
     drawWeaponPowImpact(ctx, {weapon: profile.id, point, elapsed, unitX, unitY, compact, reducedMotion});
     return;
   }
-  if (reducedMotion) return;
+  if (reducedMotion && elapsed >= 245) return;
   const powered = special === 'pow';
   const strong = powered || damage >= 24;
   const size = 1 + Math.min(.75, damage / 58) + (powered ? .22 : 0);
@@ -526,8 +543,17 @@ export function drawImpact(ctx, {point, elapsed, unitX = 1, unitY = 1, profile, 
   ctx.translate(...point);
   ctx.scale(unitX * size, unitY * size);
 
+  if (reducedMotion) {
+    drawImpactSignature(ctx, 102, profile, ground, true);
+    ctx.restore();
+    return;
+  }
+
   drawImpactSmoke(ctx, elapsed, ground, compact, strong);
-  if (profile.shape !== 'bolt') drawImpactBurst(ctx, elapsed, profile, compact, strong);
+  const burst = profile.shape === 'block' || profile.shape === 'fruit' || profile.shape === 'kite';
+  if (burst || !compact && strong && profile.shape !== 'bolt') {
+    drawImpactBurst(ctx, elapsed, profile, compact, strong);
+  }
   if (powered) drawPowImpact(ctx, elapsed, profile, compact);
   else if (special === 'tiroForte' || special?.startsWith('dano')) {
     const strength = (special === 'tiroForte' ? 20 : Number(special.slice(4))) / 50;
@@ -543,15 +569,8 @@ export function drawImpact(ctx, {point, elapsed, unitX = 1, unitY = 1, profile, 
       ctx.restore();
     }
   }
-  if (profile.shape !== 'bolt' && !compact) drawContactFlash(ctx, elapsed, profile, compact);
-  if (profile.shape === 'block') drawBrickImpact(ctx, elapsed, profile, ground, compact);
-  else if (profile.shape === 'cup') drawCupImpact(ctx, elapsed, profile);
-  else if (profile.shape === 'bell') drawBellImpact(ctx, elapsed, profile);
-  else if (profile.shape === 'fruit') drawFruitImpact(ctx, elapsed, profile, compact);
-  else if (profile.shape === 'prism') drawPrismImpact(ctx, elapsed, compact);
-  else if (profile.shape === 'bolt') drawBoltImpact(ctx, elapsed, profile, compact);
-  else if (profile.shape === 'cross') drawMedicalImpact(ctx, elapsed, profile, compact);
-  else if (profile.shape === 'kite') drawPaperImpact(ctx, elapsed, profile, compact);
+  if (profile.shape !== 'bolt' && !compact) drawContactFlash(ctx, elapsed, profile);
+  drawImpactSignature(ctx, elapsed, profile, ground, compact);
   ctx.restore();
   if (special === 'duna' || special === 'lumo') {
     drawPowerEffect(ctx, {special, x: point[0], y: point[1], elapsed, unitX, unitY, phase: 'impact'});

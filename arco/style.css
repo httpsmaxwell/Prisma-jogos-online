@@ -213,14 +213,14 @@ main.playing {
 .arena-round {
   justify-self: end;
   margin-right: 50px;
-  width: min(9rem, max(0px, 100% - 50px));
+  width: min(9.5rem, max(0px, 100% - 50px));
   text-align: end;
   padding: .3rem .45rem;
 }
 .arena-round p { margin: 0; font-size: inherit; color: inherit }
 #mini-map { display: block; width: 100%; height: auto; margin: .1rem auto 0 }
 @media (max-height: 480px) {
-  .arena-round { width: min(8.25rem, max(0px, 100% - 50px)) }
+  .arena-round { width: min(8.75rem, max(0px, 100% - 50px)) }
   #mini-map { margin-top: 0 }
   #map-banner:not([hidden]) + #mini-map { display: none }
 }
@@ -264,12 +264,14 @@ main.playing {
   border-radius: 50%;
   background: var(--arena-field);
   color: var(--arena-gold);
-  box-shadow: 0 2px 5px #15282050;
+  border: 1px solid #ffd37455;
+  box-shadow: 0 2px 5px #101f1b80;
 }
 .arena-clock svg, #turn-time { grid-area: 1 / 1 }
 .arena-clock svg { width: 100%; fill: none; stroke-width: 3.5; transform: rotate(-90deg) }
-#turn-time { color: var(--arena-ink); font-size: clamp(1.4rem, 4dvh, 1.9rem); font-weight: 850; line-height: 1 }
-.arena-clock[data-low], .arena-clock[data-low] #turn-time { color: #ff977e }
+#turn-time { color: var(--arena-ink); font-size: clamp(1.45rem, 4.25dvh, 2rem); font-weight: 850; line-height: 1 }
+.arena-clock[data-low] { color: #ffa388; border-color: currentColor }
+.arena-clock[data-low] #turn-time { color: #ffb09d }
 .arena-clock[data-phase="charge"] { color: #80e3bf }
 .arena-clock[data-phase="next"] { color: var(--arena-muted) }
 #game #pass-turn {
@@ -345,8 +347,8 @@ main.playing {
   align-self: end;
   z-index: 1;
   min-width: 0;
-  padding: 2px max(.5rem, calc(env(safe-area-inset-right) + .25rem)) max(.35rem, calc(env(safe-area-inset-bottom) + .2rem)) max(.5rem, env(safe-area-inset-left));
-  background: linear-gradient(transparent, #12241b66 38%, #12241bb3);
+  padding: 2px max(.5rem, calc(env(safe-area-inset-right) + .5rem)) max(.5rem, calc(env(safe-area-inset-bottom) + .5rem)) max(.5rem, env(safe-area-inset-left));
+  background: linear-gradient(transparent, #12241b66 48%, #12241ba3);
   pointer-events: none;
 }
 .arena-actions :is(button, input, select, label) { pointer-events: auto }
@@ -401,7 +403,7 @@ main.playing {
   margin: 0;
   padding: .05rem .3rem;
   border-radius: .25rem;
-  background: #162722e8;
+  background: #13231fee;
   color: var(--arena-muted);
   font-size: .8125rem;
   white-space: nowrap;
@@ -430,7 +432,7 @@ main.playing {
   margin: 0;
   padding: .1rem .3rem;
   border-radius: .25rem;
-  background: #162722e8;
+  background: #13231fee;
   color: var(--arena-ink);
   font-size: .8125rem;
   line-height: 1.2;
@@ -440,26 +442,26 @@ main.playing {
 .arena-angle-gauge {
   position: relative;
   display: grid;
-  width: clamp(46px, 8dvh, 66px);
+  width: clamp(48px, 8.5dvh, 68px);
   aspect-ratio: 1;
   place-items: end center;
   padding-block-end: .12rem;
-  border: 1px solid var(--arena-line);
+  border: 1px solid #849a8e;
   border-radius: 50%;
   background: radial-gradient(circle, #385147 0 5%, #162722eb 6% 76%, #647870 77%);
 }
 #shot-form #angle-value {
   margin: 0;
-  font-size: clamp(.9rem, 2.7dvh, 1.2rem);
+  font-size: clamp(1rem, 2.9dvh, 1.25rem);
   font-weight: 800;
   line-height: 1.05;
 }
 #angle-needle {
   position: absolute;
-  top: calc(50% - 1px);
+  top: calc(50% - 1.5px);
   left: 50%;
   width: 40%;
-  height: 2px;
+  height: 3px;
   border-radius: 2px;
   background: var(--arena-gold);
   transform-origin: left center;
@@ -467,11 +469,12 @@ main.playing {
 .arena-movement > div { display: flex; gap: .32rem }
 .arena-movement button, .arena-angle button { width: 44px; min-width: 44px; min-height: 44px; padding: 0; font-size: 1.15rem }
 #game :is(.arena-movement, .arena-angle) button { background: #162722cc }
+#game :is(.arena-movement, .arena-angle) button:enabled:active { background: #405247 }
 #game #move-stick {
   display: none;
   position: absolute;
   inset-inline-start: max(.5rem, env(safe-area-inset-left));
-  bottom: max(.35rem, calc(env(safe-area-inset-bottom) + .2rem));
+  bottom: max(.5rem, calc(env(safe-area-inset-bottom) + .5rem));
   z-index: 3;
   padding: 0;
   place-items: center;
@@ -512,7 +515,7 @@ main.playing {
   inset: 7px 0;
   border: 1px solid var(--arena-line);
   border-radius: .3rem;
-  background: #304039;
+  background: repeating-linear-gradient(90deg, #304039 0 calc(10% - 1px), #829a8e66 calc(10% - 1px) 10%);
   overflow: hidden;
   pointer-events: none;
 }
@@ -586,10 +589,11 @@ main.playing {
 @media (prefers-reduced-motion: no-preference) {
   #fire, .arena-slot { transition: border-color .16s, background-color .16s }
   .arena-actions:not([hidden]) #shot-form:not([data-charging]) #fire:enabled { animation: arena-fire-ready .42s ease-out }
-  @keyframes arena-fire-ready { 50% { box-shadow: 0 0 0 3px #ffd37480 } }
+  @keyframes arena-fire-ready { 50% { outline: 2px solid #ffd374a6; outline-offset: 2px } }
 }
 @media (hover: hover) {
   #fire:enabled:hover { border-color: #fff }
+  #game :is(.arena-movement, .arena-angle) button:enabled:hover { border-color: var(--arena-gold) }
   .arena-slot:not(:has(:disabled)):hover { border-color: var(--arena-gold) }
 }
 .arena-slot:not(:has(:disabled)):active { background: #405247 }
@@ -961,7 +965,7 @@ main.playing {
   -webkit-user-select: none;
   -webkit-touch-callout: none;
 }
-.arena-slot small { font-size: .7rem; line-height: 1.1 }
+.arena-slot small { font-size: .75rem; line-height: 1.1 }
 .arena-slot:not(#pow-slot)[data-badge]::before {
   content: attr(data-badge);
   position: absolute;
@@ -987,9 +991,9 @@ main.playing {
   box-shadow: 0 0 0 1px #ffd37455;
 }
 .arena-slot:has(:focus-visible) { outline: 2px solid var(--arena-gold); outline-offset: 2px }
-.arena-slot:has(:disabled) { color: var(--arena-muted); background: #15211f; cursor: default }
-.arena-slot[data-state="locked"] { border-color: #bb9c67 }
-.arena-slot[data-state="used"] { border-color: #7d8c83 }
+.arena-slot:has(:disabled) { color: #d3ddd3; background: #15211f; cursor: default }
+.arena-slot[data-state="locked"] { border-color: #d5ac68 }
+.arena-slot[data-state="used"] { border-color: #94a79b }
 .arena-slot[data-state="used"] small { text-decoration: line-through }
 #pow-slot { padding-bottom: .46rem }
 #pow-slot::before, #pow-slot::after {
@@ -1019,8 +1023,8 @@ main.playing {
   justify-content: space-between;
   padding-inline: .18rem;
   border-radius: .25rem;
-  background: #162722e8;
-  color: var(--arena-muted);
+  background: #13231fee;
+  color: var(--arena-ink);
   font-size: .8125rem;
   line-height: 1.1;
   margin: 0 6px;
@@ -1093,13 +1097,36 @@ main.playing {
   border-radius: .45rem;
 }
 
+/* Os atalhos compartilham a mesma face. O aviso detalha o estado por extenso. */
+#game :is(#support-powers, #projectile-powers) > .arena-slot:has(> .power-icon) > span:not(.power-icon, .arena-visually-hidden) {
+  display: none;
+}
+#game :is(#support-powers, #projectile-powers) > .arena-slot:has(> .power-icon) {
+  align-content: center;
+  gap: 1px;
+}
+#game :is(#support-powers, #projectile-powers) > .arena-slot > .power-icon {
+  order: -1;
+  width: 26px;
+  height: 26px;
+}
+#game :is(#support-powers, #projectile-powers) > .arena-slot > .power-icon svg {
+  width: 23px;
+  height: 23px;
+}
+#game :is(#support-powers, #projectile-powers) > .arena-slot > small:not(.arena-visually-hidden) {
+  white-space: nowrap;
+}
+#game :is(#support-powers, #projectile-powers) > .arena-slot:has(> .power-icon) > .power-icon {
+  display: grid;
+}
+
 @media (min-width: 900px) and (min-height: 440px) and (hover: hover) and (pointer: fine) {
   :is(#support-powers, #projectile-powers) > .arena-slot {
-    width: 48px;
+    width: 60px;
     min-height: 48px;
   }
   .arena-slot > .power-icon { display: grid }
-  :is(#support-powers, #projectile-powers) > .arena-slot > :is(span:not(.power-icon):not(.arena-visually-hidden), small:not(.arena-visually-hidden)),
   #shot-modifiers .modifier-icon {
     position: absolute;
     width: 1px;
@@ -1121,7 +1148,7 @@ main.playing {
     position: fixed;
     inset: 50% max(.6rem, env(safe-area-inset-right)) auto auto;
     transform: translateY(-50%);
-    --desktop-power-tile: 52px;
+    --desktop-power-tile: 62px;
     grid-template-columns: var(--desktop-power-tile);
     display: grid;
     gap: .2rem;
@@ -1161,7 +1188,7 @@ main.playing {
   #shot-form:has(#shot-modifiers:not([hidden])) .arena-special-hint { bottom: calc(100% + 6px) }
   #shot-form .arena-special-hint[data-projectile] {
     position: fixed;
-    inset: 50% calc(max(.6rem, env(safe-area-inset-right)) + 70px) auto auto;
+    inset: 50% calc(max(.6rem, env(safe-area-inset-right)) + 80px) auto auto;
     transform: translateY(-50%);
   }
 }
@@ -1170,7 +1197,7 @@ main.playing {
   #projectile-powers { grid-template-columns: repeat(2, var(--desktop-power-tile)); }
   #shot-modifiers .arena-slot:nth-child(3) { margin-bottom: 0 }
   #shot-form .arena-special-hint[data-projectile] {
-    inset-inline-end: calc(max(.6rem, env(safe-area-inset-right)) + 126px);
+    inset-inline-end: calc(max(.6rem, env(safe-area-inset-right)) + 146px);
   }
 }
 
@@ -1181,8 +1208,14 @@ main.playing {
   #shot-form .arena-specials { grid-column: 3; grid-row: 3; align-self: end }
   #shot-form .arena-power { grid-column: 4; grid-row: 3 }
   #shot-form .arena-fire { grid-column: 5; grid-row: 3 }
+  .arena-fire { position: relative }
+  #fire-help {
+    position: absolute;
+    inset: auto 0 calc(100% + .2rem) auto;
+    width: max-content;
+  }
   #mobile-powers-toggle { width: 44px; padding: 0 }
-  #aim-history > span:first-child { display: none }
+  #aim-history { margin-inline-start: auto }
   #mobile-powers-toggle:not([hidden]) { display: grid }
   #mobile-powers-toggle > .power-icon { display: grid }
   #mobile-powers-toggle[aria-expanded="true"] { border-color: var(--arena-gold) }
@@ -1192,27 +1225,26 @@ main.playing {
     grid-auto-rows: 44px;
     gap: .2rem;
     position: fixed;
-    bottom: max(76px, calc(env(safe-area-inset-bottom) + 72px));
+    bottom: max(86px, calc(env(safe-area-inset-bottom) + 86px));
     z-index: 3;
   }
   #support-powers {
     inset-inline-start: max(.5rem, env(safe-area-inset-left));
-    grid-template-columns: repeat(4, 44px);
+    grid-template-columns: repeat(4, 60px);
   }
   #projectile-powers {
     inset-inline-end: max(.5rem, env(safe-area-inset-right));
-    grid-template-columns: repeat(2, 44px);
+    grid-template-columns: repeat(2, 60px);
   }
   #mobile-powers-panel #shot-modifiers:not([hidden]) { display: contents }
   #mobile-powers-panel .arena-slot {
-    width: 44px;
-    min-width: 44px;
+    width: 60px;
     min-height: 44px;
     padding: 0;
     flex: none;
   }
   #mobile-powers-panel .arena-slot > .power-icon { display: grid }
-  #mobile-powers-panel .arena-slot > :is(span:not(.power-icon):not(.arena-visually-hidden), small:not(.arena-visually-hidden)) {
+  #mobile-powers-panel .arena-slot > .modifier-icon {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -1222,13 +1254,21 @@ main.playing {
   #mobile-powers-panel .arena-slot[data-state="locked"]:not(#pow-slot)::before { content: "◷"; transform: none }
   #mobile-powers-panel .arena-slot[data-state="used"]:not(#pow-slot)::before { content: "×" }
   #mobile-powers-panel .arena-slot:has(:disabled) > .power-icon { opacity: .62 }
-  #shot-form .arena-special-hint { display: none }
+  #shot-form .arena-special-hint {
+    position: fixed;
+    inset: calc(var(--arena-top) + 3.75rem) auto auto 50%;
+    transform: translateX(-50%);
+    width: max-content;
+    font-size: .8125rem;
+  }
+  #shot-form:has(#shot-modifiers:not([hidden])) .arena-special-hint { bottom: auto }
 }
 
 @media (max-height: 400px) and (hover: none) and (pointer: coarse) {
-  #projectile-powers { grid-template-columns: repeat(3, 44px) }
+  #projectile-powers { grid-template-columns: repeat(3, 60px) }
 }
 
 @media (max-height: 350px) and (hover: none) and (pointer: coarse) {
-  #projectile-powers { grid-template-columns: repeat(4, 44px) }
+  #projectile-powers { grid-template-columns: repeat(4, 60px) }
+  #aim-history > span:first-child { display: none }
 }

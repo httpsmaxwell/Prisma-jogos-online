@@ -688,9 +688,9 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   if (ghost) {
     const [x, y] = ghost;
     ctx.save();
-    ctx.globalAlpha = .8;
+    ctx.globalAlpha = .65;
     ctx.beginPath();
-    ctx.ellipse(x, y, 3.5 * unitX, 2 * unitY, 0, 0, Math.PI * 2);
+    ctx.ellipse(x, y, 3 * unitX, 1.7 * unitY, 0, 0, Math.PI * 2);
     ctx.fillStyle = '#263532';
     ctx.fill();
     ctx.strokeStyle = '#ffe3aa';
@@ -702,18 +702,20 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
     const radians = guide.angle * Math.PI / 180;
     const dx = Math.cos(radians) * (arena.turn ? -1 : 1);
     const dy = -Math.sin(radians);
-    const length = 64 * unitY;
+    const length = 56;
     ctx.save();
     ctx.lineCap = 'round';
-    ctx.setLineDash([4 * unitY, 5 * unitY]);
+    ctx.translate(guide.x, guide.y);
+    ctx.scale(unitX, unitY);
+    ctx.setLineDash([5, 5]);
     ctx.beginPath();
-    ctx.moveTo(guide.x + dx * length * .32, guide.y + dy * length * .32);
-    ctx.lineTo(guide.x + dx * length, guide.y + dy * length);
+    ctx.moveTo(dx * 24, dy * 24);
+    ctx.lineTo(dx * length, dy * length);
     ctx.strokeStyle = '#142923';
-    ctx.lineWidth = 4 * unitY;
+    ctx.lineWidth = 3;
     ctx.stroke();
     ctx.strokeStyle = '#ffe3a2';
-    ctx.lineWidth = 2 * unitY;
+    ctx.lineWidth = 1.4;
     ctx.stroke();
     ctx.restore();
   }
@@ -790,14 +792,16 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
       const hit = impact && i !== arena.last.seat && arena.last.damage > 0;
       const surprised = impact && i === arena.last.seat && isWideMiss(arena.last);
       const drop = impact?.fighters[i].drop || 0;
+      const settles = drop > 10 ? Math.min(1, impact.elapsed / 530) : 0;
+      const recoil = active && projectile?.elapsed >= 0 ? Math.max(0, 1 - projectile.elapsed / 215) ** 2 : 0;
       const result = typeof arena.outcome === 'number' && (!impact || impact.elapsed > 400) ? (arena.outcome === i ? 1 : -1) : 0;
       drawCharacter(ctx, {...fighter, x}, y, {...options, now: performance.now(),
         stride: active ? projectile?.stride : null, direction: projectile?.direction,
-        recoil: active && projectile?.elapsed >= 0 ? Math.max(0, 1 - projectile.elapsed / 175) : 0,
+        recoil,
         reaction: hit ? Math.max(0, 1 - impact.elapsed / 310) * Math.min(1, .4 + arena.last.damage / 32) : 0,
         dizzy: hit && arena.last.damage >= 20 && impact.elapsed < 550,
         surprise: surprised ? Math.max(0, 1 - impact.elapsed / 270) : 0,
-        burial: drop > 10 ? Math.min(1, (drop - 10) / 22) * Math.sin(Math.PI * Math.min(1, impact.elapsed / 530)) : 0,
+        burial: Math.min(1, Math.max(0, drop - 10) / 22) * 6.75 * settles ** 2 * (1 - settles),
         result});
       ctx.restore();
     }
@@ -1568,7 +1572,7 @@ function visibleArena() {
   return arenaViewport(viewportOffset, map);
 }
 
-function paintShotPreview(arena, trajectory) {
+function paintShotPreview(trajectory) {
   const points = trajectory?.points;
   previewCanvas.hidden = !aimFrame || !points || points.length < 2;
   if (previewCanvas.hidden) return;
@@ -1580,8 +1584,8 @@ function paintShotPreview(arena, trajectory) {
   previewCtx.clearRect(0, 0, width, height);
   previewCtx.setTransform(width / WIDTH * scaleX, 0, 0, height / HEIGHT * scaleY,
     -view.x * width / WIDTH * scaleX, -view.y * height / HEIGHT * scaleY);
-  const extended = practice || arena.practiceAssist;
-  let length = 0, nextDot = 52;
+  const start = 58, end = 112, spacing = 9;
+  let length = 0, nextDot = start;
   previewCtx.fillStyle = '#c7f3ff';
   previewCtx.strokeStyle = '#172b2d';
   previewCtx.lineWidth = unitY;
@@ -1591,24 +1595,23 @@ function paintShotPreview(arena, trajectory) {
     const segment = Math.hypot((px - fromX) / unitX, (py - fromY) / unitY);
     if (!segment) continue;
     while (nextDot <= length + segment) {
-      if (!extended && nextDot > 137) break;
+      if (nextDot > end) break;
       const t = (nextDot - length) / segment;
-      const progress = (i - 1 + t) / (points.length - 1);
-      previewCtx.globalAlpha = .9 - Math.max(0, progress - .65) * 1.45;
+      previewCtx.globalAlpha = .9 - (nextDot - start) / (end - start) * .55;
       previewCtx.beginPath();
-      previewCtx.ellipse(fromX + (px - fromX) * t, fromY + (py - fromY) * t, 2 * unitX, 2 * unitY, 0, 0, 2 * Math.PI);
+      previewCtx.ellipse(fromX + (px - fromX) * t, fromY + (py - fromY) * t, 1.45 * unitX, 1.45 * unitY, 0, 0, 2 * Math.PI);
       previewCtx.stroke();
       previewCtx.fill();
-      nextDot += extended ? 15 : 11;
+      nextDot += spacing;
     }
-    if (!extended && nextDot > 137) break;
+    if (nextDot > end) break;
     length += segment;
   }
   previewCtx.globalAlpha = 1;
 }
 
 function hasShotPreview(arena) {
-  return arena && !$('fire').disabled && aimSeat === arena.turn &&
+  return (practice || arena?.practiceAssist) && !$('fire').disabled && aimSeat === arena.turn &&
     ($('shot-form').hasAttribute('data-charging') || adjBox.checked);
 }
 
@@ -1616,11 +1619,11 @@ function paintAim(arena) {
   const previous = previousShots[aimSeat];
   const canAim = !$('fire').disabled && aimSeat === arena.turn;
   const options = shotOptions();
-  const position = canAim ? aim(arena, {...options, power: Math.max(10, options.power)}) : null;
-  const guide = position && {
-    x: position.x, y: position.y, angle: options.angle,
+  const x = canAim ? movementTarget(arena, options.move) : null;
+  const guide = canAim && {
+    x, y: arena.terrain[Math.round(x / 4)] - 16, angle: options.angle,
     impulse: options.skill && (arena.fighters[arena.turn].power || arena.fighters[arena.turn].kit) === 'salto',
-    direction: Math.sign(position.x - arena.fighters[arena.turn].x),
+    direction: Math.sign(x - arena.fighters[arena.turn].x),
   };
   aimFrame = drawArena(arena, null, guide, previous?.impact);
   const weapon = arena.fighters[arena.last?.seat]?.weapon;
@@ -1630,7 +1633,7 @@ function paintAim(arena) {
   }
   if (!mapDrag) drawMiniMap($('mini-map'), arena, guide?.x);
   if (aimFrame && guide) Object.assign(aimFrame, {seat: arena.turn, x: guide.x});
-  paintShotPreview(arena, hasShotPreview(arena) ? position : null);
+  paintShotPreview(hasShotPreview(arena) ? aim(arena, {...options, power: Math.max(10, options.power)}) : null);
   const damage = $('static-damage');
   if (!damage.hidden && aimFrame && arena.last?.damage > 0) {
     const victim = arena.fighters[1 - arena.last.seat];
@@ -2279,7 +2282,7 @@ function refreshPowerPreview(power) {
   if (layer?.options && !layer.node.hidden && !mapDrag && !reduced.matches) paintActor(layer, performance.now());
   const trajectory = aimFrame && hasShotPreview(arena)
     ? aim(arena, {...shotOptions(), power: Math.max(10, power)}) : null;
-  paintShotPreview(arena, trajectory);
+  paintShotPreview(trajectory);
 }
 function syncPowerMode() {
   cancelCharge();

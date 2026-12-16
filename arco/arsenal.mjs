@@ -88,7 +88,7 @@ export function flightDuration(points) {
 }
 
 function drawBoltWake(ctx, profile, path, end, point, unitX, unitY, special, compact) {
-  const start = Math.max(0, end - (compact ? 4 : 8));
+  const start = Math.max(0, end - (compact ? 5 : 8));
   ctx.save();
   ctx.scale(unitX, unitY);
   ctx.lineCap = 'round';
@@ -112,7 +112,7 @@ function drawBoltWake(ctx, profile, path, end, point, unitX, unitY, special, com
   ctx.globalAlpha = .72;
   ctx.stroke();
   ctx.strokeStyle = specialProfile(special)?.color ?? profile.light;
-  ctx.lineWidth = 1.8;
+  ctx.lineWidth = compact ? 2.1 : 1.8;
   ctx.globalAlpha = .96;
   ctx.stroke();
   ctx.restore();
@@ -157,7 +157,7 @@ function drawRibbon(ctx, path, start, end, point, unitX, unitY, compact, prism, 
     ctx.lineWidth = prism ? 3.3 : 4.6;
     ctx.stroke();
     ctx.strokeStyle = prism ? spectrum[compact ? band * 2 : band] : profile.light;
-    ctx.lineWidth = prism ? 1.6 : 2.5;
+    ctx.lineWidth = prism ? compact ? 2 : 1.6 : 2.5;
     ctx.stroke();
   }
 }
@@ -174,7 +174,7 @@ function drawTrailBody(ctx, path, start, end, point, unitX, unitY, profile, comp
   ctx.lineWidth = width + (powered ? 3 : 2);
   ctx.globalAlpha = .56;
   ctx.stroke();
-  ctx.strokeStyle = powered ? '#ffe6a4' : profile.color;
+  ctx.strokeStyle = powered ? '#ffe6a4' : compact ? profile.light : profile.color;
   ctx.lineWidth = width + (powered ? 1.1 : 0);
   ctx.globalAlpha = .86;
   ctx.stroke();
@@ -196,7 +196,7 @@ export function drawShotWake(ctx, profile, path, index, point, unitX, unitY, spe
     drawBoltWake(ctx, profile, path, end, point, unitX, unitY, special, compact);
     return;
   }
-  const start = Math.max(0, end - (compact ? 5 : powered ? 9 : 7));
+  const start = Math.max(0, end - (compact ? 6 : powered ? 9 : 7));
   if (start === end && point[0] === path[end][0] && point[1] === path[end][1]) return;
   ctx.save();
   ctx.scale(unitX, unitY);
@@ -227,10 +227,10 @@ export function drawShotWake(ctx, profile, path, index, point, unitX, unitY, spe
     ctx.globalAlpha = .86;
     ctx.beginPath();
     const spacing = compact ? 3 : 2;
-    for (let i = start + 1; i < end; i += spacing) {
+    for (let i = end - 1; i > start; i -= spacing) {
       const [x, y] = path[i];
       const [nextX, nextY] = path[i + 1];
-      const size = 1.3 + (powered ? 3.2 : 2.3) * (i - start) / (end - start);
+      const size = 1.3 + (powered ? 3.2 : compact ? 2.7 : 2.3) * (i - start) / (end - start);
       drawWakeMark(ctx, shape, x / unitX, y / unitY, size, (nextX - x) / unitX, (nextY - y) / unitY);
     }
     ctx.strokeStyle = '#293044';
