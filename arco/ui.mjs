@@ -1,7 +1,7 @@
 import {connectCloudTable, clearCloudSession, readCloudSession} from '../blackjack/cloud-client.mjs';
 import {connectionStatusText, playerPresenceLabel} from '../prisma-connection.mjs';
 import {MISSIONS, missionTargets} from './missions.mjs';
-import {KITS, POWERS, WEAPONS, WEAPON_POW, MAPS, WIDTH, HEIGHT, aim, chooseComputerShot, fire, shotFeedback, moveLimit, movementTarget, fighterGround, arenaGroundAt, newArena,
+import {KITS, POWERS, WEAPONS, WEAPON_POW, WEAPON_SPECIALIZATIONS, weaponSpecialization, MAPS, WIDTH, HEIGHT, aim, chooseComputerShot, fire, shotFeedback, moveLimit, movementTarget, fighterGround, arenaGroundAt, newArena,
   passTurn, turnDuration, turnPresentation, chargeWindow, SHOT_MODIFIERS, modifierUsed, mapFeature,
   SUPPORT_ITEMS, DEFAULT_SUPPORT_ITEMS, shotDirection, turnLimit, activeCombatants, teamForSeat, teamLife, wonMatch,
   timelineOrder, shotDelay} from './game.mjs';
@@ -507,6 +507,22 @@ try { previousQuickDraw = JSON.parse(localStorage.getItem('arco_quick_draw') || 
 if (Object.hasOwn(KITS, quickChoice.kit)) $('setup-kit').value = quickChoice.kit;
 if (Object.hasOwn(POWERS, quickChoice.power)) $('setup-power').value = quickChoice.power;
 
+function showLobbySpecializations(weapon, selected, confirmed = false) {
+  const menu = $('lobby-specialization');
+  const choices = WEAPON_SPECIALIZATIONS[weapon] ?? {};
+  const legacy = confirmed && !weaponSpecialization(weapon, selected);
+  if (menu.dataset.weapon !== weapon || menu.dataset.legacy !== String(legacy)) {
+    const options = Object.entries(choices).map(([id, choice]) => new Option(choice.name, id));
+    if (legacy) options.unshift(new Option('Arma padrão', ''));
+    menu.replaceChildren(...options);
+    menu.dataset.weapon = weapon;
+    menu.dataset.legacy = String(legacy);
+  }
+  menu.value = legacy ? '' : weaponSpecialization(weapon, selected) ? selected : Object.keys(choices)[0] ?? '';
+  text('lobby-specialization-detail', weaponSpecialization(weapon, menu.value)?.detail ?? '');
+  return menu.value || null;
+}
+
 function renderLobby() {
   show('lobby');
   const ready = Boolean(state && code && connected);
@@ -536,10 +552,12 @@ function renderLobby() {
     const seat = seats[i];
     const kit = KITS[state.kits[seat]];
     const power = POWERS[state.powers?.[seat] || state.kits[seat]];
-    const weapon = WEAPONS[state.weapons?.[seat] || 'tijolo'];
+    const weaponId = state.weapons?.[seat] || 'tijolo';
+    const weapon = WEAPONS[weaponId];
+    const specialization = weaponSpecialization(weaponId, state.specializations?.[seat]);
     detail.textContent = [teams ? teamName(i) : null, playerPresenceLabel(player), state.loadout
       ? state.loadoutReady[seat] ? 'Pronto' : 'Escolhendo' : null, kit?.name, power?.name,
-      kit && weapon?.name].filter(Boolean).join(' · ');
+      kit && weapon?.name, kit && specialization?.name].filter(Boolean).join(' · ');
     row.style.setProperty('--player-color', teams ? teamColors[teamForSeat(i)] : rosterColors[i]);
     info.append(name, detail);
     row.append(info);
@@ -552,6 +570,7 @@ function renderLobby() {
   const kit = state?.kits[state.seat] || (hasLoadout ? 'brisa' : '');
   const saved = {kit, power: state?.powers?.[state.seat] || kit,
     weapon: state?.weapons?.[state.seat] || 'tijolo',
+    specialization: state?.specializations?.[state.seat] ?? null,
     supportItems: state?.supportItems?.[state.seat] || DEFAULT_SUPPORT_ITEMS};
   const choices = hasLoadout && !confirmed ? (lobbyDraft ??= {...saved, supportItems: [...saved.supportItems]}) : saved;
   const readyToStart = ready && players.length >= (teams ? 4 : 2) && players.every(p => p.online) && chosen && confirmedSeats;
@@ -566,6 +585,8 @@ function renderLobby() {
   $('lobby-kit').disabled = $('lobby-loadout').disabled;
   $('lobby-power').disabled = $('lobby-kit').disabled || !choices.kit;
   $('lobby-weapon').disabled = $('lobby-power').disabled;
+  $('lobby-specialization').disabled = $('lobby-weapon').disabled;
+  choices.specialization = showLobbySpecializations(choices.weapon, choices.specialization, confirmed);
   choiceRefreshers.lobby();
   $('lobby-support').hidden = !hasLoadout;
   $('lobby-confirm').hidden = !hasLoadout;
@@ -1693,7 +1714,9 @@ function renderResult(arena, seat) {
         : POWERS[id]?.name ?? SUPPORT_ITEMS.find(item => item.id === id)?.name ?? id;
       return count > 1 ? label + ' ×' + count : label;
     });
+    const specialization = weaponSpecialization(fighter.weapon, fighter.specialization);
     const values = [
+      ...(specialization ? [['Arma', WEAPONS[fighter.weapon].name + ' · ' + specialization.name]] : []),
       ['Turnos', fighter.turns || 0],
       ['Acertos', hits],
       ['Erros', Math.max(0, shots - hits)],
@@ -2041,6 +2064,7 @@ function openTable(options) {
       if (pending) {
         const confirmedKit = value.kits[value.seat] === pending.kit && value.powers?.[value.seat] === pending.power
           && (!value.weapons || value.weapons[value.seat] === pending.weapon)
+          && (!value.specializations || (value.specializations[value.seat] ?? null) === (pending.specialization ?? null))
           && (!value.loadout || value.loadoutReady[value.seat] === pending.confirmed &&
             value.supportItems[value.seat]?.join() === pending.supportItems?.join());
         const awaitingRelease = pending.chargeId && value.chargeId === pending.chargeId;
@@ -2299,7 +2323,10 @@ $('pass-turn').onclick = () => {
 function updateLobbyChoice() {
   const kit = $('lobby-kit').value;
   if (!kit) return;
-  const choices = {kit, power: $('lobby-power').value || kit, weapon: $('lobby-weapon').value};
+  const weapon = $('lobby-weapon').value;
+  const menu = $('lobby-specialization');
+  const specialization = showLobbySpecializations(weapon, menu.dataset.weapon === weapon ? menu.value : null);
+  const choices = {kit, power: $('lobby-power').value || kit, weapon, specialization};
   if (state?.loadout && lobbyDraft) {
     Object.assign(lobbyDraft, choices);
   } else send('kit', choices);
@@ -2330,6 +2357,7 @@ $('lobby-confirm').onclick = () => {
   if (state.loadoutReady[state.seat]) {
     const seat = state.seat;
     send('kit', {kit: state.kits[seat], power: state.powers[seat], weapon: state.weapons[seat],
+      specialization: state.specializations?.[seat] ?? null,
       supportItems: state.supportItems[seat], confirmed: false});
   } else if (lobbyDraft?.supportItems.length === 3) {
     send('kit', {...lobbyDraft, confirmed: true});
@@ -2379,6 +2407,7 @@ $('reset').onclick = () => { practiceSnapshot = null; resetPractice(true); };
 $('lobby-kit').onchange = updateLobbyChoice;
 $('lobby-power').onchange = updateLobbyChoice;
 $('lobby-weapon').onchange = updateLobbyChoice;
+$('lobby-specialization').onchange = updateLobbyChoice;
 $('start').onclick = () => { send('start'); enterArenaFullscreen(); };
 $('leave-lobby').onclick = $('result-back').onclick = $('exit-confirm').onclick = exit;
 const arenaMain = $('game').closest('main');

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {aim, bridgeBottom, fire, fighterGround, HEIGHT, islandSpans, KITS, MAPS, mapFeature, movementTarget, POWERS, newArena, arcoAdapter, chooseComputerShot, passTurn, shotFeedback, turnDuration, turnPresentation, chargeDuration, chargeWindow, SHOT_MODIFIERS, modifierUsed, timelineOrder, turnLimit, wonMatch} from './game.mjs';
+import {aim, bridgeBottom, fire, fighterGround, HEIGHT, islandSpans, KITS, MAPS, mapFeature, movementTarget, POWERS, newArena, arcoAdapter, chooseComputerShot, passTurn, shotFeedback, turnDuration, turnPresentation, chargeDuration, chargeWindow, SHOT_MODIFIERS, modifierUsed, timelineOrder, turnLimit, wonMatch, WEAPON_SPECIALIZATIONS} from './game.mjs';
 import {persistentEngine} from '../blackjack/server-common.mjs';
 import {withDuelPause} from '../supabase/functions/_shared/duel-pause.mjs';
 import {MISSIONS, missionTargets} from './missions.mjs';
@@ -774,7 +774,7 @@ test('ilhas têm plataformas em alturas diferentes e permitem acertar dos dois l
   }
 });
 
-test('a sala mantém mapa, armas e regras na revanche e aceita configurações antigas', () => {
+test('a sala mantém mapa, armas, especializações e regras na revanche', () => {
   const factory = persistentEngine(arcoAdapter);
   for (const mode of [undefined, 'duplas', 'coop']) {
     const config = {map: 'ilhas', mission: 'ilhas', weapon: 'arcoiris', ...(mode ? {mode, rule: 'delay', classicAim: true} : {})};
@@ -783,11 +783,15 @@ test('a sala mantém mapa, armas e regras na revanche e aceita configurações a
     const send = (id, type, fields) => room.dispatch(id, {type, revision: room.view(id).revision, ...fields}, 0);
     for (const id of players.slice(1)) {
       assert.ok(room.dispatch(id, {type: 'join', name: id}, 0).ok);
+      assert.equal(send(id, 'kit', {kit: 'duna', weapon: 'trovao', specialization: 'toque'}).ok, false);
+      assert.ok(send(id, 'kit', {kit: 'duna', weapon: 'trovao', specialization: id === 'b' ? 'ponta' : 'descarga'}).ok);
       assert.ok(send(id, 'kit', {kit: 'duna', weapon: 'trovao'}).ok);
       if (mode === 'duplas' && id === 'b') assert.equal(send('a', 'start').ok, false);
     }
     assert.ok(send('a', 'start').ok);
     const before = room.view('a').arena;
+    assert.deepEqual(before.fighters.map(fighter => fighter.specialization),
+      mode ? [undefined, 'ponta', 'descarga', 'descarga'] : [undefined, 'ponta']);
     const state = room.checkpoint();
     let restored = factory.restore(state);
     if (mode === 'duplas') {
@@ -831,6 +835,7 @@ test('a sala mantém mapa, armas e regras na revanche e aceita configurações a
     assert.equal(replay.rule, before.rule);
     assert.equal(replay.classicAim, before.classicAim);
     assert.deepEqual(replay.fighters.map(fighter => fighter.weapon), before.fighters.slice(0, players.length).map(fighter => fighter.weapon));
+    assert.deepEqual(replay.fighters.map(fighter => fighter.specialization), before.fighters.slice(0, players.length).map(fighter => fighter.specialization));
     if (mode === 'duplas') assert.deepEqual(restored.view('a').teamScore, [1, 0]);
     if (mode === 'coop') {
       assert.equal(replay.mission.id, before.mission.id);
@@ -917,6 +922,21 @@ test('todos os oito POWs consomem o medidor e aplicam suas características pró
     const fired = fire(arena, {angle: 45, power: 60, move: 0, skill: false, pow: true}, 0);
     assert.equal(fired.fighters[0].pow, 0);
     assert.equal(fired.last.special, 'pow');
+    const choices = Object.entries(WEAPON_SPECIALIZATIONS[weapon]);
+    assert.equal(choices.length, 2);
+    const regularHit = findHit(arena);
+    const effects = choices.map(([specialization, details]) => {
+      const tuned = newArena(['brisa', 'duna'], 0, 0, undefined, 'colinas', [weapon, 'tijolo'],
+        undefined, undefined, {specializations: [specialization]});
+      tuned.fighters[0].hp = 60;
+      const impact = fire(tuned, regularHit, 0);
+      if (weapon === 'kitmedico') {
+        const healed = fire(tuned, findHit(tuned), 0);
+        assert.equal(healed.fighters[0].hp, 60 + details.healOnHit);
+      }
+      return {points: impact.last.points, damage: impact.last.damage, terrain: impact.terrain};
+    });
+    assert.notDeepEqual(...effects, weapon);
   }
 });
 

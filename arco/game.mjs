@@ -59,6 +59,46 @@ export const WEAPONS = {
   sino: {name: 'Sino de Bolso', icon: '🔔', detail: 'O impacto alcança mais longe e abre uma cratera rasa.', damageScale: .8, craterScale: .58, splashScale: 1.24},
 };
 
+export const WEAPON_SPECIALIZATIONS = {
+  tijolo: {
+    pesado: {name: 'Tijolo Pesado', detail: 'Mais dano no impacto e uma área de dano menor.', damageScale: 1.16, splashScale: .84},
+    desmonte: {name: 'Desmonte', detail: 'Abre uma cratera maior e causa menos dano.', craterScale: 1.26, damageScale: .90},
+  },
+  cesto: {
+    maduras: {name: 'Frutas Maduras', detail: 'Espalha o dano por uma área maior, com impacto menos forte.', splashScale: 1.24, damageScale: .90},
+    sementes: {name: 'Sementes Duras', detail: 'Abre uma cratera mais estreita e mais funda.', craterScale: .83, craterDepth: 1.50},
+  },
+  ventosa: {
+    pressao: {name: 'Pressão', detail: 'Perfura mais fundo e deixa uma cratera mais estreita.', craterScale: .88, craterDepth: 1.75},
+    aderencia: {name: 'Aderência', detail: 'Arranca uma faixa mais larga e rasa do terreno.', craterScale: 1.60, craterDepth: .42},
+  },
+  arcoiris: {
+    espectro: {name: 'Espectro Longo', detail: 'O projétil alcança mais longe com a mesma força e causa menos dano.', speedScale: 1.12, damageScale: .90},
+    prisma: {name: 'Prisma Largo', detail: 'Amplia a área de dano e reduz o alcance do projétil.', splashScale: 1.27, speedScale: .87},
+  },
+  trovao: {
+    ponta: {name: 'Ponta de Raio', detail: 'Concentra mais dano no impacto em uma área menor.', damageScale: 1.18, splashScale: .77},
+    descarga: {name: 'Descarga Rasa', detail: 'Espalha o dano e escava menos fundo.', splashScale: 1.28, craterDepth: .72},
+  },
+  kitmedico: {
+    recuperacao: {name: 'Recuperação', detail: 'Recupera até 8 PV por acerto, até duas vezes, com dano menor.', healOnHit: 8, damageScale: .88},
+    resgate: {name: 'Resgate', detail: 'Alcança mais longe e recupera até 3 PV por acerto, até duas vezes.', healOnHit: 3, speedScale: 1.11},
+  },
+  cometa: {
+    corrente: {name: 'Corrente Alta', detail: 'Aumenta o alcance do Cometa e reduz a área de dano.', speedScale: 1.09, splashScale: .88},
+    laminado: {name: 'Papel Laminado', detail: 'Causa mais dano, com alcance menor que o do Cometa comum.', damageScale: 1.12, speedScale: .89},
+  },
+  sino: {
+    toque: {name: 'Toque Focado', detail: 'Concentra mais dano em uma área menor.', damageScale: 1.17, splashScale: .76},
+    onda: {name: 'Onda Longa', detail: 'Espalha a onda por uma área maior, com dano máximo menor.', splashScale: 1.25, damageScale: .88},
+  },
+};
+
+export function weaponSpecialization(weapon, id) {
+  const choices = Object.hasOwn(WEAPON_SPECIALIZATIONS, weapon) ? WEAPON_SPECIALIZATIONS[weapon] : null;
+  return choices && typeof id === 'string' && Object.hasOwn(choices, id) ? choices[id] : null;
+}
+
 export const MAPS = {
   colinas: {name: 'Colinas da Brisa', detail: 'Colinas desiguais, ruína de pedra e rajadas a cada três turnos.',
     hills: [[153, 106, 38], [488, 92, 57], [296, 25, 37]], gust: {every: 3, bonus: 2, x: 320}},
@@ -320,7 +360,7 @@ export const activeCombatants = ({players, data}) => players.filter((player, sea
   !player.left && (!data.arena || !data.arena.mission && data.arena.fighters.length === 2 || data.arena.fighters[seat].hp > 0));
 
 export function newArena(kits, first = 0, breeze = wind(), powers = kits, mapId = 'colinas', weapons = ['tijolo', 'tijolo'], rule = 'padrao',
-  mapSeed = Math.abs(breeze), {mode, classicAim, friendlyFire} = {}) {
+  mapSeed = Math.abs(breeze), {mode, classicAim, friendlyFire, specializations = []} = {}) {
   const resolvedMap = Object.hasOwn(MAPS, mapId) ? mapId : 'colinas';
   const terrain = buildTerrain(resolvedMap);
   const resolvedRule = ['demolicao', 'ventoForte', 'delay'].includes(rule) ? rule : 'padrao';
@@ -336,9 +376,11 @@ export function newArena(kits, first = 0, breeze = wind(), powers = kits, mapId 
     chestTurn: 8 + Math.abs(breeze) % 4,
     fighters: kits.map((kit, i) => {
       const position = teams ? teamForSeat(i) * 2 + Math.floor(i / 2) : i;
+      const weapon = Object.hasOwn(WEAPONS, weapons[i]) ? weapons[i] : 'tijolo';
+      const specialization = specializations[i];
       return {
         kit, power: validPower(powers[i]) ? powers[i] : kit,
-        weapon: Object.hasOwn(WEAPONS, weapons[i]) ? weapons[i] : 'tijolo',
+        weapon, ...(weaponSpecialization(weapon, specialization) ? {specialization} : {}),
         heals: 0, pow: 0, turns: 0, delay: 0, items: {duplo: false, aviao: false, reparo: false, saltoVento: false, tiroForte: false},
         x: groupStarts[resolvedMap]?.[kits.length]?.[position] ?? Math.round(90 + position * 460 / Math.max(1, kits.length - 1)),
         hp: 100, shield: 0, used: false,
@@ -399,7 +441,9 @@ export function aim(arena, {angle, power, move = 0, skill = false, pow = false, 
   const y = fighterGround(arena, actor, x, feature) - 16;
   const radians = angle * Math.PI / 180;
   const powSpec = pow ? (WEAPON_POW[actor.weapon] ?? WEAPON_POW.tijolo) : null;
-  const velocity = (2 + power * .115) * (WEAPONS[actor.weapon]?.speedScale ?? 1) * (powSpec?.speedScale ?? 1);
+  const specialization = weaponSpecialization(actor.weapon, actor.specialization);
+  const velocity = (2 + power * .115) * (WEAPONS[actor.weapon]?.speedScale ?? 1) *
+    (specialization?.speedScale ?? 1) * (powSpec?.speedScale ?? 1);
   const facing = shotDirection(arena, direction);
   const vx = facing * Math.cos(radians) * velocity;
   const vy = -Math.sin(radians) * velocity;
@@ -721,15 +765,18 @@ function applyProjectile(next, shot, {x, points, impact, wind: effectiveWind, ob
   if (impact) {
     const [ix, iy] = impact;
     const weapon = WEAPONS[actor.weapon] || WEAPONS.tijolo;
+    const specialization = weaponSpecialization(actor.weapon, actor.specialization);
     const powSpec = pow ? (WEAPON_POW[actor.weapon] ?? WEAPON_POW.tijolo) : null;
     const pulse = skill && powerOf(actor) === 'lumo';
     const damageScale = weapon.damageScale
+      * (specialization?.damageScale ?? 1)
       * (actor.kit === 'duna' ? 0.92 : 1)
       * (item === 'duplo' ? .65 : item === 'triplo' || item === 'leque' ? .45 : 1)
       * (1 + damageBonus(item) / 100)
       * (powSpec ? powSpec.damageScale : 1)
       * (pulse ? .78 : 1);
     const craterScale = weapon.craterScale
+      * (specialization?.craterScale ?? 1)
       * (actor.kit === 'brisa' || actor.kit === 'salto' ? 0.9 : actor.kit === 'duna' ? 1.1 : 1)
       * (powSpec ? powSpec.craterScale : 1);
     const computerLearning = next.practiceAssist && next.turn === 1
@@ -737,7 +784,8 @@ function applyProjectile(next, shot, {x, points, impact, wind: effectiveWind, ob
     const cap = Math.round((skill && powerOf(actor) === 'duna' ? 24 : 37) * damageScale * computerLearning *
       (charged ? 1 + spec.crystal.bonus / 100 : 1));
     const damageRadius = (next.practiceAssist && next.turn === 0 ? 150 : 60)
-      * (weapon.splashScale ?? 1) * (pulse ? 1.28 : 1) * (powSpec ? powSpec.splashScale : 1);
+      * (weapon.splashScale ?? 1) * (specialization?.splashScale ?? 1)
+      * (pulse ? 1.28 : 1) * (powSpec ? powSpec.splashScale : 1);
     let barrelRadius = 0, barrelDamage = 0;
     if (typeof obstacle === 'number') {
       const {positions, hp, radius, damage: blast} = spec.barrels;
@@ -795,7 +843,7 @@ function applyProjectile(next, shot, {x, points, impact, wind: effectiveWind, ob
     if (enemyDamage > 0 && !pow) actor.pow = Math.min(60, (actor.pow || 0) + enemyDamage);
     const canHeal = enemyDamage > 0 && (!group || actor.hp > 0);
     if (actor.weapon === 'kitmedico' && canHeal && (actor.heals || 0) < 2) {
-      actor.hp = Math.min(100, actor.hp + 5);
+      actor.hp = Math.min(100, actor.hp + (specialization?.healOnHit ?? 5));
       actor.heals = (actor.heals || 0) + 1;
     }
     if (powSpec?.healOnHit && canHeal) {
@@ -810,7 +858,7 @@ function applyProjectile(next, shot, {x, points, impact, wind: effectiveWind, ob
       if (next.map === 'ponte' && height >= bridgeBottom(i)) return height;
       const offset = Math.abs(i * 4 - ix);
       if (offset >= radius) return height;
-      const depth = powSpec?.craterDepth ?? 1;
+      const depth = (powSpec?.craterDepth ?? 1) * (specialization?.craterDepth ?? 1);
       const onDeck = next.map === 'ponte' && i >= bridgeDeck[0] && i <= bridgeDeck[1];
       const profile = .5 + .5 * Math.cos(Math.PI * offset / radius);
       const rounded = height + Math.round((radius * .55 * depth * penetration + Math.max(0, craterBase - height) * .45) * profile);
@@ -1142,6 +1190,10 @@ function assignLobbySeats(data, seats) {
   data.powers = seats.map(seat => data.powers?.[seat] ?? data.kits[seat] ?? null);
   data.kits = seats.map(seat => data.kits[seat] ?? null);
   data.weapons = seats.map(seat => data.weapons?.[seat] ?? 'tijolo');
+  data.specializations = seats.map((seat, i) => {
+    const id = data.specializations?.[seat];
+    return weaponSpecialization(data.weapons[i], id) ? id : null;
+  });
   if (data.loadout) {
     data.supportItems = seats.map(seat => data.supportItems[seat] ?? null);
     data.loadoutReady = seats.map(seat => data.loadoutReady[seat] ?? false);
@@ -1154,7 +1206,7 @@ export const arcoAdapter = {
   maxPlayers: 4,
   pauseParticipants: activeCombatants,
   fields: {
-    kit: ['kit', 'power', 'weapon', 'supportItems', 'confirmed'], start: [], charge: ['chargeId'], cancelCharge: ['chargeId'],
+    kit: ['kit', 'power', 'weapon', 'specialization', 'supportItems', 'confirmed'], start: [], charge: ['chargeId'], cancelCharge: ['chargeId'],
     fire: ['angle', 'power', 'move', 'skill', 'item', 'pow', 'chargeId', 'direction'], pass: [], rematch: [],
   },
   acceptPreviousRevision(state, seat, command) {
@@ -1174,6 +1226,7 @@ export const arcoAdapter = {
     const rule = rules.includes(config?.rule) ? config.rule : 'padrao';
     return {kits: [kit, null], powers: [validPower(config?.power) ? config.power : kit, null],
       weapons: [weapon, 'tijolo'], map, rule, arena: null, matchId: null,
+      specializations: [weaponSpecialization(weapon, config?.specialization) ? config.specialization : null, null],
       ...(config?.mode === 'duplas' ? {mode: 'duplas', friendlyFire: config.friendlyFire === true, teamScore: [0, 0]} : {}),
       ...(coop ? {mode: 'coop'} : {}),
       ...(config?.classicAim === true ? {classicAim: true} : {}),
@@ -1220,6 +1273,10 @@ export const arcoAdapter = {
       const power = command.power ?? command.kit;
       if (!validKit(command.kit) || !validPower(power)) throw Error('Escolha um personagem e um poder disponíveis.');
       if (command.weapon != null && !Object.hasOwn(WEAPONS, command.weapon)) throw Error('Escolha uma arma disponível.');
+      const previousWeapon = data.weapons?.[seat] ?? 'tijolo';
+      const weapon = command.weapon ?? previousWeapon;
+      if (command.specialization != null && !weaponSpecialization(weapon, command.specialization))
+        throw Error('Escolha uma especialização da arma equipada.');
       if (data.loadout && (typeof command.confirmed !== 'boolean' || !validSupportItems(command.supportItems)))
         throw Error('Escolha três itens diferentes e confirme sua combinação.');
       data.powers ??= [...data.kits];
@@ -1227,7 +1284,11 @@ export const arcoAdapter = {
       data.powers[seat] = power;
       if (command.weapon != null) {
         data.weapons ??= ['tijolo', 'tijolo'];
-        data.weapons[seat] = command.weapon;
+        data.weapons[seat] = weapon;
+      }
+      if (Object.hasOwn(command, 'specialization') || weapon !== previousWeapon) {
+        data.specializations ??= data.kits.map(() => null);
+        data.specializations[seat] = command.specialization ?? null;
       }
       if (data.loadout) {
         data.supportItems[seat] = [...command.supportItems];
