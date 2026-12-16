@@ -37,6 +37,14 @@ Experimente **Ilhas do Céu** e **Ponte Suspensa**. Observe se o tiro atravessa 
 
 A rota `/arco-beta/index.html` serve a exportação Web do Godot 4.5.1, com renderizador Compatibility e template Web sem threads. Em celular, abra em modo paisagem, use o botão Disparar por toque e arraste o mapa na vertical. O cronômetro permite soltar a carga depois do zero se ela começou dentro do tempo. O Arco atual continua em sua rota de produção durante a validação da migração.
 
+## Habilidades, itens e som
+
+O seletor **Tiro normal** reúne as seis habilidades, os itens de apoio e o POW. Um especial pode ser aplicado por tiro e cada jogador tem seus próprios usos. A habilidade fica disponível uma vez por jogador. Os itens bloqueados indicam o turno de liberação. O POW fica disponível ao acumular 60 pontos de dano causado ou recebido.
+
+Para conferir, use Calmaria ou Contravento e observe a guia azul. Use Casulo e receba um tiro para ver quanto ele absorveu. A partir da terceira vez do jogador, selecione Tiro Duplo e observe os dois impactos antes de a vez mudar. Rajada Tripla e Leque usam três projéteis em sequência nesta beta, com ângulos distintos no Leque.
+
+O botão **Som** controla a trilha e os efeitos sintetizados. A trilha começa com a primeira carga ou disparo para respeitar o gesto exigido pelo navegador. Os efeitos distinguem os disparos e impactos das oito armas, além dos eventos de combate. A preferência é salva no navegador.
+
 Para gerar novamente, instale os templates de exportação do Godot 4.5.1, crie a pasta `arco-beta/` na raiz e execute
 
 ```powershell
