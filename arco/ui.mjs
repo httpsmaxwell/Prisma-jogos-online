@@ -498,10 +498,10 @@ function showWind(arena) {
   }
 }
 
-function announceSupply(message) {
+function announceSupply(message, duration = 2000) {
   clearTimeout(supplyTimer);
   note('supply-notice', message);
-  supplyTimer = setTimeout(() => note('supply-notice'), 2000);
+  supplyTimer = setTimeout(() => note('supply-notice'), duration);
 }
 
 function announceRepair(arena, seat, amount) {
@@ -1371,7 +1371,7 @@ function renderGame(arena, previous) {
     saltoVentoEl.disabled = saltoVentoEl.parentElement.hidden || !canUseSpecials || used;
     if (saltoVentoEl.disabled) saltoVentoEl.checked = false;
     setSlotState('salto-vento-slot', {checked: saltoVentoEl.checked, used, locked: false});
-    text('item-salto-vento-note', used ? 'Já usado.' : 'Lança um marcador para se reposicionar sem causar dano.');
+    text('item-salto-vento-note', used ? 'Já usado.' : 'Lança um marcador para se reposicionar. Se não houver pouso, você mantém o item e a vez.');
   }
   if (powEl) {
     const displayArena = airborneArena || arena;
@@ -2431,9 +2431,9 @@ function openTable(options) {
       }
       if (value.loadoutReady?.[value.seat]) lobbyDraft = null;
       state = value;
-      if (value.windJumpNotice) {
-        supportComboNotice = value.windJumpNotice;
-        if (!before?.windJumpNotice) soundInvalidInput();
+      if (value.windJumpNotice && !before?.windJumpNotice) {
+        announceSupply(value.windJumpNotice, 3200);
+        soundInvalidInput();
       }
       if (value.players?.[value.seat] && !value.players[value.seat].left) {
         achievements.award(missionAchievement(value.arena));
@@ -3078,7 +3078,7 @@ $('shot-form').onsubmit = event => {
   const invalidJump = arena && shotSupportItems(shot).includes('saltoVento') && !windJumpLanding(arena, aim(arena, shot));
   if (invalidJump && !charge?.chargeId) {
     discardCharge();
-    supportComboNotice = WIND_JUMP_INVALID;
+    announceSupply(WIND_JUMP_INVALID, 3200);
     soundInvalidInput();
     showAim();
     return;
