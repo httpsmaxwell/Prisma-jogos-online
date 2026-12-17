@@ -502,6 +502,7 @@ main.playing {
   gap: .3rem .6rem;
 }
 #shot-form[data-charging] #practice-kit-wrap { visibility: hidden }
+#game[data-practice-finished] #shot-form > :not(#practice-kit-wrap) { display: none }
 @media (max-height: 460px) and (min-width: 560px) {
   #practice-kit-wrap { gap: .25rem .4rem }
   #practice-kit-wrap #reset { flex: none; padding-inline: .55rem }

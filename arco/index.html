@@ -381,15 +381,15 @@
             <div id="projectile-powers" role="group" aria-label="Poderes do projétil">
               <label class="arena-slot" id="pow-slot"><input id="use-pow" class="arena-visually-hidden" type="checkbox" aria-labelledby="pow-label"><span aria-hidden="true">⚡</span><small aria-hidden="true">POW</small><span id="pow-label" class="arena-visually-hidden">Tiro POW (0/60)</span></label>
               <button id="shot-modifiers-toggle" class="arena-slot" type="button" aria-controls="shot-modifiers" aria-expanded="false"><span id="shot-modifiers-icon" aria-hidden="true">⌖</span><small>Tiros</small></button>
-              <div id="shot-modifiers" role="group" aria-label="Modificadores do disparo, atalhos de 1 a 8" hidden></div>
+              <div id="shot-modifiers" role="group" aria-label="Modificadores do disparo" hidden></div>
             </div>
           </div>
         </div>
         <div class="arena-movement">
           <span>Mover <output id="move-value" aria-live="polite">0 m</output></span>
           <div class="arena-move-buttons">
-            <button id="move-left" class="sec" type="button" aria-label="Mover para a esquerda" aria-keyshortcuts="ArrowLeft A">←<kbd class="arena-key-hint" aria-hidden="true">A</kbd></button>
-            <button id="move-right" class="sec" type="button" aria-label="Mover para a direita" aria-keyshortcuts="ArrowRight D">→<kbd class="arena-key-hint" aria-hidden="true">D</kbd></button>
+            <button id="move-left" class="sec" type="button" aria-label="Mover para a esquerda" data-essential-shortcut="ArrowLeft" data-character-shortcut="A" aria-keyshortcuts="ArrowLeft A">←<kbd class="arena-key-hint character-key-hint" aria-hidden="true">A</kbd></button>
+            <button id="move-right" class="sec" type="button" aria-label="Mover para a direita" data-essential-shortcut="ArrowRight" data-character-shortcut="D" aria-keyshortcuts="ArrowRight D">→<kbd class="arena-key-hint character-key-hint" aria-hidden="true">D</kbd></button>
           </div>
         </div>
         <div class="arena-angle">
@@ -477,6 +477,9 @@
         <label>Sensibilidade ao segurar a mira
           <select name="hud-sensitivity"><option value="soft">Suave</option><option value="standard" selected>Padrão</option><option value="fast">Rápida</option></select>
         </label>
+        <label>Atalhos A, D e 1 a 8
+          <select name="hud-character-shortcuts"><option value="classic">Ativados</option><option value="off">Desativados</option></select>
+        </label>
       </div>
       <div class="hud-preferences-fields" id="hud-height" hidden>
         <p class="hud-height-context">Posição no celular deitado</p>
@@ -513,7 +516,7 @@
     <li><strong>Carregue.</strong> Segure Disparar. Quanto mais força, mais longe o projétil vai.</li>
     <li><strong>Solte.</strong> Solte sobre o botão. A marca vermelha guarda a força do último tiro.</li>
   </ol>
-  <details class="aim-hint"><summary>Controles e tempo</summary><p>No celular, arraste o joystick para os lados para andar e na vertical para olhar o mapa. No computador, use ← e → ou A e D para andar, ↑ e ↓ para mirar e segure Espaço para carregar. Solte fora do botão ou pressione Esc para cancelar.</p><p>Comece a carregar dentro dos 20 segundos. Se já estiver carregando quando o tempo zerar, ainda pode soltar ou chegar a 100%. Na força manual, dispare antes de zerar. Use Passar para ceder a vez. O Treino é livre.</p><p>A guia amarela mostra o ângulo desde a mira. Ao segurar para carregar, a guia azul mostra o início da trajetória com a força atual e o vento.</p></details>
+  <details class="aim-hint"><summary>Controles e tempo</summary><p>No celular, arraste o joystick para os lados para andar e na vertical para olhar o mapa. No computador, use ← e → para andar, ↑ e ↓ para mirar e segure Espaço para carregar. Se os atalhos de caracteres estiverem ativados em Controles, A e D também movem e 1 a 8 selecionam os modificadores. Solte fora do botão ou pressione Esc para cancelar.</p><p>Comece a carregar dentro dos 20 segundos. Se já estiver carregando quando o tempo zerar, ainda pode soltar ou chegar a 100%. Na força manual, dispare antes de zerar. Use Passar para ceder a vez. O Treino é livre.</p><p>A guia amarela mostra o ângulo desde a mira. Ao segurar para carregar, a guia azul mostra o início da trajetória com a força atual e o vento.</p></details>
   <details class="aim-hint"><summary>Armas, habilidades, itens e POW</summary><p>No lobby online, cada arma tem duas especializações. Leia o efeito e confirme sua escolha junto com os itens de apoio. A especialização vale durante toda a partida e continua na revanche.</p><p>Qualquer personagem pode usar qualquer habilidade, uma vez por duelo. No celular, toque no ícone de habilidades para abrir a paleta. O ícone junto à barra de vida mostra o que ficou preparado para o tiro.</p><p>No online, cada pessoa escolhe três itens de apoio. Nas salas 2×2 e cooperativas com combinações ativadas, dá para usar até dois apoios compatíveis. O Salto de Vento combina com Reparo. Escolha um tipo de rajada por turno. Poder e POW ocupam o turno inteiro.</p><p>Selecione Impulso antes de mover para ampliar o alcance do passo. O Reparo fica disponível no seu 5º turno e recupera até 15 de vida ao disparar. Se o baú aparecer, acerte-o com o projétil para receber o bônus indicado. Com o medidor em 60, selecione POW para usar o super da arma.</p></details>
   <details class="aim-hint"><summary>Apoio à distância</summary><p>Em Duplas 2×2 e no Cooperativo, equipe Reparo à distância ou Escudo à distância entre os três apoios do lobby. Mire em um aliado vivo e dispare. Reparo recupera até 20 PV. Escudo absorve até 15 de dano e não acumula.</p><p>Cada item pode ser disparado uma vez por partida, mesmo se errar. Reparo adiciona 45 de atraso, e Escudo adiciona 60. Equipar qualquer um dos dois ativa a Linha do Tempo para a sala.</p></details>
   <details class="aim-hint"><summary>Como vencer e regras da sala</summary><p>No online, jogue em todos contra todos de 2 a 4 pessoas ou em Duplas com quatro. Com 3 ou 4, use a seta ao lado do ângulo para virar a mira. Cada pessoa começa com 100 de vida. Quem for eliminado acompanha a partida e fica fora dos turnos.</p><p>Vence o jogador ou a dupla que sobrar ou acumular mais vida no limite de turnos. Cair no vazio tira até 15 de vida no modo padrão e elimina na Demolição. O terreno pode ceder sob qualquer jogador, mesmo com dano entre aliados desligado.</p><p>Na Linha do Tempo, movimento e especiais aumentam o atraso. A ordem mostrada durante sua mira estima quem jogaria em seguida se você disparasse com as escolhas atuais. Com Mira clássica, a guia azul fica oculta.</p></details>

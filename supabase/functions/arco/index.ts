@@ -1245,6 +1245,7 @@ function fire(arena, shot, nextWind = turnWind(arena)) {
       points,
       impact,
       damage: 0,
+      rawDamage: 0,
       seat: next.turn,
       angle,
       power,
@@ -1290,13 +1291,17 @@ function fire(arena, shot, nextWind = turnWind(arena)) {
   const last = shots.at(-1);
   const { after, ...summary } = last;
   summary.damage = shots.reduce((total, entry) => total + entry.damage, 0);
+  summary.rawDamage = shots.reduce((total, entry) => total + entry.rawDamage, 0);
+  const healed = shots.reduce((total, entry) => total + (entry.healed ?? 0), 0);
+  if (healed) summary.healed = healed;
   if (items.length === 2) summary.items = items;
   if (summary.damage) summary.feedback = "damage";
   if (group && shots.length > 1) {
     const targets = /* @__PURE__ */ new Map();
     for (const target2 of shots.flatMap((entry) => entry.targets)) {
-      const total = targets.get(target2.seat) ?? { seat: target2.seat, damage: 0 };
+      const total = targets.get(target2.seat) ?? { seat: target2.seat, damage: 0, rawDamage: 0 };
       total.damage += target2.damage;
+      total.rawDamage += target2.rawDamage;
       if (target2.absorbedDamage !== void 0)
         total.absorbedDamage = (total.absorbedDamage ?? 0) + target2.absorbedDamage;
       targets.set(target2.seat, total);
@@ -1310,6 +1315,12 @@ function fire(arena, shot, nextWind = turnWind(arena)) {
   }
   const falls = shots.flatMap((entry) => entry.falls ?? []);
   if (falls.length) summary.falls = falls;
+  const selfHits = shots.flatMap((entry) => entry.selfHit ? [entry.selfHit] : []);
+  if (selfHits.length) summary.selfHit = {
+    seat: arena.turn,
+    damage: selfHits.reduce((total, hit) => total + hit.damage, 0),
+    rawDamage: selfHits.reduce((total, hit) => total + hit.rawDamage, 0)
+  };
   const mapEvents = shots.flatMap((entry) => entry.mapEvents ?? []);
   if (mapEvents.length) summary.mapEvents = mapEvents;
   if (next.mission) {
@@ -1402,6 +1413,7 @@ function applyRangedSupport(next, { angle, power }, { x, points, impact, wind: w
     power,
     turnWind: next.wind,
     damage: 0,
+    rawDamage: 0,
     targets: [],
     special: item.id,
     support,
@@ -1416,7 +1428,7 @@ function applyProjectile(next, shot, { x, points, impact, wind: effectiveWind, o
   const group = Boolean(next.mission) || next.fighters.length > 2;
   const targets = next.mission ? [] : next.fighters.flatMap((fighter, seat) => {
     const teammate = sameTeam(next, next.turn, seat);
-    return fighter !== actor && (!group || fighter.hp > 0) && (!teammate || next.friendlyFire) ? [{ fighter, seat, teammate, damage: 0 }] : [];
+    return fighter !== actor && (!group || fighter.hp > 0) && (!teammate || next.friendlyFire) ? [{ fighter, seat, teammate, damage: 0, rawDamage: 0 }] : [];
   });
   const standing = next.fighters.map((fighter) => !group || fighter.hp > 0);
   const terrain = next.terrain;
@@ -1427,11 +1439,11 @@ function applyProjectile(next, shot, { x, points, impact, wind: effectiveWind, o
     });
   }
   actor.stats.shots = (actor.stats.shots || 0) + 1;
-  let damage = 0;
+  let damage = 0, rawDamage = 0, absorbedDamage = 0;
   let enemyDamage = 0, enemyAbsorbed = 0;
+  let powGain = 0, healed = 0, selfHit;
   let protectionDamage = 0;
   const missionHits = [];
-  let absorbedDamage = 0;
   const mapEvents = [];
   const spec = MAPS[next.map];
   const hadShield = targets.some(({ fighter, teammate }) => !teammate && fighter.shield > 0);
@@ -1454,8 +1466,11 @@ function applyProjectile(next, shot, { x, points, impact, wind: effectiveWind, o
       if (--barrels[obstacle] === 0) {
         barrelRadius = radius2;
         barrelDamage = blast;
-        if (Math.hypot(actor.x - ix, fighterGround(next, actor) - iy) < radius2)
-          actor.hp = Math.max(0, actor.hp - blast);
+        if (Math.hypot(actor.x - ix, fighterGround(next, actor) - iy) < radius2) {
+          const dealt = Math.min(actor.hp, blast);
+          actor.hp -= dealt;
+          if (dealt) selfHit = { seat: next.turn, damage: dealt, rawDamage: blast };
+        }
         mapEvents.push({ kind: "barrel", x: ix, y: iy });
       }
     }
@@ -1463,11 +1478,22 @@ function applyProjectile(next, shot, { x, points, impact, wind: effectiveWind, o
     if (next.mission) {
       for (const target2 of missionTargets(next)) {
         const distance = Math.hypot(ix - target2.x, iy - target2.y);
-        const dealt = Math.min(target2.hp, Math.max(0, Math.round(cap * (1 - Math.max(0, distance - target2.radius) / damageRadius))));
+        const potential = Math.max(0, Math.round(cap * (1 - Math.max(0, distance - target2.radius) / damageRadius)));
+        const dealt = Math.min(target2.hp, potential);
         if (!dealt) continue;
         next.mission.hp[target2.id] -= dealt;
-        missionHits.push({ name: target2.name, x: target2.x, y: target2.y, damage: dealt, destroyed: !next.mission.hp[target2.id] });
+        missionHits.push({
+          name: target2.name,
+          x: target2.x,
+          y: target2.y,
+          damage: dealt,
+          rawDamage: potential,
+          destroyed: !next.mission.hp[target2.id]
+        });
+        damage += dealt;
+        rawDamage += potential;
         enemyDamage += dealt;
+        powGain += dealt;
         actor.stats.damageDealt = (actor.stats.damageDealt || 0) + dealt;
       }
       const protection = missionSpec(next.mission).protection;
@@ -1482,28 +1508,32 @@ function applyProjectile(next, shot, { x, points, impact, wind: effectiveWind, o
       const distance = Math.hypot(ix - rival.x, iy - fighterGround(next, rival) + 12);
       const falloff = clamp(distance / damageRadius, 0, 1);
       const splash = playerAssist ? falloff * (0.62 + 0.38 * falloff) : falloff;
-      let rawDamage = Math.max(0, Math.round(cap * (1 - splash)));
-      if (skill && powerOf(actor) === "duna" && rawDamage > 0) rawDamage += 5;
-      if (powSpec?.directBonus && distance < 14 && rawDamage > 0) rawDamage += powSpec.directBonus;
-      if (distance < barrelRadius) rawDamage += barrelDamage;
+      let potential = Math.max(0, Math.round(cap * (1 - splash)));
+      if (skill && powerOf(actor) === "duna" && potential > 0) potential += 5;
+      if (powSpec?.directBonus && distance < 14 && potential > 0) potential += powSpec.directBonus;
+      if (distance < barrelRadius) potential += barrelDamage;
       if (!target2.teammate && rival.shield > 0) {
-        target2.absorbedDamage = Math.min(rival.shield, Math.round(rawDamage * 0.5));
+        target2.absorbedDamage = Math.min(rival.shield, Math.round(potential * 0.5));
         absorbedDamage += target2.absorbedDamage;
-        rawDamage -= target2.absorbedDamage;
       }
-      const previousHp = rival.hp;
-      target2.damage = group || ["duplo", "triplo", "leque"].includes(item) ? Math.min(previousHp, rawDamage) : rawDamage;
-      rival.hp = Math.max(0, rival.hp - target2.damage);
+      const afterShield = potential - (target2.absorbedDamage ?? 0);
+      target2.rawDamage = potential;
+      target2.damage = Math.min(rival.hp, afterShield);
+      rival.hp -= target2.damage;
+      const powCharge = group || firingPattern(item) ? target2.damage : afterShield;
       damage += target2.damage;
+      rawDamage += potential;
       if (!target2.teammate) {
         enemyDamage += target2.damage;
         enemyAbsorbed += target2.absorbedDamage ?? 0;
-        actor.stats.damageDealt = (actor.stats.damageDealt || 0) + previousHp - rival.hp;
+        powGain += powCharge;
+        actor.stats.damageDealt = (actor.stats.damageDealt || 0) + target2.damage;
       }
-      if (target2.damage > 0) rival.pow = Math.min(60, (rival.pow || 0) + target2.damage);
+      if (powCharge > 0) rival.pow = Math.min(60, (rival.pow || 0) + powCharge);
     }
     if (enemyDamage + enemyAbsorbed > 0) actor.stats.hits = (actor.stats.hits || 0) + 1;
-    if (enemyDamage > 0 && !pow) actor.pow = Math.min(60, (actor.pow || 0) + enemyDamage);
+    if (powGain > 0 && !pow) actor.pow = Math.min(60, (actor.pow || 0) + powGain);
+    const beforeHealing = actor.hp;
     const canHeal = enemyDamage > 0 && (!group || actor.hp > 0);
     if (actor.weapon === "kitmedico" && canHeal && (actor.heals || 0) < 2) {
       actor.hp = Math.min(100, actor.hp + (specialization?.healOnHit ?? 5));
@@ -1512,6 +1542,7 @@ function applyProjectile(next, shot, { x, points, impact, wind: effectiveWind, o
     if (powSpec?.healOnHit && canHeal) {
       actor.hp = Math.min(100, actor.hp + powSpec.healOnHit);
     }
+    healed = actor.hp - beforeHealing;
     const revised = next.terrainRevision === 2;
     const [spread, penetration] = revised ? craterMaterial[next.map] ?? [1, 1] : [1, 1];
     const radius = Math.round((skill && powerOf(actor) === "duna" ? 55 : 28) * craterScale * spread);
@@ -1615,6 +1646,7 @@ function applyProjectile(next, shot, { x, points, impact, wind: effectiveWind, o
     points,
     impact,
     damage,
+    rawDamage,
     seat: next.turn,
     angle,
     power,
@@ -1626,10 +1658,17 @@ function applyProjectile(next, shot, { x, points, impact, wind: effectiveWind, o
     special: skill ? powerOf(actor) : pow ? "pow" : item,
     ...chestReward ? { chestReward, ...chestGain === void 0 ? {} : { chestGain } } : {},
     ...falls.length ? { falls } : {},
+    ...healed ? { healed } : {},
+    ...selfHit ? { selfHit } : {},
     ...mapEvents.length ? { mapEvents } : {},
     ...hadShield ? { absorbedDamage } : {},
     ...next.mission ? { missionHits, protectionDamage } : {},
-    ...group ? { facing, targets: targets.filter((target2) => target2.damage || target2.absorbedDamage !== void 0).map(({ seat, damage: damage2, absorbedDamage: absorbedDamage2 }) => ({ seat, damage: damage2, ...absorbedDamage2 === void 0 ? {} : { absorbedDamage: absorbedDamage2 } })) } : {}
+    ...group ? { facing, targets: targets.filter((target2) => target2.damage || target2.absorbedDamage !== void 0).map(({ seat, damage: damage2, rawDamage: rawDamage2, absorbedDamage: absorbedDamage2 }) => ({
+      seat,
+      damage: damage2,
+      rawDamage: rawDamage2,
+      ...absorbedDamage2 === void 0 ? {} : { absorbedDamage: absorbedDamage2 }
+    })) } : {}
   };
 }
 function turnWind(arena) {
@@ -1822,7 +1861,7 @@ function finishMissionTurn(arena) {
         const before = fighter.x;
         const move = zone.push ?? (zone.pull ? clamp(zone.x - before, -zone.pull, zone.pull) : 0);
         if (move && fighter.hp) fighter.x = movementTarget({ ...arena, turn: seat }, move);
-        hits.push({ seat, damage, absorbed, moved: fighter.x !== before });
+        hits.push({ seat, damage, rawDamage: zone.damage, absorbed, absorbedDamage: absorbed, moved: fighter.x !== before });
       }
       if (brokePlank && fighter.hp) {
         fighter.y = beforeDeckStrike[seat];

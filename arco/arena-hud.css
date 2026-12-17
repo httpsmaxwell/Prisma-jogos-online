@@ -583,4 +583,7 @@ html body #hud-preferences {
     inset: auto auto .37rem 50%;
     transform: translateX(-50%);
   }
+  #game[data-keyboard-input][data-hud-character-shortcuts="off"] :is(.character-key-hint, .modifier-key) {
+    display: none;
+  }
 }

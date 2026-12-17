@@ -1,3 +1,5 @@
+import {characterShortcutsEnabled} from './controls.mjs';
+
 const key = 'prisma_arco_hud';
 const byId = id => document.getElementById(id);
 const dialog = byId('hud-preferences');
@@ -19,6 +21,7 @@ function normalize(value) {
     side: value?.side === 'left' ? 'left' : 'right',
     size: value?.size === 'large' ? 'large' : 'standard',
     sensitivity: sensitivityValues.has(value?.sensitivity) ? value.sensitivity : 'standard',
+    characterShortcuts: value?.characterShortcuts === 'off' ? 'off' : 'classic',
     levels,
   };
 }
@@ -31,10 +34,24 @@ function loadSaved() {
 let saved = loadSaved();
 let draft, trial, activatedBy;
 
+export function syncBattleShortcutLabels() {
+  const enabled = characterShortcutsEnabled(arena);
+  for (const control of arena.querySelectorAll('[data-character-shortcut]')) {
+    const {essentialShortcut, characterShortcut} = control.dataset;
+    const keys = [essentialShortcut, enabled && characterShortcut].filter(Boolean).join(' ');
+    if (keys) control.setAttribute('aria-keyshortcuts', keys);
+    else control.removeAttribute('aria-keyshortcuts');
+  }
+}
+
 function updateHud(settings, target) {
   target.toggleAttribute('data-hud-left-handed', settings.side === 'left');
   target.toggleAttribute('data-hud-large', settings.size === 'large');
   target.dataset.hudSensitivity = settings.sensitivity;
+  if (target === arena) {
+    target.dataset.hudCharacterShortcuts = settings.characterShortcuts;
+    syncBattleShortcutLabels();
+  }
   for (const control of heights) target.style.setProperty('--hud-' + control + '-level', settings.levels[control]);
 }
 
@@ -42,6 +59,7 @@ function showDraft() {
   dialog.querySelector('[name="hud-side"]').value = draft.side;
   dialog.querySelector('[name="hud-size"]').value = draft.size;
   dialog.querySelector('[name="hud-sensitivity"]').value = draft.sensitivity;
+  dialog.querySelector('[name="hud-character-shortcuts"]').value = draft.characterShortcuts;
   for (const control of heights) {
     const id = 'hud-' + control + '-height';
     const level = draft.levels[control];
@@ -78,6 +96,7 @@ function readDraft(event) {
     side: dialog.querySelector('[name="hud-side"]').value,
     size: dialog.querySelector('[name="hud-size"]').value,
     sensitivity: dialog.querySelector('[name="hud-sensitivity"]').value,
+    characterShortcuts: dialog.querySelector('[name="hud-character-shortcuts"]').value,
     levels: Object.fromEntries(heights.map(control => [control, Number(byId('hud-' + control + '-height').value)])),
   });
   showDraft();

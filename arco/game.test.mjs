@@ -132,6 +132,7 @@ test('o Tiro Duplo recalcula o segundo impacto após a primeira cratera e só pa
   assert.equal(next.fighters[0].items.duplo, true);
   assert.equal(next.fighters[1].hp, 100 - first.damage - second.damage);
   assert.equal(next.last.damage, first.damage + second.damage);
+  assert.equal(next.last.rawDamage, first.rawDamage + second.rawDamage);
   assert.equal(next.shot, 1);
   assert.equal(next.turn, 1);
   assert.deepEqual(JSON.parse(JSON.stringify(next)).last.projectiles, next.last.projectiles);
@@ -256,6 +257,94 @@ function findHit(arena) {
   assert.fail('A arena precisa permitir acertar o adversário.');
 }
 
+test('DANO-01: o nocaute registra só a vida retirada e mantém o potencial bruto', () => {
+  let arena = newArena(['brisa', 'brisa'], 0, 0, undefined, 'colinas', ['tijolo', 'tijolo'], 'padrao', 1000);
+  const replay = [
+    [51, 70, 18, -4], [73, 85, -18, 3, 'skill'], [76, 100, 18, 3, 'skill'], [23, 75, -18, 1],
+    [23, 94, 18, 4, 'pow'], [40, 92, -18, 0, 'pow'], [64, 62, 18, -4], [75, 59, 0, 0],
+    [19, 74, 0, 4], [35, 71, 0, -4], [30, 84, 0, -2, 'pow'], [63, 41, 0, -3, 'pow'],
+    [50, 75, 0, 1], [22, 71, 0, 3], [16, 76, 0, 2, 'pow'], [58, 63, 0, -3, 'pow'],
+  ];
+  for (const [angle, power, move, wind, effect] of replay) {
+    arena = fire(arena, {angle, power, move, skill: effect === 'skill', pow: effect === 'pow'}, wind);
+  }
+  assert.equal(arena.fighters[1].hp, 2);
+  const next = fire(arena, {...shot, angle: 25, power: 73}, -4);
+  assert.equal(next.outcome, 0);
+  assert.equal(next.fighters[1].hp, 0);
+  assert.equal(next.last.rawDamage, 14);
+  assert.equal(next.last.damage, 2);
+  assert.equal(next.fighters[0].stats.damageDealt - arena.fighters[0].stats.damageDealt, 2);
+  assert.equal(shotFeedback(next), 'O disparo causou 2 de dano.');
+  assert.equal(next.lastBySeat[0].damage, 2);
+});
+
+test('POW no Kit Médico separa impacto bruto, escudo, perda efetiva e cura', () => {
+  const arena = newArena(['brisa', 'casca'], 0, 0, undefined, 'colinas', ['kitmedico', 'tijolo'], 'padrao', 7);
+  arena.fighters[0].hp = 70;
+  arena.fighters[0].pow = 60;
+  arena.fighters[1].hp = 3;
+  arena.fighters[1].shield = 15;
+  const next = fire(arena, {...findHit(arena), pow: true}, 0);
+  assert.equal(next.last.special, 'pow');
+  assert.equal(next.last.rawDamage >= 30, true);
+  assert.equal(next.last.absorbedDamage, 15);
+  assert.equal(next.last.damage, 3);
+  assert.equal(next.fighters[1].hp, 0);
+  assert.equal(next.fighters[0].stats.damageDealt, 3);
+  assert.equal(next.fighters[0].hp, 93);
+  assert.equal(next.last.healed, 23);
+  assert.equal(next.fighters[0].pow, 0);
+  assert.equal(next.fighters[1].pow, next.last.rawDamage - next.last.absorbedDamage);
+});
+
+test('no Convés, explosão no atirador informa dano próprio separado dos alvos', () => {
+  const arena = newArena(['brisa', 'casca'], 0, 0, undefined, 'conves', undefined, 'padrao', 42);
+  arena.fighters[0].x = 155;
+  arena.fighters[0].hp = 7;
+  arena.mapState = {barrels: [1, 2]};
+  const next = fire(arena, {...shot, angle: 8, power: 10}, 0);
+  assert.equal(next.last.damage, 0);
+  assert.equal(next.last.rawDamage, 0);
+  assert.deepEqual(next.last.selfHit, {seat: 0, damage: 7, rawDamage: 16});
+  assert.equal(next.fighters[0].hp, 0);
+  assert.equal(next.fighters[0].stats.damageDealt, 0);
+  assert.equal(next.outcome, 1);
+});
+
+test('a cura da arma é registrada mesmo com perda líquida de vida', () => {
+  const arena = newArena(['brisa', 'casca'], 0, 0, undefined, 'conves', ['kitmedico', 'tijolo'], 'padrao', 42);
+  arena.fighters[0].x = 155;
+  arena.fighters[0].hp = 70;
+  arena.fighters[1].x = 210;
+  arena.mapState = {barrels: [1, 2]};
+  const next = fire(arena, {...shot, angle: 8, power: 10}, 0);
+  assert.equal(next.last.selfHit.damage, 16);
+  assert.equal(next.last.healed, 5);
+  assert.equal(next.fighters[0].hp, 59);
+  assert.equal(next.last.damage, 100 - next.fighters[1].hp);
+  assert.equal(next.lastBySeat[0].healed, 5);
+});
+
+test('Tiro Duplo agrega dano e absorção por alvo sem somar PV inexistentes', () => {
+  const arena = newArena(['brisa', 'casca', 'duna', 'lumo'], 0, 0, undefined, 'colinas', undefined, 'padrao', 9);
+  arena.fighters[0].turns = 2;
+  arena.fighters[1].hp = 3;
+  arena.fighters[1].shield = 6;
+  const next = fire(arena, {...findHit(arena), item: 'duplo'}, 0);
+  const {damage, rawDamage, absorbedDamage, projectiles, targets} = next.last;
+  assert.equal(projectiles.length, 2);
+  assert.equal(damage, projectiles[0].damage + projectiles[1].damage);
+  assert.equal(rawDamage, projectiles[0].rawDamage + projectiles[1].rawDamage);
+  assert.equal(absorbedDamage, 6);
+  assert.equal(damage, next.fighters[0].stats.damageDealt);
+  const knockedOut = targets.find(target => target.seat === 1);
+  assert.ok(knockedOut.rawDamage > knockedOut.damage + knockedOut.absorbedDamage);
+  assert.equal(knockedOut.damage, 3);
+  assert.equal(next.fighters[1].hp, 0);
+  assert.deepEqual(next.lastBySeat[0].targets, targets);
+});
+
 test('todos começam com a mesma vida e podem acertar adversários e chefes', () => {
   const attackNames = new Set();
   for (const map of Object.keys(MAPS)) {
@@ -303,6 +392,9 @@ test('todos começam com a mesma vida e podem acertar adversários e chefes', ()
       const next = fire(coop, hit, 0);
       assert.ok(next.mission.hp[index] < coop.mission.hp[index]);
       assert.ok(next.fighters.every(fighter => fighter.hp === 100));
+      assert.equal(next.last.damage, next.last.missionHits.reduce((total, target) => total + target.damage, 0));
+      assert.equal(next.last.rawDamage, next.last.missionHits.reduce((total, target) => total + target.rawDamage, 0));
+      assert.equal(next.last.damage, next.fighters[coop.turn].stats.damageDealt);
       coop.mission.hp[index] = 0;
     }
     assert.equal(MISSIONS[map].targets.filter(target => target.boss).length, 1);
@@ -1138,6 +1230,9 @@ test('Modo Demolição: queda para fora vence, Tiro Duplo encerra no 1o impacto 
   const out = fire(demo, {angle: 45, power: 50, move: 0, skill: false, item: 'duplo'}, 0);
   assert.equal(out.outcome, 0);
   assert.equal(out.outcomeReason, 'Queda para fora da arena.');
+  const fall = out.last.falls.find(p => p.seat === 1);
+  assert.equal(fall.damage, 15);
+  assert.equal(out.fighters[1].hp, 100 - out.last.damage - fall.damage);
   assert.equal(out.last.projectiles, undefined);
 
   const created = arcoAdapter.create({kit: 'brisa', map: 'ilhas', rule: 'demolicao'});

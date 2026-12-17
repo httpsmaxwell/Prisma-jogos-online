@@ -1,4 +1,34 @@
+import {shotFeedback} from './game.mjs';
+
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
+
+export function arenaWithEffectiveDamage(arena, previous) {
+  const shot = arena?.last;
+  // Apenas o tiro simples em duelo legado podia registrar dano acima dos PV do alvo.
+  if (!(shot?.damage > 0) || shot.rawDamage !== undefined || shot.targets ||
+      shot.projectiles || arena.mission || arena.fighters?.length !== 2 ||
+      ['duplo', 'triplo', 'leque'].includes(shot.special)) return arena;
+  const rival = 1 - shot.seat;
+  if (arena.fighters[rival]?.hp > 0) return arena;
+  let damage;
+  if (previous?.shot === arena.shot - 1 && previous.turn === shot.seat &&
+      Number.isFinite(previous.fighters?.[rival]?.hp)) {
+    // O dano legado já desconta o escudo. A queda ocorre depois do impacto.
+    damage = Math.min(shot.damage, previous.fighters[rival].hp);
+  } else if (previous?.shot === arena.shot && previous.last?.seat === shot.seat) {
+    // Atualizações de presença no mesmo turno não substituem o valor já reconciliado.
+    damage = previous.last.damage;
+  }
+  return {...arena, last: {...shot, damage, feedback: 'damage'}};
+}
+
+export function displayedShotFeedback(arena, actorLabel = '') {
+  const shot = arena.last;
+  if (shot?.damage === undefined && shot?.feedback === 'damage') {
+    return (actorLabel || 'O disparo') + ' causou dano.';
+  }
+  return shotFeedback(arena, shot, actorLabel);
+}
 
 export function drawLastAimMark(ctx, {point, missed}, {view, box, unitX, unitY, hudBottom, safeBottom}) {
   const screenX = (point[0] - view.x) / unitX;
@@ -55,6 +85,7 @@ export function combatLabels(shot, targets, positions, healed, elapsed) {
     if (target.damage > 0) add(target.seat, 'damage', target.damage);
     if (target.absorbedDamage > 0) add(target.seat, 'shield', target.absorbedDamage);
   }
+  if (shot.selfHit?.damage > 0) add(shot.selfHit.seat, 'damage', shot.selfHit.damage);
   for (const hit of shot.missionHits ?? []) {
     if (hit.damage > 0) events.push({point: [hit.x, hit.y], kind: 'damage', amount: hit.damage, elapsed});
   }

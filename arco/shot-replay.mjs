@@ -1,5 +1,6 @@
 import {HEIGHT, WIDTH, MAPS, POWERS, fire, fighterGround, mapFeature, moveLimit,
-  movementTarget, shotFeedback} from './game.mjs';
+  movementTarget} from './game.mjs';
+import {arenaWithEffectiveDamage, displayedShotFeedback} from './arena-readout.mjs';
 import {missionTargets} from './missions.mjs';
 import {terrainSections} from './terrain.mjs';
 
@@ -18,6 +19,22 @@ function originalShot({before, after}) {
   }
   return {angle: last.angle, power: last.power, move, direction: last.facing, skill, pow,
     ...(last.items ? {items: last.items} : {item: skill || pow ? null : last.special ?? null})};
+}
+
+export function replayShotFeedback(arena, before) {
+  const display = arenaWithEffectiveDamage(arena, before);
+  const {last} = display;
+  const {support} = last;
+  if (support) return support.seat == null ? 'O apoio não alcançou um aliado.'
+    : support.healed ? `${support.healed} PV recuperados.`
+      : support.shield ? 'Escudo aplicado.' : 'O aliado já estava no limite do efeito.';
+  const absorbed = last.absorbedDamage ?? 0;
+  return [
+    displayedShotFeedback(display),
+    absorbed > 0 && `O escudo absorveu ${absorbed} de dano.`,
+    last.selfHit?.damage > 0 && `O atirador perdeu ${last.selfHit.damage} PV no próprio disparo.`,
+    last.healed > 0 && `O atirador recuperou ${last.healed} PV.`,
+  ].filter(Boolean).join(' ');
 }
 
 export function mountShotReplay(opener, dialog) {
@@ -149,7 +166,7 @@ export function mountShotReplay(opener, dialog) {
     watch.hidden = false;
     form.hidden = true;
     title.textContent = 'Tiro decisivo';
-    present(snapshot.after, 'Disparo original · ' + snapshot.name);
+    present(snapshot.after, 'Disparo original · ' + snapshot.name + '. ' + replayShotFeedback(snapshot.after, snapshot.before));
   }
 
   progress.oninput = () => { stop(); draw(Number(progress.value) / 100); };
@@ -170,12 +187,7 @@ export function mountShotReplay(opener, dialog) {
     const shot = {...baseline, angle: Number(field('angle').value), power: Number(field('power').value)};
     try {
       const after = fire(snapshot.before, shot);
-      const {last} = after;
-      const support = last.support;
-      const label = support ? support.seat === null ? 'O apoio não alcançou um aliado.'
-        : support.healed ? `${support.healed} PV recuperados.` : support.shield ? 'Escudo aplicado.' : 'O aliado já estava no limite do efeito.'
-        : shotFeedback(after);
-      present(after, label);
+      present(after, replayShotFeedback(after));
       play();
     } catch {
       feedback.textContent = 'Esse disparo não está disponível nesta posição.';

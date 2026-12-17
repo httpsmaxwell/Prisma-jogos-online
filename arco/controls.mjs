@@ -14,6 +14,15 @@ function withinBounds({clientX, clientY}, {left, right, top, bottom}, margin = 0
     clientY >= top - margin && clientY <= bottom + margin;
 }
 
+export function isBattleKeyEvent(event) {
+  const {target} = event;
+  return !event.defaultPrevented && !event.isComposing && !event.altKey && !event.ctrlKey && !event.metaKey &&
+    !target?.isContentEditable &&
+    !target?.closest?.('dialog[open], select, textarea, input:not([type="checkbox"], [type="range"]), [role="textbox"], [role="combobox"], [role="spinbutton"]');
+}
+
+export const characterShortcutsEnabled = arena => arena.dataset.hudCharacterShortcuts !== 'off';
+
 export function wireBattleControls({form, fire, angle, power, powerFill, moveLeft, moveRight, angleDown, angleUp,
   canPlay, isAdjustable, refresh, onChargeStart, onChargeCancel, onChargeFrame}) {
   const arena = form.closest('.arena-table');
@@ -197,10 +206,11 @@ export function wireBattleControls({form, fire, angle, power, powerFill, moveLef
     if (event.key === 'Tab') pointerPlay = false;
     if (event.code === 'Escape') resetControls();
     const target = event.target;
-    if (!canPlay() || event.altKey || event.ctrlKey || event.metaKey ||
-      target.closest?.('select, textarea, [contenteditable], input:not([type="checkbox"], [type="range"])') ||
+    if (!canPlay() || !isBattleKeyEvent(event) ||
       !pointerPlay && target !== power && target.closest?.('input, a, summary')) return;
-    if (event.code === 'Space' || /^(?:Tab|Arrow(?:Up|Down|Left|Right)|[aAdD1-8])$/.test(event.key)) {
+    const characterKey = /^[aAdD1-8]$/.test(event.key);
+    if (characterKey && !characterShortcutsEnabled(arena)) return;
+    if (characterKey || event.code === 'Space' || /^(?:Tab|Arrow(?:Up|Down|Left|Right))$/.test(event.key)) {
       arena.toggleAttribute('data-keyboard-input', true);
     }
     if (target === power && isAdjustable() && (event.key === 'PageUp' || event.key === 'PageDown')) {
@@ -240,6 +250,7 @@ export function wireBattleControls({form, fire, angle, power, powerFill, moveLef
   document.addEventListener('keyup', event => {
     if (angleHold?.source === event.key) stopAngleHold();
     if (event.code !== 'Space' || charge?.source !== 'keyboard') return;
+    if (!isBattleKeyEvent(event)) return cancel();
     event.preventDefault();
     release('keyboard');
   });
