@@ -194,25 +194,27 @@ export function drawPennant(ctx, wind, time) {
 }
 
 function gulls(ctx, time, drift) {
-  ctx.lineWidth = 1.7;
   for (let i = 0; i < 3; i++) {
     const x = wrap(195 + i * 21 + time * 7 + drift * .55, WIDTH + 40) - 20;
     const y = 179 + Math.abs(1 - i) * 11 + Math.sin(time + i) * 4;
-    const wing = 4 + Math.sin(time * 3 + i) * 3;
-    ctx.strokeStyle = '#466278';
+    const wing = 3.5 + Math.sin(time * 3 + i) * 3.4;
+    ctx.save();
+    ctx.translate(x, y);
+    const size = .82 + i * .09;
+    ctx.scale(size, size);
+    ctx.fillStyle = '#70828c';
     ctx.beginPath();
-    ctx.moveTo(x - 8, y - wing);
-    ctx.quadraticCurveTo(x - 4, y - 4, x, y);
-    ctx.quadraticCurveTo(x + 4, y - 4, x + 8, y - wing);
-    ctx.stroke();
-    ctx.strokeStyle = '#fff8df';
-    ctx.translate(0, -1.4);
+    ctx.moveTo(-11, -wing);
+    ctx.quadraticCurveTo(-7, -wing - 3, -2, -1);
+    ctx.quadraticCurveTo(4, -wing - 4, 10, -wing - 1);
+    ctx.quadraticCurveTo(5, -wing, 2, 1);
+    ctx.quadraticCurveTo(-4, 2, -11, -wing);
+    ctx.fill();
+    ctx.fillStyle = '#e8ddbe';
     ctx.beginPath();
-    ctx.moveTo(x - 7, y - wing);
-    ctx.lineTo(x, y);
-    ctx.lineTo(x + 7, y - wing);
-    ctx.stroke();
-    ctx.translate(0, 1.4);
+    ctx.ellipse(1, -.25, 3.5, 1.15, -.22, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   }
 }
 

@@ -9,11 +9,11 @@ import {KITS, POWERS, WEAPONS, WEAPON_POW, WEAPON_SPECIALIZATIONS, weaponSpecial
   passTurn, turnDuration, turnPresentation, chargeWindow, SHOT_MODIFIERS, modifierUsed, mapFeature,
   SUPPORT_ITEMS, DEFAULT_SUPPORT_ITEMS, shotDirection, turnLimit, activeCombatants, teamForSeat, teamLife, wonMatch,
   timelineOrder, usesTimeline, shotDelay, shotSupportItems, supportComboError, ITEM_COMBO_SURCHARGE,
-  RANGED_SUPPORT_ITEMS, rangedSupport, availableSupport} from './game.mjs';
+  RANGED_SUPPORT_ITEMS, rangedSupport, availableSupport, windJumpLanding, WIND_JUMP_INVALID} from './game.mjs';
 import {drawCharacter, loadCharacters} from './characters.mjs';
 import {wireBattleControls} from './controls.mjs';
 import {landscapeFrame, drawLandscapeLayers, drawFighterBadge, groundColor, loadLandscape, previewMap, drawShadow, drawMiniMap, drawMapFeatures, drawMissionObjectives, drawPrecisionTarget, teamColors} from './scene.mjs';
-import {arenaViewport, blendCamera, cameraFrame, flightCamera, focusCamera} from './camera.mjs';
+import {arenaViewport, blendCamera, cameraFrame, flightCamera, focusCamera, frameCombatCamera} from './camera.mjs';
 import {impactDuration, impactFrame, drawImpact, drawDamage, drawFinalBurst, drawHitResponse, drawHealing,
   drawPowerEffect, drawFighterPower, hitLabel, repairFeedbackDuration} from './impact.mjs';
 import {drawMuzzle, drawProjectile, drawShotWake, flightDuration, loadWeaponArt, specialProfile, weaponArtUrl, weaponProfile} from './arsenal.mjs';
@@ -825,6 +825,20 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
     view = cameraFrame(view.x - Math.sin(impact.elapsed / 12) * shake,
       view.y - Math.cos(impact.elapsed / 14) * shake * .45, view.scaleX);
   }
+  if (projectile || impact) {
+    const affected = impact ? shotTargets(arena.last) : [];
+    const group = Boolean(arena.mission) || arena.fighters.length > 2;
+    const positions = arena.fighters.flatMap((fighter, seat) => {
+      if (arena.precision && seat !== 0) return [];
+      if (group && !fighter.hp && !affected.some(target => target.seat === seat) &&
+          !arena.last?.falls?.some(fall => fall.seat === seat)) return [];
+      const x = (seat === arena.turn ? projectile?.muzzleX : null) ?? fighter.x;
+      return [[x, Math.min(HEIGHT, impact?.fighters[seat]?.y ?? fighterGround(arena, fighter, x))]];
+    });
+    view = frameCombatCamera(arena, view, {positions, point: projectile?.point ?? (impact ? arena.last.impact : null),
+      top: Math.max(90, 105 * HEIGHT / box.height), bottom: Math.max(32, 32 * HEIGHT / box.height),
+      horizontal: Math.max(36, 50 * WIDTH / box.width)});
+  }
   const {scaleX, scaleY} = view;
   const theme = document.documentElement.dataset.theme;
   const dark = theme === 'dark' || !theme && matchMedia('(prefers-color-scheme: dark)').matches;
@@ -920,10 +934,8 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
     const hop = active && projectile?.special === 'salto' && projectile.stride
       ? 12 * spriteY * Math.sin(Math.PI * projectile.stride) : 0;
     const y = (impact?.fighters[i].y ?? fighterGround(arena, fighter, x, feature)) - hop;
-    const margin = projectile ? 44 * spriteX : 24 * unitX;
-    const displayX = camera ? Math.min(WIDTH - margin, Math.max(margin, x)) : x;
     const platform = fighter.platform === 'island' && feature && Math.abs(x - feature.x) <= feature.width / 2 ? feature : null;
-    return {active, x: displayX, y, platform, hp: impact?.fighters[i].hp ?? fighter.hp};
+    return {active, x, y, platform, hp: impact?.fighters[i].hp ?? fighter.hp};
   });
   const group = Boolean(arena.mission) || arena.fighters.length > 2;
   const targets = impact ? shotTargets(arena.last) : [];
@@ -1971,8 +1983,9 @@ function renderResult(arena, seat) {
     const values = [
       ...(specialization ? [['Arma', WEAPONS[fighter.weapon].name + ' · ' + specialization.name]] : []),
       ['Turnos', fighter.turns || 0],
-      ['Acertos', hits],
-      ['Erros', Math.max(0, shots - hits)],
+      ['Projéteis de ataque', shots],
+      ['Projéteis que acertaram', hits],
+      ['Projéteis que erraram', Math.max(0, shots - hits)],
       ['Dano causado', data.damageDealt || 0],
       ['Vida restante', fighter.hp],
       ['Especiais usados', specials.join(', ') || 'Nenhum'],
@@ -2247,9 +2260,11 @@ function showAim(redraw = true) {
   const items = shotSupportItems(options);
   const repairing = items.includes('reparo');
   const support = rangedSupport(items[0]);
-  const comboStatus = items.length ? items.map(supportName).join(' + ') : 'Até dois apoios';
-  note('support-turn-note', !enabled ? '' : supportComboNotice || (support ? support.name + ' · Mire em um aliado'
-    : arena.itemCombos ? comboStatus : ''));
+  const itemRule = arena.itemCombos ? 'Até 2 itens por disparo' : '1 item por disparo';
+  const selectedItems = items.map(supportName).join(' + ');
+  note('support-turn-note', !enabled || arena.precision ? '' : supportComboNotice ||
+    (support ? support.name + ' · Mire em um aliado' : selectedItems ? 'Selecionado: ' + selectedItems : itemRule));
+  text('support-item-rule', itemRule);
   renderTimeline(arena, enabled && !flight ? options : undefined);
   const power = fighter.power || fighter.kit;
   const impulse = enabled && options.skill && power === 'salto';
@@ -2384,6 +2399,10 @@ function openTable(options) {
       }
       if (value.loadoutReady?.[value.seat]) lobbyDraft = null;
       state = value;
+      if (value.windJumpNotice) {
+        supportComboNotice = value.windJumpNotice;
+        if (!before?.windJumpNotice) soundInvalidInput();
+      }
       if (value.players?.[value.seat] && !value.players[value.seat].left) {
         achievements.award(missionAchievement(value.arena));
       }
@@ -2996,7 +3015,7 @@ adjBox.onchange = () => {
 $('shot-form').onsubmit = event => {
   event.preventDefault();
   if ($('fire').disabled || $('shot-form').inert || tacticalMap.open) return;
-  const arena = local?.arena || state?.arena;
+  const arena = practice || local?.arena || state?.arena;
   const releasing = 'releasing' in $('shot-form').dataset;
   const charge = releasing && activeCharge?.key === turnKey ? activeCharge : null;
   if (activeCharge && !charge) return;
@@ -3007,12 +3026,21 @@ $('shot-form').onsubmit = event => {
       return;
     }
   }
+  const shot = shotOptions();
+  shot.power = Math.max(10, shot.power);
+  const invalidJump = arena && shotSupportItems(shot).includes('saltoVento') && !windJumpLanding(arena, aim(arena, shot));
+  if (invalidJump && !charge?.chargeId) {
+    discardCharge();
+    supportComboNotice = WIND_JUMP_INVALID;
+    soundInvalidInput();
+    showAim();
+    return;
+  }
+  supportComboNotice = '';
   playWeaponSound.chargeEnd(releasing);
   if (releasing && Number($('power').value) >= 100) haptics.pulse('charge');
   setMobilePowers(false);
   activeCharge = null;
-  const shot = shotOptions();
-  shot.power = Math.max(10, shot.power);
   rememberedAim[aimSeat] = {angle: shot.angle, power: shot.power};
   if (local) {
     const previous = local.arena;

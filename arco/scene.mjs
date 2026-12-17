@@ -403,19 +403,12 @@ export function drawMapFeatures(ctx, arena, elapsed = Infinity, renderAmbient = 
     }
   }
   if (spec.barrels) {
-    ctx.strokeStyle = '#352120';
     for (let i = 0; i < spec.barrels.positions.length; i++) {
       const x = spec.barrels.positions[i];
       const health = arena.mapState?.barrels?.[i] ?? spec.barrels.hp;
       if (!health) continue;
       const y = arenaGroundAt(arena, x);
-      ctx.fillStyle = '#ad662f';
-      ctx.beginPath();
-      ctx.roundRect(x - 9, y - 20, 18, 20, 4);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#ffc18a';
-      ctx.fillRect(x - 8, y - 12, 16 * health / spec.barrels.hp, 3);
+      drawDeckBarrel(ctx, x, y, health < spec.barrels.hp);
     }
   }
   if (elapsed < 430) {
@@ -430,6 +423,53 @@ export function drawMapFeatures(ctx, arena, elapsed = Infinity, renderAmbient = 
       } else ctx.arc(event.x, event.y, 7 + elapsed * .09, 0, Math.PI * 2);
       ctx.stroke();
     }
+  }
+  ctx.restore();
+}
+
+function drawDeckBarrel(ctx, x, y, damaged) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = '#261c20ae';
+  oval(ctx, 2, -1, 11, 2);
+  const wood = ctx.createLinearGradient(-10, 0, 10, 0);
+  wood.addColorStop(0, '#593a27');
+  wood.addColorStop(.42, '#be925e');
+  wood.addColorStop(.7, '#956c42');
+  wood.addColorStop(1, '#4e3528');
+  ctx.fillStyle = wood;
+  ctx.strokeStyle = '#392c29';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(-7, -20);
+  ctx.bezierCurveTo(-11, -15, -11, -6, -7, -2);
+  ctx.quadraticCurveTo(0, 1, 7, -2);
+  ctx.bezierCurveTo(11, -6, 11, -15, 7, -20);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#b58a5f';
+  oval(ctx, 0, -20, 7.5, 2.6);
+  ctx.fillStyle = '#63462e';
+  oval(ctx, 0, -20, 5, 1.15);
+  ctx.strokeStyle = '#5d402c';
+  ctx.beginPath();
+  ctx.moveTo(-4, -18); ctx.quadraticCurveTo(-7, -11, -4, -3);
+  ctx.moveTo(4, -18); ctx.quadraticCurveTo(7, -11, 4, -3);
+  ctx.stroke();
+  ctx.lineWidth = 2.2;
+  ctx.strokeStyle = '#59616a';
+  for (const band of [-15, -6]) {
+    ctx.beginPath();
+    ctx.moveTo(-8, band); ctx.quadraticCurveTo(0, band + 3, 8, band);
+    ctx.stroke();
+  }
+  if (damaged) {
+    ctx.strokeStyle = '#3c2c21';
+    ctx.lineWidth = 1.25;
+    ctx.beginPath();
+    ctx.moveTo(1, -16); ctx.lineTo(-2, -12); ctx.lineTo(2, -10); ctx.lineTo(0, -7);
+    ctx.stroke();
   }
   ctx.restore();
 }
@@ -590,7 +630,7 @@ export function landscapeFrame({width, height, terrain, map, dark, revision = 1}
       if (dark) ctx.filter = 'brightness(.78) saturate(.8)';
       drawBackdrop(ctx, map, art.backdrop, theme, arenaVisualHeight, aspect);
     });
-    backdropCache = {...backdrop, mist: foregroundMist(theme)};
+    backdropCache = {...backdrop, mist: foregroundMist(theme), sky: theme.skyTop, dark};
   }
   const terrainKey = [width, height, terrain, map, dark, revision, art.groundArt, art.bridgeArt];
   if (!cacheMatches(landscapeCache, terrainKey)) {
@@ -598,7 +638,8 @@ export function landscapeFrame({width, height, terrain, map, dark, revision = 1}
       drawTerrainLayer(ctx, terrain, map, art, theme, dark, arenaVisualHeight, aspect, revision);
     });
   }
-  return {backdrop: backdropCache.canvas, ground: landscapeCache.canvas, mist: backdropCache.mist};
+  return {backdrop: backdropCache.canvas, ground: landscapeCache.canvas, mist: backdropCache.mist,
+    sky: backdropCache.sky, dark: backdropCache.dark};
 }
 
 function cacheMatches(cache, key) {
@@ -649,11 +690,38 @@ export function drawLandscapeLayers(ctx, layers, view, {depth = true} = {}) {
   const backdropY = Math.max(0, y) * distant;
   const width = WIDTH * (1 - distant + distant / scaleX);
   const height = arenaVisualHeight * (1 - distant + distant / scaleY);
-  if (y < backdropY) {
-    // Above the horizon, continue the top row of the artwork without a seam.
-    ctx.drawImage(layers.backdrop, 0, 0, layers.backdrop.width, 1, backdropX, y, width, backdropY - y + 1);
+  const frameWidth = WIDTH / scaleX, frameHeight = HEIGHT / scaleY;
+  const extendsLeft = x < backdropX;
+  const extendsRight = x + frameWidth > backdropX + width + .01;
+  const extend = y < backdropY || extendsLeft || extendsRight || y + frameHeight > backdropY + height + .01;
+  const sky = layers.dark ? '#53687b' : layers.sky;
+  if (extend) {
+    const upper = Math.min(-80, y);
+    const gradient = ctx.createLinearGradient(0, upper, 0, Math.max(1, backdropY));
+    gradient.addColorStop(0, layers.dark ? '#262b44' : '#709ab7');
+    gradient.addColorStop(1, sky);
+    ctx.fillStyle = gradient;
+    ctx.fillRect(x, y, frameWidth, frameHeight);
   }
   ctx.drawImage(layers.backdrop, backdropX, backdropY, width, height);
+  if (y < backdropY) {
+    // Blend the illustrated horizon into the painted sky above the playable area.
+    const edge = 42;
+    const blend = ctx.createLinearGradient(0, backdropY, 0, backdropY + edge);
+    blend.addColorStop(0, sky);
+    blend.addColorStop(1, sky + '00');
+    ctx.fillStyle = blend;
+    ctx.fillRect(backdropX, backdropY - .5, width, edge + .5);
+  }
+  for (const [extendsSide, boundary, direction] of [[extendsLeft, backdropX, 1], [extendsRight, backdropX + width, -1]]) {
+    if (!extendsSide) continue;
+    const inset = boundary + direction * 24;
+    const blend = ctx.createLinearGradient(boundary, 0, inset, 0);
+    blend.addColorStop(0, sky);
+    blend.addColorStop(1, sky + '00');
+    ctx.fillStyle = blend;
+    ctx.fillRect(Math.min(boundary, inset), backdropY, 24, height);
+  }
   ctx.drawImage(layers.ground, 0, 0, WIDTH, arenaVisualHeight);
   if (depth) {
     const edge = 40 / scaleY;
@@ -802,6 +870,40 @@ function drawTerrainLayer(ctx, terrain, mapId, art, theme, dark, visualHeight, p
   if (mapId === 'ponte') drawSuspensionBridge(ctx, terrain);
   ctx.filter = 'none';
   paintTerrain(ctx, terrain, mapId, theme, art, dark, visualHeight, pixelAspect, revision);
+  if (mapId === 'conves') drawDeckGrain(ctx, terrain, revision, visualHeight);
+  ctx.restore();
+}
+
+function drawDeckGrain(ctx, terrain, revision, visualHeight) {
+  const [{top}] = terrainSections('conves', terrain, revision);
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(...top[0]);
+  for (const point of top.slice(1)) ctx.lineTo(...point);
+  ctx.lineTo(WIDTH, visualHeight);
+  ctx.lineTo(0, visualHeight);
+  ctx.closePath();
+  ctx.clip();
+  ctx.lineWidth = 1;
+  for (let y = 336, row = 0; y < visualHeight; y += 22, row++) {
+    const slope = (row % 3 - 1) * 2;
+    ctx.strokeStyle = '#261b2270';
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.quadraticCurveTo(320, y + slope, WIDTH, y);
+    for (let x = 46 + row % 2 * 41; x < WIDTH; x += 126) {
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + slope, y + 22);
+    }
+    ctx.stroke();
+    ctx.strokeStyle = '#e5bc8360';
+    ctx.beginPath();
+    for (let x = 27 + row % 3 * 30; x < WIDTH; x += 94) {
+      ctx.moveTo(x, y + 7);
+      ctx.quadraticCurveTo(x + 12, y + 5, x + 23, y + 7);
+    }
+    ctx.stroke();
+  }
   ctx.restore();
 }
 

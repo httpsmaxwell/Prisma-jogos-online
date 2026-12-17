@@ -569,9 +569,9 @@ var HEIGHT = 360;
 var turnDuration = 2e4;
 var turnLimit = (arena) => arena.mission?.limit ?? arena.fighters.length * 15;
 var turnPresentation = 4e3;
-var chargeDuration = 3800;
+var chargeDuration = 3200;
 var chargeWindow = 4500;
-var chargeDeliveryMargin = 500;
+var chargeDeliveryMargin = 4300 - chargeDuration;
 var KITS = {
   brisa: { name: "Brisa", skill: "Calmaria", detail: "Ignora o vento neste disparo." },
   duna: { name: "Duna", skill: "Escavação", detail: "Abre uma cratera maior, mas causa menos dano." },
@@ -1168,6 +1168,24 @@ var SUPPORT_ITEMS = [
   ...RANGED_SUPPORT_ITEMS
 ];
 var validSupportItems = (room, items) => Array.isArray(items) && items.length === 3 && new Set(items).size === 3 && items.every((id) => availableSupport(room, id) && SUPPORT_ITEMS.some((item) => item.id === id));
+var WIND_JUMP_INVALID = "Sem pouso válido aqui. Item mantido.";
+function windJumpLanding(arena, { impact, obstacle, points }) {
+  if (!impact) return null;
+  const x = Math.round(impact[0]);
+  if (x < 12 || x > WIDTH - 12 || impact[1] >= HEIGHT - 20) return null;
+  if (arena.fighters.some((fighter, seat) => seat !== arena.turn && fighter.hp > 0 && Math.abs(x - fighter.x) < 24)) return null;
+  if (obstacle === "island") {
+    const island = mapFeature(arena);
+    if (island?.kind === "island" && points.at(-2)?.[1] <= island.y && impact[1] >= island.y) {
+      return { x, y: island.y, platform: "island" };
+    }
+    return null;
+  }
+  if (obstacle !== void 0) return null;
+  const y = arenaGroundAt(arena, x);
+  if (y >= HEIGHT - 20 || (arena.map === "ilhas" || arena.map === "ponte") && Math.abs(impact[1] - y) > 3) return null;
+  return { x, y };
+}
 function fire(arena, shot, nextWind = turnWind(arena)) {
   const { angle, power, move, skill, pow = false } = shot;
   const shooter = arena.fighters[arena.turn];
@@ -1195,10 +1213,12 @@ function fire(arena, shot, nextWind = turnWind(arena)) {
   }
   if (pow && (shooter.pow || 0) < 60) throw Error("POW ainda não está pronto.");
   const item = items.find(firingPattern) ?? items.find((id) => id === "saltoVento") ?? items.find(damageBonus) ?? items[0] ?? null;
+  const trajectory = aim(arena, shot);
+  const jump = item === "saltoVento" ? windJumpLanding(arena, trajectory) : null;
+  if (item === "saltoVento" && !jump) throw Error(WIND_JUMP_INVALID);
   const projectileShot = { ...shot, item, items };
   const next = structuredClone(arena);
   const actor = next.fighters[arena.turn];
-  const rivals = next.fighters.filter((fighter) => fighter !== actor && fighter.hp > 0);
   actor.stats ??= { shots: 0, hits: 0, damageDealt: 0 };
   actor.turns = (actor.turns || 0) + 1;
   if (usesTimeline(next)) {
@@ -1212,28 +1232,15 @@ function fire(arena, shot, nextWind = turnWind(arena)) {
   for (const id of items) (actor.items ??= {})[id] = true;
   if (items.includes("reparo")) actor.hp = Math.min(100, actor.hp + 15);
   if (pow) actor.pow = 0;
-  const trajectory = aim(arena, shot);
   const support = rangedSupport(item);
   if (support) {
     applyRangedSupport(next, shot, trajectory, support);
     return finishTurn(next, nextWind);
   }
-  if (item === "saltoVento") {
+  if (jump) {
     const { points, impact, wind: effectiveWind, x: startX } = trajectory;
-    const island = mapFeature(next);
-    const islandLanding = trajectory.obstacle === "island" && impact[1] >= island.y && points.at(-2)?.[1] <= island.y;
-    const valid = Boolean(impact) && (trajectory.obstacle === void 0 || islandLanding) && impact[0] >= 12 && impact[0] <= WIDTH - 12 && impact[1] < HEIGHT - 20 && (islandLanding || arenaGroundAt(next, impact[0]) < HEIGHT) && rivals.every((rival) => Math.abs(impact[0] - rival.x) >= 24);
-    actor.x = valid ? Math.round(impact[0]) : startX;
-    if (valid) {
-      if (islandLanding) {
-        actor.platform = "island";
-        actor.y = island.y;
-      } else {
-        delete actor.platform;
-        actor.y = arenaGroundAt(next, actor.x);
-      }
-    }
-    const [endX, endY] = impact ?? points.at(-1);
+    delete actor.platform;
+    Object.assign(actor, jump);
     const summary2 = {
       points,
       impact,
@@ -1244,12 +1251,11 @@ function fire(arena, shot, nextWind = turnWind(arena)) {
       wind: effectiveWind,
       ...group ? { facing: trajectory.facing, targets: [] } : {},
       turnWind: next.wind,
-      feedback: valid ? "teleport" : "teleport_invalid",
-      landing: [clamp(endX, 0, WIDTH), clamp(endY, 0, HEIGHT)],
-      outSide: !impact ? endX <= 0 ? "left" : endX >= WIDTH ? "right" : null : null,
+      feedback: "teleport",
+      landing: impact,
       special: "saltoVento",
       ...items.length === 2 ? { items } : {},
-      teleport: { from: startX, to: actor.x, moved: valid }
+      teleport: { from: startX, to: actor.x, moved: true }
     };
     next.last = summary2;
     next.lastBySeat = { ...arena.lastBySeat ?? {}, [arena.turn]: summary2 };
@@ -1439,7 +1445,8 @@ function applyProjectile(next, shot, { x, points, impact, wind: effectiveWind, o
     const craterScale = weapon.craterScale * (specialization?.craterScale ?? 1) * (actor.kit === "brisa" || actor.kit === "salto" ? 0.9 : actor.kit === "duna" ? 1.1 : 1) * (powSpec ? powSpec.craterScale : 1);
     const computerLearning = next.practiceAssist && next.turn === 1 ? Math.min(1, 0.55 + (actor.stats.shots - 1) * 0.05) : 1;
     const cap = Math.round((skill && powerOf(actor) === "duna" ? 24 : 37) * damageScale * computerLearning * (charged ? 1 + spec.crystal.bonus / 100 : 1));
-    const damageRadius = (next.practiceAssist && next.turn === 0 ? 150 : 60) * (weapon.splashScale ?? 1) * (specialization?.splashScale ?? 1) * (pulse ? 1.28 : 1) * (powSpec ? powSpec.splashScale : 1);
+    const playerAssist = next.practiceAssist && next.turn === 0;
+    const damageRadius = (playerAssist ? 150 : 60) * (weapon.splashScale ?? 1) * (specialization?.splashScale ?? 1) * (pulse ? 1.28 : 1) * (powSpec ? powSpec.splashScale : 1);
     let barrelRadius = 0, barrelDamage = 0;
     if (typeof obstacle === "number") {
       const { positions, hp, radius: radius2, damage: blast } = spec.barrels;
@@ -1473,7 +1480,9 @@ function applyProjectile(next, shot, { x, points, impact, wind: effectiveWind, o
     for (const target2 of targets) {
       const rival = target2.fighter;
       const distance = Math.hypot(ix - rival.x, iy - fighterGround(next, rival) + 12);
-      let rawDamage = Math.max(0, Math.round(cap * (1 - distance / damageRadius)));
+      const falloff = clamp(distance / damageRadius, 0, 1);
+      const splash = playerAssist ? falloff * (0.62 + 0.38 * falloff) : falloff;
+      let rawDamage = Math.max(0, Math.round(cap * (1 - splash)));
       if (skill && powerOf(actor) === "duna" && rawDamage > 0) rawDamage += 5;
       if (powSpec?.directBonus && distance < 14 && rawDamage > 0) rawDamage += powSpec.directBonus;
       if (distance < barrelRadius) rawDamage += barrelDamage;
@@ -1890,6 +1899,8 @@ function startTurnClock(data, time, presentation = 0) {
     data.scoredMatchId = data.matchId;
   }
   delete data.chargeId;
+  delete data.windJumpSeat;
+  delete data.windJumpRetryUsed;
   data.unlockAt = finished ? 0 : time + presentation;
   data.deadline = finished ? 0 : data.unlockAt + turnDuration;
 }
@@ -2046,6 +2057,7 @@ var arcoAdapter = {
       if (!data.deadline || data.chargeId || !Number.isFinite(time) || time < normalDeadline - chargeWindow || time >= normalDeadline || typeof command.chargeId !== "string" || !/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(command.chargeId))
         throw Error("Não foi possível iniciar a carga.");
       data.chargeId = command.chargeId;
+      delete data.windJumpSeat;
       data.deadline = Math.max(normalDeadline, time + chargeDuration + chargeDeliveryMargin);
       return;
     }
@@ -2063,12 +2075,33 @@ var arcoAdapter = {
     if (command.type === "fire" && (data.chargeId || command.chargeId != null) && !finishesCharge(data, command))
       throw Error("Esta carga não está mais ativa.");
     if (command.type === "pass" && data.deadline && time >= normalDeadline) throw Error("Tempo encerrado.");
-    data.arena = command.type === "fire" ? fire(data.arena, command) : passTurn(data.arena);
+    try {
+      data.arena = command.type === "fire" ? fire(data.arena, command) : passTurn(data.arena);
+    } catch (error) {
+      if (error.message !== WIND_JUMP_INVALID || !finishesCharge(data, command)) throw error;
+      delete data.chargeId;
+      data.windJumpSeat = seat;
+      if (time < normalDeadline) data.deadline = normalDeadline;
+      else if (!data.windJumpRetryUsed) {
+        data.windJumpRetryUsed = true;
+        data.deadline = time + chargeWindow;
+        data.unlockAt = data.deadline - turnDuration;
+      }
+      return;
+    }
     startTurnClock(data, time, turnPresentation);
   },
   over: (state) => state.data.arena?.outcome != null && state.data.arena.outcome !== "abandoned",
   round: (state) => state.data.matchId,
-  view: ({ data }, _seat, time) => structuredClone({ ...data, powers: data.powers ?? data.kits, now: time })
+  view: ({ data }, seat, time) => {
+    const { windJumpSeat, windJumpRetryUsed, ...publicData } = data;
+    return structuredClone({
+      ...publicData,
+      powers: data.powers ?? data.kits,
+      now: time,
+      ...windJumpSeat === seat ? { windJumpNotice: WIND_JUMP_INVALID } : {}
+    });
+  }
 };
 
 // supabase/functions/arco/handler.mjs

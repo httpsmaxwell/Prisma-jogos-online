@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {windJumpLanding, WIND_JUMP_INVALID} from './game.mjs';
 import assert from 'node:assert/strict';
 import {aim, bridgeBottom, fire, fighterGround, HEIGHT, islandSpans, KITS, MAPS, mapFeature, movementTarget, POWERS, newArena, arcoAdapter, chooseComputerShot, passTurn, shotFeedback, turnDuration, turnPresentation, chargeDuration, chargeWindow, SHOT_MODIFIERS, modifierUsed, timelineOrder, turnLimit, wonMatch, WEAPON_SPECIALIZATIONS} from './game.mjs';
 import {persistentEngine} from '../blackjack/server-common.mjs';
@@ -83,10 +84,10 @@ test('areia, arenito e tabuleiro acumulam alterações apenas no próprio mapa',
 test('Salto de Vento preserva a origem e libera passos dos dois lados no turno seguinte', () => {
   const arena = newArena(['brisa', 'casca'], 0, 0);
   const teleport = Array.from({length: 91}, (_, i) =>
-    fire(arena, {...shot, power: i + 10, item: 'saltoVento'}, 0))
-    .find(next => next.last.teleport.moved && next.fighters[0].x > 310);
+    ({...shot, power: i + 10, item: 'saltoVento'}))
+    .find(options => (windJumpLanding(arena, aim(arena, options))?.x ?? 0) > 310);
   assert.ok(teleport);
-  const next = passTurn(teleport, 'pass', 0);
+  const next = passTurn(fire(arena, teleport, 0), 'pass', 0);
   const x = next.fighters[0].x;
   assert.equal(aim(next, shot).x, x);
   assert.equal(aim(next, {...shot, move: -6}).x, x - 6);
@@ -493,7 +494,7 @@ test('a última carga online pode terminar após os 20 s sem liberar outro coman
   assert.ok(room.dispatch(actor, charge, start).ok);
   room.tick(deadline);
   const {revision, deadline: extended} = room.view(actor);
-  assert.equal(extended, start + chargeDuration + 500);
+  assert.equal(extended, start + 4300);
   assert.equal(room.view(rival).deadline, extended);
   assert.equal(room.view(rival).chargeId, charge.chargeId);
   const release = {...charge, ...shot, type: 'fire', power: 100};
@@ -688,13 +689,17 @@ test('disparos curtos ou longos mantêm a referência do último tiro', () => {
   }
 });
 
-test('o Fácil usa variação de mira maior que o Normal', () => {
+test('o Fácil mantém um desvio de impacto maior que o Normal', () => {
   const arena = newArena(['brisa', 'casca'], 1, 0);
   const perfect = chooseComputerShot(arena, () => 0.5, 'normal');
   const normal = chooseComputerShot(arena, () => 0, 'normal');
   const easy = chooseComputerShot(arena, () => 0);
-  const deviation = shot => Math.abs(shot.angle - perfect.angle) + Math.abs(shot.power - perfect.power);
+  const deviation = options => {
+    const ray = aim(arena, options);
+    return Math.abs((ray.impact ?? ray.points.at(-1))[0] - arena.fighters[0].x);
+  };
   assert.ok(deviation(easy) > deviation(normal));
+  assert.ok(deviation(easy) > deviation(perfect));
   assert.doesNotThrow(() => fire(arena, easy, 0));
 });
 
@@ -1008,7 +1013,7 @@ test('a sala mantém mapa, armas, especializações e regras na revanche', () =>
 });
 
 
-test('Salto de Vento move em terreno válido, preserva posição em vão ou saída e consome a vez sem dano', () => {
+test('Salto de Vento só consome item e turno ao pousar em terreno válido', () => {
   const flat = newArena(['brisa', 'duna'], 0, 0, ['brisa', 'duna'], 'colinas');
   const startX = flat.fighters[0].x;
   const jumped = fire(flat, {angle: 45, power: 40, move: 0, skill: false, item: 'saltoVento'});
@@ -1016,26 +1021,48 @@ test('Salto de Vento move em terreno válido, preserva posição em vão ou saí
   assert.equal(jumped.last.damage, 0);
   assert.equal(jumped.last.feedback, 'teleport');
   assert.ok(jumped.fighters[0].x > startX);
+  assert.equal(jumped.fighters[0].y, fighterGround(jumped, jumped.fighters[0]));
   assert.equal(jumped.fighters[0].items.saltoVento, true);
   assert.equal(jumped.turn, 1);
   const backToZero = fire(jumped, {angle: 45, power: 40, move: 0, skill: false});
   assert.throws(() => fire(backToZero, {angle: 45, power: 40, move: 0, skill: false, item: 'saltoVento'}));
 
-  const out = fire(newArena(['brisa', 'duna'], 0, 0, ['brisa', 'duna'], 'colinas'), {
-    angle: 20, power: 100, move: 0, skill: false, item: 'saltoVento',
-  });
-  assert.equal(out.last.feedback, 'teleport_invalid');
-  assert.equal(out.fighters[0].x, startX);
+  const invalid = {angle: 20, power: 100, move: 0, skill: false, item: 'saltoVento'};
+  const before = structuredClone(flat);
+  assert.throws(() => fire(flat, invalid), {message: WIND_JUMP_INVALID});
+  assert.deepEqual(flat, before);
 
-  const ilhas = newArena(['brisa', 'duna'], 0, 0, ['brisa', 'duna'], 'ilhas');
-  const ilhasJump = fire(ilhas, {angle: 55, power: 55, move: 0, skill: false, item: 'saltoVento'});
-  assert.equal(ilhasJump.last.damage, 0);
-  assert.ok(['teleport', 'teleport_invalid'].includes(ilhasJump.last.feedback));
+  for (const map of ['ilhas', 'ponte']) {
+    const arena = newArena(['brisa', 'duna'], 0, 0, undefined, map);
+    const shot = {angle: 55, power: 55, move: 0, skill: false, item: 'saltoVento'};
+    const landing = windJumpLanding(arena, aim(arena, shot));
+    if (landing) {
+      const next = fire(arena, shot, 0);
+      assert.equal(next.last.damage, 0);
+      assert.equal(next.fighters[0].y, landing.y);
+    } else assert.throws(() => fire(arena, shot, 0), {message: WIND_JUMP_INVALID});
+  }
 
-  const ponte = newArena(['brisa', 'duna'], 0, 0, ['brisa', 'duna'], 'ponte');
-  const ponteJump = fire(ponte, {angle: 50, power: 45, move: 0, skill: false, item: 'saltoVento'});
-  assert.equal(ponteJump.last.damage, 0);
-  assert.ok(['teleport', 'teleport_invalid'].includes(ponteJump.last.feedback));
+  const combo = newArena(['brisa', 'duna'], 0, 0, undefined, 'colinas', undefined, 'delay', 0, {mode: 'coop', itemCombos: true});
+  combo.fighters[0].hp = 80;
+  combo.fighters[0].turns = 4;
+  const comboBefore = structuredClone(combo);
+  assert.throws(() => fire(combo, {...invalid, direction: -1, item: null, items: ['reparo', 'saltoVento']}), {message: WIND_JUMP_INVALID});
+  assert.deepEqual(combo, comboBefore);
+
+  const {factory, room, actor, rival, deadline, charge} = timedDuel();
+  const checkpoint = room.checkpoint();
+  checkpoint.data.arena.wind = 0;
+  const duel = factory.restore(checkpoint);
+  assert.ok(duel.dispatch(actor, charge, deadline - 100).ok);
+  const {arena: onlineBefore} = duel.view(actor);
+  assert.ok(duel.dispatch(actor, {...charge, ...invalid, type: 'fire'}, deadline + 50).ok);
+  const retried = factory.restore(duel.checkpoint());
+  assert.equal(retried.view(actor).chargeId, undefined);
+  assert.equal(retried.view(actor).windJumpNotice, WIND_JUMP_INVALID);
+  assert.equal(retried.view(rival).windJumpNotice, undefined);
+  assert.ok(retried.view(actor).deadline > deadline + 50);
+  assert.deepEqual(retried.view(actor).arena, onlineBefore);
 });
 
 test('Tiro Forte aumenta o dano em 20% sem alterar a trajetória e respeita um especial por turno', () => {

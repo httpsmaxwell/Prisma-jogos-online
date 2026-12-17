@@ -1171,6 +1171,7 @@ main.playing {
 }
 #mobile-powers-toggle, #mobile-active-power, .mobile-shot-name { display: none }
 #mobile-powers-panel, #support-powers, #projectile-powers { display: contents }
+#support-item-rule { display: none }
 #selected-power-marker {
   position: absolute;
   z-index: 2;
@@ -1396,6 +1397,14 @@ main.playing {
     touch-action: pan-x;
     pointer-events: auto;
     z-index: 3;
+  }
+  #mobile-powers-panel[data-open] > #support-item-rule {
+    display: block;
+    grid-column: 1 / -1;
+    flex-basis: 100%;
+    margin: 0;
+    color: var(--arena-muted);
+    font-size: .8125rem;
   }
   #mobile-powers-panel :is(#support-powers, #projectile-powers) { display: contents }
   #mobile-powers-panel #shot-modifiers:not([hidden]) { display: contents }
