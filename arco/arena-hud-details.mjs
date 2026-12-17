@@ -3,7 +3,10 @@ const open = document.getElementById('arena-info');
 const panel = document.getElementById('arena-info-panel');
 const close = document.getElementById('arena-info-close');
 const content = document.getElementById('arena-info-content');
-const compact = matchMedia('(orientation: landscape) and (hover: none) and (pointer: coarse) and (max-height: 460px)');
+const compact = matchMedia([
+  '(orientation: landscape) and (hover: none) and (pointer: coarse) and (max-height: 460px)',
+  '(orientation: landscape) and (hover: hover) and (pointer: fine) and (max-height: 640px)',
+].join(', '));
 const readout = game.querySelector('.arena-readout');
 const wind = document.getElementById('wind');
 const previousWind = document.getElementById('wind-previous');

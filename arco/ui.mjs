@@ -20,7 +20,7 @@ import {combatLabels, drawLastAimMark, drawCombatLabels} from './arena-readout.m
 import {drawMuzzle, drawProjectile, drawShotWake, flightDuration, loadWeaponArt, specialProfile, weaponArtUrl, weaponProfile} from './arsenal.mjs';
 import {wireArcoAudio} from './audio.mjs';
 import {terrainHit} from './terrain.mjs';
-import {drawDebris} from './debris.mjs';
+import {drawDebris, surfaceContact} from './debris.mjs';
 import {advanceAir, drawPennant, paintAir} from './ambience.mjs';
 import {paintWeaponArt, paintPowerArt, paintCombatArt, paintCombatImpact, paintFlightArt, paintImpactReadout, paintWeaponGesture} from './battle-art.mjs';
 import {drawWeaponPowActivation, drawWeaponPowImpact, isWeaponPow, weaponPowActivationDuration} from './weapon-pow.mjs';
@@ -42,6 +42,9 @@ const resultStatsPages = screenPager(resultStats, {size: 1, label: 'Estatística
 const text = (id, value) => { if ($(id).textContent !== value) $(id).textContent = value; };
 const canvas = $('arena'), ctx = canvas.getContext('2d');
 const battleHud = $('shot-form').closest('.arena-actions');
+const arenaReadout = canvas.parentElement.querySelector('.arena-readout');
+const hudControls = [...battleHud.querySelectorAll('.arena-angle-controls, .arena-power-track, .arena-fire'), $('move-stick')];
+const projectilePowers = $('projectile-powers');
 const airCanvas = $('arena-air'), airCtx = airCanvas.getContext('2d');
 const air = {time: 0, drift: 0, last: 0, nextSound: 0};
 const previewCanvas = $('shot-preview'), previewCtx = previewCanvas.getContext('2d');
@@ -97,7 +100,7 @@ function resetPerformance(match) {
   showPerformanceLevel();
 }
 let fullscreenUnavailable = false, fullscreenPending = false, fullscreenSession = false;
-let viewportOffset = {x: 0, y: 0}, mapDrag;
+let viewportOffset = {x: 0, y: 0}, mapDrag, manualCamera = false;
 let tacticalZoom = 1, tacticalTransition, tacticalFrame = 0;
 let aimFrame;
 let airborneArena, ambientFrame, practiceSnapshot = null, supplyTimer, combatCueTimer;
@@ -148,6 +151,23 @@ function shotTargets(shot) {
 function primaryTarget(shot) {
   return shotTargets(shot).reduce((best, target) => !best ||
     target.damage + (target.absorbedDamage || 0) > best.damage + (best.absorbedDamage || 0) ? target : best, null);
+}
+
+function projectileTerrain(before, shot, finalTerrain) {
+  if (!shot.after) return finalTerrain;
+  const terrain = before.terrain.slice();
+  for (const [column, height] of shot.after.terrainPatch) terrain[column] = height;
+  return terrain;
+}
+
+function shotMaterialEffects(before, finalTerrain, shots) {
+  return shots.map(shot => {
+    if (shot.support || shot.teleport) return null;
+    const after = {...before, terrain: projectileTerrain(before, shot, finalTerrain), last: shot};
+    const material = terrainHit(before, after, {withRadius: true}) ?? surfaceContact(before, shot.impact);
+    before = {...after, mapState: shot.after?.mapState ?? before.mapState};
+    return material;
+  });
 }
 
 function decisiveImpact(arena, previous) {
@@ -576,10 +596,34 @@ function drawSupportProjectile(ctx, {point: [x, y], tail, special}, unitX, unitY
   ctx.restore();
 }
 
-function drawHighShotMarker(ctx, point, view, box, unitX, unitY, safeTop) {
-  if (point[1] >= view.y || point[0] < 0 || point[0] > WIDTH) return;
-  const x = Math.min(box.width - 22, Math.max(22, (point[0] - view.x) / unitX));
-  const y = Math.min(box.height * .4, safeTop + 14);
+function hudFrame(box) {
+  const readout = arenaReadout.getBoundingClientRect();
+  const actions = battleHud.getBoundingClientRect();
+  const controlTop = hudControls.reduce((top, control) => {
+    const rect = control.getBoundingClientRect();
+    return rect.height ? Math.min(top, rect.top) : top;
+  }, actions.height ? actions.top : box.bottom);
+  const top = Math.max(.04, Math.min(.42, (readout.bottom - box.top + 6) / box.height));
+  const bottom = Math.max(top + .29, Math.min(.97, (controlTop - box.top - 6) / box.height));
+  const left = Math.max(.025, Math.min(.08, (readout.left - box.left) / box.width));
+  let right = 1 - Math.max(.025, Math.min(.08, (box.right - readout.right) / box.width));
+  if (desktopPowerRail.matches) {
+    const rail = projectilePowers.getBoundingClientRect();
+    if (rail.height && rail.top < box.top + bottom * box.height && rail.left > box.left + box.width * .6) {
+      right = Math.min(right, (rail.left - box.left - 6) / box.width);
+    }
+  }
+  return {left, top, right, bottom};
+}
+
+function drawHighShotMarker(ctx, point, view, box, unitX, unitY, safe) {
+  if (point[0] < 0 || point[0] > WIDTH) return;
+  const screenX = (point[0] - view.x) / unitX, screenY = (point[1] - view.y) / unitY;
+  const left = safe.left * box.width, right = safe.right * box.width;
+  const top = safe.top * box.height, bottom = safe.bottom * box.height;
+  if (screenX >= left && screenX <= right && screenY >= top && screenY <= bottom) return;
+  const x = Math.min(right - 12, Math.max(left + 12, screenX));
+  const y = Math.min(bottom - 12, Math.max(top + 12, screenY));
   ctx.save();
   ctx.translate(view.x + x * unitX, view.y + y * unitY);
   ctx.scale(unitX, unitY);
@@ -592,6 +636,7 @@ function drawHighShotMarker(ctx, point, view, box, unitX, unitY, safeTop) {
   ctx.stroke();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
+  ctx.rotate(Math.atan2(screenY - y, screenX - x) + Math.PI / 2);
   ctx.beginPath();
   ctx.moveTo(-4, 1);
   ctx.lineTo(0, -4);
@@ -897,28 +942,33 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   }
   let view = camera ?? visibleArena();
   const stillImpact = !impact && !projectile && staticFeedback?.shot === arena.shot && arena.last;
-  const hudBottom = projectile || impact || ghost || stillImpact ? Math.max(0,
-    canvas.parentElement.querySelector('.arena-readout').getBoundingClientRect().bottom - box.top) : 0;
+  const safe = hudFrame(box);
+  const hudBottom = safe.top * box.height;
+  const safeBottom = safe.bottom * box.height;
   if (impact && view.y >= 0 && !mapDrag && !reduced.matches && performanceLevel === 0 &&
       (arena.last.damage >= 24 || arena.last.special === 'pow')) {
     const shake = Math.max(0, 1 - impact.elapsed / 140) * (touchScreen.matches ? 1 : 2);
     view = cameraFrame(view.x - Math.sin(impact.elapsed / 12) * shake,
       view.y - Math.cos(impact.elapsed / 14) * shake * .45, view.scaleX);
   }
-  if (projectile || impact) {
-    const affected = impact ? shotTargets(arena.last) : [];
+  const automaticFrame = !manualCamera && tacticalZoom === 1 && (arena.outcome === null || stillImpact);
+  if (projectile || impact || automaticFrame) {
+    const affected = (impact || stillImpact) ? shotTargets(arena.last) : [];
     const group = Boolean(arena.mission) || arena.fighters.length > 2;
     const positions = arena.fighters.flatMap((fighter, seat) => {
       if (arena.precision && seat !== 0) return [];
       if (group && !fighter.hp && !affected.some(target => target.seat === seat) &&
-          !arena.last?.falls?.some(fall => fall.seat === seat)) return [];
-      const x = (seat === arena.turn ? projectile?.muzzleX : null) ?? fighter.x;
+          !((impact || stillImpact) && arena.last?.falls?.some(fall => fall.seat === seat))) return [];
+      const x = (seat === arena.turn ? projectile?.muzzleX ?? guide?.x : null) ?? fighter.x;
       return [[x, Math.min(HEIGHT, impact?.fighters[seat]?.y ?? fighterGround(arena, fighter, x))]];
     });
-    view = frameCombatCamera(arena, view, {positions,
-      point: projectile?.point ?? (impact ? impact.decisive?.point ?? arena.last.impact : null),
-      top: Math.max(90, (hudBottom + 66) * HEIGHT / box.height), bottom: Math.max(32, 32 * HEIGHT / box.height),
-      horizontal: Math.max(36, 50 * WIDTH / box.width)});
+    const impactPoint = (impact || stillImpact) && ((impact?.decisive ?? staticFeedback?.decisive)?.point ?? arena.last.impact);
+    const objective = arena.precision ? PRECISION_CHALLENGES[arena.map]
+      : !projectile && !impact ? missionTargets(arena)[0] : null;
+    view = frameCombatCamera(view, {positions, safe,
+      point: projectile?.point ?? (impactPoint || (objective && [objective.x, objective.y])),
+      keepPoint: Boolean(impactPoint),
+      fighterHeight: Math.min(70, 43 + 22 * HEIGHT / box.height)});
   }
   const {scaleX, scaleY} = view;
   const theme = document.documentElement.dataset.theme;
@@ -996,8 +1046,6 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   }
   if (ghost) {
     const [x, y] = ghost.point;
-    const actionsTop = battleHud.getBoundingClientRect().top - box.top;
-    const safeBottom = actionsTop > box.height / 2 ? Math.min(actionsTop, box.height) : box.height;
     drawLastAimMark(ctx, ghost, {view, box, unitX, unitY, hudBottom, safeBottom});
     const closest = arena.precision?.attempt?.closest;
     if (closest && Math.hypot(closest[0] - x, closest[1] - y) > 9) {
@@ -1027,6 +1075,12 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   positions.forEach(({x, platform}, i) => {
     if (visibleFighter(i)) drawShadow(ctx, arena, x, spriteX, spriteY, platform);
   });
+  const materials = impact?.materials ?? (stillImpact ? staticFeedback.materials : []);
+  for (const [index, material] of materials.entries()) {
+    if (!material || materials.slice(0, index).some(other => other?.material === material.material &&
+        Math.hypot(other.point[0] - material.point[0], other.point[1] - material.point[1]) < 7)) continue;
+    drawDebris(ctx, {...material, ...powerView, elapsed: impact?.elapsed ?? 0});
+  }
   if (impact && arena.last.support?.shield > 0 && !reduced.matches && !performanceCompact) {
     const recipient = positions[arena.last.support.seat];
     const progress = Math.min(1, impact.elapsed / 450);
@@ -1058,21 +1112,23 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
           elapsed: impact.elapsed, unitX, unitY, compact});
       }
     }
-    if (impact.hit) drawDebris(ctx, {...impact.hit, elapsed: impact.elapsed, unitX, unitY, compact, reducedMotion: reduced.matches});
+    const surface = materials.at(-1)?.material;
     const directHit = point && (targets.some(target => target.damage > 0 &&
       Math.hypot(point[0] - positions[target.seat].x, point[1] - positions[target.seat].y + 12) < 18) ||
       arena.last.missionHits?.some(hit => hit.damage > 0 && Math.hypot(point[0] - hit.x, point[1] - hit.y) < 18));
     drawImpact(ctx, {point: arena.last.impact, elapsed: impact.elapsed, unitX, unitY,
       profile: impact.profile, special: arena.last.special, damage: arena.last.damage, reducedMotion: reduced.matches,
-      ground: groundColor(arena.map), compact, contact: directHit ? 'hit' : impact.hit ? 'ground' : 'object'});
-    for (const shot of impact.extraShots ?? []) {
+      ground: groundColor(arena.map), compact, surface, contact: directHit ? 'hit' : surface ? 'ground' : 'object'});
+    for (const [index, shot] of (impact.extraShots ?? []).entries()) {
+      const surface = materials[index]?.material;
       if (!powerView.compact && !reduced.matches && !performanceCompact) {
         paintWeaponArt(ctx, {weapon: impact.profile.id, point: shot.impact, elapsed: impact.elapsed,
           unitX, unitY, compact: true, special: shot.special});
       }
       drawImpact(ctx, {point: shot.impact, elapsed: impact.elapsed, unitX, unitY,
         profile: impact.profile, special: shot.special, damage: shot.damage,
-        ground: groundColor(arena.map), compact: true, reducedMotion: reduced.matches});
+        ground: groundColor(arena.map), compact: true, reducedMotion: reduced.matches, surface,
+        contact: surface ? 'ground' : 'object'});
     }
   }
   const labelRaised = i => positions.some((other, j) => j !== i && visibleFighter(j) &&
@@ -1260,8 +1316,8 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
     labels.push(...combatLabels(arena.last, impact ? targets : shotTargets(arena.last), positions,
       impact?.healed ?? staticFeedback?.healed, impact?.elapsed ?? 0));
   }
-  drawCombatLabels(ctx, labels, badges, {view, box, unitX, unitY, hudBottom, reduced: reduced.matches});
-  if (projectile?.point) drawHighShotMarker(ctx, projectile.point, view, box, unitX, unitY, hudBottom);
+  drawCombatLabels(ctx, labels, badges, {view, box, unitX, unitY, hudBottom, safeBottom, reduced: reduced.matches});
+  if (projectile?.point) drawHighShotMarker(ctx, projectile.point, view, box, unitX, unitY, safe);
   return {width, height, view, unitX, unitY, spriteX, spriteY};
 }
 
@@ -1482,9 +1538,11 @@ function renderGame(arena, previous) {
   const hit = newShot ? terrainHit(previous, arena, {withRadius: true}) : null;
   const shieldBlocked = shieldSpent && (arena.last.absorbedDamage ?? arena.last.damage) > 0;
   if (newShot && !animateShot) {
+    resetTacticalCamera();
     viewportOffset = {x: 0, y: 0};
     announceImpact();
-    staticFeedback = {shot: arena.shot, healed: shotHealing(arena, previous), decisive: decisiveImpact(arena, previous)};
+    staticFeedback = {shot: arena.shot, healed: shotHealing(arena, previous), decisive: decisiveImpact(arena, previous),
+      materials: shotMaterialEffects(previous, arena.terrain, arena.last.projectiles ?? [arena.last])};
     staticFeedbackTimer = setTimeout(() => {
       staticFeedback = null;
       if (!flight && activeScreen === 'game') paintAim(practice || local?.arena || state?.arena);
@@ -1554,8 +1612,7 @@ function renderGame(arena, previous) {
       const before = snapshot;
       let after = arena;
       if (!final) {
-        const terrain = before.terrain.slice();
-        for (const [column, height] of shot.after.terrainPatch) terrain[column] = height;
+        const terrain = projectileTerrain(before, shot, arena.terrain);
         after = {...before, terrain, chest: shot.after.chest, mapState: shot.after.mapState ?? before.mapState,
           mission: shot.after.mission ?? before.mission,
           fighters: before.fighters.map((fighter, i) => ({...fighter, ...shot.after.fighters[i]}))};
@@ -1580,6 +1637,7 @@ function renderGame(arena, previous) {
       else linger = hasImpact ? 385 : 160;
       snapshot = landed;
       return {before, landed, shot, drops, healed, blocked, travel, duration: travel + linger, pacing, decisive,
+        materials: shotMaterialEffects(before, landed.terrain, fanShots ?? [shot]),
         hit: shots.length === 1 ? hit : terrainHit(before, landed, {withRadius: true}), launchPlayed: false, impactPlayed: false, final};
     });
     let clipIndex = 0, clipOffset = 0, windupPlayed = false;
@@ -1607,7 +1665,7 @@ function renderGame(arena, previous) {
         return;
       }
       const clip = clips[clipIndex];
-      const {shot, before, landed, travel, duration, healed, hit, decisive} = clip;
+      const {shot, before, landed, travel, duration, healed, hit, decisive, materials} = clip;
       const path = shot.points;
       if (!clip.launchPlayed) {
         clip.launchPlayed = true;
@@ -1684,7 +1742,7 @@ function renderGame(arena, previous) {
         const frame = impactFrame(landed, before, impactElapsed);
         frame.fighters.forEach((fighter, i) => { fighter.drop = clip.drops[i]; });
         drawArena(landed, null, null, null, {...frame,
-          elapsed: impactElapsed, profile, healed, compact, hit, decisive, shieldSpent: clip.blocked,
+          elapsed: impactElapsed, profile, healed, compact, materials, decisive, shieldSpent: clip.blocked,
           openedChest: shot.chestReward && before.chest,
           extraShots: fanShots?.slice(0, -1)}, camera);
       } else {
@@ -2143,12 +2201,23 @@ function resetTacticalCamera() {
   tacticalFrame = 0;
   tacticalTransition = null;
   tacticalZoom = 1;
+  manualCamera = false;
+}
+
+function beginManualCamera(arena) {
+  if (manualCamera) return;
+  const view = aimFrame?.view ?? visibleArena();
+  resetTacticalCamera();
+  const center = arenaViewport({x: 0, y: 0}, arena.map);
+  tacticalZoom = Math.max(1, view.scaleX) / center.scaleX;
+  viewportOffset = {x: view.x - center.x, y: view.y - center.y};
+  manualCamera = true;
 }
 
 function frameAim(point) {
   const arena = practice || local?.arena || state?.arena;
   if (!arena || flight) return;
-  const from = visibleArena();
+  const from = aimFrame?.view ?? visibleArena();
   resetTacticalCamera();
   const center = arenaViewport({x: 0, y: 0}, arena.map);
   tacticalZoom = point ? 1.2 : 1;
@@ -3044,6 +3113,7 @@ function applyStick(now) {
   const box = canvas.getBoundingClientRect();
   if (!arena || !box.height) return;
   stick.nextStep = now + 34;
+  beginManualCamera(arena);
   const before = visibleArena();
   const dy = Math.sign(stick.dy) * Math.min(4.5, (Math.abs(stick.dy) - stickReleaseZone) / 5 + 1);
   viewportOffset.y += dy;
@@ -3198,8 +3268,10 @@ function panMap() {
   mapDrag.frame = 0;
   const box = canvas.getBoundingClientRect();
   if (!box.width || !box.height) return;
-  const before = visibleArena();
   const arena = practice || local?.arena || state?.arena;
+  if (!arena) return;
+  beginManualCamera(arena);
+  const before = visibleArena();
   const dx = mapDrag.dx * WIDTH / (box.width * before.scaleX);
   const dy = mapDrag.dy * HEIGHT / (box.height * before.scaleY);
   mapDrag.dx = mapDrag.dy = 0;

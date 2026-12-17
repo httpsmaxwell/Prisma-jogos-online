@@ -65,7 +65,7 @@ export function combatLabels(shot, targets, positions, healed, elapsed) {
   return events;
 }
 
-export function drawCombatLabels(ctx, events, badges, {view, box, unitX, unitY, hudBottom, reduced}) {
+export function drawCombatLabels(ctx, events, badges, {view, box, unitX, unitY, hudBottom, safeBottom, reduced}) {
   if (!events.length) return;
   const occupied = badges.filter(Boolean).map(({left, top, width}) => ({
     x: left - view.x / unitX, y: top - view.y / unitY, width, height: 25,
@@ -94,7 +94,7 @@ export function drawCombatLabels(ctx, events, badges, {view, box, unitX, unitY, 
     const candidates = [[x - width / 2, y - height - 5], [sideX, y],
       [x - width / 2, y + (badge ? 30 : 8)], [sideX, y + 28], [x - width / 2, y - 2 * height - 10]];
     const rect = candidates.map(([left, top]) => ({x: clamp(left, 4, box.width - width - 4),
-      y: clamp(top, safeTop, box.height - height - 5), width, height})).find(entry =>
+      y: clamp(top, safeTop, safeBottom - height - 5), width, height})).find(entry =>
       occupied.every(other => entry.x + width + 3 <= other.x || other.x + other.width + 3 <= entry.x ||
         entry.y + height + 3 <= other.y || other.y + other.height + 3 <= entry.y));
     if (!rect) continue;

@@ -1,4 +1,4 @@
-import {fighterGround, HEIGHT, WIDTH} from './game.mjs';
+import {HEIGHT, WIDTH} from './game.mjs';
 
 const arenaScale = 1.12;
 export const arenaVisualHeight = HEIGHT + 176;
@@ -37,32 +37,33 @@ export function flightCamera(point, ahead, {compact = false} = {}) {
   return cameraFrame(x - WIDTH / scale * .5, y - HEIGHT / scale * .5, scale, HEIGHT * 1.7);
 }
 
-// Preserve the combatants during transitions between the projectile and impact cameras.
-export function frameCombatCamera(arena, preferred, {top = 86, bottom = 32, horizontal = 38, point, positions} = {}) {
-  const visible = positions ?? arena.fighters.flatMap((fighter, seat) =>
-    (fighter.hp > 0 || !arena.mission && arena.fighters.length === 2 || seat === arena.last?.seat)
-      ? [[fighter.x, Math.min(HEIGHT, fighterGround(arena, fighter))]] : []);
-  if (!visible.length) return preferred;
-  const left = Math.min(...visible.map(([x]) => x)) - horizontal;
-  const right = Math.max(...visible.map(([x]) => x)) + horizontal;
-  const upper = Math.min(...visible.map(([, y]) => y)) - top;
-  const lower = Math.max(...visible.map(([, y]) => y)) + bottom;
+// Frame the combatants in the part of the stage left visible by the HUD.
+export function frameCombatCamera(preferred, {positions, point, safe, fighterHeight, keepPoint = false}) {
+  if (!positions.length) return preferred;
+  const left = Math.min(...positions.map(([x]) => x)) - 16;
+  const right = Math.max(...positions.map(([x]) => x)) + 16;
+  const upper = Math.min(...positions.map(([, y]) => y)) - fighterHeight;
+  const lower = Math.max(...positions.map(([, y]) => y)) + 8;
   let bounds = {left, right, upper, lower};
-  const fit = box => Math.min(preferred.scaleX, WIDTH / Math.max(1, box.right - box.left), HEIGHT / Math.max(1, box.lower - box.upper));
-  if (point && point[0] >= 0 && point[0] <= WIDTH && point[1] < HEIGHT) {
+  const fit = box => Math.min(preferred.scaleX,
+    WIDTH * (safe.right - safe.left) / Math.max(1, box.right - box.left),
+    HEIGHT * (safe.bottom - safe.top) / Math.max(1, box.lower - box.upper));
+  if (point && point[0] >= 0 && point[0] <= WIDTH && point[1] <= HEIGHT) {
     const withPoint = {left: Math.min(left, point[0] - 10), right: Math.max(right, point[0] + 10),
-      upper: Math.min(upper, point[1] - 16), lower: Math.max(lower, point[1] + 16)};
-    if (fit(withPoint) >= Math.min(.85, fit(bounds))) bounds = withPoint;
+      upper: Math.min(upper, point[1] - 10), lower: Math.max(lower, point[1] + 10)};
+    const minimumFit = keepPoint ? .58 : Math.min(.9, fit(bounds)) * .92;
+    if (fit(withPoint) >= minimumFit) bounds = withPoint;
   }
-  const scale = fit(bounds);
+  const scale = Math.max(.58, fit(bounds));
   const width = WIDTH / scale, height = HEIGHT / scale;
-  const centerX = preferred.x + WIDTH / preferred.scaleX / 2;
-  const centerY = preferred.y + HEIGHT / preferred.scaleY / 2;
-  const sideRoom = Math.max(horizontal, (width - WIDTH) / 2);
-  const x = between(centerX - width / 2, Math.max(-sideRoom, bounds.right - width),
-    Math.min(WIDTH + sideRoom - width, bounds.left));
-  const y = between(centerY - height / 2, Math.max(-HEIGHT * 1.7, bounds.lower - height),
-    Math.min(arenaVisualHeight - height, bounds.upper));
+  const place = (origin, size, oldSize, start, end, first, last) => {
+    const min = last - end * size;
+    const max = first - start * size;
+    const preferredOrigin = origin + (oldSize - size) * (start + end) / 2;
+    return max < min ? (min + max) / 2 : between(preferredOrigin, min, max);
+  };
+  const x = place(preferred.x, width, WIDTH / preferred.scaleX, safe.left, safe.right, bounds.left, bounds.right);
+  const y = place(preferred.y, height, HEIGHT / preferred.scaleY, safe.top, safe.bottom, bounds.upper, bounds.lower);
   return {x, y, scaleX: scale, scaleY: scale};
 }
 

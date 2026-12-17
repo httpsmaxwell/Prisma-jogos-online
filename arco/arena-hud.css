@@ -13,6 +13,11 @@ html body #hud-preferences {
 }
 
 #game .arena-turn-controls #arena-info, .timeline-portrait { display: none; }
+#game {
+  --hud-left: max(.55rem, calc(env(safe-area-inset-left) + .25rem));
+  --hud-right: max(.55rem, calc(env(safe-area-inset-right) + .25rem));
+  --hud-bottom: max(.45rem, calc(env(safe-area-inset-bottom) + .2rem));
+}
 .arena-timeline li[data-current] {
   border-color: var(--arena-turn-accent, #ffe294);
   box-shadow: inset 0 0 0 1px var(--arena-turn-accent, #ffe294);
@@ -99,10 +104,8 @@ html body #hud-preferences {
 
 @media (orientation: landscape) and (hover: none) and (pointer: coarse) {
   #game {
-    --hud-left: max(.55rem, env(safe-area-inset-left));
-    --hud-right: max(.55rem, env(safe-area-inset-right));
-    --hud-bottom: max(.45rem, env(safe-area-inset-bottom));
-    --hud-offset-step: clamp(4px, calc((100dvh - 240px) / 10), 14px);
+    --arena-right: var(--hud-right);
+    --hud-offset-step: clamp(3px, calc((100dvh - 240px) / 10), 14px);
     --hud-stick-lift: calc(var(--hud-stick-level, 0) * var(--hud-offset-step));
     --hud-aim-lift: calc(var(--hud-aim-level, 0) * var(--hud-offset-step));
     --hud-fire-lift: calc(var(--hud-fire-level, 0) * var(--hud-offset-step));
@@ -297,7 +300,13 @@ html body #hud-preferences {
   #game[data-hud-phase="aim"] #shot-form .arena-power-track { border-color: var(--arena-turn-accent, var(--arena-gold)); }
 }
 
-@media (orientation: landscape) and (hover: none) and (pointer: coarse) and (max-height: 460px) {
+@media (orientation: landscape) and (hover: none) and (pointer: coarse) and (max-height: 460px),
+       (orientation: landscape) and (hover: hover) and (pointer: fine) and (max-height: 640px) {
+  main.playing {
+    grid-template-rows: minmax(0, 1fr) repeat(3, auto);
+    overflow: hidden;
+  }
+  .playing > :is(#connection-status, #notice, #retry) { max-inline-size: 95%; }
   .arena-readout {
     column-gap: .25rem;
     align-items: center;
@@ -374,7 +383,7 @@ html body #hud-preferences {
   }
   #arena-info-panel {
     position: fixed;
-    inset: 0;
+    inset: var(--arena-top) var(--hud-right) var(--hud-bottom) var(--hud-left);
     margin: auto;
     box-sizing: border-box;
     width: min(38rem, calc(100% - var(--hud-left) - var(--hud-right)));
@@ -404,7 +413,89 @@ html body #hud-preferences {
   #arena-info-content p { margin: 0; color: inherit; }
 }
 
-@media (orientation: landscape) and (hover: none) and (pointer: coarse) and (max-height: 320px) {
+@media (orientation: landscape) and (hover: hover) and (pointer: fine) and (max-height: 640px) {
+  #game { --arena-right: var(--hud-right); }
+  .arena-readout {
+    inset-inline: var(--hud-left) calc(var(--hud-right) + 50px);
+    row-gap: .2rem;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  }
+  .arena-readout .arena-turn-controls {
+    grid-area: 1 / 2;
+    grid-template-columns: auto 44px 6rem;
+    column-gap: .3rem;
+  }
+  .arena-clock { width: 44px; }
+  #turn-time { font-size: 1.25rem; }
+  #game #pass-turn { padding-inline: .45rem; font-size: .8125rem; }
+  #turn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #turn-portrait { width: 30px; height: 30px; }
+  .arena-round { width: min(100%, 9.5rem); margin-inline-end: 0; }
+  .arena-timeline { grid-row: 2; }
+  .arena-actions {
+    padding: .18rem var(--hud-right) var(--hud-bottom) var(--hud-left);
+  }
+  #shot-form {
+    grid-template-columns: auto auto minmax(0, 1fr) 4.25rem;
+    column-gap: .4rem;
+  }
+  #shot-form .arena-specials { grid-column: 1 / 4; gap: .2rem; }
+  #shot-form :is(.arena-movement, .arena-angle, .arena-power) { grid-row: 3; }
+  #shot-form .arena-movement { grid-column: 1; }
+  #shot-form .arena-angle { grid-column: 2; }
+  #shot-form .arena-power { grid-column: 3; }
+  #shot-form .arena-fire { width: 4.25rem; grid-column: 4; }
+  #shot-form .arena-power-track { height: 18px; margin: 0; }
+  #shot-form .arena-power-scale { inset-block: 3px; }
+  #shot-form .arena-power-track:has(#power:not([hidden])) { height: 44px; }
+  #shot-form .arena-power-ruler { display: none; }
+  #shot-form :is(.arena-feedback, #performance-note) {
+    position: absolute;
+    bottom: calc(100% + .25rem);
+    max-width: min(45%, 15rem);
+  }
+  #shot-form .arena-feedback { inset-inline-start: var(--hud-left); }
+  #shot-form #performance-note { inset-inline-end: var(--hud-right); }
+  #game[data-hud-left-handed] #shot-form {
+    grid-template-columns: 4.25rem minmax(0, 1fr) auto auto;
+  }
+  #game[data-hud-left-handed] #shot-form .arena-specials { grid-column: 2 / 5; justify-self: end; }
+  #game[data-hud-left-handed] #shot-form .arena-movement { grid-column: 4; }
+  #game[data-hud-left-handed] #shot-form .arena-angle { grid-column: 3; }
+  #game[data-hud-left-handed] #shot-form .arena-power { grid-column: 2; }
+  #game[data-hud-left-handed] #shot-form .arena-fire { grid-column: 1; }
+  #game[data-hud-large] #shot-form :is(.arena-angle button, .arena-move-buttons button) {
+    width: 50px;
+    min-height: 50px;
+  }
+  #game[data-hud-phase="aim"] #shot-form .arena-angle-gauge {
+    box-shadow: inset 0 0 0 1px var(--arena-turn-accent, var(--arena-gold));
+  }
+  #game:is([data-hud-phase="flight"], [data-hud-phase="impact"]) .arena-actions[hidden] {
+    display: block !important;
+    opacity: .4;
+    background: transparent;
+    pointer-events: none;
+  }
+  #game .arena-actions[inert] * { pointer-events: none; }
+}
+
+@media (orientation: landscape) and (hover: hover) and (pointer: fine) and (min-width: 900px) and (min-height: 440px) and (max-height: 640px) {
+  #projectile-powers { display: contents; --desktop-power-tile: 48px; }
+  #projectile-powers .arena-slot {
+    width: var(--desktop-power-tile);
+    min-width: var(--desktop-power-tile);
+    margin-inline: 0;
+  }
+  #shot-form .arena-special-hint[data-projectile] {
+    position: absolute;
+    inset: auto auto calc(100% + .3rem) 0;
+    transform: none;
+  }
+  #game[data-hud-left-handed] #shot-form .arena-special-hint[data-projectile] { inset-inline: auto 0; }
+}
+
+@media (orientation: landscape) and (max-height: 360px) {
   #arena-info-content:has(section + section) { grid-template-columns: minmax(7rem, 1fr) minmax(0, 2fr); }
   #arena-info-content section[data-context] { grid-column: 2; grid-row: 1 / span 2; }
 }

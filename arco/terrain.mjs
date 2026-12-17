@@ -14,6 +14,8 @@ const materials = {
   ponte:   ['#3a231e', '#ffcf80', 'roots'],
 };
 
+export const terrainMaterial = map => materials[map]?.[2];
+
 // O tiro pode acertar o personagem acima do chão ou a face inferior da ponte.
 // Só há detritos onde o motor realmente removeu material.
 export function terrainHit(previous, arena, {withRadius = false} = {}) {
@@ -32,7 +34,7 @@ export function terrainHit(previous, arena, {withRadius = false} = {}) {
   if (nearest < 0) return null;
   const [start, end] = bridgeSpans[1];
   const deck = arena.map === 'ponte' && nearest >= start && nearest <= end;
-  const material = materials[deck ? 'conves' : arena.map][2];
+  const material = terrainMaterial(deck ? 'conves' : arena.map);
   const px = Math.abs(nearest * 4 - x) <= 2 ? x : nearest * 4;
   const py = deck ? Math.min(bridgeBottom(nearest), Math.max(before[nearest], y)) : before[nearest];
   const result = {material, point: [px, py], wind: previous.wind};
@@ -207,8 +209,10 @@ function exposedEdges(ctx, rim, section, terrain, base, material) {
   const cracks = new Path2D(), chips = new Path2D();
   const loose = type === 'sand' || type === 'shell';
   ctx.lineCap = 'round';
-  stroke(ctx, rim, shadow + '68', loose ? 11 : 9);
-  stroke(ctx, rim, light + 'c9', loose ? 2.3 : 1.9);
+  // As faixas ficam recortadas pela face sólida, inclusive sob o tablado.
+  stroke(ctx, rim, shadow + '42', loose ? 30 : 24);
+  stroke(ctx, rim, shadow + '8f', loose ? 18 : 15);
+  stroke(ctx, rim, '#211c29a0', loose ? 8 : 7);
   for (let i = first; i <= last; i++) {
     const depth = terrain[i] - base[i];
     if (depth <= 2 || (deck && terrain[i] >= bridgeBottom(i))) continue;
@@ -292,16 +296,17 @@ export function paintTerrain(ctx, terrain, map, theme, {groundArt, bridgeArt}, d
       ctx.fill(solid);
     }
     stroke(ctx, solid, '#28191b80', 2.6);
-    const grassy = map === 'colinas' || map === 'ilhas' || map === 'ponte' && !deck;
+    const surfaceMaterial = deck ? materials.conves : material;
     if (!deck) {
-      // A seção da superfície segue o relevo enquanto a pintura original fica
-      // ancorada no mundo. Crateras usam o acabamento do material exposto.
-      stroke(ctx, edges.intact, material[0] + '62', grassy ? 19 : 12);
-      stroke(ctx, edges.intact, theme.edge + 'a0', grassy ? 12 : 7);
+      stroke(ctx, edges.intact, theme.edge + '88', 9);
     }
-    stroke(ctx, edges.intact, deck ? '#482317' : theme.edge, grassy ? 5.5 : 3.4);
-    stroke(ctx, edges.intact, deck ? '#e4a968' : theme.band, grassy ? 2.8 : 1.5);
     exposedEdges(ctx, edges.exposed, section, terrain, base, material);
+    // Só o perfil superior recebe o filete. As faces de baixo e os vãos
+    // continuam com o contraste da pintura, sem sugerir área de pouso.
+    ctx.lineCap = 'butt';
+    const support = pathThrough(top);
+    stroke(ctx, support, '#221c24db', 6);
+    stroke(ctx, support, surfaceMaterial[1] + 'ee', 2.8);
     ctx.restore();
   }
 }

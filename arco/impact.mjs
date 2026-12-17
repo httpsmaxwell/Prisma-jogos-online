@@ -572,7 +572,7 @@ function drawImpactSignature(ctx, elapsed, profile, ground, compact) {
 }
 
 export function drawImpact(ctx, {point, elapsed, unitX = 1, unitY = 1, profile, special, damage = 0,
-  ground = profile.color, compact = false, reducedMotion = false, contact = 'object'}) {
+  ground = profile.color, compact = false, reducedMotion = false, contact = 'object', surface = false}) {
   if (!point || elapsed < 0 || elapsed >= 415) return;
   if (isWeaponPow(profile.id, special)) {
     drawWeaponPowImpact(ctx, {weapon: profile.id, point, elapsed, unitX, unitY, compact, reducedMotion});
@@ -587,7 +587,9 @@ export function drawImpact(ctx, {point, elapsed, unitX = 1, unitY = 1, profile, 
   ctx.scale(unitX * size, unitY * size);
 
   if (reducedMotion) {
-    if (contact === 'ground') drawGroundPuff(ctx, 70, ground, true);
+    if (contact === 'ground') {
+      if (!surface) drawGroundPuff(ctx, 70, ground, true);
+    }
     else if (contact === 'hit') drawDirectPulse(ctx, 42);
     else drawImpactSignature(ctx, 102, profile, ground, true);
     ctx.restore();
@@ -595,7 +597,7 @@ export function drawImpact(ctx, {point, elapsed, unitX = 1, unitY = 1, profile, 
   }
 
   if (contact === 'ground') {
-    drawGroundPuff(ctx, elapsed, ground, compact);
+    if (!surface) drawGroundPuff(ctx, elapsed, ground, compact);
   } else if (contact === 'hit') {
     drawDirectPulse(ctx, elapsed);
   } else {

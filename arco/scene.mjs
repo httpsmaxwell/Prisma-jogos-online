@@ -337,17 +337,25 @@ function paintCrystalVolume(ctx, feature, angle) {
 }
 
 function paintIslandRim(ctx, {x, y, width, depth}, angle) {
-  ctx.lineWidth = 1.15;
-  ctx.strokeStyle = '#d5e39a';
+  ctx.save();
+  ctx.lineCap = 'butt';
   ctx.beginPath();
-  ctx.moveTo(x - width * .46, y + 1);
-  ctx.lineTo(x + width * (.19 + angle * .21), y + 1);
+  ctx.moveTo(x - width / 2, y);
+  ctx.lineTo(x + width / 2, y);
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = '#221c24db';
   ctx.stroke();
+  ctx.lineWidth = 1.45;
+  ctx.strokeStyle = '#e1cfac';
+  ctx.stroke();
+
+  ctx.lineWidth = 1.15;
   ctx.strokeStyle = '#19263866';
   ctx.beginPath();
   ctx.moveTo(x - width * .38, y + depth * .22);
-  ctx.quadraticCurveTo(x - width * .02, y + depth * .48, x + width * .4, y + depth * .34);
+  ctx.quadraticCurveTo(x + width * (-.02 + angle * .09), y + depth * .48, x + width * .4, y + depth * .34);
   ctx.stroke();
+  ctx.restore();
 }
 
 export function drawMapFeatures(ctx, arena, elapsed = Infinity, renderAmbient = false, view) {
@@ -555,8 +563,8 @@ function drawSuspensionBridge(ctx, terrain) {
   const [[, west], [first, last], [east]] = bridgeSpans;
   const start = west * 4, end = east * 4;
   ctx.lineCap = 'round';
-  ctx.strokeStyle = '#e3c49b';
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#aa937ed0';
+  ctx.lineWidth = 1.6;
   ctx.beginPath();
   ctx.moveTo(start, 130);
   ctx.quadraticCurveTo(320, 181, end, 130);

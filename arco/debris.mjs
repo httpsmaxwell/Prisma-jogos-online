@@ -1,3 +1,46 @@
+import {HEIGHT, WIDTH, MAPS, arenaGroundAt, bridgeBottom, bridgeSpans, islandDepth, islandSpans, mapFeature} from './game.mjs';
+import {terrainMaterial} from './terrain.mjs';
+
+// Contatos sem alteração do terreno, como a face inferior de uma ilha.
+export function surfaceContact(arena, point) {
+  if (!point) return null;
+  const [x, y] = point;
+  if (x < 0 || x > WIDTH || y < 0 || y >= HEIGHT) return null;
+  const contact = (map, faceAngle = 0) => ({point, material: terrainMaterial(map), wind: arena.wind, radius: 0, faceAngle});
+  const feature = mapFeature(arena);
+  if (feature?.kind === 'island' && Math.abs(x - feature.x) <= feature.width / 2 + 1 &&
+      y >= feature.y - 1 && y <= feature.y + feature.depth + 1) return contact(arena.map);
+  const spec = MAPS[arena.map];
+  const mast = arena.mapSeed != null && spec.mast;
+  if (mast && Math.abs(x - mast.x) <= mast.width / 2 + 1 &&
+      y >= mast.y - 1 && y <= mast.y + mast.depth + 1) return contact('conves', Math.PI / 2);
+  const barrels = arena.mapSeed != null && spec.barrels;
+  if (barrels && barrels.positions.some((bx, i) => (arena.mapState?.barrels?.[i] ?? barrels.hp) > 0 &&
+      Math.hypot(x - bx, y - arenaGroundAt(arena, bx) + 10) <= 13)) return contact('conves');
+  if (arena.mapSeed != null && spec.ceiling?.some(([center, halfWidth, depth]) =>
+    Math.abs(x - center) <= halfWidth && y <= depth * (1 - Math.abs(x - center) / halfWidth) + 1)) return contact(arena.map);
+  if (arena.map !== 'ponte' && arena.map !== 'ilhas') {
+    return y >= arenaGroundAt(arena, x) - 1 ? contact(arena.map) : null;
+  }
+
+  const bridge = arena.map === 'ponte';
+  const spans = bridge ? bridgeSpans : islandSpans(arena.terrain);
+  const column = x / 4;
+  const span = spans.find(([first, last]) => column >= first && column <= last);
+  if (!span) return null;
+  const left = Math.floor(column), right = Math.ceil(column);
+  const deck = bridge && span === bridgeSpans[1];
+  const bottomAt = col => bridge ? bridgeBottom(col) : islandDepth(arena.terrain, ...span, col, arena.terrainRevision);
+  const amount = column - left;
+  const bottom = bottomAt(left) * (1 - amount) + bottomAt(right) * amount;
+  const top = arena.terrainRevision === 2 ? arenaGroundAt(arena, x)
+    : arena.terrain[left] * (1 - amount) + arena.terrain[right] * amount;
+  if (top >= bottom || y < top - 1 || y > bottom + 1) return null;
+  const side = Math.min(column - span[0], span[1] - column) * 4;
+  const vertical = side < 2 && y > top + 2 && y < bottom - 2;
+  return contact(deck ? 'conves' : arena.map, vertical ? Math.PI / 2 : 0);
+}
+
 // Fragmentos em pixels de tela. Cada silhueta e o detalhe iluminado são
 // compilados só no primeiro impacto que os usa.
 function chip(shape, glint, edge, fill, light) {
@@ -54,6 +97,43 @@ const dustColors = {
   shell: '#f4d4a0', crystal: '#ad9ed6', sandstone: '#ea8450', slate: '#a29ab9', roots: '#ae9877',
 };
 
+const scatter = {
+  grass: {reach: .92, rise: .85, cloud: .38},
+  sand: {reach: 1.15, rise: .46, cloud: .64},
+  granite: {reach: .8, rise: 1.1, cloud: .26},
+  wood: {reach: 1.15, rise: .92, cloud: .22, streak: true},
+  shell: {reach: 1, rise: .66, cloud: .51},
+  crystal: {reach: .85, rise: 1.05, cloud: .21},
+  sandstone: {reach: 1.05, rise: .7, cloud: .55},
+  slate: {reach: .88, rise: .95, cloud: .29},
+  roots: {reach: 1.05, rise: .81, cloud: .31, streak: true},
+};
+
+function drawContactMark(ctx, point, angle, material, unitX, unitY, elapsed, reducedMotion) {
+  if (elapsed >= 420) return;
+  const {streak} = scatter[material];
+  ctx.save();
+  ctx.translate(...point);
+  ctx.scale(unitX, unitY);
+  ctx.rotate(angle);
+  ctx.globalAlpha = reducedMotion ? .9 : .9 * Math.min(1, (420 - elapsed) / 210);
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-8, -1);
+  ctx.lineTo(-3, -1);
+  ctx.moveTo(streak ? -1 : 1, streak ? 1 : -4);
+  ctx.lineTo(4, streak ? 0 : -1);
+  ctx.moveTo(6, 0);
+  ctx.lineTo(9, streak ? -2 : 0);
+  ctx.lineWidth = 3.2;
+  ctx.strokeStyle = '#34261e';
+  ctx.stroke();
+  ctx.lineWidth = 1.3;
+  ctx.strokeStyle = dustColors[material];
+  ctx.stroke();
+  ctx.restore();
+}
+
 // A nuvem fica junto ao chão enquanto os fragmentos seguem o vento.
 function dust(ctx, elapsed, wind, material, extent, opacity) {
   const t = elapsed / 465;
@@ -91,18 +171,29 @@ const paths = [
   [-46, 13, 330, .62], [23, 34, 490, .64], [-40, 41, 510, .68],
 ];
 
-export function drawDebris(ctx, {point, elapsed, unitX = 1, unitY = 1, material, compact, wind = 0, radius, reducedMotion = false}) {
+export function drawDebris(ctx, {point, elapsed, unitX = 1, unitY = 1, material, compact, wind = 0, radius,
+  reducedMotion = false, faceAngle = 0}) {
   const pieces = fragments[material];
-  if (reducedMotion || !point || !pieces || elapsed < 0 || elapsed >= 570) return;
+  if (!point || !pieces || elapsed < 0 || elapsed >= 570) return;
+  if (radius === 0) drawContactMark(ctx, point, faceAngle, material, unitX, unitY, elapsed, reducedMotion);
+  if (reducedMotion && (radius === 0 || elapsed >= 420)) return;
+  const {reach, rise, cloud} = scatter[material];
   ctx.save();
   ctx.translate(point[0], point[1]);
   ctx.scale(unitX, unitY);
   ctx.lineJoin = 'round';
   ctx.lineWidth = 1.35;
-  const grainy = material === 'sand' || material === 'sandstone' || material === 'shell';
+  if (reducedMotion) {
+    ctx.globalAlpha = .85;
+    ctx.translate(0, -4);
+    ctx.scale(.66, .66);
+    pieces[0](ctx);
+    ctx.restore();
+    return;
+  }
   const extent = radius === undefined ? 1 : Math.max(.45, Math.min(1.4, radius / 28));
-  if (!compact || grainy) dust(ctx, elapsed, wind, material, extent, grainy ? .62 : .32);
-  const count = compact ? 4 : paths.length;
+  if (!compact || cloud >= .5) dust(ctx, elapsed, wind, material, extent, cloud);
+  const count = radius === 0 ? (compact ? 2 : 3) : compact ? 4 : paths.length;
   for (let i = 0; i < count; i++) {
     const [range, height, duration, size] = paths[i];
     const t = elapsed / duration;
@@ -111,7 +202,7 @@ export function drawDebris(ctx, {point, elapsed, unitX = 1, unitY = 1, material,
     const drift = wind * t * t * (piece === leaf || piece === grain ? 5 : 1.2);
     ctx.save();
     ctx.globalAlpha = Math.min(1, t * 9, (1 - t) * 3);
-    ctx.translate((range * t + drift) * extent, -height * extent * 4 * t * (1 - t));
+    ctx.translate((range * reach * t + drift) * extent, -height * rise * extent * 4 * t * (1 - t));
     ctx.rotate(i * 1.7 + Math.sign(range) * t * (piece === leaf ? 3 : 6));
     ctx.scale(size, size);
     piece(ctx);
