@@ -2047,7 +2047,10 @@ function renderResult(arena, seat) {
   } else text('result-score', arena.fighters.map((fighter, i) => names[i] + ' ' + fighter.hp).join(' × '));
   if (local) {
     text('result-title', arena.outcome === 'draw' ? 'Empate' : names[arena.outcome] + ' venceu!');
-    text('result-hint', '');
+    const limit = turnLimit(arena);
+    const reason = arena.outcomeReason ?? (arena.fighters.some(fighter => fighter.hp <= 0) ? 'Nocaute'
+      : arena.shot >= limit ? 'Limite de turnos' : '');
+    text('result-hint', [reason, `Turno ${arena.shot}/${limit}`].filter(Boolean).join(' · '));
     text('rematch', 'Jogar novamente');
     $('rematch').hidden = $('rematch').disabled = false;
     if (resultId !== local.id && !$('exit-dialog').open) {
