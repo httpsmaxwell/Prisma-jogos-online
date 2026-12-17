@@ -185,13 +185,13 @@ export function wireArcoAudio(button, options = {}) {
   play.flightStop = immediate => callEngine('stopProjectileWind', Boolean(immediate));
   play.landing = ({weapon, special, impact, position, damagePosition, fallPosition, healPosition,
     radius, damage = 0, absorbedDamage = 0, surface, nearMiss = false, feedback, craterFall = false,
-    healed = 0, chest = false, chestReward, chestPosition, listenerX} = {}) => {
+    healed = 0, chest = false, chestReward, chestPosition, listenerX, decisive} = {}) => {
     if (!enabled || document.hidden) return;
     position = impactPosition(position, listenerX);
     damagePosition = impactPosition(damagePosition, listenerX);
     fallPosition = impactPosition(fallPosition, listenerX);
     healPosition = impactPosition(healPosition, listenerX);
-    const focus = damage > 0 ? 'hit' : absorbedDamage > 0 ? 'shield' : healed > 0 ? 'repair'
+    const focus = decisive || damage > 0 ? 'hit' : absorbedDamage > 0 ? 'shield' : healed > 0 ? 'repair'
       : impact || surface || radius > 0 ? 'ground' : null;
     if (focus) callEngine('focusCombatAudio', focus);
     if (impact || surface || damage > 0 || absorbedDamage > 0) callEngine('playImpactTail', position);
@@ -202,7 +202,8 @@ export function wireArcoAudio(button, options = {}) {
       }
     } else if (radius > 0) callEngine('playExplosion', radius, weapon, position);
     if (absorbedDamage > 0) cue('shield-block', {position: damagePosition || position});
-    if (damage > 0) callEngine('playHitDamage', damage, damagePosition || position);
+    if (decisive) cue(decisive + '-impact', {position: damagePosition || position});
+    else if (damage > 0) callEngine('playHitDamage', damage, damagePosition || position);
     else if (nearMiss) cue(feedback === 'long' ? 'near-long' : 'near-short', {position});
     if (craterFall) callEngine('playCraterFall', fallPosition || position);
     if (healed > 0 || weapon === 'kitmedico' && damage > 0) callEngine('playRepair', healPosition || position);

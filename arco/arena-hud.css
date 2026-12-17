@@ -11,6 +11,16 @@ html body #hud-preferences {
   max-height: calc(100dvh - 16px);
   padding: clamp(.5rem, 2dvh, 1rem);
 }
+
+#game .arena-turn-controls #arena-info, .timeline-portrait { display: none; }
+.arena-timeline li[data-current] {
+  border-color: var(--arena-turn-accent, #ffe294);
+  box-shadow: inset 0 0 0 1px var(--arena-turn-accent, #ffe294);
+}
+.arena-actor { border: 1px solid var(--arena-turn-accent, #94b2a25c); }
+#game:is([data-hud-phase="impact"], [data-hud-phase="flight"]) .arena-actor {
+  border-color: #94b2a25c;
+}
 .hud-preferences-header { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
 .hud-preferences-header h2 { margin: 0; font-size: clamp(1.2rem, 4dvh, 1.55rem); }
 #hud-preferences :is(.hint, button) { margin: .25rem 0; }
@@ -134,7 +144,7 @@ html body #hud-preferences {
     font-size: .8125rem;
   }
   .arena-actor, .arena-round, .arena-wind { border: 1px solid #94b2a25c; border-radius: .55rem; }
-  .arena-actor { grid-area: 1 / 1; min-width: 0; padding: .18rem .48rem .18rem .25rem; }
+  .arena-actor { grid-area: 1 / 1; min-width: 0; padding: .18rem .48rem .18rem .25rem; border-color: var(--arena-turn-accent, #94b2a25c); }
   #turn-portrait { width: 30px; height: 30px; }
   #turn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .arena-readout .arena-turn-controls {
@@ -273,9 +283,130 @@ html body #hud-preferences {
   }
   #game[data-hud-left-handed] #mobile-powers-panel[data-open],
   #game[data-hud-left-handed] #shot-form:has(#mobile-powers-panel[data-open]) .arena-special-hint { inset-inline: var(--hud-fire-edge) auto; }
-  #game[data-flight] .arena-actions { background: none; }
-  #game[data-flight] :is(.arena-movement, .arena-angle, .arena-power, .arena-fire) { opacity: .56; }
-  #game[data-flight] #move-stick:not([data-dragging]) { opacity: .56; }
+  #game:is([data-hud-phase="flight"], [data-hud-phase="impact"]) .arena-actions[hidden] {
+    display: block !important;
+    opacity: .4;
+    background: transparent;
+    pointer-events: none;
+  }
+  #game .arena-actions[inert] * { pointer-events: none; }
+  #game[data-hud-phase="aim"] #shot-form .arena-angle-gauge {
+    box-shadow: inset 0 0 0 1px var(--arena-turn-accent, var(--arena-gold));
+  }
+  #game[data-hud-phase="aim"] #shot-form .arena-power-heading label { color: var(--arena-ink); }
+  #game[data-hud-phase="aim"] #shot-form .arena-power-track { border-color: var(--arena-turn-accent, var(--arena-gold)); }
+}
+
+@media (orientation: landscape) and (hover: none) and (pointer: coarse) and (max-height: 460px) {
+  .arena-readout {
+    column-gap: .25rem;
+    align-items: center;
+  }
+  .arena-turn-controls .arena-wind {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .16rem;
+    min-height: 44px;
+    padding: 0 0 0 .28rem;
+  }
+  #wind > span:first-child, #wind-previous { display: none; }
+  #game .arena-turn-controls #arena-info {
+    display: grid;
+    place-items: center;
+    min-width: 44px;
+    min-height: 44px;
+    width: 44px;
+    padding: 0;
+    color: var(--arena-ink);
+    background: #1c332b;
+    border: 0;
+    border-radius: .45rem;
+    font-size: 1.25rem;
+    pointer-events: auto;
+  }
+  #game .arena-turn-controls #arena-info[aria-expanded="true"] {
+    background: #355647;
+    outline: 1px solid var(--arena-gold);
+    outline-offset: -1px;
+  }
+  .arena-readout:has(.arena-mission:not([hidden])) #arena-info::after {
+    content: '';
+    position: absolute;
+    inset: .3rem .3rem auto auto;
+    width: .35rem;
+    height: .35rem;
+    border-radius: 50%;
+    background: var(--arena-gold);
+  }
+  .arena-readout:has(#mission-status:not([hidden]) #mission-alert:not(:empty)) #arena-info::after { background: #ffa388; }
+  #arena-info { position: relative; }
+  .arena-readout .arena-round { padding-block: .13rem; }
+  .arena-readout #mini-map { max-height: 22px; object-fit: contain; }
+  .arena-readout .arena-mission:not([hidden]) {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+  }
+  .arena-timeline { flex-wrap: nowrap; min-width: 0; }
+  .arena-timeline ol { flex-wrap: nowrap; min-width: 0; }
+  .arena-timeline li { gap: .22rem; align-items: center; padding: .12rem .3rem; }
+  .arena-timeline > span { max-inline-size: 15ch; }
+  .timeline-portrait {
+    display: block;
+    width: 21px;
+    height: 21px;
+    flex: 0 0 auto;
+    object-fit: contain;
+    border-radius: 50%;
+    background: #ffffff16;
+  }
+  .arena-timeline li:has(.timeline-portrait) > span {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  #arena-info-panel {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    box-sizing: border-box;
+    width: min(38rem, calc(100% - var(--hud-left) - var(--hud-right)));
+    height: max-content;
+    max-height: calc(100dvh - max(8px, env(safe-area-inset-top)) - max(8px, env(safe-area-inset-bottom)));
+    padding: .4rem .65rem .65rem;
+    border: 1px solid #8cab98;
+    border-radius: .6rem;
+    background: #142920;
+    color: #fff3d5;
+    box-shadow: 0 5px 24px #071911bb;
+    font-size: .8125rem;
+  }
+  #arena-info-panel::backdrop { background: #0719117d; }
+  #arena-info-panel header { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+  #arena-info-panel h2 { margin: 0; font-size: 1rem; color: inherit; }
+  #arena-info-panel #arena-info-close {
+    width: 44px;
+    min-height: 44px;
+    padding: 0;
+    color: inherit;
+    font-size: 1.15rem;
+  }
+  #arena-info-content { display: grid; gap: .4rem; }
+  #arena-info-content section { min-width: 0; overflow-wrap: anywhere; }
+  #arena-info-content h3 { margin: 0 0 .14rem; color: var(--arena-gold); font-size: .8125rem; }
+  #arena-info-content p { margin: 0; color: inherit; }
+}
+
+@media (orientation: landscape) and (hover: none) and (pointer: coarse) and (max-height: 320px) {
+  #arena-info-content:has(section + section) { grid-template-columns: minmax(7rem, 1fr) minmax(0, 2fr); }
+  #arena-info-content section[data-context] { grid-column: 2; grid-row: 1 / span 2; }
 }
 
 @media (orientation: landscape) and (hover: none) and (pointer: coarse) and (max-height: 300px) {

@@ -630,34 +630,37 @@ export function drawImpact(ctx, {point, elapsed, unitX = 1, unitY = 1, profile, 
   }
 }
 
-// Estrelas em volta do personagem, depois da explosão e dentro do tempo do impacto.
-export function drawFinalBurst(ctx, {x, y, elapsed, unitX, unitY, compact}) {
-  const t = (elapsed - 240) / 470;
-  if (t < 0 || t >= 1) return;
+export function drawDecisiveImpact(ctx, {x, y, elapsed, kind, unitX = 1, unitY = 1, compact, reducedMotion}) {
+  const knockout = kind === 'knockout';
+  const duration = knockout ? 650 : 350;
+  if (elapsed < 0 || elapsed >= duration) return;
+  const progress = elapsed / duration;
+  const spread = reducedMotion ? .32 : 1 - (1 - progress) ** 2;
+  const radius = (knockout ? 21 : 13) + spread * (compact ? 12 : 18);
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(unitX, unitY);
-  ctx.globalAlpha = Math.min(1, t * 8, (1 - t) * 3);
-  ctx.strokeStyle = '#793d25';
-  ctx.lineWidth = 1.25;
-  const count = compact ? 6 : 10;
-  for (let i = 0; i < count; i++) {
-    const angle = (i + .5) * Math.PI / count;
-    const distance = 14 + (1 - (1 - t) ** 2) * (i % 2 ? 43 : 34);
-    ctx.save();
-    ctx.translate(Math.cos(angle) * distance, -Math.sin(angle) * distance + 13 * t * t);
-    ctx.rotate(t * 2 + i);
-    ctx.fillStyle = i % 2 ? '#ffce46' : '#fff9c9';
-    ctx.beginPath();
-    for (let k = 0; k < 10; k++) {
-      const radius = k % 2 ? 2.8 : 6;
-      ctx.lineTo(Math.cos(k * Math.PI / 5) * radius, Math.sin(k * Math.PI / 5) * radius);
-    }
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
+  ctx.globalAlpha = reducedMotion ? .88 : Math.min(.96, (1 - progress) * 2.1);
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  if (knockout) {
+    ctx.arc(0, 0, radius, -.64, .64);
+    ctx.moveTo(-Math.cos(.64) * radius, Math.sin(.64) * radius);
+    ctx.arc(0, 0, radius, Math.PI - .64, Math.PI + .64);
+    const tick = radius + 5;
+    ctx.moveTo(tick, 0);
+    ctx.lineTo(tick + 4, 0);
+    ctx.moveTo(-tick, 0);
+    ctx.lineTo(-tick - 4, 0);
+  } else {
+    ctx.arc(0, 0, radius, 0, Math.PI * 2);
   }
+  ctx.lineWidth = 4.4;
+  ctx.strokeStyle = '#362722';
+  ctx.stroke();
+  ctx.lineWidth = 1.9;
+  ctx.strokeStyle = knockout ? '#ffdb89' : '#ffb889';
+  ctx.stroke();
   ctx.restore();
 }
 

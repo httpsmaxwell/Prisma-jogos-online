@@ -43,6 +43,7 @@
   <script src="../prisma-invite.js" data-room-prefix="arco"></script>
   <script src="../prisma-qr.js" defer></script>
   <script type="module" src="ui.mjs"></script>
+  <script type="module" src="arena-hud-details.mjs"></script>
   <script type="module" src="pregame-steps.mjs"></script>
 </head>
 <body>
@@ -309,6 +310,9 @@
           <div class="arena-wind" role="group" aria-label="Vento no mapa">
             <span id="wind" role="img"><span>Vento </span><span id="wind-direction"></span><span id="wind-intensity"></span></span>
             <span id="wind-previous" role="img" hidden></span>
+            <button type="button" class="sec" id="arena-info" aria-haspopup="dialog" aria-controls="arena-info-panel" aria-expanded="false">
+              <span class="arena-visually-hidden">Detalhes da arena</span><span aria-hidden="true">+</span>
+            </button>
           </div>
           <div class="arena-clock" id="turn-clock" hidden>
             <svg viewBox="0 0 54 54" aria-hidden="true">
@@ -345,6 +349,13 @@
           <span id="precision-emblem" class="challenge-emblem-slot" hidden></span>
         </div>
       </div>
+      <dialog id="arena-info-panel" aria-labelledby="arena-info-title">
+        <header>
+          <h2 id="arena-info-title">Detalhes da arena</h2>
+          <button type="button" class="sec" id="arena-info-close" aria-label="Fechar detalhes" autofocus>×</button>
+        </header>
+        <div id="arena-info-content"></div>
+      </dialog>
     </div>
     <div class="arena-actions">
       <form id="shot-form" aria-label="Mira e disparo">
