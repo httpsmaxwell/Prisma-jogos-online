@@ -20,12 +20,12 @@ export function createArenaPerformance() {
     recoveryFrame = undefined;
   }
 
-  function beginFlight() {
+  function beginActivity() {
     cancelRecovery();
     resetTiming();
   }
 
-  function sampleFlight(now) {
+  function sampleFrame(now) {
     const elapsed = lastFrame === undefined ? 0 : now - lastFrame;
     lastFrame = now;
     // Ignore scheduler gaps from a suspended tab or stalled RAF queue.
@@ -45,7 +45,7 @@ export function createArenaPerformance() {
   }
 
   function endFlight({canSample, onChange}) {
-    beginFlight();
+    beginActivity();
     if (!level || document.hidden) return;
     let previous;
     let stable = 0, samples = 0;
@@ -81,9 +81,9 @@ export function createArenaPerformance() {
   }
 
   function reset() {
-    beginFlight();
+    beginActivity();
     level = recoveredWindows = 0;
   }
 
-  return {get level() { return level; }, beginFlight, sampleFlight, endFlight, resetTiming, reset};
+  return {get level() { return level; }, beginActivity, sampleFrame, endFlight, resetTiming, reset};
 }

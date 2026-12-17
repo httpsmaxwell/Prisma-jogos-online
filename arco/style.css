@@ -1203,7 +1203,8 @@ main.playing {
 #selected-power-marker[data-amount]:not([data-amount=""]) svg { width: 19px; height: 19px }
 #selected-power-marker .power-icon-amount { font-size: .59rem }
 #selected-power-marker[data-pow] { box-shadow: 0 0 6px #ffde7a99 }
-.modifier-key, .modifier-state, .arena-slot > .power-icon { display: none }
+.modifier-key, .modifier-state, .arena-key-hint, .fire-hold-label, .fire-return-label,
+.arena-slot > .power-icon { display: none }
 .power-icon {
   position: relative;
   display: grid;
@@ -1305,18 +1306,6 @@ main.playing {
   #shot-modifiers .arena-slot[data-state="selected"] { border-color: var(--arena-gold); background: #343b22 }
   #shot-modifiers .arena-slot[data-state="locked"]::before { content: "◷"; transform: none }
   #shot-modifiers .arena-slot[data-state="used"]::before { content: "×" }
-  .modifier-key {
-    display: block;
-    position: absolute;
-    top: 2px;
-    inset-inline-start: 2px;
-    z-index: 1;
-    border-radius: .2rem;
-    background: #091511;
-    padding: .04rem .16rem;
-    color: #e3ece4;
-    font: 600 .7rem system-ui;
-  }
   #shot-form:has(#shot-modifiers:not([hidden])) .arena-special-hint { bottom: calc(100% + 6px) }
   #shot-form .arena-special-hint[data-projectile] {
     position: fixed;

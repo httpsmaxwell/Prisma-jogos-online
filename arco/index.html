@@ -388,16 +388,16 @@
         <div class="arena-movement">
           <span>Mover <output id="move-value" aria-live="polite">0 m</output></span>
           <div class="arena-move-buttons">
-            <button id="move-left" class="sec" type="button" aria-label="Mover para a esquerda">←</button>
-            <button id="move-right" class="sec" type="button" aria-label="Mover para a direita">→</button>
+            <button id="move-left" class="sec" type="button" aria-label="Mover para a esquerda" aria-keyshortcuts="ArrowLeft A">←<kbd class="arena-key-hint" aria-hidden="true">A</kbd></button>
+            <button id="move-right" class="sec" type="button" aria-label="Mover para a direita" aria-keyshortcuts="ArrowRight D">→<kbd class="arena-key-hint" aria-hidden="true">D</kbd></button>
           </div>
         </div>
         <div class="arena-angle">
           <div class="arena-angle-controls">
-            <button id="angle-down" class="sec" type="button" aria-label="Diminuir ângulo">−</button>
+            <button id="angle-down" class="sec" type="button" aria-label="Diminuir ângulo" aria-keyshortcuts="ArrowDown">−<kbd class="arena-key-hint" aria-hidden="true">↓</kbd></button>
             <input id="angle" type="hidden" min="8" max="85" value="45">
             <span class="arena-angle-gauge"><span id="angle-needle" aria-hidden="true"></span><span class="arena-visually-hidden">Ângulo </span><output id="angle-value">45°</output></span>
-            <button id="angle-up" class="sec" type="button" aria-label="Aumentar ângulo">+</button>
+            <button id="angle-up" class="sec" type="button" aria-label="Aumentar ângulo" aria-keyshortcuts="ArrowUp">+<kbd class="arena-key-hint" aria-hidden="true">↑</kbd></button>
             <button id="aim-direction" class="sec" type="button" hidden>→</button>
           </div>
         </div>
@@ -425,7 +425,12 @@
         </div>
         <div class="arena-fire">
           <p id="fire-help">Segure e solte</p>
-          <button id="fire" type="submit" aria-describedby="fire-help">Disparar</button>
+          <button id="fire" type="submit" aria-label="Disparar" aria-describedby="fire-help" aria-keyshortcuts="Space">
+            <span class="fire-label" aria-hidden="true">Disparar</span>
+            <span class="fire-hold-label" aria-hidden="true">Solte</span>
+            <span class="fire-return-label" aria-hidden="true">Volte</span>
+            <kbd class="arena-key-hint" aria-hidden="true">Espaço</kbd>
+          </button>
         </div>
         <div class="arena-feedback">
           <p id="power-ready" class="hint" role="status" hidden></p>

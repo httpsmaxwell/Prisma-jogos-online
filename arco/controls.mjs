@@ -15,7 +15,7 @@ function withinBounds({clientX, clientY}, {left, right, top, bottom}, margin = 0
 }
 
 export function wireBattleControls({form, fire, angle, power, powerFill, moveLeft, moveRight, angleDown, angleUp,
-  canPlay, isAdjustable, refresh, onChargeStart, onChargeCancel}) {
+  canPlay, isAdjustable, refresh, onChargeStart, onChargeCancel, onChargeFrame}) {
   const arena = form.closest('.arena-table');
   let charge = null;
   let angleHold = null;
@@ -31,6 +31,7 @@ export function wireBattleControls({form, fire, angle, power, powerFill, moveLef
 
   function tick(now) {
     if (!charge) return;
+    onChargeFrame?.(now);
     const value = chargedPower(now);
     if (value === Number(power.max)) {
       if (charge.inReleaseArea) release(charge.source, now);
@@ -70,6 +71,7 @@ export function wireBattleControls({form, fire, angle, power, powerFill, moveLef
       previous.animation?.cancel();
     }
     delete form.dataset.charging;
+    delete form.dataset.chargeOutside;
     return previous;
   }
 
@@ -107,6 +109,7 @@ export function wireBattleControls({form, fire, angle, power, powerFill, moveLef
 
   function stopAngleHold() {
     if (!angleHold) return;
+    delete angleHold.button.dataset.angleHeld;
     clearTimeout(angleHold.timer);
     angleHold = null;
   }
@@ -125,7 +128,8 @@ export function wireBattleControls({form, fire, angle, power, powerFill, moveLef
         hold.timer = setTimeout(repeat, Math.max(repeatMinimum, repeatStart - held / acceleration));
       }
     };
-    angleHold = {source, timer: setTimeout(repeat, holdDelay)};
+    button.dataset.angleHeld = '';
+    angleHold = {source, button, timer: setTimeout(repeat, holdDelay)};
   }
 
   for (const [button, delta] of [[angleDown, -1], [angleUp, 1]]) {
@@ -157,6 +161,7 @@ export function wireBattleControls({form, fire, angle, power, powerFill, moveLef
     if (charge?.source !== event.pointerId) return;
     const {bounds, touch} = charge;
     charge.inReleaseArea = withinBounds(event, bounds, touch ? touchReleaseMargin : 0);
+    form.toggleAttribute('data-charge-outside', !charge.inReleaseArea);
     if (touch && !withinBounds(event, bounds, touchCancelMargin)) cancel();
   });
   document.addEventListener('pointerup', event => {
@@ -183,7 +188,10 @@ export function wireBattleControls({form, fire, angle, power, powerFill, moveLef
       event.preventDefault();
     }
   });
-  document.addEventListener('pointerdown', () => { pointerPlay = true; });
+  document.addEventListener('pointerdown', () => {
+    pointerPlay = true;
+    delete arena.dataset.keyboardInput;
+  });
   document.addEventListener('keydown', event => {
     // Return to native control activation when the player navigates with Tab.
     if (event.key === 'Tab') pointerPlay = false;
@@ -192,6 +200,9 @@ export function wireBattleControls({form, fire, angle, power, powerFill, moveLef
     if (!canPlay() || event.altKey || event.ctrlKey || event.metaKey ||
       target.closest?.('select, textarea, [contenteditable], input:not([type="checkbox"], [type="range"])') ||
       !pointerPlay && target !== power && target.closest?.('input, a, summary')) return;
+    if (event.code === 'Space' || /^(?:Tab|Arrow(?:Up|Down|Left|Right)|[aAdD1-8])$/.test(event.key)) {
+      arena.toggleAttribute('data-keyboard-input', true);
+    }
     if (target === power && isAdjustable() && (event.key === 'PageUp' || event.key === 'PageDown')) {
       event.preventDefault();
       const delta = event.key === 'PageUp' ? 10 : -10;

@@ -29,9 +29,8 @@ export function focusCamera(point, map, zoom, verticalAnchor = .5) {
   return cameraFrame(point[0] - WIDTH / scale / 2, point[1] - HEIGHT / scale * verticalAnchor, scale);
 }
 
-export function flightCamera(point, ahead, {compact = false} = {}) {
+export function flightCamera(point, ahead, scale) {
   // Anticipe a curva sem tirar o projétil do quadro nem revelar as laterais do terreno.
-  const scale = compact ? 1.09 : 1.23;
   const x = point[0] + Math.max(-56, Math.min(56, ahead[0] - point[0])) * .45;
   const y = point[1] + Math.max(-55, Math.min(55, ahead[1] - point[1])) * .35;
   return cameraFrame(x - WIDTH / scale * .5, y - HEIGHT / scale * .5, scale, HEIGHT * 1.7);
@@ -52,7 +51,13 @@ export function frameCombatCamera(preferred, {positions, point, safe, fighterHei
     const withPoint = {left: Math.min(left, point[0] - 10), right: Math.max(right, point[0] + 10),
       upper: Math.min(upper, point[1] - 10), lower: Math.max(lower, point[1] + 10)};
     const minimumFit = keepPoint ? .58 : Math.min(.9, fit(bounds)) * .92;
-    if (fit(withPoint) >= minimumFit) bounds = withPoint;
+    const weight = keepPoint ? 1 : between((fit(withPoint) - minimumFit + .05) / .1, 0, 1);
+    if (weight) {
+      bounds = {
+        left: left + (withPoint.left - left) * weight, right: right + (withPoint.right - right) * weight,
+        upper: upper + (withPoint.upper - upper) * weight, lower: lower + (withPoint.lower - lower) * weight,
+      };
+    }
   }
   const scale = Math.max(.58, fit(bounds));
   const width = WIDTH / scale, height = HEIGHT / scale;
@@ -68,6 +73,9 @@ export function frameCombatCamera(preferred, {positions, point, safe, fighterHei
 }
 
 export function blendCamera(from, to, weight) {
-  const mix = key => from[key] + (to[key] - from[key]) * weight;
-  return {x: mix('x'), y: mix('y'), scaleX: mix('scaleX'), scaleY: mix('scaleY')};
+  const mix = (first, last) => first + (last - first) * weight;
+  const scaleX = mix(from.scaleX, to.scaleX), scaleY = mix(from.scaleY, to.scaleY);
+  const x = mix(from.x + WIDTH / (2 * from.scaleX), to.x + WIDTH / (2 * to.scaleX)) - WIDTH / (2 * scaleX);
+  const y = mix(from.y + HEIGHT / (2 * from.scaleY), to.y + HEIGHT / (2 * to.scaleY)) - HEIGHT / (2 * scaleY);
+  return {x, y, scaleX, scaleY};
 }

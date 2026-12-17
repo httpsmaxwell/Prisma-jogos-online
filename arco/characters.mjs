@@ -203,10 +203,10 @@ function drawSurprise(ctx, intensity) {
   ctx.restore();
 }
 
-function drawCharge(ctx, charge, now, color) {
+function drawCharge(ctx, charge, now, color, compact, reduced) {
   ctx.save();
   const ready = Math.max(0, Math.min(1, (charge - .82) / .18));
-  const pulse = .5 + Math.sin(now / 72) * .5;
+  const pulse = reduced ? .5 : .5 + Math.sin(now / 72) * .5;
   const radius = 6 + charge * 5;
   ctx.beginPath();
   ctx.ellipse(18, -18, radius + ready * pulse * 2, 4 + charge * 2,
@@ -226,7 +226,7 @@ function drawCharge(ctx, charge, now, color) {
   ctx.strokeStyle = color;
   ctx.fillStyle = cream;
   ctx.globalAlpha = .35 + charge * .5;
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < (reduced || compact ? 0 : 3); i++) {
     const phase = (now / 600 + i / 3) % 1;
     const x = -22 - Math.sin(phase * Math.PI) * 8 + i * 4;
     const y = -4 - phase * (16 + charge * 18);
@@ -248,14 +248,16 @@ function drawCharge(ctx, charge, now, color) {
 
 export function drawCharacter(ctx, fighter, y, options = {}) {
   const {seat = 0, angle = 45, active, now = 0, stride, direction, charge = 0,
-    recoil = 0, reaction = 0, dizzy, result = 0, showWeapon = true, reduced, variant = false} = options;
+    recoil = 0, reaction = 0, dizzy, result = 0, showWeapon = true, reduced, variant = false,
+    preparation = 0, compact = false} = options;
+  const brace = active && !reduced && !result ? Math.max(charge, preparation) : 0;
   const surprise = reduced || result ? 0 : options.surprise || 0;
   const burial = reduced || result ? 0 : options.burial || 0;
   const pose = characterPose(fighter.kit, fighter.weapon, options);
   pose.dizzy = Boolean(dizzy && !reduced && !result);
   const walking = !reduced && stride > 0 && stride < 1;
   const row = result > 0 ? 2 : result < 0 ? 3 : reduced ? -1 : walking ? 0 :
-    charge > .08 || recoil > .2 || reaction > .45 && !pose.dizzy ? 1 : -1;
+    brace > .08 || recoil > .2 || reaction > .45 && !pose.dizzy ? 1 : -1;
   ctx.save();
   ctx.translate(fighter.x, y);
   ctx.lineWidth = 1.5;
@@ -284,19 +286,20 @@ export function drawCharacter(ctx, fighter, y, options = {}) {
     ctx.rect(-78, -95, 156, 96);
     ctx.clip();
   }
-  ctx.translate(-pose.kick - surprise * 1.7, burial * 11 - pose.lift - surprise * 3.5);
+  ctx.translate(-pose.kick - surprise * 1.7 - brace * 1.6, burial * 11 - pose.lift - surprise * 3.5 + brace * 1.25);
   ctx.save();
-  ctx.rotate(pose.lean - surprise * .17);
+  ctx.rotate(pose.lean - surprise * .17 - brace * .058);
   ctx.scale(1 + pose.squash * .35, 1 - pose.squash + surprise * .065);
   drawPose(ctx, fighter, pose, row);
   if (variant) drawRivalRibbon(ctx, fighter.kit, pose.accent);
   if (surprise) drawSurprise(ctx, surprise);
-  if (charge && !reduced) drawCharge(ctx, charge, now, details[fighter.kit].color);
+  if (charge) drawCharge(ctx, charge, now, details[fighter.kit].color, compact, reduced);
   ctx.restore();
 
   // O corpo acompanha a mira, mas o ângulo absoluto continua sendo o da guia.
   if (showWeapon && !result) {
-    const equipped = drawEquippedWeapon(ctx, fighter.weapon, active ? angle + (reduced ? 0 : recoil * 9) : 12);
+    const pull = active && !reduced ? brace * 2.6 + pose.kick * .52 : 0;
+    const equipped = drawEquippedWeapon(ctx, fighter.weapon, active ? angle + (reduced ? 0 : recoil * 7) : 12, pull);
     if (active && !equipped) {
       const radians = angle * Math.PI / 180;
       oval(ctx, 11 + Math.cos(radians) * 8, -15 - Math.sin(radians) * 8, 3.5, 3.5, '#f4c56b');

@@ -94,6 +94,13 @@ function showPerformanceLevel() {
   $('performance-note').hidden = arenaPerformance.level === 0;
 }
 
+function sampleArenaFrame(now) {
+  const previous = arenaPerformance.level;
+  const level = arenaPerformance.sampleFrame(now);
+  if (level !== previous) showPerformanceLevel();
+  return level;
+}
+
 function resetPerformance(match) {
   performanceMatch = match;
   arenaPerformance.reset();
@@ -102,7 +109,7 @@ function resetPerformance(match) {
 let fullscreenUnavailable = false, fullscreenPending = false, fullscreenSession = false;
 let viewportOffset = {x: 0, y: 0}, mapDrag, manualCamera = false;
 let tacticalZoom = 1, tacticalTransition, tacticalFrame = 0;
-let aimFrame;
+let aimFrame, aimRefreshFrame = 0, trajectoryPreview;
 let airborneArena, ambientFrame, practiceSnapshot = null, supplyTimer, combatCueTimer;
 const precisionBests = new Map();
 const actorLayers = Array.from(document.querySelectorAll('.fighter-layer'), node => ({
@@ -911,7 +918,8 @@ function paintActor(layer, now) {
     pen.lineWidth = 2.8 + pulse * 1.8;
     pen.stroke();
   }
-  drawCharacter(pen, fighter, 0, {...options, now, stride, charge, direction: step?.direction});
+  drawCharacter(pen, fighter, 0, {...options, now, stride, charge,
+    compact: options.compact || arenaPerformance.level > 0, direction: step?.direction});
   if (stride !== null && step.impulse) {
     drawFighterPower(pen, {special: 'salto', x: 0, y: 0, direction: step.direction, phase: 'moving',
       elapsed: now - step.start, compact: true});
@@ -928,7 +936,26 @@ function paintActor(layer, now) {
   pen.restore();
 }
 
-function drawArena(arena, projectile = null, guide = null, ghost = null, impact = null, camera = null) {
+function fitArenaCamera(arena, view, safe, height, {impact, projectile, guide, stillImpact} = {}) {
+  const affected = (impact || stillImpact) ? shotTargets(arena.last) : [];
+  const group = Boolean(arena.mission) || arena.fighters.length > 2;
+  const positions = arena.fighters.flatMap((fighter, seat) => {
+    if (arena.precision && seat !== 0) return [];
+    if (group && !fighter.hp && !affected.some(target => target.seat === seat) &&
+        !((impact || stillImpact) && arena.last?.falls?.some(fall => fall.seat === seat))) return [];
+    const x = (seat === arena.turn ? projectile?.muzzleX ?? guide?.x : null) ?? fighter.x;
+    return [[x, Math.min(HEIGHT, impact?.fighters[seat]?.y ?? fighterGround(arena, fighter, x))]];
+  });
+  const impactPoint = (impact || stillImpact) && ((impact?.decisive ?? staticFeedback?.decisive)?.point ?? arena.last.impact);
+  const objective = arena.precision ? PRECISION_CHALLENGES[arena.map]
+    : !projectile && !impact ? missionTargets(arena)[0] : null;
+  return frameCombatCamera(view, {positions, safe,
+    point: projectile?.cameraPoint ?? projectile?.point ?? (impactPoint || (objective && [objective.x, objective.y])),
+    keepPoint: Boolean(impactPoint),
+    fighterHeight: Math.min(70, 43 + 22 * HEIGHT / height)});
+}
+
+function drawArena(arena, projectile = null, guide = null, ghost = null, impact = null, camera = null, settleView) {
   const performanceLevel = arenaPerformance.level;
   const performanceCompact = performanceLevel >= 2;
   const box = canvas.getBoundingClientRect();
@@ -945,30 +972,16 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   const safe = hudFrame(box);
   const hudBottom = safe.top * box.height;
   const safeBottom = safe.bottom * box.height;
-  if (impact && view.y >= 0 && !mapDrag && !reduced.matches && performanceLevel === 0 &&
-      (arena.last.damage >= 24 || arena.last.special === 'pow')) {
-    const shake = Math.max(0, 1 - impact.elapsed / 140) * (touchScreen.matches ? 1 : 2);
-    view = cameraFrame(view.x - Math.sin(impact.elapsed / 12) * shake,
-      view.y - Math.cos(impact.elapsed / 14) * shake * .45, view.scaleX);
-  }
   const automaticFrame = !manualCamera && tacticalZoom === 1 && (arena.outcome === null || stillImpact);
   if (projectile || impact || automaticFrame) {
-    const affected = (impact || stillImpact) ? shotTargets(arena.last) : [];
-    const group = Boolean(arena.mission) || arena.fighters.length > 2;
-    const positions = arena.fighters.flatMap((fighter, seat) => {
-      if (arena.precision && seat !== 0) return [];
-      if (group && !fighter.hp && !affected.some(target => target.seat === seat) &&
-          !((impact || stillImpact) && arena.last?.falls?.some(fall => fall.seat === seat))) return [];
-      const x = (seat === arena.turn ? projectile?.muzzleX ?? guide?.x : null) ?? fighter.x;
-      return [[x, Math.min(HEIGHT, impact?.fighters[seat]?.y ?? fighterGround(arena, fighter, x))]];
-    });
-    const impactPoint = (impact || stillImpact) && ((impact?.decisive ?? staticFeedback?.decisive)?.point ?? arena.last.impact);
-    const objective = arena.precision ? PRECISION_CHALLENGES[arena.map]
-      : !projectile && !impact ? missionTargets(arena)[0] : null;
-    view = frameCombatCamera(view, {positions, safe,
-      point: projectile?.point ?? (impactPoint || (objective && [objective.x, objective.y])),
-      keepPoint: Boolean(impactPoint),
-      fighterHeight: Math.min(70, 43 + 22 * HEIGHT / box.height)});
+    view = fitArenaCamera(arena, view, safe, box.height, {impact, projectile, guide, stillImpact});
+  }
+  if (settleView) view = settleView(view, safe, box.height);
+  if (impact && !reduced.matches && performanceLevel === 0 &&
+      (arena.last.damage >= 24 || arena.last.special === 'pow')) {
+    const shake = Math.max(0, 1 - impact.elapsed / 140) * (touchScreen.matches ? .65 : 1.3);
+    view = {...view, x: view.x - Math.sin(impact.elapsed / 12) * shake,
+      y: view.y - Math.cos(impact.elapsed / 14) * shake * .45};
   }
   const {scaleX, scaleY} = view;
   const theme = document.documentElement.dataset.theme;
@@ -1140,7 +1153,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
     const layer = actorLayers[i];
     if (!visibleFighter(i)) { layer.node.hidden = true; layer.step = null; return; }
     const angle = active ? (projectile?.angle ?? Number($('angle').value)) : 45;
-    const options = {seat: i, angle, active, reduced: reduced.matches, dust: groundColor(arena.map),
+    const options = {seat: i, angle, active, reduced: reduced.matches, compact: powerView.compact, dust: groundColor(arena.map),
       turnColor: active && separate ? fighterColor(arena, i) : undefined,
       facing: active ? facing : shotDirection(arena, undefined, i),
       variant: arena.fighters.slice(0, i).some(other => other.kit === fighter.kit)};
@@ -1161,10 +1174,10 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
       const settles = drop > 10 ? Math.min(1, impact.elapsed / 530) : 0;
       const recoil = active && projectile?.elapsed >= 0 ? Math.max(0, 1 - projectile.elapsed / 215) ** 2 : 0;
       const decided = typeof arena.outcome === 'number' || arena.outcome === 'missionWon' || arena.outcome === 'missionLost';
-    const result = decided && (!impact || impact.elapsed > 400) ? (didWin(arena, i) ? 1 : -1) : 0;
+      const result = decided && (!impact || impact.elapsed > 400) ? (didWin(arena, i) ? 1 : -1) : 0;
       drawCharacter(ctx, {...fighter, x}, y, {...options, now: performance.now(),
         stride: active ? projectile?.stride : null, direction: projectile?.direction,
-        recoil,
+        recoil, preparation: active && projectile?.elapsed < 0 ? projectile.preparation : 0,
         reaction: damage ? Math.max(0, 1 - impact.elapsed / 310) * Math.min(1, .4 + damage / 32) : 0,
         dizzy: damage >= 20 && impact.elapsed < 550,
         surprise: surprised ? Math.max(0, 1 - impact.elapsed / 270) : 0,
@@ -1578,17 +1591,17 @@ function renderGame(arena, previous) {
     const nextFighter = arena.outcome === null ? arena.fighters[arena.turn] : null;
     const recoveryTarget = nextFighter ? focusCamera([nextFighter.x, fighterGround(arena, nextFighter) - 20],
       arena.map, 1, .55) : centered;
-    const fullArena = cameraFrame(0, 0, 1);
-    const zoom = touchScreen.matches ? 1.06 : 1.12;
+    const flightScale = Math.max(1, Math.min(windupCamera.scaleX + .06, touchScreen.matches ? 1.12 : 1.2));
     let lastCameraTime = start, recoveryCamera;
-    const easeCamera = (target, now, response = 135) => {
-      camera = blendCamera(camera, target, 1 - Math.exp(-(now - lastCameraTime) / response));
+    const settleCamera = (target, now, response) => {
+      const elapsed = Math.max(0, Math.min(48, now - lastCameraTime));
+      camera = blendCamera(camera, target, 1 - Math.exp(-elapsed / response));
       lastCameraTime = now;
       return camera;
     };
     endMapDrag();
     resetStick();
-    arenaPerformance.beginFlight();
+    arenaPerformance.beginActivity();
     const seat = arena.last.seat;
     // O ponto inicial do projétil vem do servidor e precede possíveis quedas no impacto.
     const toX = arena.last.projectiles?.[0]?.points[0][0] ?? arena.last.points[0][0];
@@ -1628,6 +1641,10 @@ function renderGame(arena, previous) {
       const hasImpact = Boolean(shot.impact || fanShots?.some(ray => ray.impact) || healed || blocked);
       const finalImpact = weaponPow && shot.impact ? 1100 : shots.length > 1 || practice ? impactDuration : 1050;
       const decisive = decisiveImpact(landed, before);
+      const powTarget = weaponPow && shot.damage > 0 ? landed.fighters[primaryTarget(shot)?.seat] : null;
+      const landingPoint = decisive?.point ?? (powTarget ? [powTarget.x, fighterGround(landed, powTarget) - 22]
+        : shot.impact ?? shot.landing ?? shot.points.at(-1));
+      const landingView = flightCamera(landingPoint, landingPoint, flightScale);
       const knockout = decisive?.kind === 'knockout';
       const pacing = fastTurns ? easyTurnPacing(shot, {knockout}) : null;
       const eventToRead = hasImpact || knockout || shot.falls?.length;
@@ -1636,36 +1653,32 @@ function renderGame(arena, previous) {
       else if (final) linger = hasImpact || knockout ? finalImpact : 340;
       else linger = hasImpact ? 385 : 160;
       snapshot = landed;
-      return {before, landed, shot, drops, healed, blocked, travel, duration: travel + linger, pacing, decisive,
+      return {before, landed, shot, drops, healed, blocked, travel, duration: travel + linger, pacing, decisive, landingView,
         materials: shotMaterialEffects(before, landed.terrain, fanShots ?? [shot]),
         hit: shots.length === 1 ? hit : terrainHit(before, landed, {withRadius: true}), launchPlayed: false, impactPlayed: false, final};
     });
     let clipIndex = 0, clipOffset = 0, windupPlayed = false;
     const animate = now => {
-      const previousLevel = arenaPerformance.level;
-      const level = arenaPerformance.sampleFlight(now);
-      const compact = level >= 2;
-      if (level !== previousLevel) showPerformanceLevel();
+      const compact = sampleArenaFrame(now) >= 2;
       if (reduced.matches) clipIndex = clips.length - 1;
       const elapsed = Math.max(0, now - start) - moveDuration - clipOffset;
       if (elapsed < 0 && !reduced.matches) {
         const progress = 1 + elapsed / moveDuration;
         const eased = progress * progress * (3 - 2 * progress);
         const muzzleX = Math.round(fromX + (toX - fromX) * (impulse ? eased : progress));
-        camera = blendCamera(windupCamera, fullArena, eased);
         if (!windupPlayed && (weaponPow || impulse)) {
           windupPlayed = true;
           playWeaponSound.event(weaponPow ? 'weapon-pow-windup' : 'movement-impulse',
             {weapon: weaponId, position: audioPosition(seat, previous)});
         }
         drawArena(previous, {muzzleX, stride: moving ? progress : null, angle: arena.last.angle, elapsed, special: arena.last.special, profile,
-          powWindup: weaponPow ? elapsed + moveDuration : undefined, facing: arena.last.facing,
-          direction: stepDirection}, null, null, null, camera);
+          powWindup: weaponPow ? elapsed + moveDuration : undefined, facing: arena.last.facing, preparation: eased,
+          direction: stepDirection}, null, null, null, windupCamera, target => settleCamera(target, now, 158));
         flight = requestAnimationFrame(animate);
         return;
       }
       const clip = clips[clipIndex];
-      const {shot, before, landed, travel, duration, healed, hit, decisive, materials} = clip;
+      const {shot, before, landed, travel, duration, healed, hit, decisive, materials, landingView} = clip;
       const path = shot.points;
       if (!clip.launchPlayed) {
         clip.launchPlayed = true;
@@ -1729,22 +1742,19 @@ function renderGame(arena, previous) {
         const hold = decisive?.kind === 'knockout' ? Math.min(650, linger * .75) : 0;
         const returnTime = Math.min(clip.pacing?.recovery ?? (weaponPow && shot.impact ? 380 : 420), linger - hold);
         const returnStart = duration - returnTime;
-        if (clip.final && elapsed >= returnStart) {
+        let follow = target => settleCamera(target, now, 125);
+        if (clip.final && nextFighter && returnTime > 0 && elapsed >= returnStart) {
           recoveryCamera ??= camera;
           const t = (elapsed - returnStart) / returnTime;
-          camera = blendCamera(recoveryCamera, recoveryTarget, t * t * (3 - 2 * t));
-        } else {
-          const powTarget = weaponPow && shot.damage > 0 ? landed.fighters[primaryTarget(shot)?.seat] : null;
-          const point = decisive?.point ?? (powTarget ? [powTarget.x, fighterGround(landed, powTarget) - 22]
-            : shot.impact ?? shot.landing ?? path.at(-1));
-          easeCamera(focusCamera(point, arena.map, zoom, .66), now);
+          follow = (target, safe, height) => blendCamera(recoveryCamera,
+            fitArenaCamera(arena, recoveryTarget, safe, height), t * t * (3 - 2 * t));
         }
         const frame = impactFrame(landed, before, impactElapsed);
         frame.fighters.forEach((fighter, i) => { fighter.drop = clip.drops[i]; });
         drawArena(landed, null, null, null, {...frame,
           elapsed: impactElapsed, profile, healed, compact, materials, decisive, shieldSpent: clip.blocked,
           openedChest: shot.chestReward && before.chest,
-          extraShots: fanShots?.slice(0, -1)}, camera);
+          extraShots: fanShots?.slice(0, -1)}, landingView, follow);
       } else {
         const index = elapsed / travel * (path.length - 1);
         const point = path[Math.floor(index)];
@@ -1759,11 +1769,22 @@ function renderGame(arena, previous) {
         playWeaponSound.flightProgress(Math.hypot(next[0] - point[0], next[1] - point[1]),
           1 - dot[1] / HEIGHT, {x: dot[0] / WIDTH});
         const ahead = path[Math.min(path.length - 1, Math.ceil(index) + 4)];
-        const target = flightCamera(dot, ahead, {compact: touchScreen.matches || compact});
-        easeCamera(target, now, 82);
+        let cameraPoint = dot;
+        if (rays?.length) {
+          let weight = 1, x = dot[0], y = dot[1];
+          for (const {point} of rays) {
+            const influence = Math.max(0, 1 - Math.hypot(point[0] - dot[0], point[1] - dot[1]) / 108);
+            weight += influence;
+            x += point[0] * influence;
+            y += point[1] * influence;
+          }
+          cameraPoint = [x / weight, y / weight];
+        }
+        const approach = Math.max(0, Math.min(1, (elapsed / travel - .76) / .24));
+        const target = blendCamera(flightCamera(cameraPoint, ahead, flightScale), landingView, approach ** 2 * .5);
         drawArena(before, {point: dot, tail: path[Math.max(0, Math.floor(index) - 1)], repair: clipIndex === 0 ? repair : 0,
-          profile, path, index, special: shot.special, muzzleX: toX, angle: shot.angle, facing: shot.facing, elapsed, compact, rays},
-          null, null, null, camera);
+          profile, path, index, special: shot.special, muzzleX: toX, angle: shot.angle, facing: shot.facing, elapsed, compact, rays, cameraPoint},
+          null, null, null, target, frame => settleCamera(frame, now, 105));
       }
       flight = requestAnimationFrame(animate);
     };
@@ -1994,7 +2015,9 @@ function announceImpact() {
 }
 
 function canAnimateAir() {
-  return canAnimateArena() && !airCanvas.hidden && arenaPerformance.level < 2;
+  const charging = $('shot-form').hasAttribute('data-charging');
+  return canAnimateArena() && !airCanvas.hidden && arenaPerformance.level < 2 &&
+    (!charging || !touchScreen.matches && arenaPerformance.level === 0);
 }
 
 function canAnimateArena() {
@@ -2323,12 +2346,39 @@ function refreshAimGuides(arena, options = shotOptions()) {
   let trajectory;
   if (arena && !arena.classicAim && aimFrame?.guide && !$('fire').disabled && aimSeat === arena.turn &&
       $('shot-form').hasAttribute('data-charging')) {
-    trajectory = aim(arena, {...options, power: Math.max(10, options.power)});
+    const shot = {...options, power: Math.max(10, options.power)};
+    const signature = JSON.stringify(shot);
+    if (trajectoryPreview?.arena !== arena || trajectoryPreview.signature !== signature) {
+      trajectoryPreview = {arena, signature, trajectory: aim(arena, shot)};
+    }
+    trajectory = trajectoryPreview.trajectory;
+  } else {
+    trajectoryPreview = null;
   }
   paintShotPreview(trajectory);
 }
 
+function queueAimRefresh() {
+  if (aimRefreshFrame) return;
+  aimRefreshFrame = requestAnimationFrame(now => {
+    aimRefreshFrame = 0;
+    if (activeScreen !== 'game' || flight || !aimFrame?.guide) return;
+    const arena = practice || local?.arena || state?.arena;
+    if (!arena || arena.turn !== aimSeat || $('fire').disabled) return;
+    const options = shotOptions();
+    aimFrame.guide.angle = options.angle;
+    const layer = actorLayers[aimSeat];
+    if (layer?.options && !layer.node.hidden && !mapDrag) {
+      layer.options.angle = options.angle;
+      paintActor(layer, now);
+    }
+    refreshAimGuides(arena, options);
+  });
+}
+
 function paintAim(arena) {
+  cancelAnimationFrame(aimRefreshFrame);
+  aimRefreshFrame = 0;
   const previous = previousShots[aimSeat];
   const canAim = !$('fire').disabled && aimSeat === arena.turn;
   const options = shotOptions();
@@ -3048,7 +3098,9 @@ $('angle').oninput = () => {
   const {angle, power} = shotOptions();
   rememberedAim[aimSeat] = {angle, power: adjBox.checked ? power : (rememberedAim[aimSeat] || defaults).power};
   playWeaponSound.playAngleTick(angle, audioPosition(aimSeat));
-  showAim();
+  text('angle-value', angle + '°');
+  $('angle-needle').style.transform = 'rotate(' + -angle + 'deg)';
+  queueAimRefresh();
 };
 $('power').oninput = () => {
   const options = shotOptions();
@@ -3161,7 +3213,12 @@ const cancelCharge = wireBattleControls({
   canPlay: () => activeScreen === 'game' && !$('shot-form').inert && !$('fire').disabled && $('fire').getClientRects().length > 0 &&
     !$('exit-dialog').open && !$('result-dialog').open && !$('help-dialog').open && !$('arena-info-panel').open &&
     !practiceConfigDialog.open && !hudPreferencesDialog.open && !tacticalMap.open,
-  onChargeStart: startCharge, onChargeCancel: discardCharge,
+  onChargeStart: () => {
+    if (!startCharge()) return false;
+    arenaPerformance.beginActivity();
+    return true;
+  },
+  onChargeCancel: discardCharge, onChargeFrame: sampleArenaFrame,
   isAdjustable: () => Boolean($('adjustable-power')?.checked),
   refresh: refreshPowerPreview
 });
@@ -3172,10 +3229,7 @@ function refreshPowerPreview(power) {
   const arena = practice || local?.arena || state?.arena;
   tacticalMap.setDisabled(Boolean(flight || $('shot-form').hasAttribute('data-charging') || arena?.outcome != null));
   if ($('shot-form').hasAttribute('data-charging')) playWeaponSound.chargeProgress(power);
-  if (flight) return;
-  const layer = actorLayers[aimSeat];
-  if (layer?.options && !layer.node.hidden && !mapDrag && !reduced.matches) paintActor(layer, performance.now());
-  refreshAimGuides(arena);
+  if (!flight) queueAimRefresh();
 }
 function syncPowerMode() {
   cancelCharge();

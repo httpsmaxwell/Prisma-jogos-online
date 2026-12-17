@@ -530,3 +530,57 @@ html body #hud-preferences {
   #game { --hud-angle-size: max-content; --hud-items-size: 4rem; }
   #game[data-hud-large] { --hud-key-size: 44px; }
 }
+
+@media (pointer: coarse) {
+  #game :is(.arena-angle button, #mobile-powers-toggle, #mobile-active-power):enabled:active,
+  #game .arena-angle button[data-angle-held],
+  #game .arena-slot:active:not(:has(:disabled)),
+  #game #move-stick[data-dragging] {
+    background-color: #36574a;
+    box-shadow: inset 0 0 0 2px var(--arena-gold);
+  }
+  #game #shot-form[data-charging] .arena-angle-gauge,
+  #game #shot-form .arena-angle-controls:has(button[data-angle-held]) .arena-angle-gauge {
+    box-shadow: inset 0 0 0 2px var(--arena-gold);
+  }
+  #shot-form[data-charging] .arena-power-scale {
+    border-color: var(--arena-gold);
+  }
+  #shot-form[data-charging] #fire {
+    border-color: #fff7d3;
+    box-shadow: inset 0 0 0 3px #856025, 0 0 0 2px #ffd37480;
+  }
+  #shot-form[data-charging] .fire-label { display: none; }
+  #shot-form[data-charging]:not([data-charge-outside]) .fire-hold-label { display: inline; }
+  #shot-form[data-charge-outside] .fire-return-label { display: inline; }
+  #shot-form[data-charge-outside] #fire {
+    background: #ffcfbf;
+    border-color: #ffe3d7;
+    box-shadow: inset 0 0 0 3px #863f31;
+  }
+}
+
+@media (pointer: fine) {
+  #game[data-keyboard-input] :is(.arena-move-buttons button, .arena-angle-controls button, #fire) {
+    position: relative;
+  }
+  #game[data-keyboard-input] :is(button:enabled > .arena-key-hint, .arena-slot:not(:has(:disabled)) > .modifier-key) {
+    display: block;
+    position: absolute;
+    inset-block-start: 2px;
+    inset-inline-start: 2px;
+    z-index: 1;
+    min-inline-size: .88rem;
+    padding: 0 .12rem;
+    border-radius: .2rem;
+    background: #091511;
+    color: #e3ece4;
+    font: 700 .68rem/1.15 system-ui, sans-serif;
+    text-align: center;
+    pointer-events: none;
+  }
+  #game[data-keyboard-input] #fire > .arena-key-hint {
+    inset: auto auto .37rem 50%;
+    transform: translateX(-50%);
+  }
+}
