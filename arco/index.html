@@ -395,13 +395,14 @@
           <button id="mobile-active-power" class="sec" type="button" hidden><span id="mobile-active-icon" class="power-icon" aria-hidden="true"></span><span id="mobile-active-name"></span><span aria-hidden="true">×</span></button>
           <div class="arena-power-heading">
             <label for="power">Força <output id="power-value" for="power">0%</output></label>
-            <p id="aim-history" hidden>
+            <div id="aim-history" hidden>
               <span>Seu último tiro</span>
               <span class="arena-aim-values">
                 <span><span class="arena-visually-hidden">Ângulo </span><strong id="last-shot-angle"></strong></span>
                 <span><span class="arena-visually-hidden">Força </span><strong id="last-shot-power"></strong></span>
               </span>
-            </p>
+              <button id="use-last-aim" class="sec" type="button" title="Recuperar a mira e ajustar a força no modo manual" hidden>Usar última mira</button>
+            </div>
           </div>
           <div class="arena-power-track">
             <span class="arena-power-scale" aria-hidden="true"><span id="power-fill"></span></span>

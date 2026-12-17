@@ -952,17 +952,32 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
     ctx.restore();
   }
   if (ghost) {
-    const [x, y] = ghost;
+    const {point: [x, y], missed} = ghost;
     ctx.save();
-    ctx.globalAlpha = .65;
+    ctx.translate(x, y);
+    ctx.scale(unitX, unitY);
     ctx.beginPath();
-    ctx.ellipse(x, y, 3 * unitX, 1.7 * unitY, 0, 0, Math.PI * 2);
-    ctx.fillStyle = '#263532';
+    ctx.arc(0, 0, 7, 0, Math.PI * 2);
+    ctx.fillStyle = '#162923e8';
     ctx.fill();
-    ctx.strokeStyle = '#ffe3aa';
-    ctx.lineWidth = unitY;
+    ctx.strokeStyle = missed ? '#d5e6df' : '#ffe3aa';
+    ctx.lineWidth = 1.5;
+    if (missed) ctx.setLineDash([3, 2]);
     ctx.stroke();
+    if (!missed) {
+      ctx.beginPath();
+      ctx.arc(0, 0, 2, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffe3aa';
+      ctx.fill();
+    }
     ctx.restore();
+    const closest = arena.precision?.attempt?.closest;
+    if (closest && Math.hypot(closest[0] - x, closest[1] - y) > 9) {
+      ctx.beginPath();
+      ctx.ellipse(closest[0], closest[1], 3 * unitX, 2 * unitY, 0, 0, Math.PI * 2);
+      ctx.fillStyle = '#a1d8cf';
+      ctx.fill();
+    }
   }
   const separate = !projectile && !impact && arena.outcome === null;
   const feature = arena.map === 'ilhas' ? mapFeature(arena) : null;
@@ -2235,7 +2250,8 @@ function paintAim(arena) {
     facing: shotDirection(arena, options.direction),
     impulse: options.skill && (arena.fighters[arena.turn].power || arena.fighters[arena.turn].kit) === 'salto',
   };
-  aimFrame = drawArena(arena, null, guide, arena.precision?.attempt?.closest ?? previous?.impact);
+  const point = previous?.impact ?? previous?.landing ?? arena.precision?.attempt?.closest;
+  aimFrame = drawArena(arena, null, guide, canAim && point ? {point, missed: !previous?.impact} : null);
   const weapon = arena.fighters[arena.last?.seat]?.weapon;
   if (reduced.matches && aimFrame && isWeaponPow(weapon, arena.last?.special)) {
     const {unitX, unitY} = aimFrame;
@@ -2342,6 +2358,8 @@ function showAim(redraw = true) {
   }
   const previous = previousShots[aimSeat];
   $('aim-history').hidden = previous?.angle == null || previous?.power == null;
+  $('use-last-aim').hidden = $('aim-history').hidden;
+  $('use-last-aim').disabled = !enabled || Boolean(flight || activeCharge);
   if (!$('aim-history').hidden) {
     text('last-shot-angle', previous.angle + '°');
     text('last-shot-power', previous.power + '%');
@@ -3061,6 +3079,7 @@ const cancelCharge = wireBattleControls({
 const adjBox = $('adjustable-power');
 function refreshPowerPreview(power) {
   showPower(power);
+  $('use-last-aim').disabled = $('fire').disabled || Boolean(flight || activeCharge || $('shot-form').hasAttribute('data-charging'));
   const arena = practice || local?.arena || state?.arena;
   tacticalMap.setDisabled(Boolean(flight || $('shot-form').hasAttribute('data-charging') || arena?.outcome != null));
   if ($('shot-form').hasAttribute('data-charging')) playWeaponSound.chargeProgress(power);
@@ -3081,6 +3100,23 @@ adjBox.onchange = () => {
   syncPowerMode();
   playWeaponSound.event('manual-toggle', {active: adjBox.checked, position: audioPosition()});
   showAim();
+};
+$('use-last-aim').onclick = () => {
+  const arena = practice || local?.arena || state?.arena;
+  const previous = previousShots[aimSeat];
+  if (!arena || arena.turn !== aimSeat || !previous || $('fire').disabled || $('shot-form').inert ||
+      flight || activeCharge || $('shot-form').hasAttribute('data-charging')) return;
+  const {angle, power} = previous;
+  const points = previous.projectiles?.[0]?.points ?? previous.points;
+  const recorded = previous.facing ?? (points?.length > 1 ? Math.sign(points[1][0] - points[0][0]) : 0);
+  aimDirection = shotDirection(arena, recorded);
+  rememberedAim[aimSeat] = {angle, power};
+  $('angle').value = angle;
+  // A força restaurada fica disponível para conferência antes de disparar.
+  adjBox.checked = true;
+  syncPowerMode();
+  showAim();
+  announceSupply('Última mira aplicada · Força manual');
 };
 $('shot-form').onsubmit = event => {
   event.preventDefault();

@@ -200,7 +200,7 @@ export function wireBattleControls({form, fire, angle, power, powerFill, moveLef
       return;
     }
     if (event.code === 'Space') {
-      if (target === angleDown || target === angleUp) return;
+      if (target === angleDown || target === angleUp || target.id === 'use-last-aim') return;
       if (!pointerPlay && target.closest?.('button') && target !== fire) return;
       event.preventDefault();
       if (!event.repeat) {

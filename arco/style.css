@@ -522,6 +522,7 @@ main.playing {
   gap: .1rem .4rem;
 }
 #aim-history {
+  position: relative;
   display: flex;
   align-items: baseline;
   gap: .35rem;
@@ -533,6 +534,22 @@ main.playing {
   font-size: .8125rem;
   white-space: nowrap;
 }
+#game #use-last-aim {
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-end: 100%;
+  z-index: 1;
+  width: max-content;
+  min-width: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 .7rem;
+  border-radius: .55rem;
+  background: var(--arena-field);
+  font-size: .8125rem;
+}
+#game #use-last-aim:focus-visible { outline: 2px solid var(--arena-gold); outline-offset: 2px }
+#shot-form[data-charging] #use-last-aim { visibility: hidden }
 .arena-aim-values {
   display: inline-flex;
   gap: .3rem;
@@ -1372,6 +1389,8 @@ main.playing {
   #mobile-active-icon .power-icon-amount { display: none }
   #shot-form[data-charging] #mobile-active-power { display: none }
   #shot-form:has(#mobile-powers-panel[data-open]) #mobile-active-power { display: none }
+  #shot-form:has(#use-last-aim:not([hidden])) #mobile-active-power { inset-block-end: calc(100% + 44px) }
+  #shot-form:has(#mobile-powers-panel[data-open]) #use-last-aim { visibility: hidden }
   #shot-form:has(#mobile-active-power:not([hidden])) #fire-help { display: none }
   .arena-turn-controls .arena-wind { width: 100% }
   #pass-turn[hidden], #turn-clock[hidden] { display: grid !important; visibility: hidden }
