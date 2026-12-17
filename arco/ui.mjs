@@ -31,6 +31,7 @@ import {mountRosterPreview} from './roster-preview.mjs';
 import {mountShotReplay} from './shot-replay.mjs';
 import {wireArcoHaptics} from './haptics.mjs';
 import {createArenaPerformance} from './arena-performance.mjs';
+import {endHudTrial} from './hud-preferences.mjs';
 
 const $ = id => document.getElementById(id);
 const achievements = wireAchievements();
@@ -431,6 +432,8 @@ function show(screen) {
       ? document.activeElement : null;
   }
   if (screen !== 'game' && activeScreen === 'game') {
+    endHudTrial();
+    if ($('hud-preferences').open) $('hud-preferences').close();
     resetPerformance('');
     tacticalMap.close();
     resetTacticalCamera();
@@ -2311,6 +2314,7 @@ function send(type, fields = {}) {
 }
 
 function closeSession(leave = false) {
+  if (practice) endHudTrial();
   resetPerformance('');
   resetTacticalCamera();
   tacticalMap.close();
@@ -2714,6 +2718,20 @@ function startPractice() {
   enterArenaFullscreen();
 }
 $('practice').onclick = startPractice;
+const hudPreferencesDialog = $('hud-preferences');
+$('hud-practice').addEventListener('click', () => {
+  if (activeScreen === 'game' && practice && (flight || activeCharge)) return;
+  hudPreferencesDialog.close('preview');
+  if (activeScreen !== 'game' || !practice) {
+    $('practice-mode').value = 'free';
+    startPractice();
+  } else if (practice.precision) {
+    $('practice-mode').value = 'free';
+    practiceSnapshot = null;
+    resetPractice();
+  }
+  if ($('arena-fullscreen-prompt').hidden) $('angle-down').focus({preventScroll: true});
+});
 const practiceConfigDialog = $('practice-config-dialog');
 $('practice-config-open').onclick = () => practiceConfigDialog.showModal();
 $('practice-config-close').onclick = () => practiceConfigDialog.close();
@@ -2919,7 +2937,7 @@ function resetStick() {
 function applyStick(now) {
   if (!stick || activeScreen !== 'game' || moveStick.hidden || $('shot-form').inert ||
       $('exit-dialog').open || $('help-dialog').open || $('result-dialog').open ||
-      practiceConfigDialog.open || tacticalMap.open || document.hidden) {
+      practiceConfigDialog.open || hudPreferencesDialog.open || tacticalMap.open || document.hidden) {
     resetStick();
     return;
   }
@@ -2983,7 +3001,8 @@ const cancelCharge = wireBattleControls({
   form: $('shot-form'), fire: $('fire'), angle: $('angle'), power: $('power'), powerFill: $('power-fill'),
   moveLeft: $('move-left'), moveRight: $('move-right'), angleDown: $('angle-down'), angleUp: $('angle-up'),
   canPlay: () => activeScreen === 'game' && !$('shot-form').inert && !$('fire').disabled && $('fire').getClientRects().length > 0 &&
-    !$('exit-dialog').open && !$('result-dialog').open && !$('help-dialog').open && !practiceConfigDialog.open && !tacticalMap.open,
+    !$('exit-dialog').open && !$('result-dialog').open && !$('help-dialog').open &&
+    !practiceConfigDialog.open && !hudPreferencesDialog.open && !tacticalMap.open,
   onChargeStart: startCharge, onChargeCancel: discardCharge,
   isAdjustable: () => Boolean($('adjustable-power')?.checked),
   refresh: refreshPowerPreview
@@ -3014,7 +3033,7 @@ adjBox.onchange = () => {
 };
 $('shot-form').onsubmit = event => {
   event.preventDefault();
-  if ($('fire').disabled || $('shot-form').inert || tacticalMap.open) return;
+  if ($('fire').disabled || $('shot-form').inert || tacticalMap.open || hudPreferencesDialog.open) return;
   const arena = practice || local?.arena || state?.arena;
   const releasing = 'releasing' in $('shot-form').dataset;
   const charge = releasing && activeCharge?.key === turnKey ? activeCharge : null;
@@ -3608,7 +3627,8 @@ for (const id of specialBoxes) {
   });
 }
 document.addEventListener('keydown', event => {
-  if (activeScreen !== 'game' || practiceConfigDialog.open || tacticalMap.open || event.ctrlKey || event.altKey || event.metaKey) return;
+  if (activeScreen !== 'game' || practiceConfigDialog.open || hudPreferencesDialog.open || tacticalMap.open ||
+      event.ctrlKey || event.altKey || event.metaKey) return;
   if (mobilePowers.matches && event.key === 'Escape' && $('mobile-powers-panel').hasAttribute('data-open')) {
     setMobilePowers(false);
     return;

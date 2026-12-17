@@ -44,7 +44,6 @@
   <script src="../prisma-qr.js" defer></script>
   <script type="module" src="ui.mjs"></script>
   <script type="module" src="pregame-steps.mjs"></script>
-  <script type="module" src="hud-preferences.mjs"></script>
 </head>
 <body>
 <main>
@@ -352,6 +351,7 @@
       <form id="shot-form" aria-label="Mira e disparo">
         <div id="practice-kit-wrap" hidden>
           <button id="practice-config-open" class="sec" type="button" aria-haspopup="dialog" aria-controls="practice-config-dialog">Configurar treino</button>
+          <button id="practice-hud-open" class="sec" type="button" aria-haspopup="dialog" aria-controls="hud-preferences">Controles</button>
           <button id="reset" class="sec" type="button" hidden>Reiniciar treino</button>
           <button id="repeat-shot" class="sec" type="button" hidden>Repetir tiro</button>
           <span id="practice-last-ref" class="hint" hidden></span>
@@ -441,6 +441,49 @@
   <p id="connection-status" class="hint" role="status" hidden></p>
   <p id="notice" class="hint" role="alert" hidden></p>
   <button id="retry" class="sec full" type="button" hidden>Tentar reconectar</button>
+  <dialog id="hud-preferences" class="prisma-dialog" aria-labelledby="hud-preferences-title">
+    <header class="hud-preferences-header">
+      <h2 id="hud-preferences-title">Controles</h2>
+      <button id="close-hud-preferences" class="sec" type="button">Voltar</button>
+    </header>
+    <div class="hud-preferences-sections" role="group" aria-label="Opções de controle">
+      <button class="sec" type="button" data-hud-section="layout" aria-pressed="true" aria-controls="hud-layout">Layout e mira</button>
+      <button class="sec" type="button" data-hud-section="height" aria-pressed="false" aria-controls="hud-height">Altura dos controles</button>
+    </div>
+    <div class="hud-preferences-body">
+      <div class="hud-preferences-fields" id="hud-layout">
+        <label>Lado do disparo
+          <select name="hud-side"><option value="right">Direita</option><option value="left">Esquerda (canhoto)</option></select>
+        </label>
+        <label>Tamanho dos botões
+          <select name="hud-size"><option value="standard">Padrão</option><option value="large">Maiores</option></select>
+        </label>
+        <label>Sensibilidade ao segurar a mira
+          <select name="hud-sensitivity"><option value="soft">Suave</option><option value="standard" selected>Padrão</option><option value="fast">Rápida</option></select>
+        </label>
+      </div>
+      <div class="hud-preferences-fields" id="hud-height" hidden>
+        <p class="hud-height-context">Posição no celular deitado</p>
+        <label for="hud-stick-height">Joystick <output for="hud-stick-height">Padrão</output></label>
+        <input id="hud-stick-height" name="hud-stick-height" type="range" min="0" max="3" value="0">
+        <label for="hud-aim-height">Mira <output for="hud-aim-height">Padrão</output></label>
+        <input id="hud-aim-height" name="hud-aim-height" type="range" min="0" max="3" value="0">
+        <label for="hud-fire-height">Disparo <output for="hud-fire-height">Padrão</output></label>
+        <input id="hud-fire-height" name="hud-fire-height" type="range" min="0" max="3" value="0">
+      </div>
+      <div class="hud-preferences-preview" aria-hidden="true">
+        <span class="hud-preview-stick">Mover</span>
+        <span class="hud-preview-aim">Mira</span>
+        <span class="hud-preview-fire">Disparo</span>
+      </div>
+    </div>
+    <div class="hud-preferences-footer">
+      <button id="hud-reset" class="sec" type="button">Restaurar padrão</button>
+      <button id="hud-practice" class="sec" type="button">Experimentar no Treino</button>
+      <button id="hud-save" class="full" type="button">Salvar</button>
+    </div>
+    <p id="hud-preferences-status" class="arena-visually-hidden" role="status"></p>
+  </dialog>
 </main>
 <dialog id="setup-picker" class="prisma-dialog" aria-labelledby="setup-picker-title">
   <h2 id="setup-picker-title"></h2>
@@ -488,30 +531,6 @@
     <div id="result-stats" class="result-stats-list"></div>
   </details>
   <div class="prisma-dialog-actions"><button id="rematch" class="full" type="button">Jogar novamente</button><button id="open-shot-replay" class="sec full" type="button" aria-haspopup="dialog" hidden>Rever o tiro decisivo</button><button id="result-back" class="sec full" type="button">Voltar ao menu</button></div>
-</dialog>
-<dialog id="hud-preferences" class="prisma-dialog" aria-labelledby="hud-preferences-title">
-  <header class="hud-preferences-header">
-    <h2 id="hud-preferences-title">Controles</h2>
-    <button id="close-hud-preferences" class="sec" type="button">Voltar</button>
-  </header>
-  <p class="hint">Ajustes para jogar no celular deitado.</p>
-  <div class="hud-preferences-body">
-    <fieldset>
-      <legend>Posição do disparo</legend>
-      <label><input type="radio" name="hud-side" value="right" checked> Direita</label>
-      <label><input type="radio" name="hud-side" value="left"> Esquerda (canhoto)</label>
-    </fieldset>
-    <fieldset>
-      <legend>Tamanho dos botões</legend>
-      <label><input type="radio" name="hud-size" value="standard" checked> Padrão</label>
-      <label><input type="radio" name="hud-size" value="large"> Maiores</label>
-    </fieldset>
-    <div class="hud-preferences-preview" aria-hidden="true">
-      <span class="hud-preview-stick">Mover</span>
-      <span class="hud-preview-aim">Mira</span>
-      <span class="hud-preview-fire">Disparo</span>
-    </div>
-  </div>
 </dialog>
 <dialog id="shot-replay" class="prisma-dialog" aria-labelledby="shot-replay-title">
   <header class="shot-replay-heading"><h2 id="shot-replay-title">Tiro decisivo</h2><button id="shot-replay-close" class="sec" type="button">Voltar</button></header>

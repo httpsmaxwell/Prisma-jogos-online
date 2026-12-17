@@ -6,7 +6,7 @@
 }
 
 html body #hud-preferences {
-  width: min(calc(100% - 24px), 36rem);
+  width: min(calc(100% - 24px), 46rem);
   max-width: none;
   max-height: calc(100dvh - 16px);
   padding: clamp(.5rem, 2dvh, 1rem);
@@ -15,21 +15,33 @@ html body #hud-preferences {
 .hud-preferences-header h2 { margin: 0; font-size: clamp(1.2rem, 4dvh, 1.55rem); }
 #hud-preferences :is(.hint, button) { margin: .25rem 0; }
 .hud-preferences-body { display: grid; gap: .5rem; }
-.hud-preferences-body fieldset {
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-.hud-preferences-body legend { padding: 0; font-weight: 700; }
-.hud-preferences-body label {
+.hud-preferences-sections, .hud-preferences-footer {
   display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+}
+.hud-preferences-sections button[aria-pressed="true"] { outline: 2px solid var(--p1); outline-offset: -2px; }
+.hud-preferences-fields {
+  display: grid;
+  gap: .25rem .65rem;
+  min-width: 0;
   align-items: center;
-  gap: .55rem;
+}
+.hud-preferences-fields label { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .3rem; }
+.hud-preferences-fields :is(select, input) {
+  min-width: 0;
   min-height: 44px;
   margin: 0;
-  cursor: pointer;
+  width: 100%;
 }
+#hud-height { grid-template-columns: minmax(6rem, 1fr) minmax(5rem, 1fr); }
+.hud-height-context { grid-column: 1 / -1; margin: 0; color: var(--muted); font-size: .8125rem; }
+#hud-height output { font-size: .8125rem; }
+.hud-preferences-footer {
+  justify-content: flex-end;
+  align-items: center;
+}
+#hud-preferences .hud-preferences-footer button { width: auto; min-height: 44px; }
 .hud-preferences-body input { margin: 0; accent-color: var(--p1); }
 .hud-preferences-preview {
   --preview-stick-column: 1;
@@ -37,10 +49,10 @@ html body #hud-preferences {
   --preview-fire-column: 3;
   --preview-action-size: 1.75rem;
   display: grid;
-  grid-column: 1 / -1;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: .2rem;
   align-items: end;
+  min-height: 4.4rem;
   padding: .45rem;
   border-radius: .5rem;
   background: linear-gradient(165deg, #243d43 40%, #3b6254 41%, #223b38);
@@ -61,12 +73,18 @@ html body #hud-preferences {
   font-weight: 650;
   text-align: center;
 }
-.hud-preview-stick { grid-column: var(--preview-stick-column); }
-.hud-preview-aim { grid-column: var(--preview-aim-column); }
-.hud-preferences-preview .hud-preview-fire { grid-column: var(--preview-fire-column); background: #ffd374; color: #252214; }
+.hud-preview-stick { grid-column: var(--preview-stick-column); margin-bottom: calc(7px * var(--hud-stick-level, 0)); }
+.hud-preview-aim { grid-column: var(--preview-aim-column); margin-bottom: calc(7px * var(--hud-aim-level, 0)); }
+.hud-preferences-preview .hud-preview-fire {
+  grid-column: var(--preview-fire-column);
+  margin-bottom: calc(7px * var(--hud-fire-level, 0));
+  background: #ffd374;
+  color: #252214;
+}
 
-@media (min-width: 360px) {
-  .hud-preferences-body { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 550px) {
+  .hud-preferences-body { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
+  #hud-layout label { display: grid; grid-template-columns: minmax(0, 1fr) minmax(7.5rem, 1fr); align-items: center; }
 }
 
 @media (orientation: landscape) and (hover: none) and (pointer: coarse) {
@@ -74,6 +92,10 @@ html body #hud-preferences {
     --hud-left: max(.55rem, env(safe-area-inset-left));
     --hud-right: max(.55rem, env(safe-area-inset-right));
     --hud-bottom: max(.45rem, env(safe-area-inset-bottom));
+    --hud-offset-step: clamp(4px, calc((100dvh - 240px) / 10), 14px);
+    --hud-stick-lift: calc(var(--hud-stick-level, 0) * var(--hud-offset-step));
+    --hud-aim-lift: calc(var(--hud-aim-level, 0) * var(--hud-offset-step));
+    --hud-fire-lift: calc(var(--hud-fire-level, 0) * var(--hud-offset-step));
     --hud-control: #162923f5;
     --hud-stick-size: 60px;
     --hud-key-size: 44px;
@@ -141,6 +163,8 @@ html body #hud-preferences {
     column-gap: .38rem;
   }
   #shot-form .arena-movement {
+    position: relative;
+    bottom: var(--hud-stick-lift);
     grid-column: var(--hud-move-column);
     grid-row: 3;
     align-self: end;
@@ -152,13 +176,14 @@ html body #hud-preferences {
     margin-inline: 0 calc(var(--hud-stick-size) + 4px);
   }
   #shot-form .arena-movement > span { font-size: .8125rem; }
-  #shot-form .arena-angle { grid-column: var(--hud-angle-column); grid-row: 3; justify-self: end; }
-  #shot-form .arena-power { grid-column: var(--hud-power-columns); grid-row: 2; }
+  #shot-form .arena-angle { grid-column: var(--hud-angle-column); grid-row: 3; justify-self: end; position: relative; bottom: var(--hud-aim-lift); }
+  #shot-form .arena-power { grid-column: var(--hud-power-columns); grid-row: 2; bottom: var(--hud-aim-lift); }
   #shot-form .arena-specials { grid-column: var(--hud-items-column); grid-row: 3; }
   #shot-form .arena-fire {
     grid-column: var(--hud-fire-column);
     grid-row: 2 / 4;
     width: var(--hud-fire-size);
+    bottom: var(--hud-fire-lift);
   }
   #shot-form .arena-angle button, #mobile-powers-toggle { min-height: var(--hud-key-size); }
   #shot-form .arena-angle button { min-width: var(--hud-key-size); width: var(--hud-key-size); }
@@ -188,7 +213,7 @@ html body #hud-preferences {
   }
   #game #move-stick {
     inset-inline-start: var(--hud-left);
-    bottom: var(--hud-bottom);
+    bottom: calc(var(--hud-bottom) + var(--hud-stick-lift));
     width: var(--hud-stick-size);
     height: var(--hud-stick-size);
     min-height: var(--hud-stick-size);
@@ -256,7 +281,7 @@ html body #hud-preferences {
 @media (orientation: landscape) and (hover: none) and (pointer: coarse) and (max-width: 460px) {
   #shot-form .arena-movement {
     position: absolute;
-    inset: auto auto calc(var(--hud-bottom) + var(--hud-stick-size) + 3px) var(--hud-left);
+    inset: auto auto calc(var(--hud-bottom) + var(--hud-stick-lift) + var(--hud-stick-size) + 3px) var(--hud-left);
     margin: 0;
   }
   #game[data-hud-left-handed] #shot-form .arena-movement { inset-inline: auto var(--hud-right); margin: 0; }

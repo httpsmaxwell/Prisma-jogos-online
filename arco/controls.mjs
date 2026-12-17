@@ -1,7 +1,11 @@
 import {chargeDuration} from './game.mjs';
 
 const chargeReadoutInterval = 60;
-const angleHoldDelay = 285;
+const angleSensitivity = new Map([
+  ['soft', {holdDelay: 375, repeatStart: 155, repeatMinimum: 70, acceleration: 28}],
+  ['standard', {holdDelay: 285, repeatStart: 120, repeatMinimum: 42, acceleration: 24}],
+  ['fast', {holdDelay: 215, repeatStart: 90, repeatMinimum: 30, acceleration: 18}],
+]);
 const touchReleaseMargin = 20;
 const touchCancelMargin = 44;
 
@@ -12,6 +16,7 @@ function withinBounds({clientX, clientY}, {left, right, top, bottom}, margin = 0
 
 export function wireBattleControls({form, fire, angle, power, powerFill, moveLeft, moveRight, angleDown, angleUp,
   canPlay, isAdjustable, refresh, onChargeStart, onChargeCancel}) {
+  const arena = form.closest('.arena-table');
   let charge = null;
   let angleHold = null;
   let pointerPlay = false;
@@ -108,14 +113,19 @@ export function wireBattleControls({form, fire, angle, power, powerFill, moveLef
 
   function holdAngle(source, button, delta) {
     if (angleHold || button.disabled || !adjustAngle(delta)) return;
+    // Fixe a cadência no início do gesto, inclusive se a preferência mudar em outra aba.
+    const {holdDelay, repeatStart, repeatMinimum, acceleration} =
+      angleSensitivity.get(arena.dataset?.hudSensitivity) ?? angleSensitivity.get('standard');
     const start = performance.now();
     const repeat = () => {
       const hold = angleHold;
       if (button.disabled || !adjustAngle(delta)) { stopAngleHold(); return; }
       const held = performance.now() - start;
-      if (hold && hold === angleHold) hold.timer = setTimeout(repeat, Math.max(42, 120 - held / 24));
+      if (hold && hold === angleHold) {
+        hold.timer = setTimeout(repeat, Math.max(repeatMinimum, repeatStart - held / acceleration));
+      }
     };
-    angleHold = {source, timer: setTimeout(repeat, angleHoldDelay)};
+    angleHold = {source, timer: setTimeout(repeat, holdDelay)};
   }
 
   for (const [button, delta] of [[angleDown, -1], [angleUp, 1]]) {
@@ -165,7 +175,6 @@ export function wireBattleControls({form, fire, angle, power, powerFill, moveLef
   fire.addEventListener('click', event => {
     if (!isAdjustable() && event.detail > 0) event.preventDefault();
   });
-  const arena = form.closest('.arena-table');
   const touchOnly = matchMedia('(hover: none) and (pointer: coarse)');
   arena.addEventListener('contextmenu', event => {
     const control = event.target.closest('button, .arena-slot, #arena');
