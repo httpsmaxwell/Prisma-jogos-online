@@ -32,6 +32,7 @@ import {mountShotReplay} from './shot-replay.mjs';
 import {wireArcoHaptics} from './haptics.mjs';
 import {createArenaPerformance} from './arena-performance.mjs';
 import {endHudTrial} from './hud-preferences.mjs';
+import {easyTurnPacing} from './turn-pacing.mjs';
 
 const $ = id => document.getElementById(id);
 const achievements = wireAchievements();
@@ -296,8 +297,13 @@ function clockFrame() {
     seconds: Math.max(0, Math.ceil(remaining / 1000))};
 }
 
+function usesEasyPacing() {
+  return local?.computer && local.difficulty === 'easy';
+}
+
 function updateTurnClock(arena, match, animating) {
   clearTimeout(turnTimer);
+  const presentation = usesEasyPacing() ? easyTurnPacing(arena.last).preparation : turnPresentation;
   const key = match + ':' + arena.shot;
   if (key !== turnKey || clockTurn !== arena.turn) {
     clockTurn = arena.turn;
@@ -318,7 +324,7 @@ function updateTurnClock(arena, match, animating) {
     note('turn-banner');
     if (local) {
       localPausedAt = undefined;
-      localUnlockAt = Date.now() + (arena.shot > 0 && !reduced.matches ? turnPresentation : 0);
+      localUnlockAt = Date.now() + (arena.shot > 0 && !reduced.matches ? presentation : 0);
     }
   }
   const finished = arena.outcome !== null;
@@ -380,7 +386,8 @@ function updateTurnClock(arena, match, animating) {
       text('turn-time', value);
       $('turn-time').setAttribute('aria-label', paused ? 'Pausa' : closing ? status :
         (preparing ? 'Próxima vez em ' : 'Tempo para jogar: ') + value + ' s');
-      const portion = preparing ? (remaining - turnDuration) / turnPresentation : seconds * 1000 / turnDuration;
+      const portion = preparing ? Math.min(1, (remaining - turnDuration) / Math.max(1, presentation))
+        : seconds * 1000 / turnDuration;
       $('turn-ring').style.strokeDashoffset = String(paused || closing ? 0 : 100 * (1 - portion));
     }
   }
@@ -1512,6 +1519,7 @@ function renderGame(arena, previous) {
     } : previous;
     const fanShots = arena.last.special === 'leque' ? arena.last.projectiles : null;
     const shots = fanShots ? [arena.last] : arena.last.projectiles || [arena.last];
+    const fastTurns = usesEasyPacing();
     let snapshot = launchArena;
     const clips = shots.map((shot, index) => {
       const final = index === shots.length - 1;
@@ -1534,9 +1542,15 @@ function renderGame(arena, previous) {
       const travel = flightDuration(shot.points) * (shots.length === 3 ? .34 : shots.length === 2 ? .5 : 1);
       const hasImpact = Boolean(shot.impact || fanShots?.some(ray => ray.impact) || healed || blocked);
       const finalImpact = weaponPow && shot.impact ? 1100 : shots.length > 1 || practice ? impactDuration : 1050;
-      const linger = final ? (hasImpact ? finalImpact : 340) : hasImpact ? 385 : 160;
+      const knockout = final && arena.outcome !== null && arena.fighters.some(fighter => fighter.hp <= 0);
+      const pacing = fastTurns ? easyTurnPacing(shot, {knockout}) : null;
+      const eventToRead = hasImpact || knockout || shot.falls?.length;
+      let linger;
+      if (pacing) linger = eventToRead ? (final ? pacing.impact : pacing.between) : pacing.miss;
+      else if (final) linger = hasImpact ? finalImpact : 340;
+      else linger = hasImpact ? 385 : 160;
       snapshot = landed;
-      return {before, landed, shot, drops, healed, blocked, travel, duration: travel + linger,
+      return {before, landed, shot, drops, healed, blocked, travel, duration: travel + linger, pacing,
         hit: shots.length === 1 ? hit : terrainHit(before, landed, {withRadius: true}), launchPlayed: false, impactPlayed: false, final};
     });
     let clipIndex = 0, clipOffset = 0, windupPlayed = false;
@@ -1602,6 +1616,10 @@ function renderGame(arena, previous) {
         $('game').removeAttribute('data-flight');
         viewportOffset = reduced.matches ? {x: 0, y: 0}
           : {x: recoveryTarget.x - centered.x, y: recoveryTarget.y - centered.y};
+        if (fastTurns && local?.arena === arena && arena.outcome === null) {
+          // Os 20 s jogáveis começam após o impacto, mesmo se a animação demorou.
+          localUnlockAt = (localPausedAt ?? Date.now()) + (reduced.matches ? 0 : clip.pacing.preparation);
+        }
         render();
         arenaPerformance.endFlight({
           canSample: () => activeScreen === 'game' && !flight && !activeCharge && !reduced.matches &&
@@ -1617,7 +1635,7 @@ function renderGame(arena, previous) {
       }
       if (elapsed >= travel) {
         const impactElapsed = elapsed - travel;
-        const returnTime = Math.min(weaponPow && shot.impact ? 380 : 420, duration - travel);
+        const returnTime = Math.min(clip.pacing?.recovery ?? (weaponPow && shot.impact ? 380 : 420), duration - travel);
         const returnStart = duration - returnTime;
         if (clip.final && elapsed >= returnStart) {
           recoveryCamera ??= camera;
@@ -2674,12 +2692,14 @@ function scheduleComputer() {
   if (!local?.computer || local.arena.turn !== 1 || local.arena.outcome !== null ||
     flight || clockFrame().paused || Date.now() < localUnlockAt) return;
   const match = local.id;
+  const expectedArena = local.arena;
+  const wait = usesEasyPacing() ? easyTurnPacing(expectedArena.last).computerWait : reduced.matches ? 800 : 1800;
   cpuTimer = setTimeout(() => {
-    if (local?.id !== match || clockFrame().paused) return;
+    if (local?.id !== match || local.arena !== expectedArena || clockFrame().paused) return;
     const previous = local.arena;
     local.arena = fire(previous, chooseComputerShot(previous, Math.random, local.difficulty));
     render(previous);
-  }, reduced.matches ? 800 : 1800);
+  }, wait);
 }
 
 $('pass-turn').onclick = () => {
