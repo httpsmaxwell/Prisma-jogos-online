@@ -1203,17 +1203,6 @@ main.playing {
 #selected-power-marker[data-amount]:not([data-amount=""]) svg { width: 19px; height: 19px }
 #selected-power-marker .power-icon-amount { font-size: .59rem }
 #selected-power-marker[data-pow] { box-shadow: 0 0 6px #ffde7a99 }
-#static-damage {
-  position: absolute;
-  z-index: 2;
-  transform: translate(-50%, -100%);
-  color: #ffcd96;
-  background: #182923e8;
-  padding: .06rem .3rem;
-  border-radius: .3rem;
-  font-weight: 850;
-  pointer-events: none;
-}
 .modifier-key, .modifier-state, .arena-slot > .power-icon { display: none }
 .power-icon {
   position: relative;

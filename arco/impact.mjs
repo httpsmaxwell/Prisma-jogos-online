@@ -31,6 +31,48 @@ function drawContactFlash(ctx, elapsed, profile) {
   ctx.globalAlpha = 1;
 }
 
+function drawDirectPulse(ctx, elapsed) {
+  const progress = progressAt(elapsed, 170);
+  if (progress >= 1) return;
+  const radius = 8 + 16 * (1 - (1 - progress) ** 2);
+  ctx.save();
+  ctx.globalAlpha = .9 * (1 - progress);
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  for (const [x, y] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) {
+    ctx.moveTo(x * radius * .62, y * radius * .62);
+    ctx.lineTo(x * radius, y * radius);
+  }
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = '#282733';
+  ctx.stroke();
+  ctx.lineWidth = 1.75;
+  ctx.strokeStyle = '#fff1bb';
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawGroundPuff(ctx, elapsed, ground, compact) {
+  const progress = progressAt(elapsed, 280);
+  if (progress >= 1) return;
+  const spread = 1 - (1 - progress) ** 2;
+  ctx.save();
+  ctx.globalAlpha = (1 - progress) * .46;
+  ctx.fillStyle = ground;
+  ctx.beginPath();
+  const count = compact ? 3 : 5;
+  for (let i = 0; i < count; i++) {
+    const side = 2 * i / (count - 1) - 1;
+    const x = side * (9 + 24 * spread);
+    const y = -2 - (1 - Math.abs(side)) * spread * 5;
+    const radius = 4 + 6 * spread;
+    ctx.moveTo(x + radius, y);
+    ctx.ellipse(x, y, radius, radius * .32, 0, 0, Math.PI * 2);
+  }
+  ctx.fill();
+  ctx.restore();
+}
+
 function drawImpactSmoke(ctx, elapsed, ground, compact, strong) {
   const age = progressAt(elapsed - 64, compact ? 255 : 325);
   if (age <= 0 || age >= 1) return;
@@ -545,30 +587,23 @@ export function drawImpact(ctx, {point, elapsed, unitX = 1, unitY = 1, profile, 
   ctx.scale(unitX * size, unitY * size);
 
   if (reducedMotion) {
-    drawImpactSignature(ctx, 102, profile, ground, true);
+    if (contact === 'ground') drawGroundPuff(ctx, 70, ground, true);
+    else if (contact === 'hit') drawDirectPulse(ctx, 42);
+    else drawImpactSignature(ctx, 102, profile, ground, true);
     ctx.restore();
     return;
   }
 
-  drawImpactSmoke(ctx, elapsed, ground, compact, strong);
-  if (contact === 'hit' && elapsed < 185) {
-    const progress = elapsed / 185;
-    const radius = 8 + progress * 17;
-    ctx.save();
-    ctx.globalAlpha = 1 - progress;
-    ctx.lineWidth = 2.3;
-    ctx.strokeStyle = '#fff1bb';
-    ctx.beginPath();
-    for (const x of [-1, 1]) for (const y of [-1, 1]) {
-      ctx.moveTo(x * radius * .45, y * radius * .45);
-      ctx.lineTo(x * radius, y * radius);
+  if (contact === 'ground') {
+    drawGroundPuff(ctx, elapsed, ground, compact);
+  } else if (contact === 'hit') {
+    drawDirectPulse(ctx, elapsed);
+  } else {
+    drawImpactSmoke(ctx, elapsed, ground, compact, strong);
+    const burst = profile.shape === 'block' || profile.shape === 'fruit' || profile.shape === 'kite';
+    if (burst || !compact && strong && profile.shape !== 'bolt') {
+      drawImpactBurst(ctx, elapsed, profile, compact, strong);
     }
-    ctx.stroke();
-    ctx.restore();
-  }
-  const burst = profile.shape === 'block' || profile.shape === 'fruit' || profile.shape === 'kite';
-  if (burst || !compact && strong && profile.shape !== 'bolt') {
-    drawImpactBurst(ctx, elapsed, profile, compact, strong);
   }
   if (powered) drawPowImpact(ctx, elapsed, profile, compact);
   else if (special === 'tiroForte' || special?.startsWith('dano')) {
@@ -585,8 +620,10 @@ export function drawImpact(ctx, {point, elapsed, unitX = 1, unitY = 1, profile, 
       ctx.restore();
     }
   }
-  if (profile.shape !== 'bolt' && !compact && contact !== 'ground') drawContactFlash(ctx, elapsed, profile);
-  drawImpactSignature(ctx, elapsed, profile, ground, compact);
+  if (contact === 'object') {
+    if (profile.shape !== 'bolt' && !compact) drawContactFlash(ctx, elapsed, profile);
+    drawImpactSignature(ctx, elapsed, profile, ground, compact);
+  }
   ctx.restore();
   if (special === 'duna' || special === 'lumo') {
     drawPowerEffect(ctx, {special, x: point[0], y: point[1], elapsed, unitX, unitY, phase: 'impact'});
@@ -663,7 +700,7 @@ export function drawHitResponse(ctx, {x, y, elapsed, shield, healed, unitX, unit
   if (elapsed >= 520 || (!shield && !healed)) return;
   if (shield) drawFighterPower(ctx, {...options, special: 'casca', x, y, elapsed, unitX, unitY, phase: 'blocked'});
   if (!healed) return;
-  drawHealing(ctx, {x, y, elapsed, amount: healed, unitX, unitY});
+  drawHealing(ctx, {x, y, elapsed, amount: healed, unitX, unitY, reducedMotion: options.reducedMotion});
 }
 
 export const repairFeedbackDuration = 630;

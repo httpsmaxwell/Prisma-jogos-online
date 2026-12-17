@@ -14,8 +14,9 @@ import {drawCharacter, loadCharacters} from './characters.mjs';
 import {wireBattleControls} from './controls.mjs';
 import {landscapeFrame, drawLandscapeLayers, drawFighterBadge, groundColor, loadLandscape, previewMap, drawShadow, drawMiniMap, drawMapFeatures, drawMissionObjectives, drawPrecisionTarget, teamColors} from './scene.mjs';
 import {arenaViewport, blendCamera, cameraFrame, flightCamera, focusCamera, frameCombatCamera} from './camera.mjs';
-import {impactDuration, impactFrame, drawImpact, drawDamage, drawFinalBurst, drawHitResponse, drawHealing,
+import {impactDuration, impactFrame, drawImpact, drawFinalBurst, drawHitResponse,
   drawPowerEffect, drawFighterPower, hitLabel, repairFeedbackDuration} from './impact.mjs';
+import {combatLabels, drawLastAimMark, drawCombatLabels} from './arena-readout.mjs';
 import {drawMuzzle, drawProjectile, drawShotWake, flightDuration, loadWeaponArt, specialProfile, weaponArtUrl, weaponProfile} from './arsenal.mjs';
 import {wireArcoAudio} from './audio.mjs';
 import {terrainHit} from './terrain.mjs';
@@ -113,7 +114,7 @@ const teamName = seat => teamNames[teamForSeat(seat)];
 let turnKey = '', turnReady = false, localUnlockAt = 0, turnTimer, turnBannerTimer;
 let mobilePaletteTurn = '';
 let mobileHintMatch, mobileHintVisible = false;
-let staticDamageTimer;
+let staticFeedback, staticFeedbackTimer;
 let staticRepair, staticRepairTimer;
 let serverTimeOffset = 0, lastClockSync = '';
 let nextTick = 5;
@@ -855,7 +856,9 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
     canvas.height = height;
   }
   let view = camera ?? visibleArena();
-  let hudBottom = 0;
+  const stillImpact = !impact && !projectile && staticFeedback?.shot === arena.shot && arena.last;
+  const hudBottom = projectile || impact || ghost || stillImpact ? Math.max(0,
+    canvas.parentElement.querySelector('.arena-readout').getBoundingClientRect().bottom - box.top) : 0;
   if (impact && view.y >= 0 && !mapDrag && !reduced.matches && performanceLevel === 0 &&
       (arena.last.damage >= 24 || arena.last.special === 'pow')) {
     const shake = Math.max(0, 1 - impact.elapsed / 140) * (touchScreen.matches ? 1 : 2);
@@ -863,7 +866,6 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
       view.y - Math.cos(impact.elapsed / 14) * shake * .45, view.scaleX);
   }
   if (projectile || impact) {
-    hudBottom = Math.max(0, canvas.parentElement.querySelector('.arena-readout').getBoundingClientRect().bottom - box.top);
     const affected = impact ? shotTargets(arena.last) : [];
     const group = Boolean(arena.mission) || arena.fighters.length > 2;
     const positions = arena.fighters.flatMap((fighter, seat) => {
@@ -952,25 +954,10 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
     ctx.restore();
   }
   if (ghost) {
-    const {point: [x, y], missed} = ghost;
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.scale(unitX, unitY);
-    ctx.beginPath();
-    ctx.arc(0, 0, 7, 0, Math.PI * 2);
-    ctx.fillStyle = '#162923e8';
-    ctx.fill();
-    ctx.strokeStyle = missed ? '#d5e6df' : '#ffe3aa';
-    ctx.lineWidth = 1.5;
-    if (missed) ctx.setLineDash([3, 2]);
-    ctx.stroke();
-    if (!missed) {
-      ctx.beginPath();
-      ctx.arc(0, 0, 2, 0, Math.PI * 2);
-      ctx.fillStyle = '#ffe3aa';
-      ctx.fill();
-    }
-    ctx.restore();
+    const [x, y] = ghost.point;
+    const actionsTop = battleHud.getBoundingClientRect().top - box.top;
+    const safeBottom = actionsTop > box.height / 2 ? Math.min(actionsTop, box.height) : box.height;
+    drawLastAimMark(ctx, ghost, {view, box, unitX, unitY, hudBottom, safeBottom});
     const closest = arena.precision?.attempt?.closest;
     if (closest && Math.hypot(closest[0] - x, closest[1] - y) > 9) {
       ctx.beginPath();
@@ -1029,10 +1016,13 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
           elapsed: impact.elapsed, unitX, unitY, compact});
       }
     }
-    if (impact.hit) drawDebris(ctx, {...impact.hit, elapsed: impact.elapsed, unitX, unitY, compact});
+    if (impact.hit) drawDebris(ctx, {...impact.hit, elapsed: impact.elapsed, unitX, unitY, compact, reducedMotion: reduced.matches});
+    const directHit = point && (targets.some(target => target.damage > 0 &&
+      Math.hypot(point[0] - positions[target.seat].x, point[1] - positions[target.seat].y + 12) < 18) ||
+      arena.last.missionHits?.some(hit => hit.damage > 0 && Math.hypot(point[0] - hit.x, point[1] - hit.y) < 18));
     drawImpact(ctx, {point: arena.last.impact, elapsed: impact.elapsed, unitX, unitY,
       profile: impact.profile, special: arena.last.special, damage: arena.last.damage, reducedMotion: reduced.matches,
-      ground: groundColor(arena.map), compact, contact: arena.last.damage > 0 ? 'hit' : impact.hit ? 'ground' : 'object'});
+      ground: groundColor(arena.map), compact, contact: directHit ? 'hit' : impact.hit ? 'ground' : 'object'});
     for (const shot of impact.extraShots ?? []) {
       if (!powerView.compact && !reduced.matches && !performanceCompact) {
         paintWeaponArt(ctx, {weapon: impact.profile.id, point: shot.impact, elapsed: impact.elapsed,
@@ -1096,6 +1086,8 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
         phase: moving ? 'moving' : 'armed', elapsed: moving ? projectile.stride * 270 : 0});
     }
   });
+  const badges = [];
+  const labels = [];
   arena.fighters.forEach((fighter, i) => {
     const {x, y, active, hp} = positions[i];
     if (!visibleFighter(i)) return;
@@ -1108,6 +1100,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
     const badge = drawFighterBadge(ctx, {x: x / unitX, y: badgeBottom, name, life: hp, value: fighter.hp, active, seat: i, bounds,
       color: arena.mode === 'duplas' ? teamColors[teamForSeat(i)] : undefined});
     ctx.restore();
+    badges[i] = badge;
     if (guide && active) placePowerMarker(badge, view, unitX, unitY, box);
     const receivedRepair = impact && arena.last.support?.seat === i ? arena.last.support.healed : 0;
     const repair = receivedRepair || active && projectile?.repair || (i === staticRepair?.seat && arena.shot === staticRepair.shot ? staticRepair.amount : 0);
@@ -1117,12 +1110,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
         paintCombatArt(ctx, 'heal', x, y - 24 * spriteY,
           {unitX, unitY, size: 58, alpha: .9 * (1 - elapsed / 410)});
       }
-      const safeY = view.y / unitY + 40;
-      const labelY = badge.top - 12 > safeY ? badge.top - 12 : badge.top + 42;
-      const horizontalInset = 25 * unitX;
-      const labelX = Math.min(view.x + (box.width - 25) * unitX, Math.max(view.x + horizontalInset, x));
-      drawHealing(ctx, {x: labelX, y, elapsed, amount: repair, unitX, unitY,
-        labelY: labelY - y / unitY, reducedMotion: reduced.matches, repair: true});
+      if (projectile) labels.push({seat: i, point: [x, y], kind: 'heal', amount: repair, elapsed});
     }
   });
   if (!guide) $('selected-power-marker').hidden = true;
@@ -1179,19 +1167,13 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   if (impact) {
     const shooter = positions[arena.last.seat];
     const defender = primaryTarget(arena.last);
-    const target = defender && positions[defender.seat];
     const {feedback, landing} = arena.last;
-    const {damage = 0, absorbedDamage} = defender ?? {};
-    const blocked = impact.shieldSpent && absorbedDamage > 0;
-    const critical = damage >= 30;
-    const miss = !damage && (feedback === 'short' || feedback === 'long');
-    if (blocked || critical || miss) {
-      const point = miss && !blocked ? landing : target && [target.x, target.y];
-      if (point) paintImpactReadout(ctx, {
-        key: blocked ? 2 : critical ? 1 : 3,
-        label: blocked ? `Bloqueou ${absorbedDamage}` : critical ? 'Crítico!' : feedback === 'short' ? 'Caiu curto' : 'Passou do alvo',
-        x: Math.max(view.x + 85 * unitX, Math.min(view.x + (box.width - 85) * unitX, point[0])),
-        y: Math.max(view.y + 100 * unitY, Math.min(view.y + (box.height - 30) * unitY, point[1] + 24 * unitY)),
+    if (landing && !defender?.damage && !defender?.absorbedDamage && (feedback === 'short' || feedback === 'long')) {
+      paintImpactReadout(ctx, {
+        key: 3,
+        label: feedback === 'short' ? 'Caiu curto' : 'Passou do alvo',
+        x: Math.max(view.x + 85 * unitX, Math.min(view.x + (box.width - 85) * unitX, landing[0])),
+        y: Math.max(view.y + 100 * unitY, Math.min(view.y + (box.height - 30) * unitY, landing[1] + 24 * unitY)),
         unitX, unitY, elapsed: impact.elapsed,
       });
     }
@@ -1201,7 +1183,6 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
       paintWeaponArt(ctx, {weapon: 'kitmedico', point: [shooter.x, shooter.y - 24 * unitY],
         elapsed: impact.elapsed, unitX, unitY, compact: powerView.compact});
     }
-    drawHitResponse(ctx, {...shooter, elapsed: impact.elapsed, healed: impact.healed, unitX, unitY});
     for (const entry of targets) {
       if (!entry.damage && !(entry.absorbedDamage > 0)) continue;
       drawHitResponse(ctx, {...positions[entry.seat], ...powerView, elapsed: impact.elapsed, shield: entry.absorbedDamage > 0,
@@ -1215,13 +1196,6 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
         const y = fall.voidFall ? fall.fromY + rise * 48 * unitY : position.y;
         paintCombatArt(ctx, 'fall', x, y - 18 * unitY, {unitX, unitY, size: 55, alpha: .82 * (1 - rise)});
       }
-      if (fall.damage > 0) drawDamage(ctx, {x: position.x, y: position.y - 47 * spriteY,
-        elapsed: impact.elapsed, amount: fall.damage, unitX, unitY});
-    }
-  }
-  if (impact) {
-    for (const hit of arena.last.missionHits ?? []) {
-      drawDamage(ctx, {x: hit.x, y: hit.y - 25 * unitY, elapsed: impact.elapsed, amount: hit.damage, unitX, unitY});
     }
   }
   for (const {seat: victimSeat, damage} of targets) {
@@ -1235,22 +1209,12 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
       drawFinalBurst(ctx, {x: victim.x, y: victim.y - 22 * spriteY, elapsed: impact.elapsed,
         unitX, unitY, compact: powerView.compact || impact.compact});
     }
-    const lift = labelRaised(victimSeat) ? 32 : 0;
-    const safeTop = view.y + (hudBottom + 25) * unitY;
-    const x = Math.max(view.x + 22 * unitX, Math.min(view.x + (box.width - 22) * unitX, victim.x));
-    const badgeTop = victim.y - 81 * spriteY - lift;
-    const weaponPow = isWeaponPow(impact.profile.id, arena.last.special);
-    const aboveBadge = badgeTop - (weaponPow ? 25 : 14) * unitY;
-    if (aboveBadge >= safeTop) {
-      drawDamage(ctx, {x, y: aboveBadge, amount: damage, elapsed: impact.elapsed, unitX, unitY,
-        special: arena.last.special, reducedMotion: reduced.matches, showHitLabel: damage < 30});
-    } else {
-      const side = victim.x < view.x + box.width * unitX / 2 ? 1 : -1;
-      const labelX = Math.max(view.x + 25 * unitX, Math.min(view.x + (box.width - 25) * unitX, x + side * 45 * unitX));
-      drawDamage(ctx, {x: labelX, y: badgeTop + 34 * unitY, amount: damage, elapsed: impact.elapsed,
-        unitX, unitY, special: arena.last.special, reducedMotion: reduced.matches, showHitLabel: damage < 30});
-    }
   }
+  if (impact || stillImpact) {
+    labels.push(...combatLabels(arena.last, impact ? targets : shotTargets(arena.last), positions,
+      impact?.healed ?? staticFeedback?.healed, impact?.elapsed ?? 0));
+  }
+  drawCombatLabels(ctx, labels, badges, {view, box, unitX, unitY, hudBottom, reduced: reduced.matches});
   if (projectile?.point) drawHighShotMarker(ctx, projectile.point, view, box, unitX, unitY, hudBottom);
   return {width, height, view, unitX, unitY, spriteX, spriteY};
 }
@@ -1456,6 +1420,8 @@ function renderGame(arena, previous) {
   const powLabel = weaponPow ? weaponPowName(weaponId) : '';
   if (newShot) {
     hideCombatCue();
+    clearTimeout(staticFeedbackTimer);
+    staticFeedback = null;
     clearTimeout(staticRepairTimer);
     staticRepair = null;
     const special = arena.last.special;
@@ -1469,13 +1435,11 @@ function renderGame(arena, previous) {
   if (newShot && !animateShot) {
     viewportOffset = {x: 0, y: 0};
     announceImpact();
-    clearTimeout(staticDamageTimer);
-    const damage = $('static-damage');
-    damage.hidden = !(arena.last.damage > 0);
-    if (!damage.hidden) {
-      damage.textContent = '−' + primaryTarget(arena.last).damage;
-      staticDamageTimer = setTimeout(() => { damage.hidden = true; }, 850);
-    }
+    staticFeedback = {shot: arena.shot, healed: shotHealing(arena, previous)};
+    staticFeedbackTimer = setTimeout(() => {
+      staticFeedback = null;
+      if (!flight && activeScreen === 'game') paintAim(practice || local?.arena || state?.arena);
+    }, 850);
     playWeaponSound.flightStop();
     playWeaponSound(weaponId, 'launch', arena.last.special, null,
       {position: audioPosition(arena.last.seat, arena)});
@@ -1492,7 +1456,6 @@ function renderGame(arena, previous) {
   }
   if (animateShot) {
     $('game').setAttribute('data-flight', '');
-    $('static-damage').hidden = true;
     clearTimeout(ambientFrame);
     const visibleAim = aimFrame;
     resetTacticalCamera();
@@ -2253,23 +2216,13 @@ function paintAim(arena) {
   const point = previous?.impact ?? previous?.landing ?? arena.precision?.attempt?.closest;
   aimFrame = drawArena(arena, null, guide, canAim && point ? {point, missed: !previous?.impact} : null);
   const weapon = arena.fighters[arena.last?.seat]?.weapon;
-  if (reduced.matches && aimFrame && isWeaponPow(weapon, arena.last?.special)) {
+  if (reduced.matches && aimFrame && staticFeedback?.shot === arena.shot && isWeaponPow(weapon, arena.last?.special)) {
     const {unitX, unitY} = aimFrame;
     drawWeaponPowImpact(ctx, {weapon, point: arena.last.impact, elapsed: 0, unitX, unitY, compact: true, reducedMotion: true});
   }
   if (!mapDrag) drawMiniMap($('mini-map'), arena, guide?.x);
   if (aimFrame && guide) Object.assign(aimFrame, {seat: arena.turn, x: guide.x, guide});
   refreshAimGuides(arena, options);
-  const damage = $('static-damage');
-  if (!damage.hidden && aimFrame && arena.last?.damage > 0) {
-    const victim = arena.fighters[primaryTarget(arena.last).seat];
-    const {view, unitX, unitY} = aimFrame;
-    const box = canvas.getBoundingClientRect();
-    const x = (victim.x - view.x) / unitX;
-    const y = (fighterGround(arena, victim) - view.y) / unitY;
-    damage.style.left = Math.max(28, Math.min(box.width - 28, x)) + 'px';
-    damage.style.top = Math.max(62, y - box.height * .22) + 'px';
-  }
 }
 
 function showPower(power) {
@@ -2388,10 +2341,10 @@ function closeSession(leave = false) {
   shotReplay.set(null);
   haptics.reset();
   hideCombatCue();
-  clearTimeout(staticDamageTimer);
+  clearTimeout(staticFeedbackTimer);
+  staticFeedback = null;
   clearTimeout(staticRepairTimer);
   staticRepair = null;
-  $('static-damage').hidden = true;
   mobilePaletteTurn = '';
   $('selected-power-marker').hidden = true;
   playWeaponSound.chargeEnd(false);
@@ -2599,6 +2552,8 @@ function exit() {
 function resetPractice(resetAim = false) {
   resetTacticalCamera();
   hideCombatCue();
+  clearTimeout(staticFeedbackTimer);
+  staticFeedback = null;
   clearTimeout(staticRepairTimer);
   staticRepair = null;
   cancelAnimationFrame(flight);

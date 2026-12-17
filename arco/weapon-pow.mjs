@@ -268,11 +268,16 @@ function drawMotif(ctx, weapon, glint, radius, progress, compact) {
 
 export function drawWeaponPowImpact(ctx, options) {
   const {weapon, point, elapsed, unitX = 1, unitY = 1, compact = false, reducedMotion = false} = options;
-  if (weapon === 'trovao') return drawThunderPowImpact(ctx, options);
+  if (weapon === 'trovao') {
+    const scale = reducedMotion ? .78 : 1;
+    return drawThunderPowImpact(ctx, {...options, unitX: unitX * scale, unitY: unitY * scale});
+  }
   const palette = palettes[weapon];
   if (!palette || !point || elapsed < 0 || elapsed >= 415) return;
   begin(ctx, ...point, unitX, unitY);
   if (reducedMotion) {
+    ctx.scale(.78, .78);
+    ctx.globalAlpha = .86;
     drawGlyph(ctx, weapon);
     ctx.restore();
     return;

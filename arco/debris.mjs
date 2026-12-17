@@ -59,8 +59,8 @@ function dust(ctx, elapsed, wind, material, extent, opacity) {
   const t = elapsed / 465;
   if (t >= 1) return;
   ctx.save();
-  ctx.translate(wind * t * 3, -10 * t);
-  ctx.scale((.2 + t) * extent, (.2 + t * .85) * extent);
+  ctx.translate(wind * t * 3, -2 * t);
+  ctx.scale((.25 + t) * extent, (.15 + t * .27) * extent);
   ctx.fillStyle = dustColors[material];
   ctx.globalAlpha = opacity * (1 - t * t);
   ctx.beginPath();
@@ -91,9 +91,9 @@ const paths = [
   [-46, 13, 330, .62], [23, 34, 490, .64], [-40, 41, 510, .68],
 ];
 
-export function drawDebris(ctx, {point, elapsed, unitX = 1, unitY = 1, material, compact, wind = 0, radius}) {
+export function drawDebris(ctx, {point, elapsed, unitX = 1, unitY = 1, material, compact, wind = 0, radius, reducedMotion = false}) {
   const pieces = fragments[material];
-  if (!point || !pieces || elapsed < 0 || elapsed >= 570) return;
+  if (reducedMotion || !point || !pieces || elapsed < 0 || elapsed >= 570) return;
   ctx.save();
   ctx.translate(point[0], point[1]);
   ctx.scale(unitX, unitY);

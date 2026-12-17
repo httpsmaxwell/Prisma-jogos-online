@@ -100,8 +100,11 @@ html body #hud-preferences {
     --hud-stick-size: 60px;
     --hud-key-size: 44px;
     --hud-fire-size: clamp(56px, 17dvh, 72px);
+    --hud-items-size: 4.5rem;
+    --hud-angle-size: calc(4 * var(--hud-key-size) + .6rem);
     --hud-fire-edge: var(--hud-right);
-    --hud-columns: minmax(0, 1fr) max-content auto auto;
+    --hud-panel-bottom: calc(var(--hud-bottom) + max(var(--hud-fire-size) + var(--hud-fire-lift), var(--hud-key-size) + var(--hud-aim-lift)) + .35rem);
+    --hud-columns: minmax(0, 1fr) var(--hud-angle-size) var(--hud-items-size) var(--hud-fire-size);
     --hud-move-column: 1;
     --hud-angle-column: 2;
     --hud-power-columns: 2 / 4;
@@ -109,7 +112,7 @@ html body #hud-preferences {
     --hud-fire-column: 4;
   }
   #game[data-hud-left-handed] {
-    --hud-columns: auto auto max-content minmax(0, 1fr);
+    --hud-columns: var(--hud-fire-size) var(--hud-items-size) var(--hud-angle-size) minmax(0, 1fr);
     --hud-move-column: 4;
     --hud-angle-column: 3;
     --hud-power-columns: 2 / 4;
@@ -126,14 +129,16 @@ html body #hud-preferences {
   .arena-readout {
     inset-inline: var(--hud-left) calc(var(--hud-right) + 50px);
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-    gap: .25rem .45rem;
+    column-gap: .45rem;
+    row-gap: 0;
     font-size: .8125rem;
   }
   .arena-actor, .arena-round, .arena-wind { border: 1px solid #94b2a25c; border-radius: .55rem; }
-  .arena-actor { min-width: 0; padding: .18rem .48rem .18rem .25rem; }
+  .arena-actor { grid-area: 1 / 1; min-width: 0; padding: .18rem .48rem .18rem .25rem; }
   #turn-portrait { width: 30px; height: 30px; }
-  #turn { min-width: 0; }
+  #turn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .arena-readout .arena-turn-controls {
+    position: static;
     grid-column: 2;
     grid-row: 1;
     grid-template-columns: auto 44px auto;
@@ -144,14 +149,22 @@ html body #hud-preferences {
   #turn-time { font-size: 1.25rem; }
   #game #pass-turn { padding-inline: .45rem; font-size: .8125rem; }
   .arena-turn-controls .arena-wind { padding: .28rem .45rem; }
-  .arena-turn-banner { z-index: 1; }
-  .arena-round { width: min(100%, 8.75rem); margin: 0; padding: .27rem .4rem; }
+  .arena-turn-banner {
+    inset-inline: 0;
+    width: max-content;
+    max-width: 75%;
+    margin-inline: auto;
+    z-index: 1;
+    font-size: clamp(.875rem, 3.6dvh, 1.125rem);
+  }
+  .arena-round { grid-area: 1 / 3; width: min(100%, 8.75rem); margin: 0; padding: .27rem .4rem; }
+  .arena-round #support-turn-note { color: var(--arena-gold); font-size: .75rem; }
   #mini-map { width: min(100%, 7rem); margin-inline-end: 0; }
-  .arena-timeline { column-gap: .32rem; font-size: .8125rem; }
+  .arena-timeline { grid-row: 2; margin-block-start: .25rem; column-gap: .32rem; font-size: .8125rem; }
   .arena-timeline > span, .arena-timeline li { padding: .15rem .3rem; }
   .arena-timeline > span { max-inline-size: 29ch; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .arena-timeline li span { max-width: 7ch; }
-  .arena-mission { padding: .2rem .4rem; font-size: .8125rem; }
+  .arena-mission { grid-row: 3; margin-block-start: .25rem; padding: .2rem .4rem; font-size: .8125rem; }
 
   .arena-actions {
     padding: .18rem var(--hud-right) var(--hud-bottom) var(--hud-left);
@@ -159,7 +172,7 @@ html body #hud-preferences {
   }
   #shot-form {
     grid-template-columns: var(--hud-columns);
-    grid-template-rows: auto auto auto;
+    grid-template-rows: auto auto minmax(var(--hud-key-size), auto);
     column-gap: .38rem;
   }
   #shot-form .arena-movement {
@@ -176,7 +189,7 @@ html body #hud-preferences {
     margin-inline: 0 calc(var(--hud-stick-size) + 4px);
   }
   #shot-form .arena-movement > span { font-size: .8125rem; }
-  #shot-form .arena-angle { grid-column: var(--hud-angle-column); grid-row: 3; justify-self: end; position: relative; bottom: var(--hud-aim-lift); }
+  #shot-form .arena-angle { grid-column: var(--hud-angle-column); grid-row: 3; position: relative; bottom: var(--hud-aim-lift); }
   #shot-form .arena-power { grid-column: var(--hud-power-columns); grid-row: 2; bottom: var(--hud-aim-lift); }
   #shot-form .arena-specials { grid-column: var(--hud-items-column); grid-row: 3; }
   #shot-form .arena-fire {
@@ -187,6 +200,7 @@ html body #hud-preferences {
   }
   #shot-form .arena-angle button, #mobile-powers-toggle { min-height: var(--hud-key-size); }
   #shot-form .arena-angle button { min-width: var(--hud-key-size); width: var(--hud-key-size); }
+  #mobile-powers-toggle { width: 100%; }
   #game[data-hud-large] #shot-form :is(.arena-angle button, #fire) { font-size: 1rem; }
   #shot-form :is(.arena-feedback, #performance-note) {
     position: absolute;
@@ -224,7 +238,7 @@ html body #hud-preferences {
   #mobile-powers-panel[data-open] {
     display: grid;
     grid-template-columns: repeat(6, minmax(0, 1fr));
-    inset: auto var(--hud-fire-edge) calc(var(--hud-bottom) + var(--hud-fire-size) + 4px) auto;
+    inset: auto var(--hud-fire-edge) var(--hud-panel-bottom) auto;
     transform: none;
     width: min(23.5rem, calc(100dvw - var(--hud-left) - var(--hud-right)));
     gap: .25rem;
@@ -252,7 +266,7 @@ html body #hud-preferences {
     box-shadow: inset 0 0 0 1px var(--arena-gold);
   }
   #shot-form:has(#mobile-powers-panel[data-open]) .arena-special-hint {
-    inset: auto var(--hud-fire-edge) calc(var(--hud-bottom) + var(--hud-fire-size) + max(49px, var(--hud-key-size)) * 3 + 1.5rem) auto;
+    inset: auto var(--hud-fire-edge) calc(var(--hud-panel-bottom) + max(49px, var(--hud-key-size)) * 3 + 1.5rem) auto;
     width: min(23.5rem, calc(100dvw - var(--hud-left) - var(--hud-right)));
     transform: none;
     text-align: start;
@@ -274,7 +288,7 @@ html body #hud-preferences {
     width: min(28rem, calc(100dvw - var(--hud-left) - var(--hud-right)));
   }
   #shot-form:has(#mobile-powers-panel[data-open]) .arena-special-hint {
-    inset-block-end: calc(var(--hud-bottom) + var(--hud-fire-size) + max(49px, var(--hud-key-size)) * 2 + 1.5rem);
+    inset-block-end: calc(var(--hud-panel-bottom) + max(49px, var(--hud-key-size)) * 2 + 1.5rem);
   }
 }
 
@@ -288,4 +302,9 @@ html body #hud-preferences {
   #game[data-hud-large] { --hud-key-size: 48px; --hud-stick-size: 64px; }
   .arena-round { text-align: start; }
   .arena-readout .arena-turn-controls { gap: .2rem; }
+}
+
+@media (orientation: landscape) and (hover: none) and (pointer: coarse) and (max-width: 380px) {
+  #game { --hud-angle-size: max-content; --hud-items-size: 4rem; }
+  #game[data-hud-large] { --hud-key-size: 44px; }
 }
