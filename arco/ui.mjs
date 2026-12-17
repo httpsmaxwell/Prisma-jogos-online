@@ -539,6 +539,32 @@ function drawSupportProjectile(ctx, {point: [x, y], tail, special}, unitX, unitY
   ctx.restore();
 }
 
+function drawHighShotMarker(ctx, point, view, box, unitX, unitY, safeTop) {
+  if (point[1] >= view.y || point[0] < 0 || point[0] > WIDTH) return;
+  const x = Math.min(box.width - 22, Math.max(22, (point[0] - view.x) / unitX));
+  const y = Math.min(box.height * .4, safeTop + 14);
+  ctx.save();
+  ctx.translate(view.x + x * unitX, view.y + y * unitY);
+  ctx.scale(unitX, unitY);
+  ctx.fillStyle = '#182f2a';
+  ctx.strokeStyle = '#ffe6a5';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(0, 0, 10, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-4, 1);
+  ctx.lineTo(0, -4);
+  ctx.lineTo(4, 1);
+  ctx.moveTo(0, -4);
+  ctx.lineTo(0, 5);
+  ctx.stroke();
+  ctx.restore();
+}
+
 function hideCombatCue() {
   clearTimeout(combatCueTimer);
   $('combat-cue-content').hidden = true;
@@ -822,6 +848,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
     canvas.height = height;
   }
   let view = camera ?? visibleArena();
+  let hudBottom = 0;
   if (impact && view.y >= 0 && !mapDrag && !reduced.matches && performanceLevel === 0 &&
       (arena.last.damage >= 24 || arena.last.special === 'pow')) {
     const shake = Math.max(0, 1 - impact.elapsed / 140) * (touchScreen.matches ? 1 : 2);
@@ -829,6 +856,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
       view.y - Math.cos(impact.elapsed / 14) * shake * .45, view.scaleX);
   }
   if (projectile || impact) {
+    hudBottom = Math.max(0, canvas.parentElement.querySelector('.arena-readout').getBoundingClientRect().bottom - box.top);
     const affected = impact ? shotTargets(arena.last) : [];
     const group = Boolean(arena.mission) || arena.fighters.length > 2;
     const positions = arena.fighters.flatMap((fighter, seat) => {
@@ -839,7 +867,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
       return [[x, Math.min(HEIGHT, impact?.fighters[seat]?.y ?? fighterGround(arena, fighter, x))]];
     });
     view = frameCombatCamera(arena, view, {positions, point: projectile?.point ?? (impact ? arena.last.impact : null),
-      top: Math.max(90, 105 * HEIGHT / box.height), bottom: Math.max(32, 32 * HEIGHT / box.height),
+      top: Math.max(90, (hudBottom + 66) * HEIGHT / box.height), bottom: Math.max(32, 32 * HEIGHT / box.height),
       horizontal: Math.max(36, 50 * WIDTH / box.width)});
   }
   const {scaleX, scaleY} = view;
@@ -1186,8 +1214,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
         unitX, unitY, compact: powerView.compact || impact.compact});
     }
     const lift = labelRaised(victimSeat) ? 32 : 0;
-    const readoutBottom = canvas.parentElement.querySelector('.arena-readout').getBoundingClientRect().bottom;
-    const safeTop = view.y + (readoutBottom - box.top + 25) * unitY;
+    const safeTop = view.y + (hudBottom + 25) * unitY;
     const x = Math.max(view.x + 22 * unitX, Math.min(view.x + (box.width - 22) * unitX, victim.x));
     const badgeTop = victim.y - 81 * spriteY - lift;
     const weaponPow = isWeaponPow(impact.profile.id, arena.last.special);
@@ -1202,6 +1229,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
         unitX, unitY, special: arena.last.special, reducedMotion: reduced.matches, showHitLabel: damage < 30});
     }
   }
+  if (projectile?.point) drawHighShotMarker(ctx, projectile.point, view, box, unitX, unitY, hudBottom);
   return {width, height, view, unitX, unitY, spriteX, spriteY};
 }
 
