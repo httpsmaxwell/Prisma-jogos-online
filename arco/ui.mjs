@@ -30,6 +30,7 @@ import {mountTacticalMap} from './tactical-map.mjs';
 import {mountRosterPreview} from './roster-preview.mjs';
 import {mountShotReplay} from './shot-replay.mjs';
 import {wireArcoHaptics} from './haptics.mjs';
+import {createArenaPerformance} from './arena-performance.mjs';
 
 const $ = id => document.getElementById(id);
 const achievements = wireAchievements();
@@ -80,7 +81,18 @@ let supportComboNotice = '';
 let local, cpuTimer;
 let activeScreen = 'menu', flight = 0, lastShot = '', resultId = '', mapBannerTimer;
 let setupMenuTrigger, disposeMenuResume;
-let performanceCompact = false, performanceMatch = '';
+const arenaPerformance = createArenaPerformance();
+let performanceMatch = '';
+
+function showPerformanceLevel() {
+  $('performance-note').hidden = arenaPerformance.level === 0;
+}
+
+function resetPerformance(match) {
+  performanceMatch = match;
+  arenaPerformance.reset();
+  showPerformanceLevel();
+}
 let fullscreenUnavailable = false, fullscreenPending = false, fullscreenSession = false;
 let viewportOffset = {x: 0, y: 0}, mapDrag;
 let tacticalZoom = 1, tacticalTransition, tacticalFrame = 0;
@@ -419,6 +431,7 @@ function show(screen) {
       ? document.activeElement : null;
   }
   if (screen !== 'game' && activeScreen === 'game') {
+    resetPerformance('');
     tacticalMap.close();
     resetTacticalCamera();
     $('game').removeAttribute('data-flight');
@@ -786,7 +799,7 @@ function paintActor(layer, now) {
     const facing = options.facing;
     const x = facing * (9 + 15 * Math.cos(angle)), y = -21 - 15 * Math.sin(angle);
     if (!paintWeaponGesture(pen, {weapon: fighter.weapon, x, y, facing, angle: options.angle, charge,
-      compact: touchScreen.matches || performanceCompact})) {
+      compact: touchScreen.matches || arenaPerformance.level >= 2})) {
       paintPowerArt(pen, {special: 'charge', x, y, charge});
     }
   }
@@ -794,6 +807,8 @@ function paintActor(layer, now) {
 }
 
 function drawArena(arena, projectile = null, guide = null, ghost = null, impact = null, camera = null) {
+  const performanceLevel = arenaPerformance.level;
+  const performanceCompact = performanceLevel >= 2;
   const box = canvas.getBoundingClientRect();
   if (!box.width || !box.height) return;
   const pixelRatio = Math.min(window.devicePixelRatio || 1, touchScreen.matches ? 1.5 : 2);
@@ -804,7 +819,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
     canvas.height = height;
   }
   let view = camera ?? visibleArena();
-  if (impact && view.y >= 0 && !mapDrag && !reduced.matches && !performanceCompact &&
+  if (impact && view.y >= 0 && !mapDrag && !reduced.matches && performanceLevel === 0 &&
       (arena.last.damage >= 24 || arena.last.special === 'pow')) {
     const shake = Math.max(0, 1 - impact.elapsed / 140) * (touchScreen.matches ? 1 : 2);
     view = cameraFrame(view.x - Math.sin(impact.elapsed / 12) * shake,
@@ -819,9 +834,10 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
   ctx.scale(scaleX, scaleY);
   ctx.translate(-view.x, -view.y);
-  drawLandscapeLayers(ctx, landscape, view, {depth: !reduced.matches && !performanceCompact});
+  drawLandscapeLayers(ctx, landscape, view, {depth: !reduced.matches && performanceLevel === 0});
   const hideAir = reduced.matches || performanceCompact || (arena.outcome !== null && !impact);
-  drawMapFeatures(ctx, arena, impact?.elapsed, !hideAir, hideAir ? undefined : view);
+  drawMapFeatures(ctx, arena, impact?.elapsed, !hideAir && performanceLevel === 0,
+    hideAir || performanceLevel > 0 ? undefined : view);
   // A camada de ambiente acompanha o mapa por CSS, sem recalcular as partículas.
   if (air.scale !== scaleX || air.scaleY !== scaleY || air.x !== view.x || air.y !== view.y) {
     airCanvas.style.transform = `scale(${scaleX},${scaleY}) translate(${-view.x / WIDTH * 100}%,${-view.y / HEIGHT * 100}%)`;
@@ -1198,11 +1214,7 @@ function renderGame(arena, previous) {
       if (mobileHintVisible) localStorage.setItem('arco_mobile_charge_hints', String(shown + 1));
     } catch {}
   }
-  if (performanceMatch !== match) {
-    performanceMatch = match;
-    performanceCompact = false;
-    $('performance-note').hidden = true;
-  }
+  if (performanceMatch !== match) resetPerformance(match);
   const shotNumber = arena.precision?.attempts ?? arena.shot;
   const previousNumber = previous?.precision?.attempts ?? previous?.shot;
   const shotKey = match + ':' + shotNumber;
@@ -1440,7 +1452,7 @@ function renderGame(arena, previous) {
     };
     endMapDrag();
     resetStick();
-    let lastFrame = 0, slowFrames = 0, compact = false;
+    arenaPerformance.beginFlight();
     const seat = arena.last.seat;
     // O ponto inicial do projétil vem do servidor e precede possíveis quedas no impacto.
     const toX = arena.last.projectiles?.[0]?.points[0][0] ?? arena.last.points[0][0];
@@ -1486,16 +1498,10 @@ function renderGame(arena, previous) {
     });
     let clipIndex = 0, clipOffset = 0, windupPlayed = false;
     const animate = now => {
-      // Simplify the rest of this shot after sustained frame delays.
-      if (!compact) {
-        slowFrames = lastFrame && now - lastFrame > 28 ? slowFrames + 1 : 0;
-        compact = slowFrames >= 3;
-        if (compact && !performanceCompact) {
-          performanceCompact = true;
-          $('performance-note').hidden = false;
-        }
-        lastFrame = now;
-      }
+      const previousLevel = arenaPerformance.level;
+      const level = arenaPerformance.sampleFlight(now);
+      const compact = level >= 2;
+      if (level !== previousLevel) showPerformanceLevel();
       if (reduced.matches) clipIndex = clips.length - 1;
       const elapsed = Math.max(0, now - start) - moveDuration - clipOffset;
       if (elapsed < 0 && !reduced.matches) {
@@ -1554,6 +1560,15 @@ function renderGame(arena, previous) {
         viewportOffset = reduced.matches ? {x: 0, y: 0}
           : {x: recoveryTarget.x - centered.x, y: recoveryTarget.y - centered.y};
         render();
+        arenaPerformance.endFlight({
+          canSample: () => activeScreen === 'game' && !flight && !activeCharge && !reduced.matches &&
+            performanceMatch === match && arena.outcome === null,
+          onChange: () => {
+            showPerformanceLevel();
+            const current = practice || local?.arena || state?.arena;
+            if (current) paintAim(current);
+          },
+        });
         if (local?.computer) scheduleComputer();
         return;
       }
@@ -1826,18 +1841,22 @@ function announceImpact() {
 }
 
 function canAnimateAir() {
-  return !mapDrag && !document.hidden && !reduced.matches && !performanceCompact &&
-    !airCanvas.hidden && !$('shot-form').inert &&
+  return canAnimateArena() && !airCanvas.hidden && arenaPerformance.level < 2;
+}
+
+function canAnimateArena() {
+  return !mapDrag && !document.hidden && !reduced.matches && !$('shot-form').inert &&
     !$('exit-dialog').open && !$('help-dialog').open && !state?.pause?.active &&
     (practice || local || connected);
 }
 
 function refreshAir(arena, now, quiet) {
   const mobile = touchScreen.matches;
-  const interval = quiet ? (mobile ? 200 : 135) : (mobile ? 132 : 95);
+  const lighterBackground = arenaPerformance.level > 0;
+  const interval = lighterBackground ? (quiet ? 360 : 250) : quiet ? (mobile ? 200 : 135) : (mobile ? 132 : 95);
   if (now - air.last < interval) return;
   advanceAir(air, now, arena.wind);
-  paintAir(airCtx, arena, air, mobile || quiet, quiet);
+  paintAir(airCtx, arena, air, lighterBackground || mobile || quiet, quiet || lighterBackground);
   if (!quiet && air.time >= air.nextSound && !$('turn-clock').hasAttribute('data-low')) {
     playWeaponSound(null, 'ambience', null, arena.map);
     air.nextSound = air.time + 9 + Math.random() * 5;
@@ -1853,10 +1872,10 @@ function scheduleAmbient() {
   const charging = $('shot-form').hasAttribute('data-charging');
   ambientFrame = setTimeout(() => {
     const arena = practice || local?.arena || state?.arena;
-    if (arena && aimFrame && !flight && canAnimateAir()) {
+    if (arena && aimFrame && !flight && canAnimateArena()) {
       const now = performance.now();
       const stillCharging = $('shot-form').hasAttribute('data-charging');
-      refreshAir(arena, now, stillCharging);
+      if (canAnimateAir()) refreshAir(arena, now, stillCharging);
       if (!stillCharging) {
         for (const layer of actorLayers) {
           if (layer.node.hidden || !layer.options) continue;
@@ -1868,7 +1887,11 @@ function scheduleAmbient() {
   }, charging ? (mobile ? 200 : 135) : stepping ? 38 : mobile ? 134 : 100);
 }
 
-document.addEventListener('visibilitychange', scheduleAmbient);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) resetStick();
+  arenaPerformance.resetTiming();
+  scheduleAmbient();
+});
 reduced.addEventListener('change', () => {
   if (activeScreen === 'game' && !flight) render();
 });
@@ -2032,7 +2055,7 @@ function frameAim(point) {
   tacticalZoom = point ? 1.2 : 1;
   const framed = point ? focusCamera(point, arena.map, tacticalZoom) : center;
   viewportOffset = {x: framed.x - center.x, y: framed.y - center.y};
-  if (reduced.matches || performanceCompact) { paintAim(arena); return; }
+  if (reduced.matches || arenaPerformance.level >= 2) { paintAim(arena); return; }
   tacticalTransition = {from, start: performance.now()};
   function settle() {
     if (activeScreen !== 'game' || flight) { resetTacticalCamera(); return; }
@@ -2273,6 +2296,7 @@ function send(type, fields = {}) {
 }
 
 function closeSession(leave = false) {
+  resetPerformance('');
   resetTacticalCamera();
   tacticalMap.close();
   shotReplay.set(null);
@@ -2493,9 +2517,7 @@ function resetPractice(resetAim = false) {
   airborneArena = null;
   lastShot = '';
   aimMatch = null;
-  performanceMatch = 'practice';
-  performanceCompact = false;
-  $('performance-note').hidden = true;
+  resetPerformance('practice');
   if (resetAim) rememberedAim.fill(null);
   syncPowerMode();
   const map = $('practice-map').value;
@@ -2586,9 +2608,7 @@ function startLocal(replay = false) {
   syncPowerMode();
   if (replay) local.first = local.computer ? 0 : 1 - local.first;
   local.id = crypto.randomUUID();
-  performanceMatch = local.id;
-  performanceCompact = false;
-  $('performance-note').hidden = true;
+  resetPerformance(local.id);
   local.arena = newArena(local.kits, local.first, undefined, local.powers, local.map, local.weapons, local.rule, undefined, {classicAim: local.classicAim});
   if (local.computer && local.difficulty === 'easy') local.arena.practiceAssist = true;
   render();
@@ -2866,53 +2886,63 @@ $('move-left').onclick = () => stepBy(-6);
 $('move-right').onclick = () => stepBy(6);
 const moveStick = $('move-stick');
 let stick = null;
+const stickDeadZone = 12;
+const stickReleaseZone = 8;
 function resetStick() {
-  if (stick?.timer) clearInterval(stick.timer);
+  if (stick) cancelAnimationFrame(stick.frame);
+  const pointer = stick?.id;
   stick = null;
+  if (pointer != null && moveStick.hasPointerCapture(pointer)) moveStick.releasePointerCapture(pointer);
   moveStick.style.removeProperty('--stick-x');
   moveStick.style.removeProperty('--stick-y');
   moveStick.removeAttribute('data-dragging');
 }
-function applyStick() {
+function applyStick(now) {
   if (!stick || activeScreen !== 'game' || moveStick.hidden || $('shot-form').inert ||
-      $('shot-form').hasAttribute('data-charging') || $('exit-dialog').open ||
-      $('help-dialog').open || $('result-dialog').open || practiceConfigDialog.open || tacticalMap.open || document.hidden) {
+      $('exit-dialog').open || $('help-dialog').open || $('result-dialog').open ||
+      practiceConfigDialog.open || tacticalMap.open || document.hidden) {
     resetStick();
     return;
   }
+  stick.frame = requestAnimationFrame(applyStick);
+  if (now < stick.nextStep) return;
   if (stick.axis === 'x') {
     if (battleHud.hidden || $('fire').disabled) return;
-    if (Math.abs(stick.dx) < 8) return;
+    if (Math.abs(stick.dx) < stickReleaseZone) return;
+    stick.nextStep = now + 115;
     const button = $(stick.dx > 0 ? 'move-right' : 'move-left');
     if (!button.disabled) button.click();
     return;
   }
-  if (stick.axis !== 'y' || Math.abs(stick.dy) < 8) return;
+  if (stick.axis !== 'y' || Math.abs(stick.dy) < stickReleaseZone) return;
   const arena = practice || local?.arena || state?.arena;
   const box = canvas.getBoundingClientRect();
   if (!arena || !box.height) return;
+  stick.nextStep = now + 34;
   const before = visibleArena();
-  const dy = Math.sign(stick.dy) * Math.min(9, Math.abs(stick.dy) / 3);
+  const dy = Math.sign(stick.dy) * Math.min(4.5, (Math.abs(stick.dy) - stickReleaseZone) / 5 + 1);
   viewportOffset.y += dy;
   const after = visibleArena();
   viewportOffset.y += after.y - before.y - dy;
   if (after.y !== before.y) paintAim(arena);
 }
 moveStick.addEventListener('pointerdown', event => {
-  if (!event.isPrimary || event.button !== 0 || stick || $('shot-form').inert) return;
+  if (event.button !== 0 || stick || $('shot-form').inert || tacticalMap.open) return;
   moveStick.setPointerCapture(event.pointerId);
   moveStick.setAttribute('data-dragging', '');
-  stick = {id: event.pointerId, x: event.clientX, y: event.clientY, dx: 0, dy: 0, axis: null,
-    timer: setInterval(applyStick, 115)};
+  stick = {id: event.pointerId, x: event.clientX, y: event.clientY, dx: 0, dy: 0, axis: null, frame: 0, nextStep: 0};
 });
 moveStick.addEventListener('pointermove', event => {
   if (stick?.id !== event.pointerId) return;
   stick.dx = event.clientX - stick.x;
   stick.dy = event.clientY - stick.y;
-  if (!stick.axis && Math.max(Math.abs(stick.dx), Math.abs(stick.dy)) >= 8) {
-    stick.axis = !battleHud.hidden && Math.abs(stick.dx) >= Math.abs(stick.dy) ? 'x' : 'y';
-    applyStick();
-    if (!stick) return;
+  if (!stick.axis) {
+    const x = Math.abs(stick.dx), y = Math.abs(stick.dy);
+    const canMove = !battleHud.hidden && !practice?.precision;
+    if (canMove && x >= stickDeadZone && x > y * 1.25) stick.axis = 'x';
+    else if (y >= stickDeadZone && (!canMove || y > x * 1.25)) stick.axis = 'y';
+    if (stick.axis) applyStick(performance.now());
+    if (!stick || !stick.axis) return;
   }
   const knob = value => Math.max(-17, Math.min(17, value));
   moveStick.style.setProperty('--stick-x', (stick.axis === 'x' ? knob(stick.dx) : 0) + 'px');

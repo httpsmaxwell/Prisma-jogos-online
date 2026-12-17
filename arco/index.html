@@ -44,6 +44,7 @@
   <script src="../prisma-qr.js" defer></script>
   <script type="module" src="ui.mjs"></script>
   <script type="module" src="pregame-steps.mjs"></script>
+  <script type="module" src="hud-preferences.mjs"></script>
 </head>
 <body>
 <main>
@@ -75,6 +76,7 @@
       <div class="arco-shortcuts" role="group" aria-label="Menu do Arco">
         <button id="practice" type="button">Treino</button>
         <button id="open-achievements" type="button" aria-haspopup="dialog" aria-controls="achievements-dialog">Conquistas <span id="achievement-count"></span></button>
+        <button id="open-hud-preferences" type="button" aria-haspopup="dialog" aria-controls="hud-preferences">Controles</button>
         <button class="pt-trigger how-to" type="button">Tutorial</button>
       </div>
       <details class="audio-options" name="arco-menu-screen">
@@ -485,6 +487,30 @@
     <div id="result-stats" class="result-stats-list"></div>
   </details>
   <div class="prisma-dialog-actions"><button id="rematch" class="full" type="button">Jogar novamente</button><button id="open-shot-replay" class="sec full" type="button" aria-haspopup="dialog" hidden>Rever o tiro decisivo</button><button id="result-back" class="sec full" type="button">Voltar ao menu</button></div>
+</dialog>
+<dialog id="hud-preferences" class="prisma-dialog" aria-labelledby="hud-preferences-title">
+  <header class="hud-preferences-header">
+    <h2 id="hud-preferences-title">Controles</h2>
+    <button id="close-hud-preferences" class="sec" type="button">Voltar</button>
+  </header>
+  <p class="hint">Ajustes para jogar no celular deitado.</p>
+  <div class="hud-preferences-body">
+    <fieldset>
+      <legend>Posição do disparo</legend>
+      <label><input type="radio" name="hud-side" value="right" checked> Direita</label>
+      <label><input type="radio" name="hud-side" value="left"> Esquerda (canhoto)</label>
+    </fieldset>
+    <fieldset>
+      <legend>Tamanho dos botões</legend>
+      <label><input type="radio" name="hud-size" value="standard" checked> Padrão</label>
+      <label><input type="radio" name="hud-size" value="large"> Maiores</label>
+    </fieldset>
+    <div class="hud-preferences-preview" aria-hidden="true">
+      <span class="hud-preview-stick">Mover</span>
+      <span class="hud-preview-aim">Mira</span>
+      <span class="hud-preview-fire">Disparo</span>
+    </div>
+  </div>
 </dialog>
 <dialog id="shot-replay" class="prisma-dialog" aria-labelledby="shot-replay-title">
   <header class="shot-replay-heading"><h2 id="shot-replay-title">Tiro decisivo</h2><button id="shot-replay-close" class="sec" type="button">Voltar</button></header>

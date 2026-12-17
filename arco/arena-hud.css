@@ -1,9 +1,104 @@
+#shot-form :is(#angle-down, #angle-up) {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+html body #hud-preferences {
+  width: min(calc(100% - 24px), 36rem);
+  max-width: none;
+  max-height: calc(100dvh - 16px);
+  padding: clamp(.5rem, 2dvh, 1rem);
+}
+.hud-preferences-header { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.hud-preferences-header h2 { margin: 0; font-size: clamp(1.2rem, 4dvh, 1.55rem); }
+#hud-preferences :is(.hint, button) { margin: .25rem 0; }
+.hud-preferences-body { display: grid; gap: .5rem; }
+.hud-preferences-body fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.hud-preferences-body legend { padding: 0; font-weight: 700; }
+.hud-preferences-body label {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  min-height: 44px;
+  margin: 0;
+  cursor: pointer;
+}
+.hud-preferences-body input { margin: 0; accent-color: var(--p1); }
+.hud-preferences-preview {
+  --preview-stick-column: 1;
+  --preview-aim-column: 2;
+  --preview-fire-column: 3;
+  --preview-action-size: 1.75rem;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .2rem;
+  align-items: end;
+  padding: .45rem;
+  border-radius: .5rem;
+  background: linear-gradient(165deg, #243d43 40%, #3b6254 41%, #223b38);
+  color: #fff3dd;
+}
+#hud-preferences[data-hud-left-handed] .hud-preferences-preview { --preview-stick-column: 3; --preview-fire-column: 1; }
+#hud-preferences[data-hud-large] .hud-preferences-preview { --preview-action-size: 2.2rem; }
+.hud-preferences-preview span {
+  display: grid;
+  grid-row: 1;
+  align-items: center;
+  min-height: var(--preview-action-size);
+  padding-inline: .38rem;
+  border: 1px solid #9ebba2;
+  border-radius: 999px;
+  background: #162923;
+  font-size: .8125rem;
+  font-weight: 650;
+  text-align: center;
+}
+.hud-preview-stick { grid-column: var(--preview-stick-column); }
+.hud-preview-aim { grid-column: var(--preview-aim-column); }
+.hud-preferences-preview .hud-preview-fire { grid-column: var(--preview-fire-column); background: #ffd374; color: #252214; }
+
+@media (min-width: 360px) {
+  .hud-preferences-body { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 @media (orientation: landscape) and (hover: none) and (pointer: coarse) {
   #game {
     --hud-left: max(.55rem, env(safe-area-inset-left));
     --hud-right: max(.55rem, env(safe-area-inset-right));
     --hud-bottom: max(.45rem, env(safe-area-inset-bottom));
     --hud-control: #162923f5;
+    --hud-stick-size: 60px;
+    --hud-key-size: 44px;
+    --hud-fire-size: clamp(56px, 17dvh, 72px);
+    --hud-fire-edge: var(--hud-right);
+    --hud-columns: minmax(0, 1fr) max-content auto auto;
+    --hud-move-column: 1;
+    --hud-angle-column: 2;
+    --hud-power-columns: 2 / 4;
+    --hud-items-column: 3;
+    --hud-fire-column: 4;
+  }
+  #game[data-hud-left-handed] {
+    --hud-columns: auto auto max-content minmax(0, 1fr);
+    --hud-move-column: 4;
+    --hud-angle-column: 3;
+    --hud-power-columns: 2 / 4;
+    --hud-items-column: 2;
+    --hud-fire-column: 1;
+    --hud-fire-edge: var(--hud-left);
+  }
+  #game[data-hud-large] {
+    --hud-stick-size: 70px;
+    --hud-key-size: 52px;
+    --hud-fire-size: clamp(66px, 19dvh, 82px);
   }
 
   .arena-readout {
@@ -41,50 +136,70 @@
     background: linear-gradient(transparent, #10251d75);
   }
   #shot-form {
-    grid-template-columns: minmax(0, 1fr) minmax(10.6rem, 13.5rem) auto auto;
+    grid-template-columns: var(--hud-columns);
     grid-template-rows: auto auto auto;
     column-gap: .38rem;
   }
   #shot-form .arena-movement {
-    grid-column: 1;
+    grid-column: var(--hud-move-column);
     grid-row: 3;
     align-self: end;
     justify-self: start;
-    margin-inline-start: 64px;
+    margin-inline-start: calc(var(--hud-stick-size) + 4px);
+  }
+  #game[data-hud-left-handed] #shot-form .arena-movement {
+    justify-self: end;
+    margin-inline: 0 calc(var(--hud-stick-size) + 4px);
   }
   #shot-form .arena-movement > span { font-size: .8125rem; }
-  #shot-form .arena-angle { grid-column: 2; grid-row: 3; justify-self: end; }
-  #shot-form .arena-power { grid-column: 2 / 4; grid-row: 2; }
-  #shot-form .arena-specials { grid-column: 3; grid-row: 3; }
+  #shot-form .arena-angle { grid-column: var(--hud-angle-column); grid-row: 3; justify-self: end; }
+  #shot-form .arena-power { grid-column: var(--hud-power-columns); grid-row: 2; }
+  #shot-form .arena-specials { grid-column: var(--hud-items-column); grid-row: 3; }
   #shot-form .arena-fire {
-    grid-column: 4;
+    grid-column: var(--hud-fire-column);
     grid-row: 2 / 4;
-    width: clamp(56px, 17dvh, 72px);
+    width: var(--hud-fire-size);
   }
+  #shot-form .arena-angle button, #mobile-powers-toggle { min-height: var(--hud-key-size); }
+  #shot-form .arena-angle button { min-width: var(--hud-key-size); width: var(--hud-key-size); }
+  #game[data-hud-large] #shot-form :is(.arena-angle button, #fire) { font-size: 1rem; }
+  #shot-form :is(.arena-feedback, #performance-note) {
+    position: absolute;
+    bottom: calc(100% + .25rem);
+    max-width: min(45%, 15rem);
+  }
+  #shot-form .arena-feedback { inset-inline-start: var(--hud-left); }
+  #shot-form #performance-note { inset-inline-end: var(--hud-right); }
   #shot-form .arena-power-heading { flex-wrap: wrap; column-gap: .4rem; }
   #shot-form .arena-power-track { height: 19px; margin: 0; }
   #shot-form .arena-power-track .arena-power-scale { inset-block: 3px; }
   #shot-form .arena-power-track:has(#power:not([hidden])) { height: 44px; }
   #shot-form #power { min-height: 44px; }
   #shot-form .arena-power-ruler { display: none; }
-  #shot-form .arena-angle-gauge { width: 44px; }
+  #shot-form .arena-angle-gauge { width: var(--hud-key-size); }
   #shot-form .arena-angle-controls { gap: .2rem; }
   #shot-form #aim-history { font-size: .8125rem; }
   #shot-form #aim-history > span:first-child { display: none; }
-  #shot-form #fire-help { max-width: none; }
+  #game #shot-form #fire-help {
+    position: absolute;
+    inset: auto 0 calc(100% + .15rem);
+    max-width: none;
+    pointer-events: none;
+  }
   #game #move-stick {
     inset-inline-start: var(--hud-left);
     bottom: var(--hud-bottom);
-    width: 60px;
-    height: 60px;
-    min-height: 60px;
+    width: var(--hud-stick-size);
+    height: var(--hud-stick-size);
+    min-height: var(--hud-stick-size);
     background: #172f28dd;
   }
+  #game[data-hud-left-handed] #move-stick { inset-inline: auto var(--hud-right); }
 
   #mobile-powers-panel[data-open] {
     display: grid;
     grid-template-columns: repeat(6, minmax(0, 1fr));
-    inset: auto var(--hud-right) calc(var(--hud-bottom) + 49px) auto;
+    inset: auto var(--hud-fire-edge) calc(var(--hud-bottom) + var(--hud-fire-size) + 4px) auto;
     transform: none;
     width: min(23.5rem, calc(100dvw - var(--hud-left) - var(--hud-right)));
     gap: .25rem;
@@ -97,7 +212,7 @@
   #mobile-powers-panel .arena-slot {
     width: 100%;
     min-width: 0;
-    min-height: 49px;
+    min-height: max(49px, var(--hud-key-size));
     padding: .12rem;
     background: var(--hud-control);
   }
@@ -112,11 +227,13 @@
     box-shadow: inset 0 0 0 1px var(--arena-gold);
   }
   #shot-form:has(#mobile-powers-panel[data-open]) .arena-special-hint {
-    inset: auto var(--hud-right) calc(var(--hud-bottom) + 215px) auto;
+    inset: auto var(--hud-fire-edge) calc(var(--hud-bottom) + var(--hud-fire-size) + max(49px, var(--hud-key-size)) * 3 + 1.5rem) auto;
     width: min(23.5rem, calc(100dvw - var(--hud-left) - var(--hud-right)));
     transform: none;
     text-align: start;
   }
+  #game[data-hud-left-handed] #mobile-powers-panel[data-open],
+  #game[data-hud-left-handed] #shot-form:has(#mobile-powers-panel[data-open]) .arena-special-hint { inset-inline: var(--hud-fire-edge) auto; }
   #game[data-flight] .arena-actions { background: none; }
   #game[data-flight] :is(.arena-movement, .arena-angle, .arena-power, .arena-fire) { opacity: .56; }
   #game[data-flight] #move-stick:not([data-dragging]) { opacity: .56; }
@@ -132,16 +249,18 @@
     width: min(28rem, calc(100dvw - var(--hud-left) - var(--hud-right)));
   }
   #shot-form:has(#mobile-powers-panel[data-open]) .arena-special-hint {
-    inset-block-end: calc(var(--hud-bottom) + 164px);
+    inset-block-end: calc(var(--hud-bottom) + var(--hud-fire-size) + max(49px, var(--hud-key-size)) * 2 + 1.5rem);
   }
 }
 
 @media (orientation: landscape) and (hover: none) and (pointer: coarse) and (max-width: 460px) {
   #shot-form .arena-movement {
     position: absolute;
-    inset: auto auto calc(var(--hud-bottom) + 63px) var(--hud-left);
+    inset: auto auto calc(var(--hud-bottom) + var(--hud-stick-size) + 3px) var(--hud-left);
     margin: 0;
   }
+  #game[data-hud-left-handed] #shot-form .arena-movement { inset-inline: auto var(--hud-right); margin: 0; }
+  #game[data-hud-large] { --hud-key-size: 48px; --hud-stick-size: 64px; }
   .arena-round { text-align: start; }
   .arena-readout .arena-turn-controls { gap: .2rem; }
 }

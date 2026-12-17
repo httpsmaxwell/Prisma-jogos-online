@@ -1,10 +1,19 @@
 import {chargeDuration} from './game.mjs';
 
 const chargeReadoutInterval = 60;
+const angleHoldDelay = 285;
+const touchReleaseMargin = 20;
+const touchCancelMargin = 44;
+
+function withinBounds({clientX, clientY}, {left, right, top, bottom}, margin = 0) {
+  return clientX >= left - margin && clientX <= right + margin &&
+    clientY >= top - margin && clientY <= bottom + margin;
+}
 
 export function wireBattleControls({form, fire, angle, power, powerFill, moveLeft, moveRight, angleDown, angleUp,
   canPlay, isAdjustable, refresh, onChargeStart, onChargeCancel}) {
   let charge = null;
+  let angleHold = null;
   let pointerPlay = false;
   const updatePower = value => {
     power.value = value;
@@ -19,7 +28,8 @@ export function wireBattleControls({form, fire, angle, power, powerFill, moveLef
     if (!charge) return;
     const value = chargedPower(now);
     if (value === Number(power.max)) {
-      release(charge.source, now);
+      if (charge.inReleaseArea) release(charge.source, now);
+      else cancel();
       return;
     }
     if (now >= charge.nextReadout) {
@@ -33,14 +43,15 @@ export function wireBattleControls({form, fire, angle, power, powerFill, moveLef
     charge.frame = requestAnimationFrame(tick);
   }
 
-  function start(source, bounds = null) {
+  function start(source, bounds = null, touch = false) {
     if (charge || !canPlay() || isAdjustable() || onChargeStart?.() === false) return false;
     const start = performance.now();
     const animation = powerFill.animate?.(
       [{transform: 'scaleX(0)'}, {transform: 'scaleX(1)'}],
       {duration: chargeDuration, fill: 'both'}
     );
-    charge = {source, bounds, start, animation, nextReadout: start, frame: requestAnimationFrame(tick)};
+    charge = {source, bounds, touch, start, animation, inReleaseArea: true,
+      nextReadout: start, frame: requestAnimationFrame(tick)};
     form.dataset.charging = '';
     updatePower(0);
     return true;
@@ -80,28 +91,77 @@ export function wireBattleControls({form, fire, angle, power, powerFill, moveLef
   }
 
   function adjustAngle(delta) {
-    if (!canPlay()) return;
-    angle.value = Math.min(Number(angle.max), Math.max(Number(angle.min), Number(angle.value) + delta));
+    if (!canPlay()) return false;
+    const current = Number(angle.value);
+    const next = Math.min(Number(angle.max), Math.max(Number(angle.min), current + delta));
+    if (next === current) return false;
+    angle.value = next;
     angle.dispatchEvent(new Event('input', {bubbles: true}));
+    return true;
   }
 
-  angleDown.onclick = () => adjustAngle(-1);
-  angleUp.onclick = () => adjustAngle(1);
+  function stopAngleHold() {
+    if (!angleHold) return;
+    clearTimeout(angleHold.timer);
+    angleHold = null;
+  }
+
+  function holdAngle(source, button, delta) {
+    if (angleHold || button.disabled || !adjustAngle(delta)) return;
+    const start = performance.now();
+    const repeat = () => {
+      const hold = angleHold;
+      if (button.disabled || !adjustAngle(delta)) { stopAngleHold(); return; }
+      const held = performance.now() - start;
+      if (hold && hold === angleHold) hold.timer = setTimeout(repeat, Math.max(42, 120 - held / 24));
+    };
+    angleHold = {source, timer: setTimeout(repeat, angleHoldDelay)};
+  }
+
+  for (const [button, delta] of [[angleDown, -1], [angleUp, 1]]) {
+    button.addEventListener('pointerdown', event => {
+      if (event.button !== 0) return;
+      holdAngle(event.pointerId, button, delta);
+      if (angleHold?.source === event.pointerId) {
+        angleHold.bounds = button.getBoundingClientRect();
+        button.setPointerCapture?.(event.pointerId);
+      }
+    });
+    button.addEventListener('pointermove', event => {
+      if (angleHold?.source === event.pointerId && !withinBounds(event, angleHold.bounds, touchReleaseMargin)) stopAngleHold();
+    });
+    button.addEventListener('lostpointercapture', event => {
+      if (angleHold?.source === event.pointerId) stopAngleHold();
+    });
+    // O ponteiro já aplicou o passo inicial. Ativação por teclado mantém um passo.
+    button.onclick = event => { if (!event?.detail) adjustAngle(delta); };
+  }
+
   fire.addEventListener('pointerdown', event => {
-    if (event.button === 0 && event.isPrimary) start(event.pointerId, fire.getBoundingClientRect());
+    if (event.button === 0) start(event.pointerId, fire.getBoundingClientRect(), event.pointerType === 'touch');
+  });
+  fire.addEventListener('lostpointercapture', event => {
+    if (charge?.source === event.pointerId) cancel();
+  });
+  document.addEventListener('pointermove', event => {
+    if (charge?.source !== event.pointerId) return;
+    const {bounds, touch} = charge;
+    charge.inReleaseArea = withinBounds(event, bounds, touch ? touchReleaseMargin : 0);
+    if (touch && !withinBounds(event, bounds, touchCancelMargin)) cancel();
   });
   document.addEventListener('pointerup', event => {
+    if (angleHold?.source === event.pointerId) stopAngleHold();
     if (charge?.source !== event.pointerId) return;
-    const {left, right, top, bottom} = charge.bounds;
-    const inside = event.clientX >= left && event.clientX <= right &&
-      event.clientY >= top && event.clientY <= bottom;
-    if (!inside && !fire.contains(document.elementFromPoint(event.clientX, event.clientY))) {
+    if (!withinBounds(event, charge.bounds, charge.touch ? touchReleaseMargin : 0)) {
       cancel();
       return;
     }
     release(event.pointerId);
   });
-  document.addEventListener('pointercancel', event => { if (charge?.source === event.pointerId) cancel(); });
+  document.addEventListener('pointercancel', event => {
+    if (angleHold?.source === event.pointerId) stopAngleHold();
+    if (charge?.source === event.pointerId) cancel();
+  });
   fire.addEventListener('click', event => {
     if (!isAdjustable() && event.detail > 0) event.preventDefault();
   });
@@ -118,7 +178,7 @@ export function wireBattleControls({form, fire, angle, power, powerFill, moveLef
   document.addEventListener('keydown', event => {
     // Return to native control activation when the player navigates with Tab.
     if (event.key === 'Tab') pointerPlay = false;
-    if (event.code === 'Escape') cancel();
+    if (event.code === 'Escape') resetControls();
     const target = event.target;
     if (!canPlay() || event.altKey || event.ctrlKey || event.metaKey ||
       target.closest?.('select, textarea, [contenteditable], input:not([type="checkbox"], [type="range"])') ||
@@ -131,6 +191,7 @@ export function wireBattleControls({form, fire, angle, power, powerFill, moveLef
       return;
     }
     if (event.code === 'Space') {
+      if (target === angleDown || target === angleUp) return;
       if (!pointerPlay && target.closest?.('button') && target !== fire) return;
       event.preventDefault();
       if (!event.repeat) {
@@ -139,10 +200,17 @@ export function wireBattleControls({form, fire, angle, power, powerFill, moveLef
       }
       return;
     }
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (!event.repeat) {
+        const down = event.key === 'ArrowDown';
+        holdAngle(event.key, down ? angleDown : angleUp, down ? -1 : 1);
+      }
+      return;
+    }
     const directions = {
       ArrowLeft: moveLeft, ArrowRight: moveRight,
       a: moveLeft, A: moveLeft, d: moveRight, D: moveRight,
-      ArrowDown: angleDown, ArrowUp: angleUp
     };
     const control = directions[event.key];
     if (!control) return;
@@ -150,12 +218,19 @@ export function wireBattleControls({form, fire, angle, power, powerFill, moveLef
     if (!control.disabled) control.click();
   });
   document.addEventListener('keyup', event => {
+    if (angleHold?.source === event.key) stopAngleHold();
     if (event.code !== 'Space' || charge?.source !== 'keyboard') return;
     event.preventDefault();
     release('keyboard');
   });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) cancel(); });
-  addEventListener('blur', cancel);
-  addEventListener('resize', () => { if (charge && !canPlay()) cancel(); });
-  return cancel;
+  function resetControls() {
+    stopAngleHold();
+    cancel();
+  }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) resetControls(); });
+  addEventListener('blur', resetControls);
+  addEventListener('resize', () => {
+    if (charge?.bounds || !canPlay()) resetControls();
+  });
+  return resetControls;
 }
