@@ -116,7 +116,7 @@ html body #hud-preferences {
     --hud-items-size: 4.5rem;
     --hud-angle-size: calc(4 * var(--hud-key-size) + .6rem);
     --hud-fire-edge: var(--hud-right);
-    --hud-panel-bottom: calc(var(--hud-bottom) + max(var(--hud-fire-size) + var(--hud-fire-lift), var(--hud-key-size) + var(--hud-aim-lift)) + .35rem);
+    --hud-panel-bottom: calc(var(--hud-bottom) + max(var(--hud-fire-size) + var(--hud-fire-lift), var(--hud-drawer-clearance, var(--hud-key-size)) + var(--hud-aim-lift)) + .35rem);
     --hud-columns: minmax(0, 1fr) var(--hud-angle-size) var(--hud-items-size) var(--hud-fire-size);
     --hud-move-column: 1;
     --hud-angle-column: 2;
@@ -128,7 +128,6 @@ html body #hud-preferences {
     --hud-columns: var(--hud-fire-size) var(--hud-items-size) var(--hud-angle-size) minmax(0, 1fr);
     --hud-move-column: 4;
     --hud-angle-column: 3;
-    --hud-power-columns: 2 / 4;
     --hud-items-column: 2;
     --hud-fire-column: 1;
     --hud-fire-edge: var(--hud-left);
@@ -554,7 +553,7 @@ html body #hud-preferences {
   }
 }
 
-@media (orientation: landscape) and (hover: none) and (pointer: coarse) {
+@media (orientation: landscape) and (hover: none) and (pointer: coarse) and (width < 740px) {
   #shot-form .arena-movement {
     position: absolute;
     inset: auto auto calc(var(--hud-bottom) + var(--hud-stick-lift) + var(--hud-stick-size) + 3px) var(--hud-left);
@@ -567,6 +566,21 @@ html body #hud-preferences {
     margin: 0;
     padding-block-end: calc(var(--hud-stick-size) + var(--hud-stick-lift) + 3px);
   }
+}
+
+@media (orientation: landscape) and (hover: none) and (pointer: coarse) and (min-width: 740px) {
+  #game {
+    --hud-columns: max-content max-content minmax(0, 1fr) var(--hud-items-size) var(--hud-fire-size);
+    --hud-power-columns: 3;
+    --hud-drawer-clearance: 4rem;
+  }
+  #game[data-hud-left-handed] {
+    --hud-columns: var(--hud-fire-size) var(--hud-items-size) minmax(0, 1fr) max-content max-content;
+    --hud-angle-column: 4;
+    --hud-move-column: 5;
+  }
+  #game:has(#power:not([hidden])) { --hud-drawer-clearance: 5.75rem; }
+  #shot-form :is(.arena-power, .arena-fire) { grid-row: 3; }
 }
 
 @media (orientation: landscape) and (hover: none) and (pointer: coarse) and (max-width: 460px) {
