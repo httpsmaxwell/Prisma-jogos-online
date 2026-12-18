@@ -3,14 +3,13 @@ import {HEIGHT, WIDTH} from './game.mjs';
 const arenaScale = 1.12;
 export const arenaVisualHeight = HEIGHT + 176;
 const baseScale = map => map === 'ponte' ? 1 : arenaScale;
-const clamp = (value, max) => Math.max(0, Math.min(max, value));
 const between = (value, low, high) => Math.max(low, Math.min(high, value));
 
 export function cameraFrame(x, y, scale, skyRoom = 0) {
   const horizontalRoom = WIDTH - WIDTH / scale;
   const verticalRoom = arenaVisualHeight - HEIGHT / scale;
   return {
-    x: clamp(x, horizontalRoom),
+    x: between(x, Math.min(horizontalRoom, 0), Math.max(horizontalRoom, 0)),
     y: Math.max(-skyRoom, Math.min(verticalRoom, y)),
     scaleX: scale, scaleY: scale,
   };
@@ -37,10 +36,10 @@ export function flightCamera(point, ahead, scale) {
 }
 
 // Frame the combatants in the part of the stage left visible by the HUD.
-export function frameCombatCamera(preferred, {positions, point, safe, fighterHeight, keepPoint = false}) {
+export function frameCombatCamera(preferred, {positions, point, safe, fighterHeight, fighterHalfWidth = 16, keepPoint = false}) {
   if (!positions.length) return preferred;
-  const left = Math.min(...positions.map(([x]) => x)) - 16;
-  const right = Math.max(...positions.map(([x]) => x)) + 16;
+  const left = Math.min(...positions.map(([x]) => x)) - fighterHalfWidth;
+  const right = Math.max(...positions.map(([x]) => x)) + fighterHalfWidth;
   const upper = Math.min(...positions.map(([, y]) => y)) - fighterHeight;
   const lower = Math.max(...positions.map(([, y]) => y)) + 8;
   let bounds = {left, right, upper, lower};

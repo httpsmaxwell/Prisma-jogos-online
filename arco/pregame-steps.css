@@ -75,6 +75,9 @@ main:not(.playing) > #setup.arco-setup-steps {
   font-weight: 700;
 }
 #lobby.arco-compact-steps .arco-stage-nav { margin-top: .6rem; }
+#lobby.arco-compact-steps[data-lobby-role="guest"] .arco-stage-nav {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
 #lobby.arco-compact-steps [data-stage="support"][data-current] { display: grid; gap: .35rem; }
 #lobby.arco-compact-steps #lobby-items:has(> [data-current]) { gap: 0; margin: 0; }
 #lobby.arco-compact-steps #lobby-items label { min-height: 44px; }

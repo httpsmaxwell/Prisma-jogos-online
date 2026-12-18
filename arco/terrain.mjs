@@ -207,6 +207,7 @@ function exposedEdges(ctx, rim, section, terrain, base, material) {
   const {first, last, deck} = section;
   const [shadow, light, type] = deck ? materials.conves : material;
   const cracks = new Path2D(), chips = new Path2D();
+  const strata = new Path2D(), fibers = new Path2D();
   const loose = type === 'sand' || type === 'shell';
   ctx.lineCap = 'round';
   // As faixas ficam recortadas pela face sólida, inclusive sob o tablado.
@@ -216,6 +217,17 @@ function exposedEdges(ctx, rim, section, terrain, base, material) {
   for (let i = first; i <= last; i++) {
     const depth = terrain[i] - base[i];
     if (depth <= 2 || (deck && terrain[i] >= bridgeBottom(i))) continue;
+    // Keep the exposed sediment below the support line and inside the solid mask.
+    if (type === 'sand' && depth > 4 && i < last && terrain[i + 1] - base[i + 1] > 4) {
+      const x = i * 4, y = terrain[i], next = terrain[i + 1];
+      const ripple = (i % 5) * .5;
+      strata.moveTo(x, y + 5 + ripple);
+      strata.lineTo(x + 4, next + 5 + ((i + 1) % 5) * .5);
+      if (i % 4 !== 0) {
+        strata.moveTo(x, y + 10 - ripple);
+        strata.lineTo(x + 4, next + 10 - ((i + 1) % 5) * .5);
+      }
+    }
     const offset = i * 17 % 11;
     if (offset > (loose ? 6 : 3)) continue;
     const x = i * 4 + (offset - 2) * .55, y = terrain[i];
@@ -231,6 +243,13 @@ function exposedEdges(ctx, rim, section, terrain, base, material) {
     if (type === 'wood') {
       cracks.moveTo(x - 1, y + 3);
       cracks.lineTo(x + side * (8 + offset), y + 4);
+      fibers.moveTo(x, y + 2.6);
+      fibers.lineTo(x + side * (3 + offset), y + 3.2);
+      fibers.lineTo(x + side * (8 + offset), y + 5);
+      chips.moveTo(x - 1, y + 2.5);
+      chips.lineTo(x + side * (5 + offset), y + 4);
+      chips.lineTo(x, y + 5);
+      chips.closePath();
       continue;
     }
     if (offset < 2) {
@@ -246,6 +265,8 @@ function exposedEdges(ctx, rim, section, terrain, base, material) {
     }
   }
   stroke(ctx, cracks, shadow + 'c4', .9);
+  if (type === 'sand') stroke(ctx, strata, '#ecc17a9c', 1.35);
+  if (type === 'wood') stroke(ctx, fibers, '#ffcf88c4', 1.1);
   ctx.fillStyle = light + 'b6';
   ctx.fill(chips);
 }

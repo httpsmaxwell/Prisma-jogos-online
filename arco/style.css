@@ -1215,6 +1215,10 @@ main.playing {
 }
 
 @media (min-width: 900px) and (min-height: 440px) and (hover: hover) and (pointer: fine) {
+  #game {
+    --desktop-power-tile: 62px;
+    --desktop-power-pad: .3rem;
+  }
   :is(#support-powers, #projectile-powers) > .arena-slot {
     width: 60px;
     min-height: 48px;
@@ -1241,11 +1245,10 @@ main.playing {
     position: fixed;
     inset: 50% max(.6rem, env(safe-area-inset-right)) auto auto;
     transform: translateY(-50%);
-    --desktop-power-tile: 62px;
     grid-template-columns: var(--desktop-power-tile);
     display: grid;
     gap: .2rem;
-    padding: .3rem;
+    padding: var(--desktop-power-pad);
     border: 1px solid var(--arena-line);
     border-radius: .65rem;
     border-color: #91ac9b66;
@@ -1271,6 +1274,9 @@ main.playing {
     position: fixed;
     inset: 50% calc(max(.6rem, env(safe-area-inset-right)) + 80px) auto auto;
     transform: translateY(-50%);
+  }
+  #practice-kit-wrap:has(~ .arena-specials #projectile-powers .arena-slot:not([hidden])) {
+    padding-inline-end: calc(var(--desktop-power-tile) + 2 * var(--desktop-power-pad) + 2px + .5rem);
   }
 }
 

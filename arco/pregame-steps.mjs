@@ -137,7 +137,7 @@ function setupSteps() {
   refresh();
 }
 
-function mountLobbySteps(root, pages, watched, support) {
+function mountLobbySteps(root, pagesForRole, watched, support) {
   const navigation = document.createElement('nav');
   navigation.className = 'arco-stage-nav';
   navigation.setAttribute('aria-label', 'Telas da sala');
@@ -149,37 +149,48 @@ function mountLobbySteps(root, pages, watched, support) {
   root.append(navigation);
 
   let current;
+  let initialPage;
+  let navigated = false;
   let active = [];
   let rememberedOpen = false;
 
   function refresh() {
-    const enabled = compact.matches && !root.hidden;
+    const guest = root.dataset.lobbyRole === 'guest';
+    const enabled = (compact.matches || guest) && !root.hidden;
     const wasEnabled = root.classList.contains('arco-compact-steps');
     root.classList.toggle('arco-compact-steps', enabled);
     if (enabled !== wasEnabled) {
       if (enabled) rememberedOpen = support.open;
       else support.open = rememberedOpen;
     }
-    if (root.hidden) current = undefined;
+    if (root.hidden) {
+      current = initialPage = undefined;
+      navigated = false;
+    }
     if (!enabled) return;
     support.open = true;
+    const pages = pagesForRole(guest);
     const available = pages.filter(page => page.available());
     if (available.length !== active.length || available.some((page, index) => page !== active[index])) {
       active = available;
       select.replaceChildren(...active.map(({label}, i) => new Option(label, i)));
     }
-    if (!active.includes(current)) current = active[0];
+    const first = guest ? active.find(page => page.view.dataset.stage === 'players') : active[0];
+    if (!active.includes(current) || !navigated && initialPage !== first) current = first;
+    initialPage = first;
     for (const page of pages) page.view.toggleAttribute('data-current', page === current);
     const index = active.indexOf(current);
     select.value = String(index);
     previous.disabled = index <= 0;
     next.hidden = index === active.length - 1;
+    next.textContent = guest && current?.view.dataset.stage === 'players' ? 'Equipamento →' : 'Avançar →';
     navigation.hidden = active.length < 2;
     root.dataset.lobbyStage = current?.view.dataset.stage || '';
   }
 
   function move(index) {
     if (!active[index]) return;
+    navigated = true;
     current = active[index];
     refresh();
     select.focus({preventScroll: true});
@@ -189,6 +200,7 @@ function mountLobbySteps(root, pages, watched, support) {
   next.onclick = () => move(active.indexOf(current) + 1);
   select.onchange = () => move(Number(select.value));
   watchVisibility([root, ...watched], refresh);
+  new MutationObserver(refresh).observe(root, {attributeFilter: ['data-lobby-role']});
   compact.addEventListener('change', refresh);
   refresh();
 }
@@ -216,16 +228,18 @@ function lobbySteps() {
     itemPages.push(pane('support', 'Apoios ' + (itemPages.length + 1), itemsOnPage,
       () => visible(support) && visible(...itemsOnPage)));
   }
-  const pages = [
-    pane('invite', 'Convite', room),
-    pane('players', 'Participantes', [roster]),
-    pane('briefing', 'Dados da partida', briefing, () => visible(...briefing)),
+  const invitePage = pane('invite', 'Convite', room);
+  const participantsPage = pane('players', 'Participantes', [roster]);
+  const briefingPage = pane('briefing', 'Dados da partida', briefing, () => visible(...briefing));
+  const loadoutPages = [
     pane('equipment', 'Equipamento', loadout),
     pane('specialization', 'Especialização', specialization),
     ...itemPages,
     pane('ready', 'Confirmação', [byId('lobby-submit')]),
   ];
-  mountLobbySteps(root, pages, [support, ...briefing, ...labels], support);
+  const hostPages = [invitePage, participantsPage, briefingPage, ...loadoutPages];
+  const guestPages = [invitePage, briefingPage, participantsPage, ...loadoutPages];
+  mountLobbySteps(root, guest => guest ? guestPages : hostPages, [support, ...briefing, ...labels], support);
 }
 
 setupSteps();

@@ -171,6 +171,8 @@ main:not(.playing) > :is(#setup, #lobby) {
   text-align: start;
 }
 
+#menu #practice { min-width: 44px; }
+
 #menu .audio-options { margin: 0; }
 #menu .audio-options > summary::after { content: '+'; font-size: 1.1rem; }
 #menu .audio-options[open] > summary::after { content: '−'; }

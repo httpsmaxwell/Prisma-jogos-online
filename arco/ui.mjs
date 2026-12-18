@@ -17,7 +17,8 @@ import {landscapeFrame, drawLandscapeLayers, drawFighterBadge, groundColor, load
 import {arenaViewport, blendCamera, cameraFrame, flightCamera, focusCamera, frameCombatCamera} from './camera.mjs';
 import {impactDuration, impactFrame, drawImpact, drawDecisiveImpact, drawHitResponse,
   drawPowerEffect, drawFighterPower, hitLabel, repairFeedbackDuration} from './impact.mjs';
-import {arenaWithEffectiveDamage, combatLabels, displayedShotFeedback, drawLastAimMark, drawCombatLabels} from './arena-readout.mjs';
+import {arenaWithEffectiveDamage, combatLabels, displayedShotFeedback, drawLastAimMark, drawCombatLabels,
+  impactConsequence} from './arena-readout.mjs';
 import {drawMuzzle, drawProjectile, drawShotWake, flightDuration, loadWeaponArt, specialProfile, weaponArtUrl, weaponProfile} from './arsenal.mjs';
 import {wireArcoAudio} from './audio.mjs';
 import {terrainHit} from './terrain.mjs';
@@ -407,7 +408,8 @@ function updateTurnClock(arena, match, animating) {
   if (!clock) {
     pass.hidden = true;
     note('turn-banner');
-    text('turn', animating ? 'Disparo em andamento' : finished ? 'Duelo encerrado' : 'Treino livre');
+    const practiceLabel = arena.precision ? 'Precisão' : 'Treino livre';
+    text('turn', animating ? 'Disparo em andamento' : finished ? 'Duelo encerrado' : practiceLabel);
     return true;
   }
 
@@ -795,6 +797,13 @@ function showLobbySpecializations(weapon, selected) {
 }
 
 function renderLobby() {
+  const lobby = $('lobby');
+  const lead = Boolean(state?.leaderId && state.leaderId === identity?.id);
+  const saved = attempt?.saved;
+  const host = state ? lead : attempt?.create ||
+    Boolean(saved?.leaderId && saved.leaderId === saved.identity?.id);
+  const role = host ? 'host' : 'guest';
+  if (lobby.dataset.lobbyRole !== role) lobby.dataset.lobbyRole = role;
   show('lobby');
   const ready = Boolean(state && code && connected);
   text('room-code', code || '—');
@@ -841,15 +850,15 @@ function renderLobby() {
     return row;
   });
   $('roster').replaceChildren(...rows);
-  const lead = state?.leaderId === identity?.id;
   const hasLoadout = Boolean(state?.loadout);
   const confirmed = hasLoadout && state.loadoutReady[state.seat];
   const kit = state?.kits[state.seat] || (hasLoadout ? 'brisa' : '');
-  const saved = {kit, power: state?.powers?.[state.seat] || kit,
+  const savedLoadout = {kit, power: state?.powers?.[state.seat] || kit,
     weapon: state?.weapons?.[state.seat] || 'tijolo',
     specialization: state?.specializations?.[state.seat] ?? null,
     supportItems: state?.supportItems?.[state.seat] || DEFAULT_SUPPORT_ITEMS};
-  const choices = hasLoadout && !confirmed ? (lobbyDraft ??= {...saved, supportItems: [...saved.supportItems]}) : saved;
+  const choices = hasLoadout && !confirmed
+    ? (lobbyDraft ??= {...savedLoadout, supportItems: [...savedLoadout.supportItems]}) : savedLoadout;
   rosterPreview.update({kit: choices.kit, weapon: choices.weapon});
   const readyToStart = ready && players.length >= (teams ? 4 : 2) && players.every(p => p.online) && chosen && confirmedSeats;
   const showStart = lead && (!hasLoadout || confirmed);
@@ -989,7 +998,7 @@ function paintActor(layer, now) {
   pen.restore();
 }
 
-function fitArenaCamera(arena, view, safe, height, {impact, projectile, guide, stillImpact} = {}) {
+function fitArenaCamera(arena, view, safe, box, {impact, projectile, guide, stillImpact} = {}) {
   const affected = (impact || stillImpact) ? shotTargets(arena.last) : [];
   const group = Boolean(arena.mission) || arena.fighters.length > 2;
   const positions = arena.fighters.flatMap((fighter, seat) => {
@@ -1002,10 +1011,17 @@ function fitArenaCamera(arena, view, safe, height, {impact, projectile, guide, s
   const impactPoint = (impact || stillImpact) && ((impact?.decisive ?? staticFeedback?.decisive)?.point ?? arena.last.impact);
   const objective = arena.precision ? PRECISION_CHALLENGES[arena.map]
     : !projectile && !impact ? missionTargets(arena)[0] : null;
+  // The turn ring extends 34 sprite units with its largest pulse and outline.
+  const fighterHalfWidth = portraitArena.matches
+    ? Math.max(16, 36 * arenaCharacterScale(box.height) * WIDTH / box.width) : 16;
   return frameCombatCamera(view, {positions, safe,
     point: projectile?.cameraPoint ?? projectile?.point ?? (impactPoint || (objective && [objective.x, objective.y])),
     keepPoint: Boolean(impactPoint),
-    fighterHeight: Math.min(70, 43 + 22 * HEIGHT / height)});
+    fighterHalfWidth, fighterHeight: Math.min(70, 43 + 22 * HEIGHT / box.height)});
+}
+
+function arenaCharacterScale(height) {
+  return height < 520 ? Math.min(.78, height / HEIGHT) : height / HEIGHT;
 }
 
 function drawArena(arena, projectile = null, guide = null, ghost = null, impact = null, camera = null, settleView) {
@@ -1027,9 +1043,9 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   const safeBottom = safe.bottom * box.height;
   const automaticFrame = !manualCamera && tacticalZoom === 1 && (arena.outcome === null || stillImpact);
   if (projectile || impact || automaticFrame) {
-    view = fitArenaCamera(arena, view, safe, box.height, {impact, projectile, guide, stillImpact});
+    view = fitArenaCamera(arena, view, safe, box, {impact, projectile, guide, stillImpact});
   }
-  if (settleView) view = settleView(view, safe, box.height);
+  if (settleView) view = settleView(view, safe, box);
   if (impact && !reduced.matches && performanceLevel === 0 &&
       (arena.last.damage >= 24 || arena.last.special === 'pow')) {
     const shake = Math.max(0, 1 - impact.elapsed / 140) * (touchScreen.matches ? .65 : 1.3);
@@ -1062,7 +1078,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   if (airCanvas.hidden && arena.map === 'conves' && arena.mapSeed != null) drawPennant(ctx, arena.wind, 0);
   if ((projectile || impact) && canAnimateAir()) refreshAir(arena, performance.now(), true);
   // Keep the sprites and badges proportional when the landscape stage is unusually wide.
-  const characterScale = box.height < 520 ? Math.min(.78, box.height / HEIGHT) : box.height / HEIGHT;
+  const characterScale = arenaCharacterScale(box.height);
   const spriteX = characterScale * WIDTH / box.width;
   const spriteY = characterScale * HEIGHT / box.height;
   const unitX = WIDTH / (box.width * scaleX);
@@ -1338,10 +1354,12 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   if (impact || stillImpact) {
     const defender = primaryTarget(arena.last);
     const {feedback, landing} = arena.last;
-    if (landing && !defender?.damage && !defender?.absorbedDamage && (feedback === 'short' || feedback === 'long')) {
+    const label = impactConsequence(arena, materials.at(-1))?.label ??
+      (feedback === 'short' ? 'Caiu curto' : feedback === 'long' ? 'Passou do alvo' : '');
+    if (landing && label && !defender?.damage && !defender?.absorbedDamage) {
       paintImpactReadout(ctx, {
         key: 3,
-        label: feedback === 'short' ? 'Caiu curto' : 'Passou do alvo',
+        label,
         x: Math.max(view.x + 85 * unitX, Math.min(view.x + (box.width - 85) * unitX, landing[0])),
         y: Math.max(view.y + 100 * unitY, Math.min(view.y + (box.height - 30) * unitY, landing[1] + 24 * unitY)),
         unitX, unitY, elapsed: impact?.elapsed ?? 220,
@@ -1482,8 +1500,9 @@ function renderGame(arena, previous, {repeatPractice = false} = {}) {
     if (showRef) text('practice-last-ref', `${arena.last.angle}° · ${arena.last.power}%`);
   }
   if (animateShot) airborneArena = previous;
+  const hit = newShot ? terrainHit(previous, arena, {withRadius: true}) : null;
   showShotReadout(airborneArena || arena, seat, !airborneArena && shieldFeedbackShot === shotKey, newShot && !animateShot
-    ? shotHealing(arena, previous, repair) : undefined);
+    ? shotHealing(arena, previous, repair) : undefined, !animateShot ? hit : null);
   if (!animating && (aimMatch !== match || practice || arena.outcome !== null || !clockFrame().preparing)) showWind(arena);
   const setSlotState = (slotId, {checked, used, locked, lockedBadge}) => {
     const slot = $(slotId);
@@ -1616,7 +1635,6 @@ function renderGame(arena, previous, {repeatPractice = false} = {}) {
     if (support) announceCombatCue(support.icon, support.name, '#a0dfca');
     else if (cue) announceCombatCue(special, powLabel || cue.label, cue.color);
   }
-  const hit = newShot ? terrainHit(previous, arena, {withRadius: true}) : null;
   const shieldBlocked = shieldSpent && (arena.last.absorbedDamage ?? arena.last.damage) > 0;
   if (newShot && !animateShot) {
     resetTacticalCamera();
@@ -1771,7 +1789,7 @@ function renderGame(arena, previous, {repeatPractice = false} = {}) {
         playWeaponSound.flightStop();
         airborneArena = clip.final ? null : landed;
         drawMiniMap($('mini-map'), landed);
-        showShotReadout(clip.final ? arena : landed, aimSeat, clip.final && shieldSpent, healed);
+        showShotReadout(clip.final ? arena : landed, aimSeat, clip.final && shieldSpent, healed, materials.at(-1));
         announceImpact();
         showPow(landed.fighters[aimSeat].pow || 0);
         syncPowReadiness(landed, match, listenerSeat);
@@ -1821,8 +1839,8 @@ function renderGame(arena, previous, {repeatPractice = false} = {}) {
         if (clip.final && nextFighter && returnTime > 0 && elapsed >= returnStart) {
           recoveryCamera ??= camera;
           const t = (elapsed - returnStart) / returnTime;
-          follow = (target, safe, height) => blendCamera(recoveryCamera,
-            fitArenaCamera(arena, recoveryTarget, safe, height), t * t * (3 - 2 * t));
+          follow = (_target, safe, box) => blendCamera(recoveryCamera,
+            fitArenaCamera(arena, recoveryTarget, safe, box), t * t * (3 - 2 * t));
         }
         const frame = impactFrame(landed, before, impactElapsed);
         frame.fighters.forEach((fighter, i) => { fighter.drop = clip.drops[i]; });
@@ -2010,7 +2028,7 @@ function renderPrecisionStatus(arena) {
   return true;
 }
 
-function showShotReadout(arena, seat, shieldSpent = false, healed) {
+function showShotReadout(arena, seat, shieldSpent = false, healed, material) {
   if (renderPrecisionStatus(arena)) {
     renderMissionStatus(arena);
     return;
@@ -2057,7 +2075,7 @@ function showShotReadout(arena, seat, shieldSpent = false, healed) {
   const feedback = supportReadout || (last?.teleport
     ? actor + (last.teleport.moved ? ' pousou com Salto de Vento.' : ' não encontrou pouso para o Salto de Vento.')
     : damageReadout ? actor + ' causou ' + damageReadout + '.'
-      : last ? displayedShotFeedback(arena, 'O disparo de ' + actor) : '');
+      : last ? displayedShotFeedback(arena, 'O disparo de ' + actor, material) : '');
   const shieldActive = arena.outcome === null && fighters.some(fighter => fighter.hp > 0 && fighter.shield > 0);
   const shieldFeedback = targets.filter(target => target.absorbedDamage !== undefined ||
       !group && shieldSpent)
@@ -2325,7 +2343,7 @@ function beginManualCamera(arena) {
   const view = aimFrame?.view ?? visibleArena();
   resetTacticalCamera();
   const center = arenaViewport({x: 0, y: 0}, arena.map);
-  tacticalZoom = Math.max(1, view.scaleX) / center.scaleX;
+  tacticalZoom = view.scaleX / center.scaleX;
   viewportOffset = {x: view.x - center.x, y: view.y - center.y};
   manualCamera = true;
 }

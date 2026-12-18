@@ -2,7 +2,7 @@ import {HEIGHT, WIDTH, MAPS, POWERS, fire, fighterGround, mapFeature, moveLimit,
   movementTarget} from './game.mjs';
 import {arenaWithEffectiveDamage, displayedShotFeedback} from './arena-readout.mjs';
 import {missionTargets} from './missions.mjs';
-import {terrainSections} from './terrain.mjs';
+import {terrainHit, terrainSections} from './terrain.mjs';
 
 function originalShot({before, after}) {
   const last = after.last;
@@ -30,7 +30,7 @@ export function replayShotFeedback(arena, before) {
       : support.shield ? 'Escudo aplicado.' : 'O aliado já estava no limite do efeito.';
   const absorbed = last.absorbedDamage ?? 0;
   return [
-    displayedShotFeedback(display),
+    displayedShotFeedback(display, '', before ? terrainHit(before, display, {withRadius: true}) : null),
     absorbed > 0 && `O escudo absorveu ${absorbed} de dano.`,
     last.selfHit?.damage > 0 && `O atirador perdeu ${last.selfHit.damage} PV no próprio disparo.`,
     last.healed > 0 && `O atirador recuperou ${last.healed} PV.`,

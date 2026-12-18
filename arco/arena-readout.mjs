@@ -1,4 +1,5 @@
-import {shotFeedback} from './game.mjs';
+import {arenaGroundAt, shotFeedback} from './game.mjs';
+import {surfaceContact} from './debris.mjs';
 
 const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
 
@@ -22,10 +23,39 @@ export function arenaWithEffectiveDamage(arena, previous) {
   return {...arena, last: {...shot, damage, feedback: 'damage'}};
 }
 
-export function displayedShotFeedback(arena, actorLabel = '') {
+export function impactConsequence(arena, material) {
+  const shot = arena.last;
+  if (!shot?.impact || shot.reason || shot.support || shot.teleport || arena.precision) return null;
+  const [x, y] = shot.impact;
+  const events = shot.mapEvents ?? [];
+  const atImpact = kind => events.some(event => event.kind === kind && event.x === x && event.y === y);
+  if (arena.map === 'conves' && y <= arenaGroundAt(arena, x) &&
+      surfaceContact(arena, shot.impact)?.faceAngle === Math.PI / 2) {
+    return {label: 'Mastro intacto', detail: 'atingiu o mastro, que permaneceu intacto'};
+  }
+  if (arena.map === 'dunas' && atImpact('sand')) {
+    return material?.radius > 0 && material.material === 'sand'
+      ? {label: 'Cratera na areia', detail: 'abriu uma cratera na areia'}
+      : {label: 'Impacto na areia', detail: 'atingiu a areia'};
+  }
+  if (arena.map === 'ponte' && atImpact('plank')) {
+    return material?.radius > 0 && material.material === 'wood'
+      ? {label: 'Tablado danificado', detail: 'danificou o tablado de madeira'}
+      : {label: 'Impacto no tablado', detail: 'atingiu o tablado de madeira'};
+  }
+  return null;
+}
+
+export function displayedShotFeedback(arena, actorLabel = '', material) {
   const shot = arena.last;
   if (shot?.damage === undefined && shot?.feedback === 'damage') {
     return (actorLabel || 'O disparo') + ' causou dano.';
+  }
+  const consequence = impactConsequence(arena, material);
+  if (consequence && !(shot.damage > 0) && !(shot.absorbedDamage > 0)) {
+    const direction = shot.feedback === 'short' ? ' O tiro caiu curto.'
+      : shot.feedback === 'long' ? ' O tiro passou do alvo.' : '';
+    return `${actorLabel || 'O disparo'} ${consequence.detail}.${direction}`;
   }
   return shotFeedback(arena, shot, actorLabel);
 }
