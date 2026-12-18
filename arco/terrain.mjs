@@ -206,17 +206,18 @@ function surfaceEdges(section, terrain, base) {
 function exposedEdges(ctx, rim, section, terrain, base, material) {
   const {first, last, deck} = section;
   const [shadow, light, type] = deck ? materials.conves : material;
-  const cracks = new Path2D(), chips = new Path2D();
-  const strata = new Path2D(), fibers = new Path2D();
   const loose = type === 'sand' || type === 'shell';
   ctx.lineCap = 'round';
   // As faixas ficam recortadas pela face sólida, inclusive sob o tablado.
   stroke(ctx, rim, shadow + '42', loose ? 30 : 24);
   stroke(ctx, rim, shadow + '8f', loose ? 18 : 15);
   stroke(ctx, rim, '#211c29a0', loose ? 8 : 7);
+  if (deck) return;
+  const cracks = new Path2D(), chips = new Path2D();
+  const strata = new Path2D(), fibers = new Path2D();
   for (let i = first; i <= last; i++) {
     const depth = terrain[i] - base[i];
-    if (depth <= 2 || (deck && terrain[i] >= bridgeBottom(i))) continue;
+    if (depth <= 2) continue;
     // Keep the exposed sediment below the support line and inside the solid mask.
     if (type === 'sand' && depth > 4 && i < last && terrain[i + 1] - base[i + 1] > 4) {
       const x = i * 4, y = terrain[i], next = terrain[i + 1];
@@ -269,6 +270,56 @@ function exposedEdges(ctx, rim, section, terrain, base, material) {
   if (type === 'wood') stroke(ctx, fibers, '#ffcf88c4', 1.1);
   ctx.fillStyle = light + 'b6';
   ctx.fill(chips);
+}
+
+function paintBridgeCut(ctx, {top, bottom, first, last}, terrain, base) {
+  if (top.length < 2) return;
+  const face = new Path2D(), grain = new Path2D();
+  for (let i = 1; i < top.length; i++) {
+    const column = first + i - 1;
+    const [left, yLeft] = top[i - 1], [right, yRight] = top[i];
+    if (yLeft <= base[column] && yRight <= base[column + 1]) continue;
+    // Limite cada ponta da faixa à madeira que sobrou, mesmo com só uma unidade.
+    const leftDepth = Math.max(0, Math.min(3.5, bottom[i - 1][1] - yLeft));
+    const rightDepth = Math.max(0, Math.min(3.5, bottom[i][1] - yRight));
+    if (!leftDepth && !rightDepth) continue;
+    // Preserve a parte interna do filete onde há espaço para o corte e o apoio.
+    const leftRim = Math.min(1.4, Math.max(0, leftDepth - 1));
+    const rightRim = Math.min(1.4, Math.max(0, rightDepth - 1));
+    face.moveTo(left, yLeft + leftRim);
+    face.lineTo(right, yRight + rightRim);
+    face.lineTo(right, yRight + rightDepth);
+    face.lineTo(left, yLeft + leftDepth);
+    face.closePath();
+    if (column % 3 !== 0) {
+      grain.moveTo(left, yLeft + leftRim + (leftDepth - leftRim) * .42);
+      grain.lineTo(right, yRight + rightRim + (rightDepth - rightRim) * .58);
+    }
+  }
+  ctx.fillStyle = '#a96b40';
+  ctx.fill(face);
+  ctx.save();
+  ctx.clip(face);
+  stroke(ctx, grain, '#ffe1a8ee', .8);
+  ctx.restore();
+
+  // Na revisão com seções separadas, marque a ponta que ficou junto ao vão.
+  const [deckStart, deckEnd] = bridgeSpans[1];
+  for (const [column, edge, inward] of [[first, 0, 1], [last, top.length - 1, -1]]) {
+    const neighbor = column - inward;
+    if (neighbor < deckStart || neighbor > deckEnd || terrain[neighbor] < bridgeBottom(neighbor)) continue;
+    const [x, y] = top[edge];
+    const depth = bottom[edge][1] - y;
+    const reach = (top[edge + inward][0] - x) * .65;
+    const endGrain = new Path2D();
+    endGrain.moveTo(x, y);
+    endGrain.lineTo(x + reach, y + depth * .44);
+    endGrain.lineTo(x + reach * .6, y + depth * .7);
+    endGrain.lineTo(x, y + depth);
+    endGrain.closePath();
+    ctx.fillStyle = '#e4ac72';
+    ctx.fill(endGrain);
+  }
 }
 
 export function paintTerrain(ctx, terrain, map, theme, {groundArt, bridgeArt}, dark, visualHeight, pixelAspect, revision) {
@@ -328,6 +379,8 @@ export function paintTerrain(ctx, terrain, map, theme, {groundArt, bridgeArt}, d
     const support = pathThrough(top);
     stroke(ctx, support, '#221c24db', 6);
     stroke(ctx, support, surfaceMaterial[1] + 'ee', 2.8);
+    // O filete cobriria toda a face quando sobra uma lâmina fina. Pinte o corte por cima, ainda sob a máscara.
+    if (deck) paintBridgeCut(ctx, section, terrain, base);
     ctx.restore();
   }
 }
