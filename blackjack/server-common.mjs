@@ -1,9 +1,10 @@
 import {handleRoomHeartbeat} from '../supabase/functions/_shared/heartbeat.mjs';
 import {withDuelPause} from '../supabase/functions/_shared/duel-pause.mjs';
 // Fonte do serviço persistente. Compilada junto do motor pelo script de empacotamento.
-export async function handlePersistentRequest(request, env, adapter) {
+export async function handlePersistentRequest(request, env, adapter, {includeServerClock = false} = {}) {
   const {create:createEngine,restore:restoreEngine}=persistentEngine(adapter);
   const {url,serviceKey,fetch:fetcher=globalThis.fetch,now=Date.now}=env;
+  const receivedAt=includeServerClock?now():null;
   const origin=request.headers.get('origin')||'';
   const allowed=!origin||origin==='https://prisma-io.netlify.app'||/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
   const cors={'Access-Control-Allow-Origin':allowed?(origin||'*'):'https://prisma-io.netlify.app','Access-Control-Allow-Headers':'authorization,apikey,content-type,x-client-info','Access-Control-Allow-Methods':'POST, GET, OPTIONS','Vary':'Origin','Cache-Control':'no-store'};
@@ -32,7 +33,13 @@ export async function handlePersistentRequest(request, env, adapter) {
     if(input.action!=='sync'&&!validId(input.requestId))return reply({error:'Identificador da ação inválido.'},400);
     const code=input.code,actor=user.id,name=String(input.name||'Jogador').trim().slice(0,20)||'Jogador';
     const roomRoute='/rest/v1/prisma_rooms?code=eq.'+code+'&select=*';
-    const responseView=async()=>{const rows=await api('/rest/v1/prisma_room_views?room_code=eq.'+code+'&user_id=eq.'+actor+'&select=version,view');if(!rows?.[0])throw {status:403,message:'Sua participação nesta sala não foi encontrada.'};return reply({code,...rows[0]});};
+    const responseView=async()=>{
+      const rows=await api('/rest/v1/prisma_room_views?room_code=eq.'+code+'&user_id=eq.'+actor+'&select=version,view');
+      if(!rows?.[0])throw {status:403,message:'Sua participação nesta sala não foi encontrada.'};
+      const packet={code,...rows[0]};
+      if(includeServerClock)packet.serverClock={receivedAt,sentAt:now()};
+      return reply(packet);
+    };
     const heartbeat=await handleRoomHeartbeat({action:input.action,code,actor,game:adapter.game,api,reply,responseView});
     if(heartbeat)return heartbeat;
     for(let retry=0;retry<5;retry++){
@@ -47,7 +54,7 @@ export async function handlePersistentRequest(request, env, adapter) {
       if(row&&input.action!=='sync'&&input.action!=='create'){const receipts=await api('/rest/v1/prisma_room_requests?room_code=eq.'+code+'&request_id=eq.'+input.requestId+'&user_id=eq.'+actor+'&select=request_id');if(receipts?.length)return responseView();}
       if(row&&row.game!==adapter.game)return reply({error:'Este convite pertence a outro jogo.'},400);
       let engine=input.action==='create'?createEngine({leader:{id:actor,name},now:time,config:input.config}):restoreEngine(row.state);
-      engine=withDuelPause(engine,{restore:restoreEngine,saved:row?.state?.duelPause,seen:row?.last_seen,actor,action:input.action,now:time,...(adapter.maxPlayers?{maxParticipants:adapter.maxPlayers}: {}),participantsFor:adapter.pauseParticipants});
+      engine=withDuelPause(engine,{restore:restoreEngine,saved:row?.state?.duelPause,seen:row?.last_seen,actor,action:input.action,now:time,...(adapter.maxPlayers?{maxParticipants:adapter.maxPlayers}: {}),participantsFor:adapter.pauseParticipants,deadlineFor:adapter.actionDeadline});
       let state=engine.checkpoint(),self=state.players.find(p=>p.id===actor),seen={...(row?.last_seen||{})};
       if(!['create','join'].includes(input.action)&&(!self||self.left))return reply({error:'Você não participa desta partida. Entre pelo convite novamente.'},403);
       if(input.action==='join'){

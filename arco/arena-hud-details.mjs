@@ -4,6 +4,7 @@ const panel = document.getElementById('arena-info-panel');
 const close = document.getElementById('arena-info-close');
 const content = document.getElementById('arena-info-content');
 const compact = matchMedia([
+  '(orientation: portrait) and (hover: none) and (pointer: coarse) and (max-width: 600px)',
   '(orientation: landscape) and (hover: none) and (pointer: coarse) and (max-height: 460px)',
   '(orientation: landscape) and (hover: hover) and (pointer: fine) and (max-height: 640px)',
 ].join(', '));

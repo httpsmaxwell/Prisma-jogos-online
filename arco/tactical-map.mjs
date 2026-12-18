@@ -4,6 +4,14 @@ import {PRECISION_CHALLENGES} from './practice-challenges.mjs';
 import {drawMiniMap} from './scene.mjs';
 
 const clamp = (point, max) => Math.max(0, Math.min(max, point));
+const describePoint = ([x, y]) => `${Math.round(x / WIDTH * 100)}% da esquerda e ${Math.round(y / HEIGHT * 100)}% a partir do topo`;
+const chestRewards = {
+  hp: 'até 10 de vida',
+  pow: 'até 30 de POW',
+  kit: 'recarga de Reparo',
+  salto: 'recarga de Salto de Vento',
+  forte: 'recarga de Tiro Forte',
+};
 
 export function mountTacticalMap({getArena, getSeat, nameFor, onFrame, onReset}) {
   const minimap = document.getElementById('mini-map');
@@ -78,8 +86,7 @@ export function mountTacticalMap({getArena, getSeat, nameFor, onFrame, onReset})
     ctx.lineTo(x + 12, y);
     ctx.stroke();
     ctx.restore();
-    readout.textContent = Math.round(cursor[0] / WIDTH * 100) + '% da esquerda e ' +
-      Math.round(cursor[1] / HEIGHT * 100) + '% a partir do topo.';
+    readout.textContent = describePoint(cursor) + '.';
   }
 
   function sync() {
@@ -104,6 +111,12 @@ export function mountTacticalMap({getArena, getSeat, nameFor, onFrame, onReset})
     const hazards = zones.map((zone, index) => ({id: 'hazard-' + index,
       label: 'Zona de ataque ' + (index + 1), point: [zone.x, arenaGroundAt(arena, zone.x) - 18]}));
     points = [...fighters, ...targets, ...hazards];
+    if (arena.chest) {
+      const {x, y, reward} = arena.chest;
+      const point = [x, y];
+      const bonus = chestRewards[reward] ?? 'bônus de partida';
+      points.push({id: 'chest', label: `Baú · ${bonus} · ${describePoint(point)}`, point});
+    }
     select.replaceChildren(new Option('Escolher no mapa', ''), ...points.map(entry => new Option(entry.label, entry.id)));
     const strike = arena.mission?.strike;
     detail.textContent = zones.length && strike ? strike.name + ' · Faixas tracejadas indicam perigo.' : '';

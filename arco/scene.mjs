@@ -627,11 +627,12 @@ function requestMapArtwork(map, renderWidth) {
   };
 }
 
-export function landscapeFrame({width, height, terrain, map, dark, revision = 1}) {
+export function landscapeFrame({width, height, terrain, map, mapSeed, dark, revision = 1}) {
   const art = requestMapArtwork(map, width);
   const cacheHeight = Math.ceil(height * arenaVisualHeight / HEIGHT);
   const aspect = width * HEIGHT / (height * WIDTH);
   const theme = MAP_THEMES[map] || MAP_THEMES.colinas;
+  const mast = mapSeed != null ? MAPS[map]?.mast : undefined;
   const skyKey = [width, height, map, dark, art.backdrop];
   if (!cacheMatches(backdropCache, skyKey)) {
     const backdrop = redrawLayer(backdropCache, skyKey, width, cacheHeight, ctx => {
@@ -640,10 +641,10 @@ export function landscapeFrame({width, height, terrain, map, dark, revision = 1}
     });
     backdropCache = {...backdrop, mist: foregroundMist(theme), sky: theme.skyTop, dark};
   }
-  const terrainKey = [width, height, terrain, map, dark, revision, art.groundArt, art.bridgeArt];
+  const terrainKey = [width, height, terrain, map, dark, revision, mast, art.groundArt, art.bridgeArt];
   if (!cacheMatches(landscapeCache, terrainKey)) {
     landscapeCache = redrawLayer(landscapeCache, terrainKey, width, cacheHeight, ctx => {
-      drawTerrainLayer(ctx, terrain, map, art, theme, dark, arenaVisualHeight, aspect, revision);
+      drawTerrainLayer(ctx, terrain, map, art, theme, dark, arenaVisualHeight, aspect, revision, mast);
     });
   }
   return {backdrop: backdropCache.canvas, ground: landscapeCache.canvas, mist: backdropCache.mist,
@@ -745,7 +746,7 @@ export function loadLandscape(onReady) {
 function drawLandscape(ctx, terrain, mapId, art, dark, visualHeight, pixelAspect, revision) {
   const theme = MAP_THEMES[mapId] || MAP_THEMES.colinas;
   drawBackdrop(ctx, mapId, art.backdrop, theme, visualHeight, pixelAspect);
-  drawTerrainLayer(ctx, terrain, mapId, art, theme, dark, visualHeight, pixelAspect, revision);
+  drawTerrainLayer(ctx, terrain, mapId, art, theme, dark, visualHeight, pixelAspect, revision, MAPS[mapId]?.mast);
 }
 
 function drawBackdrop(ctx, mapId, backdrop, theme, visualHeight, pixelAspect) {
@@ -838,11 +839,11 @@ function drawBackdrop(ctx, mapId, backdrop, theme, visualHeight, pixelAspect) {
   ctx.restore();
 }
 
-function drawTerrainLayer(ctx, terrain, mapId, art, theme, dark, visualHeight, pixelAspect, revision) {
+function drawTerrainLayer(ctx, terrain, mapId, art, theme, dark, visualHeight, pixelAspect, revision, mast) {
   ctx.save();
   if (dark) ctx.filter = 'brightness(.78) saturate(.8)';
-  if (mapId === 'conves') {
-    const {x, y, width, depth} = MAPS.conves.mast;
+  if (mast) {
+    const {x, y, width, depth} = mast;
     const left = x - width / 2;
     const wood = ctx.createLinearGradient(left, y, left + width, y);
     wood.addColorStop(0, '#523526');

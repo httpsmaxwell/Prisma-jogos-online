@@ -2,11 +2,11 @@ import {connectCloudTable, clearCloudSession, readCloudSession} from '../blackja
 import {mountRoomResume} from '../prisma-resume.mjs';
 import {connectionStatusText, playerPresenceLabel} from '../prisma-connection.mjs';
 import {PRECISION_CHALLENGES, newPrecisionArena, shootPrecision, precisionRecord, readPrecisionRecord} from './practice-challenges.mjs';
-import {captureFreePracticeShot, fireFreePracticeShot} from './free-practice.mjs';
+import {FREE_PRACTICE_BREEZE, captureFreePracticeShot, fireFreePracticeShot} from './free-practice.mjs';
 import {missionAchievement, precisionAchievement} from './achievements.mjs';
 import {wireAchievements} from './achievement-ui.mjs';
 import {MISSIONS, missionSpec, missionStrikeZones, missionTargets} from './missions.mjs';
-import {KITS, POWERS, WEAPONS, WEAPON_POW, WEAPON_SPECIALIZATIONS, weaponSpecialization, MAPS, WIDTH, HEIGHT, aim, chooseComputerShot, fire, moveLimit, movementTarget, fighterGround, arenaGroundAt, newArena,
+import {KITS, POWERS, WEAPONS, WEAPON_POW, WEAPON_SPECIALIZATIONS, weaponSpecialization, MAPS, WIDTH, HEIGHT, demolitionMaps, aim, chooseComputerShot, fire, moveLimit, movementTarget, fighterGround, arenaGroundAt, newArena,
   passTurn, turnDuration, turnPresentation, chargeWindow, SHOT_MODIFIERS, modifierUsed, mapFeature,
   SUPPORT_ITEMS, DEFAULT_SUPPORT_ITEMS, shotDirection, turnLimit, activeCombatants, teamForSeat, teamLife, wonMatch,
   timelineOrder, usesTimeline, shotDelay, shotSupportItems, supportComboError, ITEM_COMBO_SURCHARGE,
@@ -37,6 +37,7 @@ import {endHudTrial, syncBattleShortcutLabels} from './hud-preferences.mjs';
 import {easyTurnPacing} from './turn-pacing.mjs';
 
 const $ = id => document.getElementById(id);
+const manualPowerMin = Number($('power').min);
 const achievements = wireAchievements();
 const resultStats = $('result-stats');
 const resultStatsPages = screenPager(resultStats, {size: 1, label: 'Estatísticas por jogador'});
@@ -44,13 +45,14 @@ const text = (id, value) => { if ($(id).textContent !== value) $(id).textContent
 const canvas = $('arena'), ctx = canvas.getContext('2d');
 const battleHud = $('shot-form').closest('.arena-actions');
 const arenaReadout = canvas.parentElement.querySelector('.arena-readout');
-const hudControls = [...battleHud.querySelectorAll('.arena-angle-controls, .arena-power-track, .arena-fire'), $('move-stick')];
+const hudControls = [...battleHud.querySelectorAll('.arena-move-buttons, .arena-angle-controls, .arena-power-track, .arena-fire'), $('move-stick')];
 const projectilePowers = $('projectile-powers');
 const airCanvas = $('arena-air'), airCtx = airCanvas.getContext('2d');
-const air = {time: 0, drift: 0, last: 0, nextSound: 0};
+const air = {time: 0, drift: 0, last: 0};
 const previewCanvas = $('shot-preview'), previewCtx = previewCanvas.getContext('2d');
 const touchScreen = matchMedia('(pointer: coarse)');
 const mobilePowers = matchMedia('(hover: none) and (pointer: coarse)');
+const portraitArena = matchMedia('(orientation: portrait) and (hover: none) and (pointer: coarse) and (max-width: 600px)');
 const desktopPowerRail = matchMedia('(min-width: 900px) and (min-height: 440px) and (hover: hover) and (pointer: fine)');
 const playWeaponSound = wireArcoAudio($('sound-btn'));
 const haptics = wireArcoHaptics($('haptics-enabled'));
@@ -77,16 +79,17 @@ const ruleDetails = {
   ventoForte: 'O vento tem o dobro da intensidade normal.',
   delay: 'Andar ou usar itens aumenta seu atraso. Quem acumular menos atraso joga primeiro.',
 };
-const demolitionMaps = ['ilhas', 'ponte'];
 const choiceRefreshers = {};
 const rememberedAim = [null, null];
 const previousShots = [null, null];
 let movement = 0, aimSeat = null, aimMatch = null;
 let table, state, identity, code, attempt, pending, practice, connected, generation = 0;
+let exitPending = false;
 let lobbyDraft = null;
 let supportComboNotice = '';
 let local, cpuTimer;
 let activeScreen = 'menu', flight = 0, lastShot = '', resultId = '', mapBannerTimer;
+let finishTurnPresentation = null;
 let setupMenuTrigger, disposeMenuResume;
 const arenaPerformance = createArenaPerformance();
 let performanceMatch = '';
@@ -108,6 +111,7 @@ function resetPerformance(match) {
   showPerformanceLevel();
 }
 let fullscreenUnavailable = false, fullscreenPending = false, fullscreenSession = false;
+let playedInPortrait = false;
 let viewportOffset = {x: 0, y: 0}, mapDrag, manualCamera = false;
 let tacticalZoom = 1, tacticalTransition, tacticalFrame = 0;
 let aimFrame, aimRefreshFrame = 0, trajectoryPreview;
@@ -129,7 +133,8 @@ let mobilePaletteTurn = '';
 let mobileHintMatch, mobileHintVisible = false;
 let staticFeedback, staticFeedbackTimer;
 let staticRepair, staticRepairTimer;
-let serverTimeOffset = 0, lastClockSync = '';
+let lastClockSync = '';
+const minOnlinePresentation = 400;
 let nextTick = 5;
 let localPausedAt, activeCharge, interruptedChargeId;
 let powReadinessMatch = '', powReadiness = [null, null];
@@ -319,7 +324,9 @@ function discardCharge() {
   if (!charge || charge.key !== turnKey) return;
   if (!charge.chargeId || state.arena?.outcome !== null) return;
   if (!connected || state.pause?.active) interruptedChargeId = charge.chargeId;
-  else send('cancelCharge', {chargeId: charge.chargeId, round: state.matchId});
+  else if (!state.windJumpRetry || table.serverNow < state.deadline) {
+    send('cancelCharge', {chargeId: charge.chargeId, round: state.matchId});
+  }
 }
 
 function announceTurn(label, rival) {
@@ -333,8 +340,7 @@ function announceTurn(label, rival) {
 function clockFrame() {
   const now = Date.now();
   if (local) {
-    const unavailable = $('shot-form').inert || $('exit-dialog').open || document.hidden ||
-      $('arena-rotate').getClientRects().length > 0;
+    const unavailable = $('shot-form').inert || $('exit-dialog').open || document.hidden;
     if (unavailable) localPausedAt ??= now;
     else if (localPausedAt !== undefined) {
       localUnlockAt += now - localPausedAt;
@@ -345,11 +351,12 @@ function clockFrame() {
     !connected || state.pause?.active || activeCombatants({players: state.players, data: state}).some(p => !p.online);
   const unlockAt = local ? localUnlockAt : (state.unlockAt || 0);
   const deadline = local ? localUnlockAt + turnDuration : state.deadline;
-  const time = local ? (localPausedAt ?? now) : now + serverTimeOffset;
-  // O prazo reservado serve só para receber o disparo. O mostrador continua em 20 s.
+  const time = local ? (localPausedAt ?? now) : table?.serverNow ?? now;
+  const retry = !local && Boolean(state.windJumpRetry);
+  // Fora da tentativa extra, a reserva não muda os 20 s que aparecem no mostrador.
   const timed = Number.isFinite(deadline);
-  const remaining = timed ? unlockAt + turnDuration - time : Infinity;
-  return {paused, timed, remaining, preparing: time < unlockAt, expired: timed && time >= deadline,
+  const remaining = timed ? (retry ? deadline : unlockAt + turnDuration) - time : Infinity;
+  return {paused, timed, retry, remaining, preparing: time < unlockAt, expired: timed && time >= deadline,
     seconds: Math.max(0, Math.ceil(remaining / 1000))};
 }
 
@@ -404,7 +411,7 @@ function updateTurnClock(arena, match, animating) {
     return true;
   }
 
-  const {paused, preparing, timed, seconds, remaining} = clock;
+  const {paused, preparing, timed, retry, seconds, remaining} = clock;
   const ownTurn = local ? !local.computer || arena.turn === 0 : arena.turn === state.seat;
   const character = combatName(arena, arena.turn);
   const label = ownTurn && (!local || local.computer) ? 'Sua vez · ' + character : 'Vez de ' + character;
@@ -424,10 +431,10 @@ function updateTurnClock(arena, match, animating) {
     preparing ? 'A seguir: ' + character :
     pending ? 'Confirmando…' : closing && holding ? 'Solte para disparar' :
     reserved && !holding ? 'Finalizando carga' :
-    !seconds ? 'Tempo encerrado' : label;
+    !seconds ? 'Tempo encerrado' : retry ? (ownTurn ? 'Refaça o Salto de Vento' : 'Aguardando Salto de Vento') : label;
   text('turn', status);
   pass.hidden = !timed || !mobilePowers.matches && (!ownTurn || animating || preparing || !seconds);
-  pass.disabled = !ownTurn || !ready || holding;
+  pass.disabled = !ownTurn || !ready || holding || retry;
   if (!dial.hidden) {
     const phase = paused ? 'pause' : preparing ? 'next' : closing ? 'charge' : 'active';
     const countdown = preparing ? Math.ceil((remaining - turnDuration) / 1000) : seconds;
@@ -445,7 +452,7 @@ function updateTurnClock(arena, match, animating) {
       $('turn-time').setAttribute('aria-label', paused ? 'Pausa' : closing ? status :
         (preparing ? 'Próxima vez em ' : 'Tempo para jogar: ') + value + ' s');
       const portion = preparing ? Math.min(1, (remaining - turnDuration) / Math.max(1, presentation))
-        : seconds * 1000 / turnDuration;
+        : retry ? Math.max(0, Math.min(1, remaining / chargeWindow)) : seconds * 1000 / turnDuration;
       $('turn-ring').style.strokeDashoffset = String(paused || closing ? 0 : 100 * (1 - portion));
     }
   }
@@ -453,6 +460,11 @@ function updateTurnClock(arena, match, animating) {
   turnTimer = setTimeout(() => {
     if (activeScreen !== 'game' || turnKey !== key) return;
     const next = clockFrame();
+    if (flight && finishTurnPresentation && !next.preparing && !next.paused) {
+      finishTurnPresentation();
+      return;
+    }
+    if (next.retry && next.expired && !next.paused && activeCharge) cancelCharge();
     if (!flight && next.expired && !next.paused && !activeCharge) {
       if (local) advanceLocalTurn('timeout');
       else if (lastClockSync !== key && !pending) {
@@ -468,8 +480,9 @@ function updateTurnClock(arena, match, animating) {
       return;
     }
     updateTurnClock(arena, match, Boolean(flight));
-  }, remaining > 0 ? Math.min(200, (remaining % 1000 || 1000) + 1) : 200);
-  return ready || (!waiting && holding);
+  }, !local && preparing ? Math.min(100, Math.max(1, remaining - turnDuration))
+    : remaining > 0 ? Math.min(200, (remaining % 1000 || 1000) + 1) : 200);
+  return ready || (!waiting && holding && (!retry || !clock.expired));
 }
 
 function advanceLocalTurn(reason) {
@@ -485,7 +498,7 @@ const powerReadyText = {
   brisa: 'Calmaria · tiro sem vento',
   duna: 'Escavação · cratera maior',
   casca: 'Casulo · protege após o tiro',
-  lumo: 'Pulso · impacto mais amplo',
+  lumo: 'Pulso · raio maior, dano máximo menor',
   nevoa: 'Contravento · inverte o vento',
 };
 
@@ -503,9 +516,11 @@ function show(screen) {
     tacticalMap.close();
     resetTacticalCamera();
     $('game').removeAttribute('data-flight');
+    finishTurnPresentation = null;
     playWeaponSound.chargeEnd(false);
     playWeaponSound.flightStop();
     playWeaponSound.setBattleActive(false);
+    playWeaponSound.stopAll();
     endMapDrag();
     cancelCharge();
     aimFrame = null;
@@ -624,14 +639,28 @@ function hudFrame(box) {
   return {left, top, right, bottom};
 }
 
-function drawHighShotMarker(ctx, point, view, box, unitX, unitY, safe) {
-  if (point[0] < 0 || point[0] > WIDTH) return;
-  const screenX = (point[0] - view.x) / unitX, screenY = (point[1] - view.y) / unitY;
+function drawHighShotMarkers(ctx, {point, rays = []}, view, box, unitX, unitY, safe) {
   const left = safe.left * box.width, right = safe.right * box.width;
   const top = safe.top * box.height, bottom = safe.bottom * box.height;
-  if (screenX >= left && screenX <= right && screenY >= top && screenY <= bottom) return;
-  const x = Math.min(right - 12, Math.max(left + 12, screenX));
-  const y = Math.min(bottom - 12, Math.max(top + 12, screenY));
+  const labels = ['C', '−', '+'];
+  const marks = [];
+  const margin = rays.length ? 17 : 12;
+  for (const [index, [worldX, worldY]] of [...rays.map(ray => ray.point), point].entries()) {
+    if (worldX < 0 || worldX > WIDTH) continue;
+    const screenX = (worldX - view.x) / unitX, screenY = (worldY - view.y) / unitY;
+    if (screenX >= left && screenX <= right && screenY >= top && screenY <= bottom) continue;
+    const x = Math.min(right - margin, Math.max(left + margin, screenX));
+    const y = Math.min(bottom - margin, Math.max(top + margin, screenY));
+    const angle = Math.atan2(screenY - y, screenX - x) + Math.PI / 2;
+    const nearby = marks.find(mark => Math.hypot(mark.x - x, mark.y - y) < 28);
+    const label = rays.length ? labels[index] : '';
+    if (nearby) nearby.label += label;
+    else marks.push({x, y, angle, label});
+  }
+  for (const mark of marks) drawHighShotMarker(ctx, mark, view, unitX, unitY);
+}
+
+function drawHighShotMarker(ctx, {x, y, angle, label}, view, unitX, unitY) {
   ctx.save();
   ctx.translate(view.x + x * unitX, view.y + y * unitY);
   ctx.scale(unitX, unitY);
@@ -642,15 +671,25 @@ function drawHighShotMarker(ctx, point, view, box, unitX, unitY, safe) {
   ctx.arc(0, 0, 10, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
+  if (label) {
+    ctx.fillStyle = '#ffe6a5';
+    ctx.font = 'bold 9px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, 0, 0);
+  }
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  ctx.rotate(Math.atan2(screenY - y, screenX - x) + Math.PI / 2);
+  ctx.rotate(angle);
+  if (label) ctx.translate(0, -11);
   ctx.beginPath();
   ctx.moveTo(-4, 1);
   ctx.lineTo(0, -4);
   ctx.lineTo(4, 1);
-  ctx.moveTo(0, -4);
-  ctx.lineTo(0, 5);
+  if (!label) {
+    ctx.moveTo(0, -4);
+    ctx.lineTo(0, 5);
+  }
   ctx.stroke();
   ctx.restore();
 }
@@ -706,6 +745,13 @@ function announceChest({reward}) {
     : reward === 'pow' ? 'Acerte o baú para ganhar até +30 de POW' : 'Acerte o baú para recarregar um item');
 }
 
+function announceChestExpiration(arena, previous) {
+  if (previous?.chest && !arena.chest && !arena.last?.chestReward && arena.outcome === null &&
+      arena.fighters.some(({hp}) => hp > 0 && hp < 20)) {
+    announceSupply('Baú fechado. O bônus exige pelo menos 20 PV de cada combatente vivo após o impacto.', 3500);
+  }
+}
+
 function inviteUrl() {
   return location.origin + location.pathname + '#' + code;
 }
@@ -731,18 +777,19 @@ try { previousQuickDraw = JSON.parse(localStorage.getItem('arco_quick_draw') || 
 if (Object.hasOwn(KITS, quickChoice.kit)) $('setup-kit').value = quickChoice.kit;
 if (Object.hasOwn(POWERS, quickChoice.power)) $('setup-power').value = quickChoice.power;
 
-function showLobbySpecializations(weapon, selected, confirmed = false) {
+function showLobbySpecializations(weapon, selected) {
   const menu = $('lobby-specialization');
   const choices = WEAPON_SPECIALIZATIONS[weapon] ?? {};
-  const legacy = confirmed && !weaponSpecialization(weapon, selected);
-  if (menu.dataset.weapon !== weapon || menu.dataset.legacy !== String(legacy)) {
+  const savedWeapon = state?.weapons?.[state.seat] || 'tijolo';
+  const keepStandard = weapon === savedWeapon && !weaponSpecialization(weapon, state?.specializations?.[state.seat]);
+  if (menu.dataset.weapon !== weapon || menu.dataset.standard !== String(keepStandard)) {
     const options = Object.entries(choices).map(([id, choice]) => new Option(choice.name, id));
-    if (legacy) options.unshift(new Option('Arma padrão', ''));
+    if (keepStandard) options.unshift(new Option('Arma padrão', ''));
     menu.replaceChildren(...options);
     menu.dataset.weapon = weapon;
-    menu.dataset.legacy = String(legacy);
+    menu.dataset.standard = String(keepStandard);
   }
-  menu.value = legacy ? '' : weaponSpecialization(weapon, selected) ? selected : Object.keys(choices)[0] ?? '';
+  menu.value = weaponSpecialization(weapon, selected) ? selected : keepStandard ? '' : Object.keys(choices)[0] ?? '';
   text('lobby-specialization-detail', weaponSpecialization(weapon, menu.value)?.detail ?? '');
   return menu.value || null;
 }
@@ -817,7 +864,7 @@ function renderLobby() {
   $('lobby-power').disabled = $('lobby-kit').disabled || !choices.kit;
   $('lobby-weapon').disabled = $('lobby-power').disabled;
   $('lobby-specialization').disabled = $('lobby-weapon').disabled;
-  choices.specialization = showLobbySpecializations(choices.weapon, choices.specialization, confirmed);
+  choices.specialization = showLobbySpecializations(choices.weapon, choices.specialization);
   choiceRefreshers.lobby();
   $('lobby-support').hidden = !hasLoadout;
   $('lobby-confirm').hidden = !hasLoadout;
@@ -851,13 +898,18 @@ function selectedSupportItems() {
 }
 
 const supportName = id => SUPPORT_ITEMS.find(item => item.id === id)?.name ?? id;
+function ownWindJumpRetry() {
+  if (local || practice || state?.arena?.turn !== state?.seat) return null;
+  return state?.windJumpRetry;
+}
 
 function shotOptions() {
   const angle = Number($('angle').value), power = Number($('power').value);
   if (practice?.precision) return {angle, power, move: 0, skill: false};
-  const items = selectedSupportItems();
-  return {angle, power, move: movement, skill: $('skill').checked && !$('skill').disabled,
-    ...(items.length > 1 ? {items} : {item: items[0] ?? null}), pow: Boolean($('use-pow')?.checked),
+  const retryItems = ownWindJumpRetry();
+  const items = retryItems ?? selectedSupportItems();
+  return {angle, power, move: movement, skill: !retryItems && $('skill').checked && !$('skill').disabled,
+    ...(items.length > 1 ? {items} : {item: items[0] ?? null}), pow: !retryItems && Boolean($('use-pow')?.checked),
     ...(aimDirection === undefined ? {} : {direction: aimDirection})};
 }
 
@@ -987,7 +1039,8 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   const {scaleX, scaleY} = view;
   const theme = document.documentElement.dataset.theme;
   const dark = theme === 'dark' || !theme && matchMedia('(prefers-color-scheme: dark)').matches;
-  const landscape = landscapeFrame({width, height, terrain: arena.terrain, map: arena.map, dark, revision: arena.terrainRevision});
+  const landscape = landscapeFrame({width, height, terrain: arena.terrain, map: arena.map,
+    mapSeed: arena.mapSeed, dark, revision: arena.terrainRevision});
   ctx.setTransform(width / WIDTH, 0, 0, height / HEIGHT, 0, 0);
   ctx.fillStyle = '#263a30';
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
@@ -1006,7 +1059,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
     air.y = view.y;
   }
   if (airCanvas.hidden !== hideAir) airCanvas.hidden = hideAir;
-  if (airCanvas.hidden && arena.map === 'conves') drawPennant(ctx, arena.wind, 0);
+  if (airCanvas.hidden && arena.map === 'conves' && arena.mapSeed != null) drawPennant(ctx, arena.wind, 0);
   if ((projectile || impact) && canAnimateAir()) refreshAir(arena, performance.now(), true);
   // Keep the sprites and badges proportional when the landscape stage is unusually wide.
   const characterScale = box.height < 520 ? Math.min(.78, box.height / HEIGHT) : box.height / HEIGHT;
@@ -1083,7 +1136,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   });
   const group = Boolean(arena.mission) || arena.fighters.length > 2;
   const targets = impact ? shotTargets(arena.last) : [];
-  const facing = shotDirection(arena, projectile?.facing ?? guide?.facing);
+  const facing = projectile?.facing ?? shotDirection(arena, guide?.facing);
   const visibleFighter = i => arena.precision ? i === 0 : !group || positions[i].hp > 0 ||
     Boolean(impact && (targets.some(target => target.seat === i) || arena.last.falls?.some(fall => fall.seat === i)));
   positions.forEach(({x, platform}, i) => {
@@ -1282,8 +1335,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
         y: actor.y, elapsed: projectile.elapsed, ...powerView});
     }
   }
-  if (impact) {
-    const shooter = positions[arena.last.seat];
+  if (impact || stillImpact) {
     const defender = primaryTarget(arena.last);
     const {feedback, landing} = arena.last;
     if (landing && !defender?.damage && !defender?.absorbedDamage && (feedback === 'short' || feedback === 'long')) {
@@ -1292,9 +1344,12 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
         label: feedback === 'short' ? 'Caiu curto' : 'Passou do alvo',
         x: Math.max(view.x + 85 * unitX, Math.min(view.x + (box.width - 85) * unitX, landing[0])),
         y: Math.max(view.y + 100 * unitY, Math.min(view.y + (box.height - 30) * unitY, landing[1] + 24 * unitY)),
-        unitX, unitY, elapsed: impact.elapsed,
+        unitX, unitY, elapsed: impact?.elapsed ?? 220,
       });
     }
+  }
+  if (impact) {
+    const shooter = positions[arena.last.seat];
     if (impact.healed > 0 && !reduced.matches && !performanceCompact) {
       if (impact.elapsed < 470) paintCombatArt(ctx, 'heal', shooter.x, shooter.y - 30 * unitY,
         {unitX, unitY, size: 58, alpha: .9 * (1 - impact.elapsed / 470)});
@@ -1331,7 +1386,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
       impact?.healed ?? staticFeedback?.healed, impact?.elapsed ?? 0));
   }
   drawCombatLabels(ctx, labels, badges, {view, box, unitX, unitY, hudBottom, safeBottom, reduced: reduced.matches});
-  if (projectile?.point) drawHighShotMarker(ctx, projectile.point, view, box, unitX, unitY, safe);
+  if (projectile?.point) drawHighShotMarkers(ctx, projectile, view, box, unitX, unitY, safe);
   return {width, height, view, unitX, unitY, spriteX, spriteY};
 }
 
@@ -1366,7 +1421,17 @@ function renderGame(arena, previous, {repeatPractice = false} = {}) {
   const shotKey = match + ':' + shotNumber;
   const newShot = aimMatch === match && (repeatPractice || shotKey !== lastShot) &&
     previousNumber === shotNumber - 1 && arena.last?.points?.length;
-  const animateShot = !reduced.matches && newShot;
+  const onlineTurn = !local && !practice && arena.outcome === null;
+  const presentationLeft = onlineTurn ? state.unlockAt - table.serverNow : Infinity;
+  const animateShot = !reduced.matches && newShot && presentationLeft >= minOnlinePresentation;
+  if (onlineTurn && flight && !animateShot && shotKey !== lastShot) {
+    cancelAnimationFrame(flight);
+    flight = 0;
+    finishTurnPresentation = null;
+    airborneArena = null;
+    $('game').removeAttribute('data-flight');
+    playWeaponSound.flightStop();
+  }
   const repair = newShot && (arena.last.special === 'reparo' || arena.last.items?.includes('reparo'))
     ? Math.min(15, 100 - previous.fighters[arena.last.seat].hp) : 0;
   playWeaponSound.setBattleActive(arena.outcome === null || animateShot || flight, arena.map);
@@ -1379,6 +1444,7 @@ function renderGame(arena, previous, {repeatPractice = false} = {}) {
   tacticalMap.sync();
   const turnAvailable = updateTurnClock(arena, match, animating);
   const seat = practice ? 0 : local ? (local.computer ? 0 : arena.turn) : state.seat;
+  const listenerSeat = seat;
   const own = arena.fighters[seat];
   const canFire = !animating && turnAvailable && arena.outcome === null && (practice || (local
     ? arena.turn === seat && !$('exit-dialog').open
@@ -1389,7 +1455,9 @@ function renderGame(arena, previous, {repeatPractice = false} = {}) {
   battleHud.hidden = !canFire && !practiceFinished;
   battleHud.inert = !canFire && !practiceFinished;
   if (!flight || animateShot) $('game').dataset.hudPhase = animateShot ? 'flight' : canFire ? 'aim' : 'wait';
-  const canUseSpecials = canFire && !arena.precision;
+  const retryItems = ownWindJumpRetry();
+  const canUseSpecials = canFire && !arena.precision && !retryItems;
+  $('fire').setAttribute('aria-label', retryItems ? 'Disparar Salto de Vento' : 'Disparar');
   $('aim-direction').hidden = !arena.mission && arena.fighters.length <= 2;
   $('aim-direction').disabled = !canFire || Boolean(activeCharge);
   moveStick.hidden = animating || arena.outcome !== null;
@@ -1467,7 +1535,7 @@ function renderGame(arena, previous, {repeatPractice = false} = {}) {
     reparoEl.parentElement.hidden = Boolean(own.supportItems && !own.supportItems.includes('reparo'));
     const used = Boolean(own.items?.reparo), locked = !used && turns < repairTurn;
     reparoEl.disabled = reparoEl.parentElement.hidden || !canUseSpecials || locked || used;
-    if (reparoEl.disabled) reparoEl.checked = false;
+    if (reparoEl.disabled) reparoEl.checked = Boolean(canFire && retryItems?.includes('reparo'));
     setSlotState('reparo-slot', {checked: reparoEl.checked, used, locked, lockedBadge: turnsUntilReady(repairTurn - turns)});
     text('item-reparo-note', used ? 'Usado.' : (locked ? `Libera no seu ${repairTurn}º turno. ${turnsUntilReady(repairTurn - turns)}. ` : '') +
       'Recupera até 15 de vida assim que você dispara.');
@@ -1476,9 +1544,11 @@ function renderGame(arena, previous, {repeatPractice = false} = {}) {
     saltoVentoEl.parentElement.hidden = Boolean(own.supportItems && !own.supportItems.includes('saltoVento'));
     const used = Boolean(own.items?.saltoVento);
     saltoVentoEl.disabled = saltoVentoEl.parentElement.hidden || !canUseSpecials || used;
-    if (saltoVentoEl.disabled) saltoVentoEl.checked = false;
+    if (saltoVentoEl.disabled) saltoVentoEl.checked = Boolean(canFire && retryItems);
     setSlotState('salto-vento-slot', {checked: saltoVentoEl.checked, used, locked: false});
-    text('item-salto-vento-note', used ? 'Já usado.' : 'Lança um marcador para se reposicionar. Se não houver pouso, você mantém o item e a vez.');
+    const detail = mapFeature(arena)?.kind === 'island' ? islandJumpNotice : '';
+    text('item-salto-vento-note', used ? 'Já usado.' :
+      ('Lança um marcador para se reposicionar. Se não houver pouso, você mantém o item. ' + detail).trimEnd());
   }
   if (powEl) {
     const displayArena = airborneArena || arena;
@@ -1499,7 +1569,7 @@ function renderGame(arena, previous, {repeatPractice = false} = {}) {
     clearTimeout(supplyTimer);
     note('supply-notice');
     text('impact-announcement', '');
-    Object.assign(air, {time: 0, drift: 0, last: performance.now(), nextSound: 2.5});
+    Object.assign(air, {time: 0, drift: 0, last: performance.now()});
     previousShots.fill(null);
     aimMatch = match;
     clearTimeout(mapBannerTimer);
@@ -1510,6 +1580,7 @@ function renderGame(arena, previous, {repeatPractice = false} = {}) {
     shotReplay.set({before: previous, after: arena, name: combatName(arena, arena.last.seat)});
   }
   if (previous && !previous.chest && arena.chest && !animateShot) announceChest(arena.chest);
+  if (!animateShot && !flight) announceChestExpiration(arena, previous);
   arena.fighters.forEach((_, playerSeat) => {
     if (arena.lastBySeat?.[playerSeat]) previousShots[playerSeat] = arena.lastBySeat[playerSeat];
   });
@@ -1518,7 +1589,8 @@ function renderGame(arena, previous, {repeatPractice = false} = {}) {
   if (repeatPractice || aimSeat !== seat || shotKey !== lastShot) {
     movement = 0;
     $('skill').checked = false;
-    for (const control of [reparoEl, saltoVentoEl, powEl]) control.checked = false;
+    if (!retryItems) reparoEl.checked = saltoVentoEl.checked = false;
+    powEl.checked = false;
     aimSeat = seat;
     const aim = rememberedAim[seat] || defaults;
     $('angle').value = aim.angle;
@@ -1527,13 +1599,6 @@ function renderGame(arena, previous, {repeatPractice = false} = {}) {
   syncSpecialSelectionVisuals();
   syncMobilePowers(canFire);
   showAim(false);
-  const mark = $('power-mark');
-  const prevPower = previousShots[seat]?.power;
-  mark.hidden = !prevPower;
-  if (prevPower) {
-    mark.style.left = prevPower + '%';
-    mark.toggleAttribute('data-end', prevPower >= 85);
-  }
 
   lastShot = shotKey;
   const weaponId = newShot ? arena.fighters[arena.last.seat]?.weapon : null;
@@ -1586,6 +1651,7 @@ function renderGame(arena, previous, {repeatPractice = false} = {}) {
     aimFrame = null;
     previewCanvas.hidden = true;
     cancelAnimationFrame(flight);
+    finishTurnPresentation = null;
     const profile = weaponProfile(arena.last?.special === 'saltoVento' ? 'cometa' : weaponId);
     const start = performance.now();
     const windupCamera = visibleAim?.view ?? visibleArena();
@@ -1660,12 +1726,16 @@ function renderGame(arena, previous, {repeatPractice = false} = {}) {
         materials: shotMaterialEffects(before, landed.terrain, fanShots ?? [shot]),
         hit: shots.length === 1 ? hit : terrainHit(before, landed, {withRadius: true}), launchPlayed: false, impactPlayed: false, final};
     });
+    const duration = moveDuration + clips.reduce((total, clip) => total + clip.duration, 0);
+    const playbackRate = onlineTurn ? Math.max(1, duration / Math.max(1, state.unlockAt - table.serverNow)) : 1;
     let clipIndex = 0, clipOffset = 0, windupPlayed = false;
-    const animate = now => {
+    const animate = (now, finishNow = false) => {
       const compact = sampleArenaFrame(now) >= 2;
-      if (reduced.matches) clipIndex = clips.length - 1;
-      const elapsed = Math.max(0, now - start) - moveDuration - clipOffset;
-      if (elapsed < 0 && !reduced.matches) {
+      const jumpToImpact = finishNow || reduced.matches || (onlineTurn && table.serverNow >= state.unlockAt);
+      if (jumpToImpact) clipIndex = clips.length - 1;
+      const elapsed = jumpToImpact ? clips[clipIndex].duration
+        : Math.max(0, now - start) * playbackRate - moveDuration - clipOffset;
+      if (elapsed < 0) {
         const progress = 1 + elapsed / moveDuration;
         const eased = progress * progress * (3 - 2 * progress);
         const muzzleX = Math.round(fromX + (toX - fromX) * (impulse ? eased : progress));
@@ -1695,7 +1765,7 @@ function renderGame(arena, previous, {repeatPractice = false} = {}) {
           {position: audioPosition(seat, arena)});
         playWeaponSound.flightStart(weaponId, shot.special, audioPosition(seat, arena));
       }
-      if (!clip.impactPlayed && (elapsed >= travel || reduced.matches)) {
+      if (!clip.impactPlayed && elapsed >= travel) {
         clip.impactPlayed = true;
         $('game').dataset.hudPhase = 'impact';
         playWeaponSound.flightStop();
@@ -1704,20 +1774,22 @@ function renderGame(arena, previous, {repeatPractice = false} = {}) {
         showShotReadout(clip.final ? arena : landed, aimSeat, clip.final && shieldSpent, healed);
         announceImpact();
         showPow(landed.fighters[aimSeat].pow || 0);
-        syncPowReadiness(landed, match, seat);
+        syncPowReadiness(landed, match, listenerSeat);
         soundShotLanding(landed, before, weaponId, hit, clip.blocked, healed, decisive);
         if (!before.chest && landed.chest) announceChest(landed.chest);
+        announceChestExpiration(landed, before);
       }
-      if (elapsed >= duration || reduced.matches) {
-        if (!clip.final && !reduced.matches) {
+      if (elapsed >= duration) {
+        if (!clip.final) {
           clipIndex++;
-          clipOffset += elapsed;
+          clipOffset += onlineTurn ? duration : elapsed;
           flight = requestAnimationFrame(animate);
           return;
         }
         playWeaponSound.flightStop();
         airborneArena = null;
         flight = 0;
+        finishTurnPresentation = null;
         turnHighlightAt = performance.now();
         $('game').removeAttribute('data-flight');
         viewportOffset = reduced.matches ? {x: 0, y: 0}
@@ -1786,10 +1858,15 @@ function renderGame(arena, previous, {repeatPractice = false} = {}) {
         const approach = Math.max(0, Math.min(1, (elapsed / travel - .76) / .24));
         const target = blendCamera(flightCamera(cameraPoint, ahead, flightScale), landingView, approach ** 2 * .5);
         drawArena(before, {point: dot, tail: path[Math.max(0, Math.floor(index) - 1)], repair: clipIndex === 0 ? repair : 0,
-          profile, path, index, special: shot.special, muzzleX: toX, angle: shot.angle, facing: shot.facing, elapsed, compact, rays, cameraPoint},
+          profile, path, index, special: shot.special, muzzleX: toX, angle: fanShots?.at(-1).angle ?? shot.angle,
+          facing: shot.facing, elapsed, compact, rays, cameraPoint},
           null, null, null, target, frame => settleCamera(frame, now, 105));
       }
       flight = requestAnimationFrame(animate);
+    };
+    if (onlineTurn) finishTurnPresentation = () => {
+      cancelAnimationFrame(flight);
+      animate(performance.now(), true);
     };
     flight = requestAnimationFrame(animate);
   } else if (!flight) {
@@ -2046,10 +2123,6 @@ function refreshAir(arena, now, quiet) {
   if (now - air.last < interval) return;
   advanceAir(air, now, arena.wind);
   paintAir(airCtx, arena, air, lighterBackground || mobile || quiet, quiet || lighterBackground);
-  if (!quiet && air.time >= air.nextSound && !$('turn-clock').hasAttribute('data-low')) {
-    playWeaponSound(null, 'ambience', null, arena.map);
-    air.nextSound = air.time + 9 + Math.random() * 5;
-  }
 }
 
 function scheduleAmbient() {
@@ -2163,7 +2236,8 @@ function renderResult(arena, seat) {
       ['Projéteis de ataque', shots],
       ['Projéteis que acertaram', hits],
       ['Projéteis que erraram', Math.max(0, shots - hits)],
-      ['Dano causado', data.damageDealt || 0],
+      ['Dano direto causado', data.damageDealt || 0],
+      ...(data.enemyFalls ? [['Quedas adversárias provocadas', data.enemyFalls], ['PV perdidos nessas quedas', data.enemyFallDamage || 0]] : []),
       ['Vida restante', fighter.hp],
       ['Especiais usados', specials.join(', ') || 'Nenhum'],
     ];
@@ -2190,7 +2264,10 @@ function renderResult(arena, seat) {
     const score = state.teamScore ?? [0, 0];
     text('result-score', teamNames.map((name, i) => name + ' · ' + life[i] + ' PV · ' +
       score[i] + (score[i] === 1 ? ' vitória' : ' vitórias')).join(' | '));
-  } else text('result-score', arena.fighters.map((fighter, i) => names[i] + ' ' + fighter.hp).join(' × '));
+  } else {
+    const life = arena.fighters.map((fighter, i) => names[i] + ' ' + fighter.hp).join(' × ');
+    text('result-score', !local && arena.outcomeReason ? life + ' · ' + arena.outcomeReason : life);
+  }
   if (local) {
     text('result-title', arena.outcome === 'draw' ? 'Empate' : names[arena.outcome] + ' venceu!');
     const limit = turnLimit(arena);
@@ -2213,17 +2290,20 @@ function renderResult(arena, seat) {
   const accepted = state.ready?.includes(identity?.id);
   const participants = rematchParticipants();
   const waiting = participants.filter(player => !state.ready?.includes(player.id));
-  const departed = state.players.some(player => player.left);
+  const departed = participants.some(player => player.left);
+  const offline = participants.filter(player => !player.left && !player.online);
   const everyoneReady = waiting.length === 0;
   text('rematch', everyoneReady ? (arena.mission ? 'Começar missão' : 'Começar revanche')
     : arena.mission ? 'Refazer missão' : 'Jogar novamente');
   $('rematch').hidden = arena.outcome === 'abandoned';
   $('rematch').disabled = !connected || Boolean(pending) || participants.length < 2 ||
-    participants.some(p => !p.online || p.left) || Boolean(accepted && !everyoneReady);
+    departed || offline.length > 0 || Boolean(accepted && !everyoneReady);
   text('result-hint', arena.outcome === 'abandoned' ? 'O outro jogador saiu.'
     : participants.length < 2 ? 'É preciso ter duas pessoas para refazer a missão.'
-      : departed && !arena.mission ? 'A revanche precisa de todos os participantes da partida.'
-      : accepted && !everyoneReady ? 'Aguardando ' + waiting.map(player => player.name).join(', ') + '.' : '');
+      : departed ? 'A revanche precisa de todos os participantes da partida.'
+        : !connected || offline.some(player => player.id === identity?.id) ? 'Reconectando… Sua sala continua salva.'
+          : offline.length ? 'Aguardando a reconexão de ' + offline.map(player => player.name).join(', ') + '.'
+            : accepted && !everyoneReady ? 'Aguardando ' + waiting.map(player => player.name).join(', ') + '.' : '');
   if (state.matchId !== resultId && !$('exit-dialog').open && !$('help-dialog').open) {
     resultId = state.matchId;
     const cue = resultCue(arena, seat);
@@ -2359,7 +2439,7 @@ function refreshAimGuides(arena, options = shotOptions()) {
   let trajectory;
   if (arena && !arena.classicAim && aimFrame?.guide && !$('fire').disabled && aimSeat === arena.turn &&
       $('shot-form').hasAttribute('data-charging')) {
-    const shot = {...options, power: Math.max(10, options.power)};
+    const shot = {...options, power: Math.max(manualPowerMin, options.power)};
     const signature = JSON.stringify(shot);
     if (trajectoryPreview?.arena !== arena || trajectoryPreview.signature !== signature) {
       trajectoryPreview = {arena, signature, trajectory: aim(arena, shot)};
@@ -2413,9 +2493,15 @@ function paintAim(arena) {
   refreshAimGuides(arena, options);
 }
 
+function powerTrackPosition(value) {
+  const {min, max} = $('power');
+  const fraction = (value - Number(min)) / (Number(max) - Number(min));
+  return Math.max(0, Math.min(1, fraction));
+}
+
 function showPower(power) {
   text('power-value', power + '%');
-  $('power-fill').style.transform = 'scaleX(' + power / 100 + ')';
+  $('power-fill').style.transform = 'scaleX(' + powerTrackPosition(power) + ')';
 }
 
 function renderTimeline(arena, shot) {
@@ -2429,7 +2515,7 @@ function renderTimeline(arena, shot) {
   }
   const surcharge = shot && shotSupportItems(shot).length === 2 ? ' (' + ITEM_COMBO_SURCHARGE + ' da combinação)' : '';
   const first = order[0] && combatName(arena, order[0].seat);
-  const delay = shot ? shotDelay(shot) : 0;
+  const delay = shot ? shotDelay(shot, arena) : 0;
   const label = $('timeline-label');
   const description = shot ? 'Próxima vez prevista: ' + first + '. +' + delay + ' de atraso no disparo' + surcharge
     : 'Linha do Tempo. Na vez: ' + first;
@@ -2506,6 +2592,13 @@ function showAim(redraw = true) {
     $(id).disabled = !movable || movementTarget(arena, next) - fighter.x === displacement;
   }
   const previous = previousShots[aimSeat];
+  const mark = $('power-mark');
+  mark.hidden = previous?.power == null;
+  if (!mark.hidden) {
+    const position = powerTrackPosition(previous.power);
+    mark.style.left = position * 100 + '%';
+    mark.toggleAttribute('data-end', position >= .85);
+  }
   $('aim-history').hidden = previous?.angle == null || previous?.power == null;
   $('use-last-aim').hidden = $('aim-history').hidden;
   $('use-last-aim').disabled = !enabled || Boolean(flight || activeCharge);
@@ -2529,7 +2622,7 @@ function send(type, fields = {}) {
   render();
 }
 
-function closeSession(leave = false) {
+function closeSession() {
   if (practice) endHudTrial();
   resetPerformance('');
   resetTacticalCamera();
@@ -2546,6 +2639,7 @@ function closeSession(leave = false) {
   playWeaponSound.chargeEnd(false);
   playWeaponSound.flightStop();
   playWeaponSound.setBattleActive(false);
+  playWeaponSound.stopAll();
   generation++;
   clearTimeout(cpuTimer);
   clearTimeout(mapBannerTimer);
@@ -2559,14 +2653,14 @@ function closeSession(leave = false) {
   activeCharge = interruptedChargeId = null;
   powReadinessMatch = '';
   powReadiness = [null, null];
-  serverTimeOffset = 0;
   airborneArena = null;
   local = null;
   cancelAnimationFrame(flight);
   viewportOffset = {x: 0, y: 0};
   flight = 0;
+  finishTurnPresentation = null;
   $('game').removeAttribute('data-flight');
-  if (leave) table?.leave(); else table?.close();
+  table?.close();
   table = state = identity = pending = practice = null;
   lobbyDraft = null;
   attempt = code = null;
@@ -2575,6 +2669,7 @@ function closeSession(leave = false) {
   aimSeat = aimMatch = null;
   rememberedAim.fill(null);
   previousShots.fill(null);
+  exitPending = false;
   for (const id of ['result-dialog', 'exit-dialog']) if ($(id).open) $(id).close();
   note('connection-status');
   note('notice');
@@ -2588,6 +2683,22 @@ function openTable(options) {
   renderLobby();
   table = connectCloudTable({
     prefix: 'arco', endpoint: 'arco', ...options,
+    onLeaveStatus(status, message) {
+      if (generation !== run) return;
+      if (status === 'confirmed') { finishExit(message); return; }
+      const dialog = $('exit-dialog');
+      const wasPending = exitPending;
+      exitPending = true;
+      text('exit-title', 'Saindo da partida');
+      $('exit-description').hidden = true;
+      $('exit-cancel').hidden = status !== 'identity';
+      text('exit-cancel', 'Voltar ao menu');
+      $('exit-confirm').disabled = status === 'sending';
+      text('exit-confirm', 'Tentar novamente');
+      if (!dialog.open) dialog.showModal();
+      note('exit-status', message);
+      if (!wasPending) $('exit-status').focus();
+    },
     onIdentity(value) { if (generation === run) identity = value; },
     onRoom(value) { if (generation === run) { code = value; setRoomHash(code); render(); } },
     onState(value) {
@@ -2615,14 +2726,12 @@ function openTable(options) {
           pending.type === 'message' && value.ready?.includes(identity?.id)) pending = null;
       }
       if (!previous || value.arena?.shot !== previous.shot) $('skill').checked = false;
-      if ((state?.matchId !== value.matchId || state?.unlockAt !== value.unlockAt || !state) &&
-          Number.isFinite(value.pause?.now ?? value.now)) {
-        serverTimeOffset = (value.pause?.now ?? value.now) - Date.now();
-      }
       if (value.loadoutReady?.[value.seat]) lobbyDraft = null;
       state = value;
       if (value.windJumpNotice && !before?.windJumpNotice) {
-        announceSupply(value.windJumpNotice, 3200);
+        announceSupply(value.windJumpRetry
+          ? value.windJumpNotice + ' O tempo extra é só para esse Salto.'
+          : value.windJumpNotice, 3200);
         soundInvalidInput();
       }
       if (value.players?.[value.seat] && !value.players[value.seat].left) {
@@ -2741,10 +2850,17 @@ function openSetup(create, invite = '', editInvite = false) {
   show('setup');
 }
 
-function exit() {
-  closeSession(true);
+function finishExit(message = '') {
+  closeSession();
   setRoomHash();
   show('menu');
+  note('notice', message);
+}
+
+function exit() {
+  if (exitPending) { table?.reconnect(); return; }
+  table?.leave();
+  if (!state) finishExit();
 }
 
 function resetPractice(resetAim = false) {
@@ -2766,7 +2882,7 @@ function resetPractice(resetAim = false) {
   const map = $('practice-map').value;
   const classicAim = $('practice-classic-aim').checked;
   practice = $('practice-mode').value === 'precision' ? newPrecisionArena(map, classicAim)
-    : newArena([$('practice-kit').value, 'casca'], 0, 2,
+    : newArena([$('practice-kit').value, 'casca'], 0, FREE_PRACTICE_BREEZE,
       [$('practice-power').value, 'casca'], map, [$('practice-weapon').value, 'tijolo'],
       undefined, undefined, {classicAim});
   $('skill').checked = false;
@@ -2866,7 +2982,13 @@ function scheduleComputer() {
   const expectedArena = local.arena;
   const wait = usesEasyPacing() ? easyTurnPacing(expectedArena.last).computerWait : reduced.matches ? 800 : 1800;
   cpuTimer = setTimeout(() => {
-    if (local?.id !== match || local.arena !== expectedArena || clockFrame().paused) return;
+    if (local?.id !== match || local.arena !== expectedArena) return;
+    const clock = clockFrame();
+    if (clock.paused || clock.preparing) return;
+    if (clock.expired) {
+      advanceLocalTurn('timeout');
+      return;
+    }
     const previous = local.arena;
     local.arena = fire(previous, chooseComputerShot(previous, Math.random, local.difficulty));
     render(previous);
@@ -2876,7 +2998,9 @@ function scheduleComputer() {
 $('pass-turn').onclick = () => {
   if ($('pass-turn').disabled || $('shot-form').inert || $('exit-dialog').open) return;
   const arena = local?.arena || state?.arena;
-  if (!arena || activeCharge || clockFrame().seconds === 0) return;
+  if (!arena || activeCharge) return;
+  const clock = clockFrame();
+  if (clock.paused || clock.preparing || clock.retry || !clock.seconds) return;
   cancelCharge();
   if (local) advanceLocalTurn('pass');
   else send('pass', {round: state.matchId});
@@ -3005,7 +3129,10 @@ const canRequestFullscreen = () => document.fullscreenEnabled && Boolean(arenaMa
 const inArcoFullscreen = () => document.fullscreenElement === arenaMain || document.fullscreenElement === document.documentElement;
 function syncFullscreen() {
   const entered = inArcoFullscreen();
-  const needsFullscreen = activeScreen === 'game' && canRequestFullscreen() && !entered && !fullscreenUnavailable;
+  const inGame = activeScreen === 'game';
+  // Once portrait has unlocked the arena, rotation must not put a prompt over the live turn.
+  playedInPortrait = inGame && (playedInPortrait || portraitArena.matches);
+  const needsFullscreen = inGame && !playedInPortrait && canRequestFullscreen() && !entered && !fullscreenUnavailable;
   fullscreenPrompt.hidden = !needsFullscreen;
   enterFullscreenButton.disabled = fullscreenPending;
   if (menuFullscreenButton) {
@@ -3022,6 +3149,16 @@ function refreshAfterFullscreen() {
   render();
   scheduleComputer();
 }
+portraitArena.addEventListener('change', () => {
+  if (activeScreen !== 'game') return;
+  // The held pointers use bounds from before the controls moved.
+  cancelCharge();
+  resetStick();
+  endMapDrag();
+  const wasBlocked = !fullscreenPrompt.hidden;
+  syncFullscreen();
+  if (wasBlocked && fullscreenPrompt.hidden) refreshAfterFullscreen();
+});
 async function enterArenaFullscreen() {
   if (!canRequestFullscreen() || fullscreenUnavailable || fullscreenPending || inArcoFullscreen()) return;
   fullscreenPending = true;
@@ -3071,21 +3208,47 @@ $('leave-game').onclick = () => {
   cancelCharge();
   if (practice) { exit(); return; }
   clearTimeout(cpuTimer);
-  text('exit-description', local ? 'O duelo neste aparelho será encerrado.'
-    : state?.arena?.fighters.length > 2 ? 'Os outros jogadores podem continuar sem você.'
-      : 'A partida será encerrada para os dois jogadores.');
+  text('exit-title', 'Sair da partida?');
+  $('exit-description').hidden = false;
+  $('exit-cancel').hidden = false;
+  text('exit-cancel', 'Continuar jogando');
+  $('exit-confirm').disabled = false;
+  text('exit-confirm', 'Sair da partida');
+  note('exit-status');
+  let consequence = 'O duelo neste aparelho será encerrado.';
+  if (!local) {
+    const arena = state?.arena;
+    if (!arena || arena.outcome !== null) {
+      consequence = 'Você vai sair da sala.';
+    } else if (!arena.mission && arena.fighters.length === 2) {
+      consequence = 'A partida será encerrada para os dois jogadores.';
+    } else {
+      const remaining = arena.fighters.flatMap((fighter, seat) => seat !== state.seat && fighter.hp > 0 ? [seat] : []);
+      if (arena.mission) {
+        consequence = remaining.length ? 'Seus aliados que ainda estão em jogo podem continuar a missão.'
+          : 'A missão será encerrada.';
+      } else {
+        const mayContinue = remaining.length > 1 && (arena.mode !== 'duplas' ||
+          remaining.some(seat => teamForSeat(seat) !== teamForSeat(remaining[0])));
+        consequence = mayContinue ? 'Os outros jogadores podem continuar sem você.'
+          : 'A partida será encerrada com a sua saída.';
+      }
+    }
+  }
+  text('exit-description', consequence);
   $('exit-dialog').showModal();
 };
 $('exit-dialog').addEventListener('close', () => { if (local) { render(); scheduleComputer(); } });
-$('exit-cancel').onclick = () => $('exit-dialog').close();
+$('exit-dialog').addEventListener('cancel', event => { if (exitPending) event.preventDefault(); });
+$('exit-cancel').onclick = () => {
+  if (exitPending) finishExit('Saída pendente. Use a identificação original para concluir pelo convite.');
+  else $('exit-dialog').close();
+};
 function rematchParticipants() {
   return state.mode === 'coop' ? state.players.filter(player => !player.left) : state.players;
 }
 
 $('rematch').onclick = () => {
-  playWeaponSound.chargeEnd(false);
-  playWeaponSound.flightStop();
-  playWeaponSound.setBattleActive(false);
   if (local?.quick) { startConfiguredMatch(true, 'easy', true); return; }
   if (local) { startLocal(true); return; }
   if (rematchParticipants().every(player => state.ready.includes(player.id))) send('rematch');
@@ -3123,7 +3286,7 @@ $('power').oninput = () => {
   refreshPowerPreview(options.power);
 };
 function stepBy(delta) {
-  if (practice?.precision) return;
+  if (practice?.precision || activeCharge || !canUseBattleInput()) return;
   const layer = actorLayers[aimSeat];
   const {x, y} = layer;
   movement += delta;
@@ -3256,10 +3419,13 @@ function refreshPowerPreview(power) {
 }
 function syncPowerMode() {
   cancelCharge();
-  $('shot-form').toggleAttribute('data-adjustable', adjBox.checked);
-  $('power').hidden = !adjBox.checked;
-  $('power').value = adjBox.checked ? (rememberedAim[aimSeat] || defaults).power : 0;
-  text('fire-help', adjBox.checked ? 'Defina a força' : 'Segure e solte');
+  const manual = adjBox.checked;
+  const input = $('power');
+  $('shot-form').toggleAttribute('data-adjustable', manual);
+  input.hidden = !manual;
+  input.min = manual ? manualPowerMin : 0;
+  input.value = manual ? (rememberedAim[aimSeat] || defaults).power : 0;
+  text('fire-help', manual ? 'Defina a força' : 'Segure e solte');
 }
 syncPowerMode();
 adjBox.onchange = () => {
@@ -3286,21 +3452,32 @@ $('use-last-aim').onclick = () => {
 };
 $('shot-form').onsubmit = event => {
   event.preventDefault();
-  if ($('fire').disabled || $('shot-form').inert || tacticalMap.open || hudPreferencesDialog.open) return;
+  if (!canUseBattleInput()) return;
   const arena = practice || local?.arena || state?.arena;
+  if (!arena) return;
+  const manual = adjBox.checked;
   const releasing = 'releasing' in $('shot-form').dataset;
   const charge = releasing && activeCharge?.key === turnKey ? activeCharge : null;
-  if (activeCharge && !charge) return;
-  if (!practice && arena) {
+  if ((activeCharge && !charge) || (manual && releasing)) return;
+  if (!practice) {
     const clock = clockFrame();
-    if (clock.paused || clock.preparing || clock.timed && !clock.seconds && !charge) {
+    // Preserve a soltura de uma carga enviada cuja confirmação ainda está a caminho.
+    const awaitingReservation = !local && charge?.chargeId && !state.chargeId && !clock.retry;
+    const tooLate = (clock.timed && !clock.seconds && !charge) ||
+      (!local && clock.expired && !awaitingReservation);
+    if (clock.paused || clock.preparing || tooLate) {
       if (charge) discardCharge();
       return;
     }
   }
+  if (!manual && !charge) {
+    announceSupply('Segure Espaço e solte, ou ative Manual para disparar diretamente.', 3200);
+    soundInvalidInput();
+    return;
+  }
   const shot = shotOptions();
-  shot.power = Math.max(10, shot.power);
-  const invalidJump = arena && shotSupportItems(shot).includes('saltoVento') && !windJumpLanding(arena, aim(arena, shot));
+  if (!manual) shot.power = Math.max(manualPowerMin, shot.power);
+  const invalidJump = shotSupportItems(shot).includes('saltoVento') && !windJumpLanding(arena, aim(arena, shot));
   if (invalidJump && !charge?.chargeId) {
     discardCharge();
     announceSupply(WIND_JUMP_INVALID, 3200);
@@ -3389,9 +3566,12 @@ new ResizeObserver(() => {
 try { $('name').value = localStorage.getItem('prisma_player_name') || ''; } catch {}
 
 function openLocationInvite() {
-  const invite = location.hash.slice(1).toLowerCase();
+  const hash = location.hash.slice(1).toLowerCase();
+  const last = hash ? null : readCloudSession('arco');
+  const invite = hash || (last?.leaveIntent ? last.code : '');
   if (table || !validCode(invite)) return;
-  const saved = readCloudSession('arco', invite);
+  const saved = last || readCloudSession('arco', invite);
+  if (!hash) setRoomHash(invite);
   if (saved) openTable({name: saved.name, roomCode: invite, create: false, saved});
   else openSetup(false, invite);
 }
@@ -3666,6 +3846,7 @@ for (const [index, modifier] of battleItems.entries()) {
 }
 syncBattleShortcutLabels();
 const specialBoxes = ['skill', 'item-reparo', 'item-salto-vento', 'use-pow', ...Array.from(modifierControls.values(), input => input.id)];
+const islandJumpNotice = 'Se pousar na ilha móvel, caminhar fica limitado à plataforma. Para sair, é preciso outro Salto.';
 function setMobilePowers(open) {
   const toggle = $('mobile-powers-toggle');
   const wasOpen = toggle.getAttribute('aria-expanded') === 'true';
@@ -3681,8 +3862,9 @@ function syncMobilePowers(canFire) {
   if (!mobilePowers.matches) return;
   const available = specialBoxes.filter(id => !$(id).disabled).length;
   const toggle = $('mobile-powers-toggle');
-  text('mobile-power-count', String(available));
-  toggle.setAttribute('aria-label', 'Poderes, ' + available + ' disponíveis');
+  const retry = ownWindJumpRetry();
+  text('mobile-power-count', retry ? '' : String(available));
+  toggle.setAttribute('aria-label', retry ? 'Ajuste da força do Salto de Vento' : 'Poderes, ' + available + ' disponíveis');
   toggle.hidden = !canFire;
   if (!canFire || activeCharge) {
     setMobilePowers(false);
@@ -3879,6 +4061,9 @@ for (const id of specialBoxes) {
       setModifierPanel(false);
     }
     showAim();
+    if (id === 'item-salto-vento' && input.checked && arena && mapFeature(arena)?.kind === 'island') {
+      announceSupply(islandJumpNotice, 4500);
+    }
   });
 }
 document.addEventListener('keydown', event => {

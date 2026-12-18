@@ -1,8 +1,29 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {newArena} from './game.mjs';
-import {captureFreePracticeShot, fireFreePracticeShot} from './free-practice.mjs';
+import {aim, newArena} from './game.mjs';
+import {FREE_PRACTICE_BREEZE, captureFreePracticeShot, fireFreePracticeShot} from './free-practice.mjs';
 import {newPrecisionArena, shootPrecision} from './practice-challenges.mjs';
+
+for (const [map, winds] of Object.entries({
+  canyon: [3, 3, 3, 3, 3, 3, 3],
+  colinas: [2, 2, 4, 2, 2, 4, 2],
+})) {
+  test(`o vento do Treino livre em ${map} aplica a escala do mapa uma vez por tiro novo`, () => {
+    let arena = newArena(['brisa', 'casca'], 0, FREE_PRACTICE_BREEZE, undefined, map);
+    const command = {angle: 45, power: 15, move: 0, skill: false};
+    for (const [index, wind] of winds.slice(0, -1).entries()) {
+      assert.equal(arena.wind, wind);
+      const preview = aim(arena, command);
+      const snapshot = captureFreePracticeShot(arena, command);
+      arena = fireFreePracticeShot(snapshot);
+      assert.equal(arena.last.turnWind, wind);
+      assert.equal(arena.last.wind, wind);
+      assert.deepEqual(arena.last.points, preview.points);
+      assert.equal(arena.wind, winds[index + 1]);
+      assert.deepEqual(fireFreePracticeShot(snapshot), arena);
+    }
+  });
+}
 
 test('repete o tiro da auditoria com deslocamento, Calmaria e terreno original', () => {
   const arena = newArena(['brisa', 'casca'], 0, 3, undefined, 'colinas', ['tijolo', 'tijolo'], 'padrao', 88);
@@ -37,7 +58,7 @@ test('tiros repetidos usam o mesmo estado anterior e não acumulam crateras, ite
 
 test('os nove desafios de precisão mantêm o acerto e a trajetória do tiro repetido', () => {
   const auditedShots = {
-    colinas: [19, 99], dunas: [19, 99], ilhas: [30, 81], conves: [16, 98],
+    colinas: [19, 99], dunas: [19, 99], ilhas: [30, 81], conves: [50, 72],
     praia: [18, 97], caverna: [22, 99], canyon: [14, 99], lagoa: [17, 97], ponte: [11, 98],
   };
   for (const [map, [angle, power]] of Object.entries(auditedShots)) {

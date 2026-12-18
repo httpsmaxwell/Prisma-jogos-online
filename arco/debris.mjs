@@ -175,8 +175,11 @@ export function drawDebris(ctx, {point, elapsed, unitX = 1, unitY = 1, material,
   reducedMotion = false, faceAngle = 0}) {
   const pieces = fragments[material];
   if (!point || !pieces || elapsed < 0 || elapsed >= 570) return;
-  if (radius === 0) drawContactMark(ctx, point, faceAngle, material, unitX, unitY, elapsed, reducedMotion);
-  if (reducedMotion && (radius === 0 || elapsed >= 420)) return;
+  if (radius === 0) {
+    drawContactMark(ctx, point, faceAngle, material, unitX, unitY, elapsed, reducedMotion);
+    return;
+  }
+  if (reducedMotion && elapsed >= 420) return;
   const {reach, rise, cloud} = scatter[material];
   ctx.save();
   ctx.translate(point[0], point[1]);
@@ -193,7 +196,7 @@ export function drawDebris(ctx, {point, elapsed, unitX = 1, unitY = 1, material,
   }
   const extent = radius === undefined ? 1 : Math.max(.45, Math.min(1.4, radius / 28));
   if (!compact || cloud >= .5) dust(ctx, elapsed, wind, material, extent, cloud);
-  const count = radius === 0 ? (compact ? 2 : 3) : compact ? 4 : paths.length;
+  const count = compact ? 4 : paths.length;
   for (let i = 0; i < count; i++) {
     const [range, height, duration, size] = paths[i];
     const t = elapsed / duration;

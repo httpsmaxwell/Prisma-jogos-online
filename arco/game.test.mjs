@@ -295,7 +295,7 @@ test('POW no Kit Médico separa impacto bruto, escudo, perda efetiva e cura', ()
   assert.equal(next.fighters[0].hp, 93);
   assert.equal(next.last.healed, 23);
   assert.equal(next.fighters[0].pow, 0);
-  assert.equal(next.fighters[1].pow, next.last.rawDamage - next.last.absorbedDamage);
+  assert.equal(next.fighters[1].pow, next.last.damage);
 });
 
 test('no Convés, explosão no atirador informa dano próprio separado dos alvos', () => {

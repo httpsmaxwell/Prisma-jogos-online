@@ -650,18 +650,19 @@ main.playing {
   #game #move-stick { display: grid }
   #game:has(#arena-fullscreen-prompt:not([hidden])) #move-stick { display: none }
   .arena-movement { min-width: 56px; padding-bottom: 56px }
-  #game .arena-move-buttons { display: none }
 }
 .arena-power-track { position: relative; height: 30px; margin-inline: 6px; isolation: isolate }
 .arena-power-scale {
+  --power-division: 10%;
   position: absolute;
   inset: 7px 0;
   border: 1px solid var(--arena-line);
   border-radius: .3rem;
-  background: repeating-linear-gradient(90deg, #304039 0 calc(10% - 1px), #829a8e66 calc(10% - 1px) 10%);
+  background: repeating-linear-gradient(90deg, #304039 0 calc(var(--power-division) - 1px), #829a8e66 calc(var(--power-division) - 1px) var(--power-division));
   overflow: hidden;
   pointer-events: none;
 }
+#shot-form[data-adjustable] .arena-power-scale { --power-division: calc(100% / 9) }
 #power-fill {
   position: absolute;
   inset: 0;
@@ -826,50 +827,6 @@ main.playing {
 #map-preview { width: 100%; height: auto; border-radius: .55rem; border: 1px solid var(--line) }
 @media (max-width: 370px) { .map-choice { grid-template-columns: minmax(0, 1fr) 25% } }
 .arena-loadout .hint { margin: .45rem 0 0; text-align: start; font-size: .875rem }
-
-.arena-rotate { display: none }
-
-@media (orientation: portrait) and (pointer: coarse) and (hover: none) and (max-width: 600px) {
-  .arena-table > :is(.arena-stage, .arena-actions), #game #move-stick, #arena-fullscreen-prompt { display: none }
-  .arena-rotate {
-    grid-area: 1 / 1;
-    display: grid;
-    align-content: center;
-    justify-items: center;
-    gap: .65rem;
-    padding-block: clamp(2rem, 12vh, 5rem);
-    text-align: center;
-  }
-  .arena-rotate p { margin: 0; color: var(--arena-muted) }
-  .arena-rotate-icon {
-    display: grid;
-    place-items: center;
-    width: 2.2rem;
-    height: 3.5rem;
-    border: 3px solid currentColor;
-    border-radius: .5rem;
-    color: var(--arena-gold);
-    font-size: 0;
-    transform: rotate(90deg);
-  }
-  .arena-rotate-icon::after {
-    content: "";
-    align-self: end;
-    width: .3rem;
-    height: .3rem;
-    margin-bottom: .25rem;
-    border-radius: 50%;
-    background: currentColor;
-  }
-}
-
-@media (orientation: portrait) and (pointer: coarse) and (hover: none) and (max-width: 600px) and (prefers-reduced-motion: no-preference) {
-  .arena-rotate-icon { animation: arena-rotate 2s ease-in-out infinite }
-  @keyframes arena-rotate {
-    0%, 16% { transform: rotate(0deg) }
-    52%, 100% { transform: rotate(90deg) }
-  }
-}
 
 #quick-play { margin-block: .6rem 1rem }
 
@@ -1172,12 +1129,14 @@ main.playing {
   line-height: 1.1;
   margin: 0 6px;
 }
+#shot-form[data-adjustable] .arena-power-ruler span:first-child { display: none }
 @media (max-width: 510px) {
   #shot-form .arena-specials { grid-column: 1 / -1 }
   #shot-modifiers { inset-inline: 0 auto }
 }
 @media (max-width: 850px) {
-  .arena-power-ruler span:nth-child(even) { display: none }
+  .arena-power-ruler span:nth-child(even) { visibility: hidden }
+  #shot-form[data-adjustable] .arena-power-ruler span:nth-child(2) { visibility: visible }
 }
 @media (min-width: 511px) and (max-height: 480px) {
   .arena-specials { grid-column: 2 / 4; gap: .38rem }

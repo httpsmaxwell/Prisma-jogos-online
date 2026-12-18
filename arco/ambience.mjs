@@ -289,6 +289,7 @@ export function drawUpdraftLanterns(ctx, feature, time, compact) {
 
 export function paintAir(ctx, arena, {time, drift, x = 0}, compact, quiet = false) {
   const {map, terrain, wind} = arena;
+  const showPennant = map === 'conves' && arena.mapSeed != null;
   ctx.clearRect(0, 0, WIDTH, HEIGHT);
   ctx.save();
   ctx.lineCap = 'round';
@@ -331,7 +332,7 @@ export function paintAir(ctx, arena, {time, drift, x = 0}, compact, quiet = fals
     if (map === 'caverna') lights(ctx, terrain, time, drift, 3, true);
     if (map === 'ponte' || map === 'ilhas') vapor(ctx, time, drift, map === 'ponte');
     if (map === 'lagoa' || map === 'praia' || map === 'conves') waves(ctx, time, drift, terrain, map !== 'lagoa', 4);
-    if (map === 'conves') {
+    if (showPennant) {
       ctx.globalAlpha = 1;
       drawPennant(ctx, wind, time);
     }
@@ -358,7 +359,7 @@ export function paintAir(ctx, arena, {time, drift, x = 0}, compact, quiet = fals
       gulls(ctx, time, drift);
       waves(ctx, time, drift, terrain, true, count * 2);
       ctx.globalAlpha = 1;
-      drawPennant(ctx, wind, time);
+      if (showPennant) drawPennant(ctx, wind, time);
       break;
     case 'praia':
       waves(ctx, time, drift, terrain, true, count * 3);

@@ -6,12 +6,14 @@ const interruptedFrameMs = 140;
 export function createArenaPerformance() {
   let level = 0;
   let lastFrame;
+  let longFrame = false;
   let pressure = 0;
   let recoveredWindows = 0;
   let recoveryFrame;
 
   function resetTiming() {
     lastFrame = undefined;
+    longFrame = false;
     pressure = 0;
   }
 
@@ -28,11 +30,14 @@ export function createArenaPerformance() {
   function sampleFrame(now) {
     const elapsed = lastFrame === undefined ? 0 : now - lastFrame;
     lastFrame = now;
-    // Ignore scheduler gaps from a suspended tab or stalled RAF queue.
-    if (elapsed >= interruptedFrameMs || elapsed < 0 || document.hidden) {
+    if (elapsed < 0 || document.hidden) {
       resetTiming();
       return level;
     }
+    // Count long frames only after they repeat during visible activity.
+    const repeatedLongFrame = longFrame;
+    longFrame = elapsed >= interruptedFrameMs;
+    if (longFrame && !repeatedLongFrame) return level;
     if (level < 2) {
       pressure = Math.max(0, pressure + (elapsed > slowFrameMs[level] ? 1 : -1));
       if (pressure >= 4) {

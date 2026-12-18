@@ -300,7 +300,8 @@ html body #hud-preferences {
   #game[data-hud-phase="aim"] #shot-form .arena-power-track { border-color: var(--arena-turn-accent, var(--arena-gold)); }
 }
 
-@media (orientation: landscape) and (hover: none) and (pointer: coarse) and (max-height: 460px),
+@media (orientation: portrait) and (hover: none) and (pointer: coarse) and (max-width: 600px),
+       (orientation: landscape) and (hover: none) and (pointer: coarse) and (max-height: 460px),
        (orientation: landscape) and (hover: hover) and (pointer: fine) and (max-height: 640px) {
   main.playing {
     grid-template-rows: minmax(0, 1fr) repeat(3, auto);
@@ -514,13 +515,16 @@ html body #hud-preferences {
   }
 }
 
-@media (orientation: landscape) and (hover: none) and (pointer: coarse) and (max-width: 460px) {
+@media (orientation: landscape) and (hover: none) and (pointer: coarse) {
   #shot-form .arena-movement {
     position: absolute;
     inset: auto auto calc(var(--hud-bottom) + var(--hud-stick-lift) + var(--hud-stick-size) + 3px) var(--hud-left);
     margin: 0;
   }
   #game[data-hud-left-handed] #shot-form .arena-movement { inset-inline: auto var(--hud-right); margin: 0; }
+}
+
+@media (orientation: landscape) and (hover: none) and (pointer: coarse) and (max-width: 460px) {
   #game[data-hud-large] { --hud-key-size: 48px; --hud-stick-size: 64px; }
   .arena-round { text-align: start; }
   .arena-readout .arena-turn-controls { gap: .2rem; }
@@ -531,7 +535,166 @@ html body #hud-preferences {
   #game[data-hud-large] { --hud-key-size: 44px; }
 }
 
+@media (orientation: portrait) and (hover: none) and (pointer: coarse) and (max-width: 600px) {
+  main.playing {
+    grid-template-rows: minmax(min-content, 1fr) repeat(3, auto);
+    overflow: auto;
+  }
+  #game {
+    --arena-right: var(--hud-right);
+    --portrait-aim-size: 44px;
+    --portrait-stick-size: 54px;
+    --portrait-move-size: calc(2 * 44px + .2rem);
+    --portrait-fire-size: 64px;
+    --portrait-columns: var(--portrait-move-size) minmax(0, 1fr) var(--portrait-fire-size);
+    --portrait-move-column: 1;
+    --portrait-fire-column: 3;
+    --portrait-power-columns: 1 / 3;
+    grid-template-rows: minmax(17rem, 1fr) auto;
+  }
+  #game[data-hud-left-handed] {
+    --portrait-columns: var(--portrait-fire-size) minmax(0, 1fr) var(--portrait-move-size);
+    --portrait-move-column: 3;
+    --portrait-fire-column: 1;
+    --portrait-power-columns: 2 / 4;
+  }
+  #game[data-hud-large] {
+    --portrait-aim-size: 48px;
+    --portrait-stick-size: 60px;
+    --portrait-fire-size: 66px;
+  }
+  .arena-readout {
+    inset-inline: var(--hud-left) calc(var(--hud-right) + 50px);
+    grid-template-columns: minmax(0, 1fr) minmax(6rem, .55fr);
+  }
+  .arena-actor { grid-area: 1 / 1; }
+  .arena-readout .arena-round {
+    grid-area: 1 / 2;
+    width: 100%;
+    margin: 0;
+  }
+  .arena-readout .arena-turn-controls {
+    grid-area: 2 / 1 / auto / -1;
+    grid-template-columns: auto 44px auto;
+    justify-self: start;
+  }
+  .arena-clock { width: 44px; }
+  #turn-time { font-size: 1.25rem; }
+  .arena-timeline, .arena-timeline ol { flex-wrap: wrap; }
+  .arena-timeline { justify-self: start; }
+  .arena-readout .arena-precision:not([hidden]) {
+    position: static;
+    width: auto;
+    height: auto;
+    padding: .22rem .4rem;
+    border: 1px solid #789a89;
+    clip-path: none;
+  }
+
+  .arena-actions {
+    grid-area: 2 / 1;
+    padding: .45rem var(--hud-right) var(--hud-bottom) var(--hud-left);
+    background: var(--arena-field);
+  }
+  /* Keep the stage at the same height while another player acts. */
+  #game .arena-actions[hidden] { display: block !important; visibility: hidden; }
+  #shot-form {
+    grid-template-columns: var(--portrait-columns);
+    gap: .3rem .25rem;
+  }
+  #shot-form .arena-feedback { grid-area: 2 / 1 / auto / -1; }
+  #shot-form #performance-note { grid-area: 3 / 1 / auto / -1; }
+  #shot-form .arena-power { grid-column: var(--portrait-power-columns); grid-row: 4; }
+  #shot-form .arena-specials {
+    grid-column: var(--portrait-fire-column);
+    grid-row: 4;
+    position: static;
+    width: 100%;
+  }
+  #shot-form .arena-angle {
+    grid-area: 5 / 2;
+    justify-self: center;
+  }
+  #shot-form .arena-angle-controls {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: .2rem;
+  }
+  #shot-form .arena-angle button, #shot-form .arena-angle-gauge {
+    width: var(--portrait-aim-size);
+    min-height: var(--portrait-aim-size);
+  }
+  #shot-form #angle-value { font-size: 1rem; }
+  #shot-form .arena-movement {
+    grid-column: var(--portrait-move-column);
+    grid-row: 5;
+    align-self: end;
+    min-width: 0;
+    padding-bottom: calc(var(--portrait-stick-size) + .2rem);
+    font-size: .75rem;
+  }
+  #shot-form .arena-movement > span { max-width: 100%; padding-inline: .15rem; }
+  #game[data-hud-left-handed] .arena-move-buttons { justify-content: flex-end; }
+  #shot-form .arena-movement output { display: block; margin: 0; }
+  #game #move-stick {
+    inset-inline-start: var(--hud-left);
+    bottom: var(--hud-bottom);
+    width: var(--portrait-stick-size);
+    height: var(--portrait-stick-size);
+    min-height: var(--portrait-stick-size);
+    background: #172f28;
+  }
+  #game[data-hud-left-handed] #move-stick { inset-inline: auto var(--hud-right); }
+  #shot-form .arena-fire {
+    grid-column: var(--portrait-fire-column);
+    grid-row: 5;
+    width: 100%;
+  }
+  #shot-form .arena-fire #fire { padding: .15rem; }
+  #game #shot-form #fire-help { font-size: .75rem; }
+  #shot-form .arena-power-track { height: 24px; margin-inline: 0; }
+  #shot-form .arena-power-track:has(#power:not([hidden])) { height: 44px; }
+  #shot-form #power { min-height: 44px; }
+  #shot-form .arena-power-ruler { display: none; }
+  #shot-form #aim-history {
+    flex-wrap: wrap;
+    align-items: center;
+    margin-inline-start: 0;
+  }
+  #shot-form #aim-history > span:first-child { display: none; }
+  #game #use-last-aim { position: static; padding-inline: .35rem; }
+  #shot-form #mobile-active-power:not([hidden]) {
+    position: static;
+    transform: none;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+  #shot-form #mobile-powers-toggle { width: 100%; min-width: 0; }
+  #mobile-powers-toggle small { white-space: normal; }
+  #mobile-powers-panel[data-open] {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(58px, 1fr));
+    position: absolute;
+    inset: auto var(--hud-right) calc(100% + .25rem) var(--hud-left);
+    width: auto;
+    max-height: min(46dvh, 18rem);
+    transform: none;
+    overflow: auto;
+    touch-action: pan-y;
+  }
+  #mobile-powers-panel .arena-slot {
+    width: 100%;
+    min-width: 0;
+    padding: .15rem;
+    overflow-wrap: anywhere;
+  }
+  #practice-kit-wrap > button { min-height: 44px; }
+}
+
 @media (pointer: coarse) {
+  #game .arena-move-buttons { display: flex; gap: .2rem; }
+  #game .arena-move-buttons button { touch-action: manipulation; }
+  #game[data-precision] .arena-movement { visibility: hidden; }
   #game :is(.arena-angle button, #mobile-powers-toggle, #mobile-active-power):enabled:active,
   #game .arena-angle button[data-angle-held],
   #game .arena-slot:active:not(:has(:disabled)),

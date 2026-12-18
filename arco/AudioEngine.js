@@ -63,7 +63,7 @@ const combatMusicFocus = {
 
 /** Lightweight, procedural sound engine for Arco. No downloaded audio assets. */
 export class AudioEngine {
-  constructor({effectsVolume = 0.8, musicVolume = 0.45, ambienceVolume = 0.24, enabled = true, musicEnabled = true} = {}) {
+  constructor({effectsVolume = 0.8, musicVolume = 0.45, ambienceVolume = 0.24, enabled = true, musicEnabled = true, suspended = false} = {}) {
     this.effectsVolume = clamp(effectsVolume, 0, 1);
     this.musicVolume = clamp(musicVolume, 0, 1);
     this.ambienceVolume = clamp(ambienceVolume, 0, 1);
@@ -98,11 +98,12 @@ export class AudioEngine {
     this.voiceAt = new Map();
     this.angleTickAt = -Infinity;
     this.disposed = false;
+    this.suspended = suspended;
   }
 
   /** Create the graph on demand and ask the browser to unlock it. Safe to call repeatedly. */
   init() {
-    if (this.disposed) return Promise.resolve(false);
+    if (this.disposed || this.suspended) return Promise.resolve(false);
     try {
       const AudioContextClass = globalThis.AudioContext || globalThis.webkitAudioContext;
       if (!AudioContextClass) return Promise.resolve(false);
@@ -172,6 +173,7 @@ export class AudioEngine {
       }
       const resume = this.context.state === 'suspended' ? this.context.resume() : Promise.resolve();
       return Promise.resolve(resume).then(() => {
+        if (this.disposed || this.suspended) return false;
         this._resumeLoops();
         return true;
       }).catch(() => false);
@@ -181,7 +183,8 @@ export class AudioEngine {
   }
 
   _ensureContext() {
-    if (!this.context && !this.disposed) void this.init();
+    if (this.disposed || this.suspended) return null;
+    if (!this.context) void this.init();
     else if (this.context?.state === 'suspended') void this.context.resume().catch(() => {});
     return this.context;
   }
@@ -189,14 +192,15 @@ export class AudioEngine {
   _setBusLevels(timeConstant = 0.04) {
     if (!this.context) return;
     const now = this.context.currentTime;
-    const effectsTarget = this.enabled ? this.effectsVolume : 0;
+    const audible = this.enabled && !this.suspended;
+    const effectsTarget = audible ? this.effectsVolume : 0;
     const activeMusic = this.battleActive || this.menuActive;
     const focus = Math.min(this.musicDuck, this.chargeHandle ? .76 : 1);
-    const musicTarget = this.enabled && this.musicEnabled && activeMusic
+    const musicTarget = audible && this.musicEnabled && activeMusic
       ? this.musicVolume * (this.battleActive ? .79 + this.tension * .08 : .38) * focus : 0;
     this.effectsGain.gain.setTargetAtTime(effectsTarget, now, timeConstant);
     this.musicGain.gain.setTargetAtTime(musicTarget, now, timeConstant);
-    this.ambienceGain.gain.setTargetAtTime(this.enabled && this.battleActive
+    this.ambienceGain.gain.setTargetAtTime(audible && this.battleActive
       ? this.ambienceVolume * .23 * (.5 + .5 * focus) : 0, now, timeConstant);
   }
 
@@ -211,6 +215,13 @@ export class AudioEngine {
       this.stopAll();
       this._setBusLevels(0.012);
     }
+  }
+  setSuspended(suspended) {
+    if (this.suspended === suspended) return;
+    this.suspended = suspended;
+    if (suspended) this.stopAll();
+    else if (this.enabled) void this.init();
+    this._setBusLevels();
   }
   setEffectsVolume(volume) {
     this.effectsVolume = this._value(Number(volume) || 0);
@@ -279,6 +290,7 @@ export class AudioEngine {
   }
 
   _resumeLoops() {
+    if (this.suspended) return;
     if (this.enabled && this.musicEnabled && (this.battleActive || this.menuActive)) this._startMusic();
     if (this.enabled && this.battleActive && this.ambienceVolume > 0) this._startMapAmbience();
   }
@@ -290,14 +302,15 @@ export class AudioEngine {
     this._setBusLevels(.25);
   }
 
-  _cancelThemePreview() {
+  _cancelThemePreview(resume = true) {
     if (this.previewTimer === null || this.previewTimer === undefined) return;
     clearTimeout(this.previewTimer); this.previewTimer = null;
     if (!this.previewRestore) return;
     const restore = this.previewRestore; this.previewRestore = null;
     this._stopMusic();
     this.battleActive = restore.battleActive; this.menuActive = restore.menuActive; this.battleMap = restore.battleMap;
-    this._setBusLevels(); this._resumeLoops();
+    this._setBusLevels();
+    if (resume) this._resumeLoops();
   }
 
   _noiseBuffer(kind) {
@@ -700,8 +713,8 @@ export class AudioEngine {
     this.ambientRecord = record;
     source.start(); lfo.start();
     const cue = () => {
-      if (!this.battleActive || this.ambientRecord !== record || this.context?.state !== 'running') return;
-      this.playAmbience(this.battleMap);
+      if (this.suspended || !this.battleActive || this.ambientRecord !== record) return;
+      if (this.context?.state === 'running') this.playAmbience(this.battleMap);
       this.ambienceTimer = setTimeout(cue, 7500 + Math.random() * 6000);
     };
     this.ambienceTimer = setTimeout(cue, 4500 + Math.random() * 3500);
@@ -822,6 +835,7 @@ export class AudioEngine {
   }
 
   previewTheme(map = 'colinas', duration = 5000) {
+    if (this.suspended || !this.enabled) return;
     const next = Object.hasOwn(MAP_AMBIENCE, map) ? map : 'colinas';
     const restore = this.previewRestore || {battleActive: this.battleActive, menuActive: this.menuActive, battleMap: this.battleMap};
     this.previewRestore = restore;
@@ -829,16 +843,12 @@ export class AudioEngine {
     this._stopMusic();
     this.battleActive = true; this.menuActive = false; this.battleMap = next;
     this._setBusLevels(); this._startMusic();
-    this.previewTimer = setTimeout(() => {
-      this.previewTimer = null; this._stopMusic();
-      this.battleActive = restore.battleActive; this.menuActive = restore.menuActive; this.battleMap = restore.battleMap;
-      this.previewRestore = null;
-      this._setBusLevels(); this._resumeLoops();
-    }, Math.max(1200, duration));
+    this.previewTimer = setTimeout(() => this._cancelThemePreview(), Math.max(1200, duration));
   }
 
   _startMusic() {
-    if (this.musicHandle || !(this.battleActive || this.menuActive) || !this.enabled || !this.musicEnabled || this.musicVolume <= 0 || !this.context) return;
+    if (this.suspended || this.musicHandle || !(this.battleActive || this.menuActive) || !this.enabled ||
+      !this.musicEnabled || this.musicVolume <= 0 || !this.context) return;
     const context = this.context;
     const handle = {stopped: false};
     this.musicHandle = handle;
@@ -850,7 +860,7 @@ export class AudioEngine {
       if (handle.stopped || this.musicHandle !== handle) return null;
       return prepareBattleMusic(context, map, menu);
     }).then(buffer => {
-      if (!buffer || handle.stopped || this.musicHandle !== handle || this.context !== context) return;
+      if (this.suspended || !buffer || handle.stopped || this.musicHandle !== handle || this.context !== context) return;
       const source = context.createBufferSource();
       source.buffer = buffer;
       source.loop = true;
@@ -873,6 +883,7 @@ export class AudioEngine {
   }
 
   stopAll() {
+    this._cancelThemePreview(false);
     this._stopMusic();
     this._stopMapAmbience();
     this.stopCharge({released: true});

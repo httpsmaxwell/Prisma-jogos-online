@@ -210,15 +210,19 @@ export function wireBattleControls({form, fire, angle, power, powerFill, moveLef
       !pointerPlay && target !== power && target.closest?.('input, a, summary')) return;
     const characterKey = /^[aAdD1-8]$/.test(event.key);
     if (characterKey && !characterShortcutsEnabled(arena)) return;
-    if (characterKey || event.code === 'Space' || /^(?:Tab|Arrow(?:Up|Down|Left|Right))$/.test(event.key)) {
+    const arrowKey = /^Arrow(?:Up|Down|Left|Right)$/.test(event.key);
+    if (characterKey || event.code === 'Space' || event.key === 'Tab' || arrowKey) {
       arena.toggleAttribute('data-keyboard-input', true);
     }
-    if (target === power && isAdjustable() && (event.key === 'PageUp' || event.key === 'PageDown')) {
-      event.preventDefault();
-      const delta = event.key === 'PageUp' ? 10 : -10;
-      power.value = Math.min(Number(power.max), Math.max(Number(power.min), Number(power.value) + delta));
-      power.dispatchEvent(new Event('input', {bubbles: true}));
-      return;
+    if (target === power && isAdjustable()) {
+      if (arrowKey) return;
+      if (event.key === 'PageUp' || event.key === 'PageDown') {
+        event.preventDefault();
+        const delta = event.key === 'PageUp' ? 10 : -10;
+        power.value = Math.min(Number(power.max), Math.max(Number(power.min), Number(power.value) + delta));
+        power.dispatchEvent(new Event('input', {bubbles: true}));
+        return;
+      }
     }
     if (event.code === 'Space') {
       if (target === angleDown || target === angleUp || target.id === 'use-last-aim') return;

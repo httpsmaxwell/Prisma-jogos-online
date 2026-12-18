@@ -1,10 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {bridgeBottom, bridgeSpans, groundAt, HEIGHT, islandDepth, islandSpans, MAPS, newArena, WIDTH} from './game.mjs';
+import {aim, arenaGroundAt, bridgeBottom, bridgeSpans, buildTerrain, groundAt, HEIGHT, islandDepth, islandSpans, MAPS, newArena, solidSpans, WIDTH} from './game.mjs';
 import {terrainHit, terrainSections} from './terrain.mjs';
 import {advanceAir} from './ambience.mjs';
-
-const profile = map => newArena(['brisa', 'duna'], 0, 0, undefined, map).terrain;
 
 test('os nove materiais usam o ponto anterior à cratera e o vento da vez do impacto', () => {
   const surfaces = {colinas: 'grass', dunas: 'sand', ilhas: 'granite', conves: 'wood',
@@ -51,40 +49,74 @@ function heightAt(points, x) {
 
 test('o recorte e a colisão dos terrenos contínuos seguem a mesma rampa, inclusive após escavar', () => {
   for (const map of Object.keys(MAPS).filter(id => !['ilhas', 'ponte'].includes(id))) {
-    const terrain = profile(map);
-    for (const depth of [0, 37]) {
-      terrain[80] += depth;
-      const [section] = terrainSections(map, terrain);
-      for (let x = 0; x < WIDTH; x += .5) {
-        assert.ok(Math.abs(heightAt(section.top, x) - groundAt(terrain, x, map)) < 1e-8, map);
-        assert.equal(heightAt(section.bottom, x), HEIGHT, map);
+    for (const revision of [1, 2]) {
+      const terrain = buildTerrain(map, revision);
+      for (const depth of [0, 37]) {
+        terrain[80] += depth;
+        const [section] = terrainSections(map, terrain, revision);
+        for (let x = 0; x < WIDTH; x += .5) {
+          assert.ok(Math.abs(heightAt(section.top, x) - groundAt(terrain, x, map, revision)) < 1e-8, `${map}, revisão ${revision}, x=${x}`);
+          assert.equal(heightAt(section.bottom, x), HEIGHT);
+        }
       }
     }
   }
 });
 
-test('as cinco ilhas mantêm os vãos e as duas faces interpoladas após o impacto', () => {
-  const terrain = profile('ilhas');
-  terrain[80] += 24;
-  const sections = terrainSections('ilhas', terrain);
-  assert.equal(sections.length, 5);
-  assert.deepEqual(sections.map(s => [s.first, s.last]), islandSpans(terrain));
-  for (const {top, bottom, first, last} of sections) {
-    for (let i = first; i < last; i++) {
-      const floor = j => islandDepth(terrain, first, last, j);
-      assert.equal(heightAt(top, i * 4 + 2), (terrain[i] + terrain[i + 1]) / 2);
-      assert.equal(heightAt(bottom, i * 4 + 2), (floor(i) + floor(i + 1)) / 2);
+test('as ilhas mantêm os vãos e as duas faces nas revisões legada e atual', () => {
+  for (const revision of [1, 2]) {
+    const terrain = buildTerrain('ilhas', revision);
+    const intact = terrainSections('ilhas', terrain, revision);
+    assert.equal(intact.length, 5);
+
+    terrain[80] += 24;
+    if (revision === 2) terrain[79] = HEIGHT;
+    const sections = terrainSections('ilhas', terrain, revision);
+    assert.equal(sections.length, revision === 2 ? 6 : 5);
+    assert.deepEqual(sections.map(s => [s.first, s.last]), islandSpans(terrain));
+    for (const {top, bottom, first, last} of sections) {
+      for (let i = first; i < last; i++) {
+        const x = i * 4 + 2;
+        const floor = j => islandDepth(terrain, first, last, j, revision);
+        assert.equal(heightAt(top, x), (terrain[i] + terrain[i + 1]) / 2);
+        assert.equal(heightAt(bottom, x), (floor(i) + floor(i + 1)) / 2);
+        if (revision === 2) assert.equal(heightAt(top, x), groundAt(terrain, x, 'ilhas', revision));
+      }
+    }
+    if (revision === 2) {
+      const cut = 79 * 4;
+      assert.equal(groundAt(terrain, cut, 'ilhas', revision), HEIGHT);
+      assert.ok(sections.every(s => heightAt(s.top, cut) === null));
+      const right = sections.find(s => s.first === 80);
+      assert.equal(heightAt(right.bottom, 322), heightAt(intact[2].bottom, 322));
     }
   }
 });
 
 test('a ponte deixa de ter espessura no vão aberto pela cratera', () => {
-  const terrain = profile('ponte');
-  for (let i = 76; i <= 84; i++) terrain[i] = bridgeBottom(i);
-  const sections = terrainSections('ponte', terrain);
-  assert.deepEqual(sections.map(s => [s.first, s.last]), bridgeSpans);
-  const {top, bottom} = sections[1];
-  assert.equal(heightAt(bottom, 275) - heightAt(top, 275), 16);
-  for (let x = 304; x <= 336; x++) assert.equal(heightAt(top, x), heightAt(bottom, x));
-  assert.ok(sections.every(s => heightAt(s.top, 170) === null));
+  const shot = {angle: 51, power: 52};
+  for (const revision of [1, 2]) {
+    const intact = {...newArena(['brisa', 'duna'], 0, 0, undefined, 'ponte'),
+      terrain: buildTerrain('ponte', revision), terrainRevision: revision};
+    const terrain = intact.terrain.map((height, column) => column >= 76 && column <= 84 ? bridgeBottom(column) : height);
+    const broken = {...intact, terrain};
+    const sections = terrainSections('ponte', terrain, revision);
+    const spans = revision === 2 ? solidSpans('ponte', terrain) : bridgeSpans;
+    assert.deepEqual(sections.map(s => [s.first, s.last]), spans);
+    const {top, bottom} = sections[1];
+    const supportX = revision === 1 ? 276 : 275;
+    assert.equal(heightAt(top, supportX), arenaGroundAt(broken, 275));
+    assert.equal(heightAt(bottom, 275) - heightAt(top, 275), 16);
+    for (let x = 304; x <= 336; x++) {
+      if (revision === 1) assert.equal(heightAt(top, x), heightAt(bottom, x));
+      else {
+        assert.equal(arenaGroundAt(broken, x), HEIGHT);
+        assert.ok(sections.every(s => heightAt(s.top, x) === null));
+      }
+    }
+    assert.ok(sections.every(s => heightAt(s.top, 170) === null));
+    const [hitX] = aim(intact, shot).impact;
+    assert.ok(hitX >= 304 && hitX <= 336);
+    assert.equal(aim(broken, shot).impact, null);
+  }
 });

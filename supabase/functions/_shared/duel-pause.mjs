@@ -3,7 +3,7 @@ export const DUEL_WAIT_MS = 60000;
 
 // Metadados opcionais no mesmo checkpoint: funciona também em salas já abertas.
 export function withDuelPause(original, {restore, saved, seen = {}, actor, action, now, maxParticipants = 2,
-  participantsFor = state => state.players.filter(player => !player.left)}) {
+  participantsFor = state => state.players.filter(player => !player.left), deadlineFor = data => data?.deadline}) {
   let engine = original;
   const metadata = structuredClone(saved || {});
   metadata.away = Array.isArray(metadata.away) ? metadata.away : [];
@@ -20,7 +20,7 @@ export function withDuelPause(original, {restore, saved, seen = {}, actor, actio
     (Number.isFinite(contact[player.id]) && now - contact[player.id] >= DUEL_SILENCE_MS)) : [];
   const clockKeys = ['deadline','unlockAt'];
   const clockDeadline = value => value.clock && Number.isFinite(value.clock.startedAt)
-    ? value.clock.startedAt + value.clock.remaining[value.clock.turn] : value.data?.deadline;
+    ? value.clock.startedAt + value.clock.remaining[value.clock.turn] : deadlineFor(value.data);
   if (missing.length) {
     if (!metadata.active) {
       let since = Math.min(...missing.map(player => metadata.away.includes(player.id) ? now : contact[player.id] + DUEL_SILENCE_MS));
@@ -71,7 +71,7 @@ export function withDuelPause(original, {restore, saved, seen = {}, actor, actio
       const view = engine.view(id, effectiveTime(time));
       return {...view, pause: {active:Boolean(metadata.active), finished:Boolean(metadata.finished),
         since:metadata.since || null, waitUntil:metadata.active ? metadata.since + DUEL_WAIT_MS : null,
-        remainingMs:metadata.active ? Math.max(0, (engine.checkpoint().data?.deadline || 0) - metadata.since) : null,
+        remainingMs:metadata.active ? Math.max(0, (deadlineFor(engine.checkpoint().data) || 0) - metadata.since) : null,
         missingIds:metadata.missingIds || [], now:time}};
     },
   };

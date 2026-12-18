@@ -31,20 +31,23 @@ export function wireArcoAudio(button, options = {}) {
   const musicOutput = options.musicOutput || document.getElementById('music-volume-value');
   const ambienceOutput = options.ambienceOutput || document.getElementById('ambience-volume-value');
   let enabled = true;
+  let pageHidden = false;
   try { enabled = localStorage.getItem('prisma_sound') !== '0'; } catch {}
 
   const engine = new AudioEngine({
     enabled,
+    suspended: document.hidden,
     effectsVolume: preference('prisma_arco_effects_volume', 75) / 100,
     musicVolume: preference('prisma_arco_music_volume', 45) / 100,
     ambienceVolume: preference('prisma_arco_ambience_volume', 24) / 100,
   });
   const callEngine = (method, ...args) => safely(() => engine[method](...args));
+  const canPlay = () => enabled && !pageHidden && !document.hidden;
   const cue = (name, detail) => {
-    if (enabled && !document.hidden) return callEngine('playAction', name, detail);
+    if (canPlay()) return callEngine('playAction', name, detail);
   };
   const playPow = (weapon, phase, position) => {
-    if (enabled && !document.hidden) return callEngine('playWeaponPow', weapon, phase, position);
+    if (canPlay()) return callEngine('playWeaponPow', weapon, phase, position);
   };
   const previewTimers = new Set();
   const clearPreviews = () => {
@@ -76,18 +79,22 @@ export function wireArcoAudio(button, options = {}) {
   setInput(musicInput, musicOutput, 'prisma_arco_music_volume', 45);
   setInput(ambienceInput, ambienceOutput, 'prisma_arco_ambience_volume', 24);
 
-  const unlock = () => { if (enabled) safely(() => engine.init()); };
+  const unlock = () => { if (canPlay()) callEngine('init'); };
+  const syncVisibility = () => {
+    const suspended = pageHidden || document.hidden;
+    if (suspended) clearPreviews();
+    callEngine('setSuspended', suspended);
+  };
   document.addEventListener('pointerdown', unlock, {capture: true, passive: true});
   document.addEventListener('keydown', unlock, {capture: true});
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) {
-      clearPreviews();
-      engine.stopAll();
-    } else unlock();
-  });
+  document.addEventListener('visibilitychange', syncVisibility);
   window.addEventListener('pagehide', () => {
-    clearPreviews();
-    engine.stopAll();
+    pageHidden = true;
+    syncVisibility();
+  });
+  window.addEventListener('pageshow', () => {
+    pageHidden = false;
+    syncVisibility();
   });
 
   if (button) button.onclick = () => {
@@ -108,13 +115,13 @@ export function wireArcoAudio(button, options = {}) {
   });
 
   const later = (callback, delay) => {
-    const timer = setTimeout(() => { previewTimers.delete(timer); safely(callback); }, delay);
+    const timer = setTimeout(() => { previewTimers.delete(timer); if (canPlay()) safely(callback); }, delay);
     previewTimers.add(timer);
   };
   const previews = document.getElementById('audio-previews');
   previews?.addEventListener('click', event => {
     const button = event.target.closest('[data-audio-preview]');
-    if (!button || !enabled || button.disabled || document.hidden) return;
+    if (!button || button.disabled || !canPlay()) return;
     const [kind, value] = button.dataset.audioPreview.split(':');
     clearPreviews();
     callEngine('stopAll');
@@ -162,9 +169,8 @@ export function wireArcoAudio(button, options = {}) {
     }
   });
 
-  const play = (weapon, phase, special, surface = null, detail = {}) => {
-    if (!enabled || document.hidden) return;
-    if (phase === 'ambience') return callEngine('playAmbience', surface);
+  const play = (weapon, phase, special, _surface = null, detail = {}) => {
+    if (!canPlay()) return;
     if (phase === 'launch') {
       if (special === 'reparoAliado' || special === 'escudoAliado') return cue('support-launch', detail);
       if (special === 'pow') return playPow(weapon, 'launch', detail.position);
@@ -179,14 +185,14 @@ export function wireArcoAudio(button, options = {}) {
   play.chargeProgress = value => callEngine('updateCharge', value);
   play.chargeEnd = releasing => callEngine('stopCharge', {released: Boolean(releasing)});
   play.flightStart = (weapon = 'tijolo', _special, position) => {
-    if (!document.hidden) return callEngine('startProjectileWind', weapon, position);
+    if (canPlay()) return callEngine('startProjectileWind', weapon, position);
   };
   play.flightProgress = (speed, height, position) => callEngine('updateProjectileWind', speed, height, position);
   play.flightStop = immediate => callEngine('stopProjectileWind', Boolean(immediate));
   play.landing = ({weapon, special, impact, position, damagePosition, fallPosition, healPosition,
     radius, damage = 0, absorbedDamage = 0, surface, nearMiss = false, feedback, craterFall = false,
     healed = 0, chest = false, chestReward, chestPosition, listenerX, decisive} = {}) => {
-    if (!enabled || document.hidden) return;
+    if (!canPlay()) return;
     position = impactPosition(position, listenerX);
     damagePosition = impactPosition(damagePosition, listenerX);
     fallPosition = impactPosition(fallPosition, listenerX);
@@ -206,11 +212,11 @@ export function wireArcoAudio(button, options = {}) {
     else if (damage > 0) callEngine('playHitDamage', damage, damagePosition || position);
     else if (nearMiss) cue(feedback === 'long' ? 'near-long' : 'near-short', {position});
     if (craterFall) callEngine('playCraterFall', fallPosition || position);
-    if (healed > 0 || weapon === 'kitmedico' && damage > 0) callEngine('playRepair', healPosition || position);
+    if (healed > 0) callEngine('playRepair', healPosition || position);
     if (chest) cue(chestCues[chestReward] || 'chest-restock', {position: chestPosition || position});
   };
   play.event = (name, detail = {}) => {
-    if (!enabled || document.hidden) return;
+    if (!canPlay()) return;
     switch (name) {
       case 'pow-ready': callEngine('playPowReady', detail.position); break;
       case 'weapon-pow-windup': playPow(detail.weapon, 'windup', detail.position); break;
@@ -235,11 +241,11 @@ export function wireArcoAudio(button, options = {}) {
     }
   };
   play.setBattleActive = (active, map) => {
-    const interruptedPreview = Boolean(active && previewTimers.size);
+    const wasActive = engine.previewRestore?.battleActive ?? engine.battleActive;
+    const interruptedPreview = active && (previewTimers.size || engine.previewRestore);
     if (active) clearPreviews();
-    if (interruptedPreview) callEngine('stopAll');
+    if (Boolean(active) !== wasActive || interruptedPreview) callEngine('stopAll');
     callEngine('setBattleActive', active, map);
-    if (!active) callEngine('stopAll');
   };
   play.setMenuActive = active => {
     if (!active && engine.menuActive && !engine.battleActive) {
