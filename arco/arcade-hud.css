@@ -1,0 +1,359 @@
+main.playing #game {
+  --arcade-outline: #181008;
+  --arcade-text: #fff2bd;
+  --arcade-gold: #f5d378;
+  --arcade-rim: linear-gradient(155deg, #f5d378, #c28b2e 48%, #6e4414);
+  --arcade-slate: linear-gradient(#2e241b, #18120e);
+  --arcade-enamel: linear-gradient(#304038, #162722 48%, #101d19);
+  --arcade-relief: inset 0 1px 0 #ffffff59, 0 0 0 1px var(--arcade-outline), 0 3px 6px #0009;
+  --arcade-type: "Arial Narrow", "Roboto Condensed", system-ui, sans-serif;
+  --arcade-text-shadow: 0 1px 2px #0d0905, 0 2px 0 #000c;
+}
+
+main.playing #game :is(.arena-actor, .arena-wind, .arena-round, .arena-timeline li, .arena-mission) {
+  border: 1px solid transparent;
+  border-radius: .42rem;
+  background: var(--arcade-slate) padding-box, var(--arcade-rim) border-box;
+  box-shadow: var(--arcade-relief);
+  color: var(--arcade-text);
+  text-shadow: var(--arcade-text-shadow);
+}
+
+main.playing #game .arena-actor {
+  background: var(--arcade-enamel) padding-box, var(--arcade-rim) border-box;
+  font-family: var(--arcade-type);
+  font-weight: 850;
+}
+
+main.playing #game[data-hud-phase="aim"] .arena-actor,
+main.playing #game .arena-timeline li[data-current] {
+  border-color: var(--arena-turn-accent, var(--arcade-gold));
+}
+
+main.playing #game #turn-portrait {
+  border: 2px solid var(--arcade-gold);
+  border-radius: 38% 38% 48% 48%;
+  background: radial-gradient(ellipse at 32% 20%, #806230, #30201a 74%);
+}
+
+main.playing #game #wind { color: var(--arcade-text); font-family: var(--arcade-type); }
+main.playing #game #wind-direction { color: var(--arcade-gold); font-weight: 950; }
+main.playing #game #wind > span:first-child::before {
+  content: "";
+  display: inline-block;
+  width: .95em;
+  height: .8em;
+  margin-inline-end: .24em;
+  vertical-align: -.06em;
+  background: url("assets/hud/icon-wind.webp") center / contain no-repeat;
+}
+
+main.playing #game .arena-clock {
+  border: 1px solid #c28b2e;
+  color: var(--arcade-gold);
+  background: url("assets/hud/turn-crest.webp") center / 100% 100% no-repeat, var(--arcade-slate);
+  box-shadow: var(--arcade-relief);
+}
+
+main.playing #game .arena-clock svg { width: 85%; }
+main.playing #game .arena-clock svg circle:first-child { stroke: #72502e; }
+main.playing #game #turn-time {
+  color: #fff6d1;
+  font-family: var(--arcade-type);
+  font-weight: 900;
+  text-shadow: 0 0 6px #f2b53b8c, var(--arcade-text-shadow);
+}
+
+main.playing #game .arena-clock[data-phase="charge"] { color: #9aedc3; }
+main.playing #game .arena-clock[data-phase="next"] { color: #debf9e; }
+main.playing #game .arena-clock[data-low] { color: #ff8169; border-color: currentColor; }
+main.playing #game .arena-clock[data-low] #turn-time { color: #ffd5c3; text-shadow: 0 0 6px #ff674c, var(--arcade-text-shadow); }
+
+@media (prefers-reduced-motion: no-preference) {
+  main.playing #game .arena-clock[data-low]:not([data-phase="pause"]) {
+    animation: arco-clock-low .85s ease-in-out infinite alternate;
+  }
+  @keyframes arco-clock-low {
+    to { box-shadow: 0 0 0 1px #ff8169, 0 0 9px #ff5633b0; }
+  }
+}
+
+main.playing #game :is(#pass-turn, #arena-info, #leave-game, #tactical-map-open, .arena-move-buttons button,
+  .arena-angle-controls button, #move-stick, #mobile-powers-toggle, #mobile-active-power, #use-last-aim) {
+  --arcade-button-fill: var(--arcade-enamel);
+  border: 1px solid transparent;
+  background: var(--arcade-button-fill) padding-box, var(--arcade-rim) border-box;
+  box-shadow: var(--arcade-relief);
+  color: var(--arcade-text);
+  font-family: var(--arcade-type);
+  font-weight: 850;
+  text-shadow: var(--arcade-text-shadow);
+}
+
+main.playing #game #pass-turn {
+  background: url("assets/hud/btn-pass.webp") center / 100% 100% no-repeat padding-box,
+    var(--arcade-slate) padding-box, var(--arcade-rim) border-box;
+}
+
+main.playing #game #leave-game {
+  --arcade-button-fill: linear-gradient(#a74836, #66241c 58%, #35140f);
+  border-radius: .38rem;
+  font-size: 1.45rem;
+}
+
+main.playing #game #tactical-map-open #mini-map {
+  outline: 1px solid #110c07;
+  border: 1px solid #aa7a3b;
+  border-radius: .2rem;
+}
+
+main.playing #game .support-turn-note { color: var(--arcade-gold); }
+main.playing #game .arena-round #shot-count { color: var(--arcade-text); }
+
+main.playing #game :is(.arena-move-buttons button, .arena-angle-controls button) {
+  border-radius: .38rem;
+  font-size: 1.3rem;
+  font-weight: 900;
+}
+
+main.playing #game .arena-move-buttons button {
+  color: var(--arcade-gold);
+  font-size: 0;
+}
+main.playing #game .arena-move-buttons button::before {
+  content: "";
+  display: inline-block;
+  width: 23px;
+  height: 17px;
+  vertical-align: middle;
+  background: url("assets/hud/move-arrow.webp") center / contain no-repeat;
+}
+main.playing #game #move-left::before { transform: scaleX(-1); }
+
+main.playing #game #move-stick span {
+  border: 1px solid #c19148;
+  background: radial-gradient(circle at 36% 20%, #74552e, #362718 60%, #281b11);
+  color: var(--arcade-text);
+}
+
+main.playing #game :is(#move-stick[data-dragging], #angle-down[data-angle-held], #angle-up[data-angle-held],
+  #mobile-powers-toggle[aria-expanded="true"], #arena-info[aria-expanded="true"]),
+main.playing #game :is(#pass-turn, #arena-info, #leave-game, #tactical-map-open, .arena-move-buttons button,
+  .arena-angle-controls button, #mobile-powers-toggle, #mobile-active-power, #use-last-aim):enabled:active {
+  border-color: var(--arcade-gold);
+  box-shadow: inset 0 2px 6px #050301, inset 0 0 0 1px #ffd98a80, 0 1px 2px #000b;
+}
+
+main.playing #game #shot-form .arena-angle-gauge {
+  border: 1px solid #aa7a3b;
+  padding-block-end: .22rem;
+  background: url("assets/hud/dial-angle.webp") center / 100% 100% no-repeat,
+    radial-gradient(circle, #314037, #121a16 74%);
+  box-shadow: 0 0 0 1px var(--arcade-outline), 0 3px 5px #0009;
+}
+
+main.playing #game #angle-needle {
+  width: 37%;
+  background: linear-gradient(90deg, #fff4bc, #ffb94b 58%, #ff6857);
+  box-shadow: 0 0 2px #120b06;
+}
+
+main.playing #game #angle-value {
+  z-index: 1;
+  color: #fff8dd;
+  font-family: var(--arcade-type);
+  font-weight: 900;
+  text-shadow: var(--arcade-text-shadow);
+}
+
+main.playing #game :is(.arena-movement > span, .arena-power-heading > label, #fire-help, .arena-power-ruler) {
+  background: var(--arcade-slate);
+  color: var(--arcade-text);
+  text-shadow: var(--arcade-text-shadow);
+}
+main.playing #game :is(#move-value, #power-value) { color: var(--arcade-gold); font-weight: 850; }
+main.playing #game .arena-actions {
+  background: linear-gradient(transparent, #20170d82 68%, #17100cbd);
+}
+
+main.playing #game #shot-form .arena-power-scale {
+  --arcade-power-spectrum: linear-gradient(90deg, #5bc9ff 0%, #71ddf3 21%, #f8da59 48%, #ffab45 69%, #f85241 96%);
+  border: 1px solid #a77939;
+  border-radius: .24rem;
+  isolation: isolate;
+  background: #25201b;
+  box-shadow: inset 0 1px 3px #000e, 0 0 0 1px var(--arcade-outline);
+}
+
+/* The existing scaled fill reveals the fixed spectrum, so red only appears at high power. */
+main.playing #game #power-fill {
+  background: linear-gradient(#fff, #f2f2f2 42%, #bdbdbd 57%, #e5e5e5);
+}
+
+main.playing #game .arena-power-scale::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    repeating-linear-gradient(90deg, #0000 0 calc(var(--power-division) - 1px), #352318a6 calc(var(--power-division) - 1px) var(--power-division)),
+    repeating-linear-gradient(90deg, #0000 0 calc(var(--power-division) / 2 - 1px), #37251870 calc(var(--power-division) / 2 - 1px) calc(var(--power-division) / 2)) bottom / 100% 38% no-repeat,
+    var(--arcade-power-spectrum);
+  mix-blend-mode: multiply;
+}
+
+main.playing #game .arena-power-scale::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    repeating-linear-gradient(90deg, #0000 0 calc(var(--power-division) - 1px), #cabf9f calc(var(--power-division) - 1px) var(--power-division)),
+    repeating-linear-gradient(90deg, #0000 0 calc(var(--power-division) / 2 - 1px), #ad9c7a calc(var(--power-division) / 2 - 1px) calc(var(--power-division) / 2)) bottom / 100% 38% no-repeat;
+}
+
+main.playing #game #power-mark {
+  width: 3px;
+  border-radius: 1px;
+  background: #fff4ca;
+  box-shadow: 0 0 0 1px #3d160b, 0 0 4px #ff7348;
+}
+main.playing #game #power-mark > span { background: #3d1b13; color: #ffe1b6; }
+
+main.playing #game #mobile-powers-panel .arena-slot:not(#pow-slot) {
+  --arcade-item-fill: var(--arcade-enamel);
+  border: 1px solid #a77939;
+  border-radius: .33rem;
+  background: url("assets/hud/item-slot.webp") center / 100% 100% no-repeat, var(--arcade-item-fill);
+  color: var(--arcade-text);
+  box-shadow: var(--arcade-relief);
+  text-shadow: var(--arcade-text-shadow);
+}
+
+main.playing #game #mobile-powers-panel :is(#reparo-slot, #support-reparoAliado, #support-escudoAliado) {
+  --arcade-item-fill: linear-gradient(#355348, #142a25);
+}
+main.playing #game #mobile-powers-panel :is(#salto-vento-slot, #manual-slot) {
+  --arcade-item-fill: linear-gradient(#39505a, #172730);
+}
+main.playing #game #mobile-powers-panel :is(#shot-modifiers-toggle, #shot-modifiers .arena-slot) {
+  --arcade-item-fill: linear-gradient(#573c29, #291a15);
+}
+
+main.playing #game #mobile-powers-panel .arena-slot[data-state="selected"],
+main.playing #game #mobile-powers-panel .arena-slot:has(input:checked) {
+  border-color: #fff0a3;
+  color: #fff8dc;
+  box-shadow: inset 0 0 0 1px #ffd374, inset 0 0 9px #ffcb636b, 0 0 5px #efb14b9c;
+}
+
+main.playing #game #mobile-powers-panel .arena-slot:has(input:disabled) {
+  border-color: #907758;
+  color: #ddd2bc;
+}
+main.playing #game #mobile-powers-panel .arena-slot:has(input:disabled) .power-icon { opacity: .7; }
+
+main.playing #game #mobile-powers-panel #pow-slot {
+  border: 1px solid #bc8b52;
+  border-radius: .55rem;
+  background: url("assets/hud/icon-pow.webp") center / auto 100% no-repeat, var(--arcade-slate);
+  color: var(--arcade-text);
+  font-weight: 900;
+  text-shadow: var(--arcade-text-shadow);
+}
+
+main.playing #game #pow-slot[data-full] {
+  border-color: var(--arcade-gold);
+  background: url("assets/hud/icon-pow.webp") center / auto 100% no-repeat, linear-gradient(#aa5526, #492016);
+  box-shadow: inset 0 0 8px #ff9d4c8c, 0 0 6px #fb6f42ab;
+}
+main.playing #game #pow-slot::before { background: #4f3b30; }
+main.playing #game #pow-slot::after { background: linear-gradient(90deg, #ffa155, #fff0a6); }
+
+main.playing #game #shot-form #fire {
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  border: 1px solid var(--arcade-gold);
+  background: url("assets/hud/btn-fire.webp") center / 100% 100% no-repeat, radial-gradient(#91320f, #481a10);
+  color: #fff5c8;
+  box-shadow: inset 0 0 0 1px #ffe6a480, 0 0 0 1px var(--arcade-outline), 0 3px 7px #000b;
+  font-family: var(--arcade-type);
+  font-size: clamp(.8125rem, 2.3dvh, 1.03rem);
+  font-weight: 900;
+  text-shadow: var(--arcade-text-shadow);
+}
+
+main.playing #game #shot-form[data-charging] #fire,
+main.playing #game #shot-form #fire:enabled:active {
+  color: #fffce0;
+  box-shadow: inset 0 0 0 2px #ffe28d, inset 0 3px 11px #3d160c, 0 0 8px #ff9a4590;
+}
+
+main.playing #game #shot-form[data-charge-outside] #fire { border-color: #ffb6a2; }
+main.playing #game #shot-form #fire:disabled {
+  border-color: #927650;
+  background: var(--arcade-slate);
+  color: #dccdb6;
+  box-shadow: 0 0 0 1px var(--arcade-outline);
+}
+
+main.playing #game :is(.arena-actions, .arena-turn-controls, .arena-round) :focus-visible,
+main.playing #game #leave-game:focus-visible,
+main.playing #game #move-stick:focus-visible {
+  outline: 2px solid #fff2a3;
+  outline-offset: 2px;
+}
+
+@media (forced-colors: active) {
+  main.playing #game :is(#fire, #pass-turn, #pow-slot, .arena-slot, .arena-clock, .arena-angle-gauge) {
+    background: Canvas !important;
+    border-color: ButtonText !important;
+  }
+  main.playing #game .arena-move-buttons button { font-size: 1.3rem; }
+  main.playing #game .arena-move-buttons button::before { content: none; }
+  main.playing #game .arena-power-scale::after { content: none; }
+  main.playing #game :is(#power-fill, #power-mark, #angle-needle) {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+}
+
+@media (pointer: coarse) {
+  main.playing #game #practice-kit-wrap > button { min-height: 44px; }
+}
+
+@media (max-height: 480px) and (orientation: landscape),
+       (max-height: 640px) and (orientation: landscape) and (pointer: fine) {
+  main.playing #game .arena-wind #wind {
+    display: grid;
+    grid-template-columns: auto auto max-content;
+    align-items: center;
+    column-gap: .17rem;
+    font-size: .8125rem;
+  }
+  main.playing #game #wind > span:first-child {
+    display: block;
+    grid-column: 1 / -1;
+    font-size: .72rem;
+    line-height: 1;
+  }
+  main.playing #game #wind-direction { font-size: 1.25em; }
+}
+
+@media (min-width: 740px) and (max-height: 440px) and (orientation: landscape) and (pointer: coarse),
+       (min-width: 900px) and (max-height: 640px) and (orientation: landscape) and (pointer: fine) {
+  main.playing #game #shot-form .arena-power-ruler {
+    display: flex;
+    margin: 0;
+    padding-inline: .18rem;
+    font-size: .6875rem;
+    font-weight: 700;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+  main.playing #game #shot-form .arena-power-ruler span { visibility: visible; }
+}
+
+@media (min-width: 900px) and (max-height: 640px) and (orientation: landscape) and (pointer: fine) {
+  main.playing #game #mobile-powers-panel #skill-slot {
+    width: max(4.75rem, var(--desktop-power-tile));
+  }
+}
