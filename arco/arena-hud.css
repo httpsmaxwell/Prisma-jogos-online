@@ -362,6 +362,23 @@ html body #hud-preferences {
     border: 0;
     overflow: hidden;
   }
+  .arena-readout #mission-status:not([hidden]) {
+    position: static;
+    clip-path: none;
+    width: auto;
+    max-width: 100%;
+    min-width: 0;
+    height: auto;
+    padding: .18rem .42rem;
+    border: 1px solid #789a89;
+    overflow: visible;
+    gap: .1rem .45rem;
+    font-size: .8125rem;
+    line-height: 1.2;
+  }
+  #mission-status > * { min-width: 0; overflow-wrap: anywhere; }
+  #mission-status > :empty { display: none; }
+  #mission-alert { font-weight: 800; }
   .arena-timeline { flex-wrap: nowrap; min-width: 0; }
   .arena-timeline ol { flex-wrap: nowrap; min-width: 0; }
   .arena-timeline li { gap: .22rem; align-items: center; padding: .12rem .3rem; }
@@ -416,6 +433,7 @@ html body #hud-preferences {
 
 @media (orientation: landscape) and (hover: none) and (pointer: coarse) and (max-height: 460px),
        (orientation: landscape) and (hover: hover) and (pointer: fine) and (max-height: 640px) {
+  .arena-readout #mission-status:not([hidden]) { grid-row: 3; margin-block-start: .15rem; }
   .arena-readout #precision-status:not([hidden]) {
     position: static;
     grid-row: 3;
@@ -611,6 +629,14 @@ html body #hud-preferences {
   #turn-time { font-size: 1.25rem; }
   .arena-timeline, .arena-timeline ol { flex-wrap: wrap; }
   .arena-timeline { justify-self: start; }
+  .arena-readout #mission-status:not([hidden]) { grid-row: auto; }
+  .arena-readout #mission-title {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
   .arena-readout .arena-precision:not([hidden]) {
     position: static;
     width: auto;

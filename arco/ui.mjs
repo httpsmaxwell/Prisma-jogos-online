@@ -87,6 +87,8 @@ let movement = 0, aimSeat = null, aimMatch = null;
 let table, state, identity, code, attempt, pending, practice, connected, generation = 0;
 let exitPending = false;
 let lobbyDraft = null;
+let lobbyChoiceNotice = '';
+let lobbyRetryTimer;
 let supportComboNotice = '';
 let local, cpuTimer;
 let activeScreen = 'menu', flight = 0, lastShot = '', resultId = '', mapBannerTimer;
@@ -168,7 +170,7 @@ function primaryTarget(shot) {
 }
 
 function projectileTerrain(before, shot, finalTerrain) {
-  if (!shot.after) return finalTerrain;
+  if (!Array.isArray(shot.after?.terrainPatch)) return finalTerrain;
   const terrain = before.terrain.slice();
   for (const [column, height] of shot.after.terrainPatch) terrain[column] = height;
   return terrain;
@@ -628,8 +630,10 @@ function hudFrame(box) {
     const rect = control.getBoundingClientRect();
     return rect.height ? Math.min(top, rect.top) : top;
   }, actions.height ? actions.top : box.bottom);
-  const top = Math.max(.04, Math.min(.42, (readout.bottom - box.top + 6) / box.height));
-  const bottom = Math.max(top + .29, Math.min(.97, (controlTop - box.top - 6) / box.height));
+  const missionVisible = !$('mission-status').hidden;
+  const top = Math.max(.04, Math.min(missionVisible ? .54 : .42, (readout.bottom - box.top + 6) / box.height));
+  const bottom = Math.max(top + (missionVisible ? .24 : .29),
+    Math.min(.97, (controlTop - box.top - 6) / box.height));
   const left = Math.max(.025, Math.min(.08, (readout.left - box.left) / box.width));
   let right = 1 - Math.max(.025, Math.min(.08, (box.right - readout.right) / box.width));
   if (desktopPowerRail.matches) {
@@ -878,7 +882,7 @@ function renderLobby() {
   $('lobby-support').hidden = !hasLoadout;
   $('lobby-confirm').hidden = !hasLoadout;
   $('lobby-confirm').disabled = !ready || Boolean(pending) || !confirmed && choices.supportItems.length !== 3;
-  text('lobby-confirm', confirmed ? 'Editar escolhas' : 'Confirmar escolhas');
+  text('lobby-confirm', pending?.type === 'kit' && !confirmed ? 'Confirmando…' : confirmed ? 'Editar escolhas' : 'Confirmar escolhas');
   $('lobby-confirm').classList.toggle('sec', Boolean(confirmed));
   for (const input of $('lobby-items').querySelectorAll('input')) {
     input.closest('label').hidden = !availableSupport(state ?? {}, input.value);
@@ -888,11 +892,12 @@ function renderLobby() {
   text('lobby-support-count', choices.supportItems.length + ' de 3');
   note('lobby-support-summary', hasLoadout ? SUPPORT_ITEMS.filter(item => choices.supportItems.includes(item.id))
     .map(item => item.name).join(' · ') : '');
-  text('start-hint', !ready ? '' : teams && players.length < 4 ? 'As duplas precisam de quatro pessoas para começar.'
+  text('start-hint', lobbyChoiceNotice || (pending?.type === 'kit' ? 'Salvando suas escolhas…'
+    : !ready ? '' : teams && players.length < 4 ? 'As duplas precisam de quatro pessoas para começar.'
     : players.length < 2 ? 'Convide um amigo para começar.'
     : players.some(p => !p.online) ? 'Aguarde a reconexão.'
     : !confirmedSeats ? 'Todos precisam confirmar suas escolhas.'
-    : !chosen ? 'Escolham um personagem.' : lead ? (players.length < 4 ? 'Você pode iniciar agora ou convidar mais pessoas.' : '') : 'Aguarde o líder iniciar.');
+    : !chosen ? 'Escolham um personagem.' : lead ? (players.length < 4 ? 'Você pode iniciar agora ou convidar mais pessoas.' : '') : 'Aguarde o líder iniciar.'));
 }
 
 const supportId = id => id === 'item-reparo' ? 'reparo' : id === 'item-salto-vento' ? 'saltoVento'
@@ -999,7 +1004,8 @@ function paintActor(layer, now) {
 }
 
 function fitArenaCamera(arena, view, safe, box, {impact, projectile, guide, stillImpact} = {}) {
-  const affected = (impact || stillImpact) ? shotTargets(arena.last) : [];
+  const affected = impact || stillImpact
+    ? [...shotTargets(arena.last), ...(arena.last.missionStrike?.hits ?? [])] : [];
   const group = Boolean(arena.mission) || arena.fighters.length > 2;
   const positions = arena.fighters.flatMap((fighter, seat) => {
     if (arena.precision && seat !== 0) return [];
@@ -1084,7 +1090,7 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   const unitX = WIDTH / (box.width * scaleX);
   const unitY = HEIGHT / (box.height * scaleY);
   const powerView = {unitX, unitY, compact: touchScreen.matches || box.height < 460 || performanceCompact, reducedMotion: reduced.matches};
-  drawMissionObjectives(ctx, arena, unitX, unitY, impact);
+  drawMissionObjectives(ctx, arena, unitX, unitY, impact || (stillImpact && arena.last.missionStrike));
   drawPrecisionTarget(ctx, arena, unitX, unitY);
   const openedChest = impact?.openedChest;
   if (arena.chest || (openedChest && impact.elapsed < 580)) {
@@ -1152,8 +1158,10 @@ function drawArena(arena, projectile = null, guide = null, ghost = null, impact 
   });
   const group = Boolean(arena.mission) || arena.fighters.length > 2;
   const targets = impact ? shotTargets(arena.last) : [];
+  const raidTargets = impact || stillImpact ? arena.last.missionStrike?.hits ?? [] : [];
   const facing = projectile?.facing ?? shotDirection(arena, guide?.facing);
   const visibleFighter = i => arena.precision ? i === 0 : !group || positions[i].hp > 0 ||
+    raidTargets.some(target => target.seat === i) ||
     Boolean(impact && (targets.some(target => target.seat === i) || arena.last.falls?.some(fall => fall.seat === i)));
   positions.forEach(({x, platform}, i) => {
     if (visibleFighter(i)) drawShadow(ctx, arena, x, spriteX, spriteY, platform);
@@ -1437,11 +1445,19 @@ function renderGame(arena, previous, {repeatPractice = false} = {}) {
   const shotNumber = arena.precision?.attempts ?? arena.shot;
   const previousNumber = previous?.precision?.attempts ?? previous?.shot;
   const shotKey = match + ':' + shotNumber;
-  const newShot = aimMatch === match && (repeatPractice || shotKey !== lastShot) &&
-    previousNumber === shotNumber - 1 && arena.last?.points?.length;
+  const newTurn = aimMatch === match && (repeatPractice || shotKey !== lastShot) &&
+    previousNumber === shotNumber - 1;
+  const newShot = newTurn && arena.last?.points?.length;
+  const newMissionStrike = newTurn && Boolean(arena.last?.missionStrike);
+  const projectiles = newShot && arena.last.projectiles;
+  const fanShots = projectiles?.length && arena.last.special === 'leque' ? projectiles : null;
+  // A partial salvo still has a final snapshot, even if the individual flights are unavailable.
+  const completeVolley = !projectiles?.length || projectiles.every((shot, index) =>
+    shot?.points?.length && (fanShots || index === projectiles.length - 1 ||
+      Array.isArray(shot.after?.terrainPatch) && Array.isArray(shot.after?.fighters)));
   const onlineTurn = !local && !practice && arena.outcome === null;
   const presentationLeft = onlineTurn ? state.unlockAt - table.serverNow : Infinity;
-  const animateShot = !reduced.matches && newShot && presentationLeft >= minOnlinePresentation;
+  const animateShot = !reduced.matches && newShot && completeVolley && presentationLeft >= minOnlinePresentation;
   if (onlineTurn && flight && !animateShot && shotKey !== lastShot) {
     cancelAnimationFrame(flight);
     flight = 0;
@@ -1595,7 +1611,7 @@ function renderGame(arena, previous, {repeatPractice = false} = {}) {
     note('map-banner', MAPS[arena.map]?.name || '');
     mapBannerTimer = setTimeout(() => note('map-banner'), 1800);
   }
-  if (!practice && newShot && arena.outcome !== null) {
+  if (!practice && newShot && completeVolley && arena.outcome !== null) {
     shotReplay.set({before: previous, after: arena, name: combatName(arena, arena.last.seat)});
   }
   if (previous && !previous.chest && arena.chest && !animateShot) announceChest(arena.chest);
@@ -1636,16 +1652,21 @@ function renderGame(arena, previous, {repeatPractice = false} = {}) {
     else if (cue) announceCombatCue(special, powLabel || cue.label, cue.color);
   }
   const shieldBlocked = shieldSpent && (arena.last.absorbedDamage ?? arena.last.damage) > 0;
-  if (newShot && !animateShot) {
+  if ((newShot || newMissionStrike) && !animateShot) {
     resetTacticalCamera();
     viewportOffset = {x: 0, y: 0};
     announceImpact();
-    staticFeedback = {shot: arena.shot, healed: shotHealing(arena, previous, repair), decisive: decisiveImpact(arena, previous),
-      materials: shotMaterialEffects(previous, arena.terrain, arena.last.projectiles ?? [arena.last])};
+    clearTimeout(staticFeedbackTimer);
+    staticFeedback = {shot: arena.shot, healed: newShot ? shotHealing(arena, previous, repair) : 0,
+      decisive: decisiveImpact(arena, previous),
+      materials: newShot ? shotMaterialEffects(previous, arena.terrain,
+        completeVolley && projectiles?.length ? projectiles : [arena.last]) : []};
     staticFeedbackTimer = setTimeout(() => {
       staticFeedback = null;
       if (!flight && activeScreen === 'game') paintAim(practice || local?.arena || state?.arena);
     }, 850);
+  }
+  if (newShot && !animateShot) {
     playWeaponSound.flightStop();
     playWeaponSound(weaponId, 'launch', arena.last.special, null,
       {position: audioPosition(arena.last.seat, arena)});
@@ -1691,7 +1712,7 @@ function renderGame(arena, previous, {repeatPractice = false} = {}) {
     arenaPerformance.beginActivity();
     const seat = arena.last.seat;
     // O ponto inicial do projétil vem do servidor e precede possíveis quedas no impacto.
-    const toX = arena.last.projectiles?.[0]?.points[0][0] ?? arena.last.points[0][0];
+    const toX = projectiles?.[0]?.points?.[0]?.[0] ?? arena.last.points[0][0];
     const fromX = !repeatPractice && seat === visibleAim?.seat ? visibleAim.x : previous.fighters[seat].x;
     const moving = fromX !== toX;
     const impulse = moving && arena.last.special === 'salto';
@@ -1703,8 +1724,7 @@ function renderGame(arena, previous, {repeatPractice = false} = {}) {
       ...previous,
       fighters: previous.fighters.map((fighter, i) => i === seat ? {...fighter, hp: fighter.hp + repair} : fighter),
     } : previous;
-    const fanShots = arena.last.special === 'leque' ? arena.last.projectiles : null;
-    const shots = fanShots ? [arena.last] : arena.last.projectiles || [arena.last];
+    const shots = !fanShots && projectiles?.length ? projectiles : [arena.last];
     const fastTurns = usesEasyPacing();
     let snapshot = launchArena;
     const clips = shots.map((shot, index) => {
@@ -1717,7 +1737,8 @@ function renderGame(arena, previous, {repeatPractice = false} = {}) {
           mission: shot.after.mission ?? before.mission,
           fighters: before.fighters.map((fighter, i) => ({...fighter, ...shot.after.fighters[i]}))};
       }
-      const landed = {...after, last: shot};
+      const missionStrike = final ? arena.last.missionStrike : null;
+      const landed = {...after, last: missionStrike ? {...shot, missionStrike} : shot};
       const drops = landed.fighters.map(fighter => {
         const column = Math.max(0, Math.min(landed.terrain.length - 1, Math.round(fighter.x / 4)));
         return landed.terrain[column] - before.terrain[column];
@@ -1725,7 +1746,7 @@ function renderGame(arena, previous, {repeatPractice = false} = {}) {
       const healed = shotHealing(landed, before);
       const blocked = shots.length === 1 ? shieldBlocked : shot.absorbedDamage > 0;
       const travel = flightDuration(shot.points) * (shots.length === 3 ? .34 : shots.length === 2 ? .5 : 1);
-      const hasImpact = Boolean(shot.impact || fanShots?.some(ray => ray.impact) || healed || blocked);
+      const hasImpact = Boolean(shot.impact || fanShots?.some(ray => ray.impact) || healed || blocked || missionStrike);
       const finalImpact = weaponPow && shot.impact ? 1100 : shots.length > 1 || practice ? impactDuration : 1050;
       const decisive = decisiveImpact(landed, before);
       const powTarget = weaponPow && shot.damage > 0 ? landed.fighters[primaryTarget(shot)?.seat] : null;
@@ -1969,8 +1990,13 @@ function renderMissionStatus(arena) {
       (zones.some(zone => zone.shelter) ? ' · Abrigo na ilha móvel' : ' · Área marcada') : '';
   text('mission-alert', alert);
   const event = arena.last?.missionStrike;
-  text('mission-event', event ? [event.name || 'Ofensiva inimiga',
-    event.hits.length ? event.hits.length + (event.hits.length === 1 ? ' atingido' : ' atingidos') : 'Equipe ilesa',
+  const hits = event?.hits ?? [];
+  const lostLife = hits.reduce((sum, hit) => sum + (hit.damage ?? 0), 0);
+  const absorbed = hits.reduce((sum, hit) => sum + (hit.absorbedDamage ?? hit.absorbed ?? 0), 0);
+  text('mission-event', event ? ['Ofensiva: ' + (event.name || 'Ataque inimigo'),
+    hits.length ? hits.length + (hits.length === 1 ? ' atingido' : ' atingidos') : 'Equipe ilesa',
+    lostLife ? '−' + lostLife + ' PV da equipe' : '',
+    absorbed ? absorbed + ' absorvidos' : '',
     event.protectionDamage ? 'Defesa −' + event.protectionDamage + '%' : '',
     event.brokePlank ? 'Tábua rompida' : '',
   ].filter(Boolean).join(' · ') : '');
@@ -2090,7 +2116,7 @@ function showShotReadout(arena, seat, shieldSpent = false, healed, material) {
   const selfDamage = last?.selfHit?.damage > 0
     ? `${combatName(arena, last.selfHit.seat)} perdeu ${last.selfHit.damage} PV no próprio disparo.` : '';
   const strike = last?.missionStrike;
-  const raidFeedback = strike ? [strike.name || 'Ofensiva inimiga', ...strike.hits.map(hit => {
+  const raidFeedback = strike ? [strike.name || 'Ofensiva inimiga', ...(strike.hits ?? []).map(hit => {
     const absorbed = hit.absorbedDamage ?? hit.absorbed;
     return combatName(arena, hit.seat) + ' perdeu ' + hit.damage + ' PV' +
       (absorbed > 0 ? ' e teve ' + absorbed + ' absorvidos' : '') + (hit.moved ? ' e foi empurrado' : '');
@@ -2634,10 +2660,66 @@ function render(previous) {
 }
 
 function send(type, fields = {}) {
-  if (pending || !table?.send({type, ...fields})) return;
-  pending = {type, revision: state.revision, ...fields};
+  if (pending) return;
+  // O rascunho continua disponível enquanto o servidor confirma esta combinação.
+  const command = {type, ...fields};
+  if (Array.isArray(fields.supportItems)) command.supportItems = [...fields.supportItems];
+  if (!table?.send(command)) return;
+  pending = {...command, revision: state.revision};
+  if (type === 'kit') lobbyChoiceNotice = '';
   note('notice');
   render();
+}
+
+function clearLobbyRetry() {
+  clearTimeout(lobbyRetryTimer);
+  lobbyRetryTimer = null;
+}
+
+function lobbyChoiceFailed(message) {
+  clearLobbyRetry();
+  pending = null;
+  lobbyChoiceNotice = message;
+}
+
+function retryLobbyChoice() {
+  if (pending?.retry !== 'sync' || !connected || exitPending || state?.phase !== 'lobby' ||
+      state.revision === pending.revision || !identity?.id || state.players?.[state.seat]?.id !== identity.id) return;
+  const {revision, retry, ...command} = pending;
+  if (!table?.send(command)) return;
+  clearLobbyRetry();
+  pending = {...command, revision: state.revision, retry: 'sent'};
+  lobbyChoiceNotice = 'Sala atualizada. Salvando suas escolhas…';
+}
+
+function recoverLobbyChoice(message, run) {
+  if (message !== 'A partida foi atualizada. Aguarde a sincronização e tente novamente.' ||
+      pending?.type !== 'kit' || typeof pending.confirmed !== 'boolean' || state?.phase !== 'lobby' || exitPending) return false;
+  if (pending.retry) {
+    lobbyChoiceFailed('A sala mudou novamente. Suas escolhas estão guardadas. Tente novamente.');
+    render();
+    return true;
+  }
+  pending.retry = 'sync';
+  const expected = pending;
+  lobbyChoiceNotice = 'Atualizando a sala. Suas escolhas estão guardadas…';
+  render();
+  // A fila de transporte ainda libera o pedido rejeitado depois de onError.
+  clearLobbyRetry();
+  lobbyRetryTimer = setTimeout(() => {
+    if (generation !== run || pending !== expected || exitPending) return;
+    lobbyChoiceFailed('Não foi possível atualizar a sala a tempo. Suas escolhas estão guardadas. Tente novamente.');
+    render();
+  }, 12000);
+  setTimeout(() => {
+    if (generation !== run || pending !== expected || exitPending) return;
+    if (state?.revision === expected.revision) table?.reconnect();
+    else {
+      retryLobbyChoice();
+      render();
+    }
+  }, 0);
+  return true;
 }
 
 function closeSession() {
@@ -2681,6 +2763,8 @@ function closeSession() {
   table?.close();
   table = state = identity = pending = practice = null;
   lobbyDraft = null;
+  clearLobbyRetry();
+  lobbyChoiceNotice = '';
   attempt = code = null;
   connected = false;
   lastShot = resultId = '';
@@ -2734,14 +2818,21 @@ function openTable(options) {
       const arena = arenaWithEffectiveDamage(value.arena, previous);
       if (arena !== value.arena) value = {...value, arena};
       if (pending) {
-        const confirmedKit = value.kits[value.seat] === pending.kit && value.powers?.[value.seat] === pending.power
+        const confirmedKit = pending.type === 'kit' && value.kits?.[value.seat] === pending.kit &&
+          (value.powers?.[value.seat] ?? value.kits?.[value.seat]) === pending.power
           && (!value.weapons || value.weapons[value.seat] === pending.weapon)
           && (!value.specializations || (value.specializations[value.seat] ?? null) === (pending.specialization ?? null))
-          && (!value.loadout || value.loadoutReady[value.seat] === pending.confirmed &&
-            value.supportItems[value.seat]?.join() === pending.supportItems?.join());
+          && (!value.loadout || value.loadoutReady?.[value.seat] === pending.confirmed &&
+            value.supportItems?.[value.seat]?.join() === pending.supportItems?.join());
         const awaitingRelease = pending.chargeId && value.chargeId === pending.chargeId;
-        if (pending.type === 'kit' ? confirmedKit : !awaitingRelease && value.revision !== pending.revision ||
-          pending.type === 'message' && value.ready?.includes(identity?.id)) pending = null;
+        if (pending.type === 'kit' ? confirmedKit || value.phase !== 'lobby' : !awaitingRelease && value.revision !== pending.revision ||
+            pending.type === 'message' && value.ready?.includes(identity?.id)) {
+          if (pending.type === 'kit') {
+            clearLobbyRetry();
+            lobbyChoiceNotice = '';
+          }
+          pending = null;
+        }
       }
       if (!previous || value.arena?.shot !== previous.shot) $('skill').checked = false;
       if (value.loadoutReady?.[value.seat]) lobbyDraft = null;
@@ -2763,6 +2854,7 @@ function openTable(options) {
         const priorReady = before?.loadoutReady?.[value.seat];
         const nowReady = value.loadoutReady?.[value.seat];
         if (typeof priorReady === 'boolean' && priorReady !== nowReady) {
+          if (pending?.type !== 'kit') lobbyChoiceNotice = '';
           playWeaponSound.event(nowReady ? 'loadout-ready' : 'loadout-edit');
         }
       }
@@ -2774,20 +2866,28 @@ function openTable(options) {
           send('cancelCharge', {chargeId, round: value.matchId});
         }
       }
+      retryLobbyChoice();
       render(previous);
     },
     onConnection(value) {
       if (generation !== run) return;
       if (value && state && !connected) playWeaponSound.event('room-reconnected');
       connected = value;
-      if (!value) pending = null;
+      if (!value) {
+        if (pending?.type === 'kit' && typeof pending.confirmed === 'boolean') {
+          lobbyChoiceFailed('A confirmação foi interrompida. Suas escolhas estão guardadas. Tente novamente ao reconectar.');
+        } else pending = null;
+      }
       render();
     },
     onStatus(value) { if (generation === run) note('connection-status', connectionStatusText(value, {confirmed: Boolean(state)})); },
     onError(value) {
       if (generation !== run) return;
+      if (recoverLobbyChoice(value, run)) return;
       if ($('notice').hidden || $('notice').textContent !== value) playWeaponSound.event('room-error');
-      pending = null;
+      if (pending?.type === 'kit' && typeof pending.confirmed === 'boolean') {
+        lobbyChoiceFailed('Não foi possível salvar suas escolhas. Tente novamente.');
+      } else pending = null;
       if (activeCharge?.chargeId && state?.chargeId !== activeCharge.chargeId) {
         activeCharge = null;
         cancelCharge();
@@ -3033,6 +3133,7 @@ function updateLobbyChoice() {
   const choices = {kit, power: $('lobby-power').value || kit, weapon, specialization};
   if (state?.loadout && lobbyDraft) {
     Object.assign(lobbyDraft, choices);
+    lobbyChoiceNotice = '';
   } else send('kit', choices);
 }
 
@@ -3054,6 +3155,7 @@ for (const item of SUPPORT_ITEMS) {
     if (!lobbyDraft || pending) return;
     playWeaponSound.event('ui-select');
     lobbyDraft.supportItems = Array.from($('lobby-items').querySelectorAll('input:checked'), entry => entry.value);
+    lobbyChoiceNotice = '';
     renderLobby();
   };
 }
@@ -3064,7 +3166,7 @@ $('lobby-confirm').onclick = () => {
     send('kit', {kit: state.kits[seat], power: state.powers[seat], weapon: state.weapons[seat],
       specialization: state.specializations?.[seat] ?? null,
       supportItems: state.supportItems[seat], confirmed: false});
-  } else if (lobbyDraft?.supportItems.length === 3) {
+  } else if (lobbyDraft?.supportItems?.length === 3) {
     send('kit', {...lobbyDraft, confirmed: true});
   }
 };

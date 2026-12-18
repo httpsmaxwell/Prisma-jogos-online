@@ -103,14 +103,19 @@ const labels = {
   shield: {color: '#a9dfff', mark: '◇'},
   heal: {color: '#b5f5c9', mark: '+'},
   fall: {color: '#ffe39f', mark: '↓'},
+  raid: {color: '#ffc1a5', mark: 'Ofensiva'},
 };
 
 export function combatLabels(shot, targets, positions, healed, elapsed) {
   const events = [];
-  const add = (seat, kind, amount) => {
+  const add = (seat, kind, amount, detail = {}) => {
     const position = positions[seat];
-    if (position) events.push({seat, point: [position.x, position.y], kind, amount, elapsed});
+    if (position) events.push({seat, point: [position.x, position.y], kind, amount, elapsed, ...detail});
   };
+  for (const hit of shot.missionStrike?.hits ?? []) {
+    const absorbed = hit.absorbedDamage ?? hit.absorbed ?? 0;
+    if (hit.damage > 0 || absorbed > 0) add(hit.seat, 'raid', hit.damage, {absorbed});
+  }
   for (const target of targets) {
     if (target.damage > 0) add(target.seat, 'damage', target.damage);
     if (target.absorbedDamage > 0) add(target.seat, 'shield', target.absorbedDamage);
@@ -138,7 +143,7 @@ export function drawCombatLabels(ctx, events, badges, {view, box, unitX, unitY, 
   ctx.font = '800 14px system-ui, sans-serif';
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'center';
-  for (const {seat, point, kind, amount, elapsed} of events) {
+  for (const {seat, point, kind, amount, absorbed, elapsed} of events) {
     if (elapsed >= 720) continue;
     const badge = badges[seat];
     const x = (point[0] - view.x) / unitX;
@@ -146,8 +151,10 @@ export function drawCombatLabels(ctx, events, badges, {view, box, unitX, unitY, 
     const style = labels[kind];
     const color = kind === 'damage' && amount >= 30 ? '#ffa980' : style.color;
     const {mark} = style;
-    const text = `${mark}${amount ?? ''}`;
-    const width = Math.max(32, Math.ceil(ctx.measureText(text).width) + 16);
+    const text = kind === 'raid' ? mark + (amount > 0 ? ` −${amount}` : '') : `${mark}${amount ?? ''}`;
+    const shield = kind === 'raid' && absorbed > 0 ? ` ◇${absorbed}` : '';
+    const textWidth = ctx.measureText(text + shield).width;
+    const width = Math.max(32, Math.ceil(textWidth) + 16);
     const height = 23;
     const side = x < box.width / 2 ? 1 : -1;
     const sideX = badge ? (side === 1 ? badge.left + badge.width + 5 : badge.left - width - 5) - view.x / unitX
@@ -162,14 +169,23 @@ export function drawCombatLabels(ctx, events, badges, {view, box, unitX, unitY, 
     occupied.push(rect);
     ctx.globalAlpha = reduced ? 1 : Math.min(1, (720 - elapsed) / 175);
     ctx.beginPath();
-    ctx.roundRect(rect.x, rect.y, width, height, kind === 'fall' ? 3 : kind === 'shield' ? 5 : 11);
+    ctx.roundRect(rect.x, rect.y, width, height, kind === 'fall' ? 3 : kind === 'shield' || kind === 'raid' ? 5 : 11);
     ctx.fillStyle = '#182924f5';
     ctx.fill();
     ctx.lineWidth = 1.4;
     ctx.strokeStyle = color;
     ctx.stroke();
     ctx.fillStyle = color;
-    ctx.fillText(text, rect.x + width / 2, rect.y + height / 2);
+    if (shield) {
+      const left = rect.x + (width - textWidth) / 2;
+      ctx.textAlign = 'left';
+      ctx.fillText(text, left, rect.y + height / 2);
+      ctx.fillStyle = labels.shield.color;
+      ctx.fillText(shield, left + ctx.measureText(text).width, rect.y + height / 2);
+      ctx.textAlign = 'center';
+    } else {
+      ctx.fillText(text, rect.x + width / 2, rect.y + height / 2);
+    }
   }
   ctx.restore();
 }
