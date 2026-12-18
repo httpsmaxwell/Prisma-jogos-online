@@ -572,6 +572,8 @@ html body #hud-preferences {
   #game {
     --hud-columns: max-content max-content minmax(0, 1fr) var(--hud-items-size) var(--hud-fire-size);
     --hud-power-columns: 3;
+    --hud-items-column: 4;
+    --hud-fire-column: 5;
     --hud-drawer-clearance: 4rem;
   }
   #game[data-hud-left-handed] {
