@@ -20,13 +20,14 @@ export const terrainMaterial = map => materials[map]?.[2];
 // Só há detritos onde o motor realmente removeu material.
 export function terrainHit(previous, arena, {withRadius = false} = {}) {
   const hit = arena.last?.impact;
-  if (!hit) return null;
+  const before = previous?.terrain;
+  const after = arena.terrain;
+  if (!hit || !Array.isArray(before) || !Array.isArray(after) || before.length !== after.length) return null;
   const [x, y] = hit;
-  const before = previous.terrain;
   let nearest = -1;
   let first = -1, last = -1;
   for (let i = 0; i < before.length; i++) {
-    if (arena.terrain[i] <= before[i]) continue;
+    if (!Number.isFinite(before[i]) || !Number.isFinite(after[i]) || after[i] <= before[i]) continue;
     if (first < 0) first = i;
     last = i;
     if (nearest < 0 || Math.abs(i * 4 - x) < Math.abs(nearest * 4 - x)) nearest = i;

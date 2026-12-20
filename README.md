@@ -1,6 +1,6 @@
 # Prisma · Jogos online
 
-Portal com 12 jogos de navegador. Jogue em salas online, no mesmo aparelho ou contra o computador, conforme o jogo. Não é preciso criar uma conta. No Android, há também um APK opcional.
+Portal com 16 jogos de navegador. Jogue em salas online, no mesmo aparelho ou contra o computador, conforme o jogo. Não é preciso criar uma conta. No Android, há também um APK opcional.
 
 🌐 **Site:** https://prisma-io.netlify.app/
 
@@ -20,6 +20,10 @@ Portal com 12 jogos de navegador. Jogue em salas online, no mesmo aparelho ou co
 | **Forca** | Descubra palavras com teclado de A a Z na tela e escolha de palavra em rodízio. | Solo, 2 jogadores locais e online em grupo |
 | **Stop (Adedonha)** | Uma letra e 8 categorias por rodada, com revisão e votação. | Online em grupo |
 | **Uno** | Combine cores e símbolos, acumule +2/+4 e termine suas cartas. | Online em grupo (2–6) e contra o computador |
+| **The Mind** | Joguem as cartas na ordem sem combinar os números. | Online, 2 a 4 pessoas |
+| **Arco** | Ajuste a mira, considere o vento e use o terreno. | Online, contra o computador, 2 jogadores locais e Treino |
+| **Ludo** | Leve os peões até a chegada no modo Clássico ou Rápido. | Online e local, 2 a 4 pessoas. Contra 1 a 3 computadores |
+| **Sinuca** | Mire, puxe o taco e jogue pela bola 8. | Online e local, 2 a 4 pessoas. Contra 1 a 3 computadores |
 
 No Blackjack online, cada pessoa joga uma mão e enfrenta diretamente a outra: vence quem chegar mais perto de 21 sem estourar; o dealer não participa. No 2 jogadores locais, as duas mãos enfrentam o dealer e também são comparadas entre si. Contra o computador, você joga contra o dealer. Nos modos com dealer, ele compra até chegar a 17 e para com qualquer 17, inclusive com ás valendo 11.
 
@@ -28,7 +32,7 @@ Regras e limites do Uno: [uno/README.md](uno/README.md). A compra acumulada segu
 
 ## Telas antes da partida
 
-Os doze jogos usam `prisma-pregame.css` para menus, configuração e convites: mesmas dimensões de cartões, campos e botões, tipografia e organização de ações. A ordem é Online, Contra o computador e 2 jogadores; a Forca usa Solo no lugar de computador, e Stop e Traço oferecem somente Online. Formulários e convites usam os mesmos nomes, preservando opções específicas de cada jogo. Os estilos são limitados à classe `prisma-pregame`, sem alcançar os tabuleiros ou resultados.
+Menus, configuração e convites seguem os padrões de `prisma-pregame.css`. Aparecem só os modos disponíveis em cada jogo, na ordem Online, Contra o computador ou Solo e jogo local. O Arco tem direção visual própria na pré-partida.
 
 ## Padrões comuns
 
@@ -36,8 +40,8 @@ Nomenclatura, conexão, retomada e efeitos seguem [Padrões do Prisma](docs/padr
 
 ## Recursos de uso
 
-- Tutoriais com regras e demonstração prática nos onze jogos.
-- Indicação simples da vez; a última jogada permanece visível por 1,4 s antes da animação de resultado (2 s) e do popup de revanche/saída.
+- Tutoriais com regras e demonstrações conforme o jogo.
+- Indicação da vez e acesso ao resultado e à revanche conforme o modo.
 - No online, pedido e aceite de revanche entre os participantes.
 - Nome e opções de configuração lembrados neste navegador.
 - QR Code de convite gerado localmente, sem enviar o link a serviços externos.
@@ -61,7 +65,7 @@ O APK atual é a versão **1.0.2**, compatível com Android 7 ou superior. O apl
 2. Crie uma sala e compartilhe o código com seu amigo.
 3. Seu amigo entra com o código, abre o link ou escaneia o QR Code da sala, e a partida começa.
 
-Pela [Sala da turma](turma/README.md), de 2 a 8 pessoas podem continuar juntas entre jogos com o mesmo convite. O líder escolhe uma opção compatível com o grupo e usa **Escolher outro jogo** para voltar à seleção sem compartilhar outro link.
+A Sala da Turma reúne de 2 a 8 pessoas, com 15 jogos disponíveis conforme o tamanho do grupo. O líder usa **Escolher outro jogo** para voltar à seleção mantendo o mesmo convite. [Guia da Sala da Turma](turma/README.md)
 
 Se a página recarregar durante a partida, reabra o convite no mesmo perfil do navegador ou use **Retomar sala** na página inicial. O código continua válido enquanto a sala estiver ativa.
 
@@ -97,6 +101,12 @@ prisma/
 ├── stop/                  # Stop em grupo, catálogo de categorias, regras e reconexão
 ├── forca/                 # Forca solo, local e online em grupo
 ├── uno/                   # Uno online em grupo e contra o computador
+├── traco/                 # Desenho e palpites online
+├── the-mind/              # Cartas online para 2 a 4 pessoas
+├── arco/                  # Arena, treino e partidas online
+├── ludo/                  # Modos Clássico e Rápido
+├── sinuca/                # Bola 8 e escolha de mesa
+├── turma/                 # Sala com convite compartilhado entre jogos
 ├── supabase/              # Regras de servidor, funções e migrações
 ├── prisma-accessibility.css # Ajustes comuns de acessibilidade e toque
 ├── prisma-recovery.js     # Ações comuns para recuperar convites
@@ -111,7 +121,7 @@ prisma/
 
 O guia de atualização do APK fica em `docs/android-apk.md`.
 
-Cada jogo tem sua própria página HTML. Damas e Xadrez compartilham CSS e módulos JavaScript em `tabuleiro/` e devem ser abertos por HTTP local. Não há etapa de build nem dependências para instalar.
+Cada jogo tem sua própria página HTML e deve ser aberto por HTTP local. Damas e Xadrez compartilham a base em `tabuleiro/`. As páginas são estáticas. O empacotamento das funções do Supabase usa as dependências de desenvolvimento.
 
 ## Como rodar localmente
 
@@ -122,6 +132,10 @@ npx serve .
 ```
 
 ou a extensão *Live Server* do VS Code.
+
+## Testes
+
+Use Node.js 24 e rode `npm test`. A mesma suíte roda no GitHub Actions quando há um push para a `main` ou um pull request com destino a ela. Os testes da suíte usam dados locais e serviços simulados. [Configuração dos testes](.github/workflows/tests.yml)
 
 ## Tecnologias
 

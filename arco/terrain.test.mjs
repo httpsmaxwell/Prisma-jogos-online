@@ -28,6 +28,15 @@ test('na ponte um impacto de baixo solta madeira sob o piso e um vão aberto nã
   assert.equal(terrainHit(after, {...after, last: {impact: null}}), null);
 });
 
+test('dados de replay sem terreno comparável não indicam escavação', () => {
+  const terrain = [240, 242, 243];
+  const impact = {last: {impact: [4, 242]}};
+  assert.equal(terrainHit({}, {...impact, terrain}), null);
+  assert.equal(terrainHit({terrain}, impact), null);
+  assert.equal(terrainHit({terrain}, {...impact, terrain: [240, 242]}), null);
+  assert.equal(terrainHit({terrain: [240, null, 243]}, {...impact, terrain}), null);
+});
+
 test('o ambiente respeita a direção do vento, a calmaria e o retorno depois de uma pausa', () => {
   const air = {last: 0, time: 0, drift: 0};
   advanceAir(air, 100, -2);

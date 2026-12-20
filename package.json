@@ -5,6 +5,7 @@
   },
   "private": true,
   "scripts": {
+    "test": "node --test",
     "supabase:login": "supabase login --name \"Prisma Codex\" --agent=no --output-format=text",
     "supabase:functions": "supabase functions list --remote=asiadzhzjagnxdmqmpvo",
     "deploy:uno": "node scripts/build-uno-function.mjs && supabase functions deploy uno --remote=asiadzhzjagnxdmqmpvo --use-api --no-verify-jwt --yes",

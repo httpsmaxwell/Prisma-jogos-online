@@ -10,6 +10,7 @@ import {createUno,restoreUno} from '../uno/game.mjs';
 import fs from 'node:fs';
 const ids=Array.from({length:4},(_,i)=>'10000000-0000-4000-8000-'+String(i+1).padStart(12,'0'));
 const clone=value=>structuredClone(value),code='turma-abc1234';
+const readMigration=name=>fs.readFileSync(new URL('../supabase/migrations/'+name,import.meta.url),'utf8').replace(/\r\n/g,'\n');
 function fixture(){
   let time=1000,conflicts=0;const rows=new Map(),views=new Map(),receipts=new Set(),bindings=new Map();let commitCount=0,roomConflicts=0;
   const json=(value,status=200)=>new Response(JSON.stringify(value),{status,headers:{'Content-Type':'application/json'}});
@@ -114,8 +115,8 @@ test('the same party switches into Ludo Quick and Classic using the existing Lud
 });
 
 test('the Ludo migration extends only the atomic party allowlist',()=>{
-  const previous=fs.readFileSync(new URL('../supabase/migrations/202612130001_the_mind_party.sql',import.meta.url),'utf8');
-  const sql=fs.readFileSync(new URL('../supabase/migrations/202612200001_ludo_party.sql',import.meta.url),'utf8');
+  const previous=readMigration('202612130001_the_mind_party.sql');
+  const sql=readMigration('202612200001_ludo_party.sql');
   assert.notEqual(sql,previous);
   assert.equal(sql.replace(/^--.*\n/,'').replace("'the-mind','ludo'","'the-mind'"),previous.replace(/^--.*\n/,''));
 });
@@ -165,8 +166,8 @@ test('a Turma troca do Ludo à Sinuca com quatro pessoas, sincroniza uma tacada 
 });
 
 test('a migração da Sinuca só amplia a lista de jogos da troca atômica',()=>{
-  const previous=fs.readFileSync(new URL('../supabase/migrations/202612200001_ludo_party.sql',import.meta.url),'utf8');
-  const sql=fs.readFileSync(new URL('../supabase/migrations/202612200002_sinuca_party.sql',import.meta.url),'utf8');
+  const previous=readMigration('202612200001_ludo_party.sql');
+  const sql=readMigration('202612200002_sinuca_party.sql');
   assert.notEqual(sql,previous);
   assert.equal(sql.replace(/^--.*\n/,'').replace("'ludo','sinuca'","'ludo'"),previous.replace(/^--.*\n/,''));
 });
