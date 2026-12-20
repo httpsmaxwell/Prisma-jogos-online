@@ -1,7 +1,7 @@
-import {ballGroup, createGame, groupName, placeCue, shoot, teamFor} from './game.mjs';
+import {ballGroup, createGame, groupName, placeCue, pocketedBalls, shoot, teamFor} from './game.mjs';
 import {computerPlace, computerShot} from './computer.mjs';
 import {HEIGHT, WIDTH, canPlace, freePosition, simulate} from './physics.mjs';
-import {FULL_PULL, cueDragMode, onCue, pullPower, rotateCue} from './gesture.mjs';
+import {CUE_RECOIL, FULL_PULL, cueDragMode, onCue, pullPower, rotateCue} from './gesture.mjs';
 import {interpolateBalls} from './replay.mjs';
 import {createPoolSound} from './sound.mjs';
 import {ballColor, createTable, TABLE_WIDTH} from './table.mjs';
@@ -12,6 +12,7 @@ const $ = id => document.getElementById(id);
 const main = document.querySelector('main');
 const canvas = $('felt');
 const cueVisual = $('cue-visual');
+const ballReturn = $('pocketed');
 const table = createTable(canvas,cueVisual,() => paint(animation?.frame));
 const sound = createPoolSound($('sound-btn'));
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -83,55 +84,98 @@ function paint(frame) {
   const readyCue = !animation && !finished() && !portraitPhone.matches && game.phase === 'aim' && !ball.down;
   const cue = animation?.stroke ?? (readyCue ? {
     angle:localTurn() ? angle : Math.atan2(HEIGHT / 2 - ball.y,WIDTH / 2 - ball.x),
-    gap:18 + power * 82,seat:game.turn,grip:aim && !gesture,
+    gap:18 + power * CUE_RECOIL,seat:game.turn,grip:aim && !gesture,
   } : null);
   table.paint(game,{angle,power,frame,cue,effects:animation?.effects,
     placement:interact && game.phase === 'place' ? placement : null,
     aim});
 }
 
+function ballChip(id,count) {
+  const chip = document.createElement('span');
+  chip.className = 'ball-chip';
+  chip.setAttribute('aria-hidden','true');
+  chip.toggleAttribute('data-striped',count !== 3 && id > 8);
+  chip.style.setProperty('--ball',ballColor(id,count));
+  const label = document.createElement('b');
+  label.textContent = id;
+  chip.append(label);
+  return chip;
+}
+
 function renderScore() {
   const rows = Array.from({length:game.count},(_,seat)=>{
     const side = teamFor(seat,game.count);
-    const group = game.groups[side];
-    const remaining = game.balls.filter(ball=>!ball.down && ballGroup(ball.id,game.count) === group).length;
-    const label = group === null ? '' : remaining ? groupName(game.count,group) + ' · ' + remaining : 'Na bola 8';
-    const pair = game.count === 4 ? 'Dupla ' + (side + 1) : '';
+    const group = (animation?.groups ?? game.groups)[side];
+    const balls = animation?.frame ?? game.balls;
+    const remaining = group === null ? [] : balls.filter(ball=>!ball.down && ballGroup(ball.id,game.count) === group)
+      .map(ball=>ball.id).sort((a,b)=>a-b);
+    const label = group === null ? 'Mesa aberta' : remaining.length ? groupName(game.count,group) : 'Na bola 8';
+    if (group !== null && !remaining.length && !game.balls.find(ball=>ball.id === 8).down) remaining.push(8);
     const name = nameOf(seat) + (room?.seat === seat ? ' (você)' : '');
     const activeSeat = animation ? game.lastShot.seat : game.turn;
-    return {seat,name,label:[pair,label].filter(Boolean).join(' · '),current:seat === activeSeat && (Boolean(animation) || !finished())};
+    return {seat,name,label,side,remaining,current:seat === activeSeat && (Boolean(animation) || !finished())};
   });
   const key = JSON.stringify(rows);
   if (key === scoreKey) return;
   scoreKey = key;
-  $('players').replaceChildren(...rows.map(({seat,name,label,current})=>{
-    const li = document.createElement('li'), text = document.createElement('strong'), group = document.createElement('span');
+  $('players').replaceChildren(...rows.map(({seat,name,label,side,remaining,current})=>{
+    const li = document.createElement('li'), heading = document.createElement('div');
+    const text = document.createElement('strong'), group = document.createElement('div');
     li.dataset.seat = seat;
+    heading.className = 'score-name';
     text.textContent = name;
-    group.textContent = label;
+    text.title = name;
+    heading.append(text);
+    if (game.count === 4) {
+      const pair = document.createElement('small');
+      pair.textContent = 'D' + (side + 1);
+      pair.title = 'Dupla ' + (side + 1);
+      pair.setAttribute('aria-label',pair.title);
+      heading.append(pair);
+    }
+    group.className = 'score-balls';
+    const description = [label,
+      remaining.length ? 'Bolas restantes: ' + remaining.join(', ') : ''].filter(Boolean).join('. ');
+    if (remaining.length) {
+      group.setAttribute('role','img');
+      group.setAttribute('aria-label',description);
+      group.title = description;
+      group.append(...remaining.map(id=>ballChip(id,game.count)));
+    } else {
+      group.textContent = label;
+    }
     if (current) li.setAttribute('aria-current','true');
-    li.append(text);
-    if (label) li.append(group);
+    li.append(heading,group);
     return li;
   }));
 }
 
 function renderPocketed() {
-  const remaining = animation?.frame ?? game.balls;
-  const balls = remaining.filter(ball => ball.down && ball.id !== 0 &&
-    !animation?.effects.some(effect=>effect.type==='pocket'&&effect.id===ball.id));
-  const key = game.count + ':' + balls.map(ball => ball.id).join(',');
+  const replay = animation?.frame;
+  const balls = pocketedBalls(game).filter(id => !replay || replay.some(ball=>ball.id === id && ball.down) &&
+    !animation.effects.some(effect=>effect.type === 'pocket' && effect.id === id));
+  const key = game.count + ':' + balls.join(',');
   if (key === pocketedKey) return;
+  const previous = [...ballReturn.children];
+  const append = pocketedKey.startsWith(game.count + ':') && previous.every((item,index)=>Number(item.dataset.ball) === balls[index]);
+  if (!append) ballReturn.replaceChildren();
   pocketedKey = key;
-  $('pocketed').hidden = balls.length === 0;
-  $('pocketed').replaceChildren(...balls.map(ball => {
+  for (const [index,id] of balls.slice(append ? previous.length : 0).entries()) {
     const item = document.createElement('li');
-    const label = document.createElement('span');
-    item.style.setProperty('--ball',ballColor(ball.id,game.count));
-    label.textContent = ball.id;
-    item.append(label);
-    return item;
-  }));
+    item.dataset.ball = id;
+    item.setAttribute('aria-label','Bola ' + id);
+    const chip = ballChip(id,game.count);
+    item.append(chip);
+    ballReturn.append(item);
+    if (!append || !animation || motion.matches || document.hidden) continue;
+    const distance = chip.getBoundingClientRect().top - ballReturn.getBoundingClientRect().top;
+    chip.animate([
+      {transform:`translateY(${-distance}px) rotate(0turn)`},
+      {transform:`translateY(0) rotate(${Math.max(1,Math.round(distance / 42))}turn)`},
+    ],{duration:Math.min(850,400 + distance),delay:index * 85,easing:'cubic-bezier(.34,.05,.68,1)',fill:'backwards'});
+  }
+  renderScore();
 }
 
 function render() {
@@ -189,12 +233,13 @@ function finishSound(result) {
   else if (result.lastShot.foul) sound.play('foul',.68);
 }
 
-function replay(result) {
+function replay(result,groups) {
   const {from,angle:direction,power:strength,speed} = result.lastShot;
   const {frames,events} = simulate(from,direction,strength,true,speed);
   const duration = Math.min(3100,Math.max(390,frames.length * 17));
   const strokeTime = 135;
-  const effect = animation = {frame:frames[0],effects:[],stroke:{angle:direction,gap:18 + strength * 82,seat:result.lastShot.seat}};
+  const effect = animation = {frame:frames[0],groups,effects:[],
+    stroke:{angle:direction,gap:18 + strength * CUE_RECOIL,seat:result.lastShot.seat}};
   const start = performance.now();
   let nextEvent = 0;
   let struck = false;
@@ -203,7 +248,7 @@ function replay(result) {
     const elapsed = now - start;
     if (elapsed < strokeTime) {
       const progress = elapsed / strokeTime;
-      effect.stroke.gap = 12 + (6 + strength * 82) * (1 - progress ** 2);
+      effect.stroke.gap = 12 + (6 + strength * CUE_RECOIL) * (1 - progress ** 2);
     } else {
       if (!struck) {struck = true;effect.stroke = null;sound.play('cue',strength);}
       const progress = Math.min(1,(elapsed - strokeTime) / duration);
@@ -220,6 +265,7 @@ function replay(result) {
         return event.progress < 1;
       });
       if (progress === 1 && !effect.effects.length) {
+        renderPocketed();
         stopMotion();
         finishSound(result);
         render();
@@ -235,7 +281,8 @@ function replay(result) {
 
 function present(next, animate) {
   cancelGesture();
-  const placed = game?.phase === 'place' && next.phase === 'aim';
+  const previous = game;
+  const placed = previous?.phase === 'place' && next.phase === 'aim';
   game = next;
   preparePlacement();
   if (placed) sound.play('rail',.18);
@@ -246,7 +293,7 @@ function present(next, animate) {
       if (next.lastShot.sunk.length) sound.play('pocket',.62);
       finishSound(next);
     } else {
-      replay(next);
+      replay(next,previous?.groups);
     }
   }
   render();
@@ -462,7 +509,10 @@ $('leave-game').onclick = () => {
 function respectMotion() {
   if (screen !== 'game') return;
   if (portraitPhone.matches || document.hidden) cancelGesture();
-  if ((motion.matches || portraitPhone.matches || document.hidden) && animation) stopMotion();
+  if (motion.matches || portraitPhone.matches || document.hidden) {
+    stopMotion();
+    for (const roll of ballReturn.getAnimations({subtree:true})) roll.cancel();
+  }
   render();
 }
 motion.addEventListener('change',respectMotion);

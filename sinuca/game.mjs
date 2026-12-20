@@ -17,6 +17,13 @@ export function ballGroup(id, count) {
 
 export const teamFor = (seat, count) => count === 4 ? seat % 2 : seat;
 
+export function pocketedBalls(game) {
+  if (game.pocketed) return game.pocketed;
+  const latest = game.lastShot?.sunk ?? [];
+  const down = game.balls.filter(ball => ball.down && ball.id !== 0).map(ball => ball.id);
+  return [...down.filter(id => !latest.includes(id)), ...latest.filter(id => down.includes(id))];
+}
+
 export function createGame(count, {tableChoice = 'random', random = Math.random} = {}) {
   if (![2, 3, 4].includes(count)) throw new RangeError('Escolha de 2 a 4 jogadores.');
   const rack = count === 3 ? RACK.filter(id => id < 14) : RACK;
@@ -29,7 +36,7 @@ export function createGame(count, {tableChoice = 'random', random = Math.random}
     }
   }
   return {
-    count, balls, tableTheme: resolveTableTheme(tableChoice,random), turn: 0, phase: 'aim',
+    count, balls, pocketed: [], tableTheme: resolveTableTheme(tableChoice,random), turn: 0, phase: 'aim',
     groups: count === 3 ? [0, 1, 2] : [null, null],
     nextSeats: count === 3 ? [0, 1, 2] : [0, 1], winner: null, shot: 0, lastShot: null,
   };
@@ -78,8 +85,9 @@ export function shoot(game, angle, power) {
   if (count === 4) nextSeats[team] = (turn + 2) % 4;
   const nextTeam = continues ? team : (team + 1) % groups.length;
   if (winner === null && foulReason) balls[0].down = true;
+  const pocketed = [...pocketedBalls(game), ...sunk.filter(id => id !== 0 && (id !== 8 || count !== 3 || legalBlack))];
   return {
-    ...game, balls, groups, nextSeats, winner, shot: game.shot + 1,
+    ...game, balls, pocketed, groups, nextSeats, winner, shot: game.shot + 1,
     turn: winner === null ? nextSeats[nextTeam] : turn,
     phase: winner !== null ? 'finished' : foulReason ? 'place' : 'aim',
     lastShot: {angle, power, speed, from:game.balls, sunk, foul:foulReason, continues, seat:turn},

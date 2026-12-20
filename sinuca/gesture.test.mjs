@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {CUE_LENGTH, cueDragMode, onCue, pullPower, rotateCue} from './gesture.mjs';
+import {CUE_LENGTH, FULL_PULL, cueDragMode, onCue, pullPower, rotateCue} from './gesture.mjs';
 
 const point = (x,y) => ({x,y});
 
@@ -31,6 +31,7 @@ test('somente o deslocamento para trás aumenta a força e a potência tem limit
   assert.equal(pullPower(origin,point(180,240),0),0);
   assert.equal(pullPower(origin,point(172,120),0),0);
   assert(pullPower(origin,point(145,120),0) < pullPower(origin,point(80,120),0));
-  assert.equal(pullPower(origin,point(-50,120),0),1);
+  assert(pullPower(origin,point(origin.x - 150,120),0) < .7);
+  assert.equal(pullPower(origin,point(origin.x - FULL_PULL,120),0),1);
   assert.equal(pullPower(origin,point(180,220),-Math.PI / 2,65),1);
 });

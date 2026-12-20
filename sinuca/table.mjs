@@ -5,6 +5,8 @@ import {DEFAULT_TABLE_THEME, TABLE_THEMES} from './table-themes.mjs';
 import {tableArtworkURL} from './table-picker.mjs';
 
 const EDGE = 43;
+const CUSHION_DEPTH = 17;
+const POCKET_MOUTH = 23;
 const PIGMENTS = ['#f5ebd2','#eeb42f','#3675c3','#cb4531','#6f438f','#df7b2a','#3f8c68','#a44940','#202b2b'];
 export const TABLE_WIDTH = WIDTH + EDGE * 2;
 export const TABLE_HEIGHT = HEIGHT + EDGE * 2;
@@ -28,6 +30,50 @@ function rounded(ctx,x,y,w,h,radius,fill) {
   ctx.fill();
 }
 
+function drawCushion(ctx,x,y,length,angle,felt) {
+  ctx.save();
+  ctx.translate(x,y);
+  ctx.rotate(angle);
+  // The beveled ends run into the pocket, with the cushion face on the rail line.
+  ctx.beginPath();
+  ctx.moveTo(18,-CUSHION_DEPTH);
+  ctx.lineTo(length - 18,-CUSHION_DEPTH);
+  ctx.lineTo(length - 26,0);
+  ctx.lineTo(26,0);
+  ctx.closePath();
+  ctx.fillStyle = felt;
+  ctx.fill();
+  const bevel = ctx.createLinearGradient(0,-CUSHION_DEPTH,0,0);
+  bevel.addColorStop(0,'#090e14b0');
+  bevel.addColorStop(.25,'#11192220');
+  bevel.addColorStop(.64,'#e3edf444');
+  bevel.addColorStop(.70,'#b7c9d12e');
+  bevel.addColorStop(.74,'#0d141d48');
+  bevel.addColorStop(1,'#0b141bc9');
+  ctx.fillStyle = bevel;
+  ctx.fill();
+  ctx.strokeStyle = '#11161a90';
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawPocket(ctx,pocket,theme) {
+  const {x,y} = pocket;
+  const outsideX = Math.sign(x - WIDTH / 2);
+  const outsideY = Math.sign(y - HEIGHT / 2);
+  const rim = ctx.createLinearGradient(x + 15 * outsideX,y + 15 * outsideY,x - 15 * outsideX,y - 15 * outsideY);
+  rim.addColorStop(0,theme.trim);
+  rim.addColorStop(.48,theme.rail);
+  rim.addColorStop(1,'#13171b');
+  circle(ctx,x,y,POCKET_MOUTH + 4,rim);
+  const cavity = ctx.createRadialGradient(x + 5 * outsideX,y + 5 * outsideY,6,x,y,POCKET_MOUTH);
+  cavity.addColorStop(0,'#020406');
+  cavity.addColorStop(.73,'#080b0e');
+  cavity.addColorStop(1,'#32363c');
+  circle(ctx,x,y,POCKET_MOUTH,cavity);
+}
+
 function makeSurface(theme, artwork) {
   const canvas = document.createElement('canvas');
   canvas.width = artwork?.naturalWidth ?? TABLE_WIDTH;
@@ -43,40 +89,56 @@ function makeSurface(theme, artwork) {
   ctx.fillRect(EDGE,EDGE,WIDTH,HEIGHT);
   if (artwork) ctx.drawImage(artwork,0,0,TABLE_WIDTH,TABLE_HEIGHT);
   ctx.translate(EDGE, EDGE);
-  for (const pocket of POCKETS) {
-    circle(ctx,pocket.x,pocket.y,26,theme.rail);
-    circle(ctx,pocket.x,pocket.y,23.5,theme.trim);
-    circle(ctx,pocket.x,pocket.y,22,'#111615');
-    circle(ctx,pocket.x + 1,pocket.y - 2,16,'#080d0c');
+  for (const pocket of POCKETS) drawPocket(ctx,pocket,theme);
+  for (const x of [0,WIDTH / 2]) {
+    drawCushion(ctx,x,0,WIDTH / 2,0,theme.felt);
+    drawCushion(ctx,WIDTH - x,HEIGHT,WIDTH / 2,Math.PI,theme.felt);
   }
+  drawCushion(ctx,0,HEIGHT,HEIGHT,-Math.PI / 2,theme.felt);
+  drawCushion(ctx,WIDTH,0,HEIGHT,Math.PI / 2,theme.felt);
   return canvas;
 }
 
 function drawBall(ctx,ball,count) {
   const {id,x,y} = ball;
-  circle(ctx,x + 1,y + 3,RADIUS + 1,'#07191277');
-  circle(ctx,x,y,RADIUS,ballColor(id,count));
-  if (count !== 3 && id > 8) {
+  const striped = count !== 3 && id > 8;
+  const color = ballColor(id,count);
+  circle(ctx,x + 1,y + 2.5,RADIUS + .75,'#080b10a8');
+  circle(ctx,x,y,RADIUS,striped ? '#fff6df' : color);
+  if (striped) {
     ctx.save();
     ctx.clip();
-    ctx.fillStyle = '#f0e7d0';
-    ctx.fillRect(x - RADIUS,y - RADIUS,2 * RADIUS,5);
-    ctx.fillRect(x - RADIUS,y + RADIUS - 5,2 * RADIUS,5);
+    ctx.fillStyle = color;
+    ctx.fillRect(x - RADIUS,y - 4.75,2 * RADIUS,9.5);
     ctx.restore();
   }
-  const shading = ctx.createRadialGradient(x - 4,y - 5,1,x,y,12);
-  shading.addColorStop(0,'#ffffff80');
-  shading.addColorStop(.52,'#ffffff05');
-  shading.addColorStop(1,'#00000073');
+  const shading = ctx.createRadialGradient(x - 4,y - 5,.8,x + 1,y + 2,RADIUS + 3);
+  shading.addColorStop(0,'#ffffffac');
+  shading.addColorStop(.48,'#ffffff08');
+  shading.addColorStop(1,'#00000078');
   circle(ctx,x,y,RADIUS,shading);
+  ctx.beginPath();
+  ctx.arc(x,y,RADIUS - .65,0,Math.PI * 2);
+  ctx.strokeStyle = id === 8 ? '#e1ebedc4' : '#0c131b9c';
+  ctx.lineWidth = 1.3;
+  ctx.stroke();
   if (id !== 0) {
-    circle(ctx,x,y,5.5,'#fcf2d9');
-    ctx.fillStyle = '#1b2422';
-    ctx.font = 'bold 8px system-ui';
+    circle(ctx,x,y,6.15,'#fffaea');
+    ctx.fillStyle = '#10171a';
+    ctx.font = 'bold 10px system-ui';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(id,x,y + .3);
   }
+}
+
+function strokeGuide(ctx,color) {
+  ctx.strokeStyle = '#141821e8';
+  ctx.lineWidth = 4.5;
+  ctx.stroke();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2.2;
+  ctx.stroke();
 }
 
 function drawContact(ctx,effect,count) {
@@ -168,24 +230,21 @@ export function createTable(canvas,cueVisual,repaint) {
     ctx.save();
     ctx.translate(EDGE, EDGE);
     ctx.beginPath();
-    ctx.roundRect(-20,-20,WIDTH + 40,HEIGHT + 40,17);
+    ctx.roundRect(-27,-27,WIDTH + 54,HEIGHT + 54,19);
     ctx.clip();
     if (aim) {
       const cue = game.balls[0];
       const contact = firstContact(game.balls,angle);
       ctx.beginPath();
-      ctx.setLineDash([7,7]);
-      ctx.strokeStyle = '#f8f2d8b5';
-      ctx.lineWidth = 1.4;
+      ctx.setLineDash([9,5]);
       ctx.moveTo(cue.x,cue.y);
       ctx.lineTo(contact.x,contact.y);
-      ctx.stroke();
+      strokeGuide(ctx,'#fff8df');
       ctx.setLineDash([]);
       if (contact.ball) {
         const {x,y} = contact.ball;
         const normalX = (x - contact.x) / (2 * RADIUS);
         const normalY = (y - contact.y) / (2 * RADIUS);
-        circle(ctx,contact.x,contact.y,RADIUS,'#fff5cd40');
         ctx.save();
         ctx.beginPath();
         ctx.rect(0,0,WIDTH,HEIGHT);
@@ -193,9 +252,11 @@ export function createTable(canvas,cueVisual,repaint) {
         ctx.beginPath();
         ctx.moveTo(x + normalX * RADIUS,y + normalY * RADIUS);
         ctx.lineTo(x + normalX * 63,y + normalY * 63);
-        ctx.strokeStyle = '#f3d18dc9';
-        ctx.stroke();
+        strokeGuide(ctx,'#ffd99b');
         ctx.restore();
+        ctx.beginPath();
+        ctx.arc(contact.x,contact.y,RADIUS,0,Math.PI * 2);
+        strokeGuide(ctx,'#fff8df');
       }
     }
     for (const ball of frame ?? game.balls) if (!ball.down) drawBall(ctx,ball,game.count);

@@ -513,6 +513,12 @@ function ballGroup(id, count) {
   return id < 8 ? 0 : 1;
 }
 var teamFor = (seat, count) => count === 4 ? seat % 2 : seat;
+function pocketedBalls(game) {
+  if (game.pocketed) return game.pocketed;
+  const latest = game.lastShot?.sunk ?? [];
+  const down = game.balls.filter((ball) => ball.down && ball.id !== 0).map((ball) => ball.id);
+  return [...down.filter((id) => !latest.includes(id)), ...latest.filter((id) => down.includes(id))];
+}
 function createGame(count, { tableChoice = "random", random = Math.random } = {}) {
   if (![2, 3, 4].includes(count)) throw new RangeError("Escolha de 2 a 4 jogadores.");
   const rack = count === 3 ? RACK.filter((id) => id < 14) : RACK;
@@ -531,6 +537,7 @@ function createGame(count, { tableChoice = "random", random = Math.random } = {}
   return {
     count,
     balls,
+    pocketed: [],
     tableTheme: resolveTableTheme(tableChoice, random),
     turn: 0,
     phase: "aim",
@@ -580,9 +587,11 @@ function shoot(game, angle, power) {
   if (count === 4) nextSeats[team] = (turn + 2) % 4;
   const nextTeam = continues ? team : (team + 1) % groups.length;
   if (winner === null && foulReason) balls[0].down = true;
+  const pocketed = [...pocketedBalls(game), ...sunk.filter((id) => id !== 0 && (id !== 8 || count !== 3 || legalBlack))];
   return {
     ...game,
     balls,
+    pocketed,
     groups,
     nextSeats,
     winner,

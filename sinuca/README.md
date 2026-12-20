@@ -22,7 +22,7 @@ Antes de jogar, escolha Jacarandá, Maré, Vinho, Ônix ou The Rock. As quatro p
 
 O servidor recebe ângulo e força e executa a simulação. O navegador usa o mesmo motor para reproduzir a tacada, com o resultado do servidor como referência.
 
-O taco passa visualmente por cima das bordas da mesa ao recuar. O golpe, os contatos entre bolas, as tabelas e as caçapas têm efeitos sincronizados. O jogo usa o controle de áudio do Prisma e respeita a preferência de movimento reduzido.
+O taco passa visualmente por cima das bordas da mesa ao recuar. O curso completo é de 240 unidades da mesa e se adapta ao espaço de arrasto perto das bordas da tela. As bolas restantes aparecem abaixo dos nomes depois da definição dos grupos. As bolas encaçapadas rolam para baixo no retorno à direita e ficam na ordem em que caíram. O golpe, os contatos entre bolas, as tabelas e as caçapas têm efeitos sincronizados. O jogo usa o controle de áudio do Prisma e respeita a preferência de movimento reduzido.
 
 ### Referências de interação e regras
 

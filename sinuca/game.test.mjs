@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {ballGroup, createGame, placeCue, shoot, teamFor} from './game.mjs';
+import {ballGroup, createGame, placeCue, pocketedBalls, shoot, teamFor} from './game.mjs';
 import {canPlace, RADIUS, shotSpeed, simulate} from './physics.mjs';
 import {computerPlace, computerShot} from './computer.mjs';
 import {interpolateBalls} from './replay.mjs';
@@ -78,6 +78,7 @@ test('o jogador limpa o grupo antes de encaçapar a bola 8',()=>{
   const win = shoot(game,aimUp,.7);
   assert.equal(win.phase,'finished');
   assert.equal(win.winner,0);
+  assert.deepEqual(win.pocketed,[8]);
   const replay=simulate(game.balls,aimUp,.7,true);
   const pocket=replay.events.find(event=>event.type==='pocket'&&event.id===8);
   assert.equal(pocket.x,450);
@@ -100,6 +101,21 @@ test('em três jogadores cada grupo tem quatro bolas e uma 8 prematura volta à 
   assert.equal(result.turn,1);
   assert.equal(result.phase,'place');
   assert.equal(result.balls.find(ball=>ball.id===8).down,false);
+  assert.deepEqual(result.pocketed,[]);
+});
+
+test('o retorno acumula na ordem das caçapas e aceita partidas salvas sem histórico',()=>{
+  const game = {...rack,balls:vertical(rack.balls,9)};
+  Object.assign(game.balls.find(ball=>ball.id===10),{x:300,y:320,down:false});
+  const first = shoot(game,aimUp,.7);
+  assert.deepEqual(first.pocketed,[9]);
+  const next = {...first,balls:vertical(first.balls,10)};
+  const second = shoot(next,aimUp,.7);
+  assert.deepEqual(second.pocketed,[9,10]);
+  const {pocketed,...legacy} = first;
+  const recovered = pocketedBalls(legacy);
+  assert.equal(recovered.at(-1),9);
+  assert(!recovered.includes(0));
 });
 
 test('duplas revezam os parceiros e uma falta entrega a branca à equipe adversária',()=>{

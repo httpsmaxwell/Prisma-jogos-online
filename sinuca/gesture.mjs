@@ -1,6 +1,7 @@
 const MIN_PULL = 11;
 export const CUE_LENGTH = 590;
-export const FULL_PULL = 150;
+export const CUE_RECOIL = 190;
+export const FULL_PULL = 240;
 
 export function onCue(cue, point, angle, tolerance) {
   const x = point.x - cue.x, y = point.y - cue.y;
