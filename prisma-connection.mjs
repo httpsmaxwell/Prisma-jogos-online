@@ -18,7 +18,7 @@ export function withConnectionFeedback(options, {
   let closed = false, timer = null, pending = '', shown = false;
   let connected = false, ready = false, selfId = null, players = [];
   let pause = null;
-  const pauseDialog = createDuelPauseDialog(page);
+  const pauseDialog = createDuelPauseDialog(page, {group: options.pauseGroup});
   const reconnecting = 'Reconectando… Sua sala continua salva.';
   const clear = () => { if (timer !== null) cancel(timer); timer = null; pending = ''; };
   const arm = () => {

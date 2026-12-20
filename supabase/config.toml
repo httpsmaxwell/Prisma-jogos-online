@@ -51,3 +51,6 @@ verify_jwt = false
 
 [functions.xadrez]
 verify_jwt = false
+
+[functions.ludo]
+verify_jwt = false

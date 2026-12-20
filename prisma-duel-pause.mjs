@@ -1,12 +1,16 @@
-export function createDuelPauseDialog(page = globalThis.document) {
+export function createDuelPauseDialog(page = globalThis.document, {group = false} = {}) {
   let panel, title, description, countdown, waiting, finish, timer, current, send, selfId, clockOffset = 0, keepWaiting = false, ending = false;
   const close = () => { clearInterval(timer); timer = null; if (panel?.open) panel.close(); };
   function paint() {
     if (!current?.active) return;
     const seconds = Math.max(0, Math.ceil((current.waitUntil - (Date.now() + clockOffset)) / 1000));
     const mine = current.missingIds.includes(selfId);
-    description.textContent = mine ? 'Confirmando sua conexão para retomar a mesma partida…' : 'Aguardando seu amigo voltar. A posição e os relógios estão preservados.';
-    countdown.textContent = ending ? 'Encerrando a partida…' : seconds ? `Aguarde ${seconds}s. Depois você pode encerrar ou continuar esperando.` : keepWaiting ? 'Continuamos aguardando. A partida retoma quando os dois estiverem conectados.' : 'Seu amigo ainda não voltou. Você decide se quer continuar esperando.';
+    description.textContent = mine ? 'Confirmando sua conexão para retomar a mesma partida…'
+      : group ? 'Aguardando a reconexão. O estado da partida foi preservado.'
+      : 'Aguardando seu amigo voltar. A posição e os relógios estão preservados.';
+    const keeping = group ? 'A partida retoma quando todos estiverem conectados.' : 'A partida retoma quando os dois estiverem conectados.';
+    const deciding = group ? 'Ainda há jogadores ausentes. Você decide se quer continuar esperando.' : 'Seu amigo ainda não voltou. Você decide se quer continuar esperando.';
+    countdown.textContent = ending ? 'Encerrando a partida…' : seconds ? `Aguarde ${seconds}s. Depois você pode encerrar ou continuar esperando.` : keepWaiting ? 'Continuamos aguardando. ' + keeping : deciding;
     finish.hidden = seconds > 0 || mine;
     waiting.hidden = finish.hidden || keepWaiting;
     finish.disabled = ending;
