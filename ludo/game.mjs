@@ -5,22 +5,26 @@ export const TRACK = [
   [13,6], [12,6], [11,6], [10,6], [9,6], [8,5], [8,4], [8,3], [8,2], [8,1], [8,0], [7,0], [6,0],
 ];
 export const COLORS = [
-  {id:'vermelho', name:'Vermelho', mark:'VM', base:[0,0], start:0, home:[7,1], step:[0,1]},
-  {id:'verde', name:'Verde', mark:'VD', base:[0,9], start:13, home:[1,7], step:[1,0]},
-  {id:'amarelo', name:'Amarelo', mark:'AM', base:[9,9], start:26, home:[7,13], step:[0,-1]},
-  {id:'azul', name:'Azul', mark:'AZ', base:[9,0], start:39, home:[13,7], step:[-1,0]},
+  {id:'vermelho', name:'Vermelho', base:[0,0], start:0, home:[7,1], step:[0,1]},
+  {id:'verde', name:'Verde', base:[0,9], start:13, home:[1,7], step:[1,0]},
+  {id:'amarelo', name:'Amarelo', base:[9,9], start:26, home:[7,13], step:[0,-1]},
+  {id:'azul', name:'Azul', base:[9,0], start:39, home:[13,7], step:[-1,0]},
 ];
 export const SAFE = new Set([0,8,13,21,26,34,39,47]);
 export const BASE = -1;
 export const HOME = 51;
 export const FINISH = 56;
 
-export function createGame(count) {
+export function goalFor(mode) {
+  return mode === 'quick' ? 1 : 4;
+}
+
+export function createGame(count, mode = 'classic') {
   if (![2, 3, 4].includes(count)) throw new RangeError('Escolha de 2 a 4 jogadores.');
   const seats = count === 2 ? [0, 2] : COLORS.slice(0, count).map((_, index) => index);
   return {
     players: seats.map(color => ({color, pieces: Array(4).fill(BASE)})),
-    turn: 0, die: null, phase: 'roll', winner: null,
+    turn: 0, die: null, phase: 'roll', winner: null, mode,
   };
 }
 
@@ -85,7 +89,8 @@ export function move(game, piece) {
       return BASE;
     })};
   });
-  const winner = players[game.turn].pieces.every(progress => progress === FINISH) ? game.turn : null;
+  const arrived = players[game.turn].pieces.filter(progress => progress === FINISH).length;
+  const winner = arrived >= goalFor(game.mode) ? game.turn : null;
   const extra = game.die === 6 && winner === null;
   return {
     game: {

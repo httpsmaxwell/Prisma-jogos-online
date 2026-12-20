@@ -1,4 +1,5 @@
-import {BASE, COLORS, FINISH, HOME, SAFE, TRACK, coordinate, createGame, legalMoves, move, roll} from './game.mjs';
+import {BASE, COLORS, FINISH, HOME, SAFE, TRACK, coordinate, createGame, goalFor, legalMoves, move, roll} from './game.mjs';
+import {computerMove} from './computer.mjs';
 import {mountOnline} from './online.mjs';
 import {ROLL_MS, compareMoves, moveAnimations, paintFace, readTokenCenters} from './motion.mjs';
 import {createSound} from './sound.mjs';
@@ -6,7 +7,6 @@ import {createSound} from './sound.mjs';
 const get = id => document.getElementById(id);
 const main = document.querySelector('main');
 const board = get('board');
-const setup = get('setup');
 const die = get('die');
 const action = get('roll');
 const players = get('players');
@@ -25,12 +25,14 @@ let effect;
 let lastFeedback = '';
 let skippedRoll = '';
 let legacyPassRevision;
+let computerGame = false;
+let computerTimer;
 let screen = 'menu';
 let renderKey = '';
 let rosterKey = '';
 let menuAction = 'create-menu';
-const screens = ['menu', 'local', 'create', 'join', 'lobby', 'game'];
-const menuActions = ['create-menu', 'local-menu', 'join-menu', 'open-rules'];
+const screens = ['menu', 'computer', 'local', 'create', 'join', 'lobby', 'game'];
+const menuActions = ['create-menu', 'computer-menu', 'local-menu', 'join-menu', 'open-rules'];
 
 function show(next) {
   if (screen === next) return;
@@ -41,6 +43,8 @@ function show(next) {
   main.dataset.screen = next;
   for (const id of screens) get(id).hidden = id !== next;
   if (next !== 'game') {
+    clearTimeout(computerTimer);
+    computerTimer = undefined;
     stopEffect();
     sound.silence();
     onlineState = match = null;
@@ -124,7 +128,7 @@ function drawTokens(game, canPlay = true) {
       token.dataset.color = color.id;
       token.dataset.token = player.color + '-' + index;
       token.dataset.piece = index;
-      token.textContent = progress === BASE ? index + 1 : color.mark + (index + 1);
+      token.append(pawn());
       if (playable) {
         const instruction = progress === BASE ? 'Tirar da base.' : 'Avançar ' + game.die + (game.die === 1 ? ' casa.' : ' casas.');
         token.type = 'button';
@@ -153,6 +157,25 @@ function setText(element, value) {
   if (element.textContent !== value) element.textContent = value;
 }
 
+function pawn() {
+  const shape = document.createElement('span');
+  shape.className = 'pawn';
+  shape.setAttribute('aria-hidden', 'true');
+  return shape;
+}
+
+function isComputerTurn() {
+  return computerGame && !onlineState && match.turn !== 0;
+}
+
+function playerName(index) {
+  const side = COLORS[match.players[index].color];
+  if (onlineState) return onlineState.players[index]?.name ?? side.name;
+  if (!computerGame) return side.name;
+  if (index === 0) return 'Você';
+  return match.players.length === 2 ? 'Computador' : 'Computador ' + index;
+}
+
 function describeMove(result) {
   if (!result) return '';
   const feedback = [];
@@ -169,11 +192,12 @@ function render() {
   const room = onlineState;
   const abandoned = room?.outcome === 'abandoned';
   const finished = match.phase === 'finished' || abandoned;
-  const mine = !room || room.seat === match.turn;
+  const computerTurn = isComputerTurn();
+  const mine = room ? room.seat === match.turn : !computerTurn;
   const available = !effect && !finished && mine && (!room || room.connected && !room.pending && !room.leaving
     && room.everyoneOnline && !room.pause?.active);
-  const name = room?.players[match.turn]?.name ?? side.name;
-  const caption = room && mine && !finished ? 'Sua vez · ' + side.name : 'Vez de ' + name;
+  const name = playerName(match.turn);
+  const caption = (room || computerGame) && mine ? 'Sua vez · ' + side.name : 'Vez de ' + name;
   setText(turn, abandoned ? 'Rodada encerrada' : finished ? name + ' venceu!' : caption);
   turn.parentElement.dataset.color = side.id;
   if (effect?.kind === 'roll') die.setAttribute('aria-label', 'Dado rolando');
@@ -185,7 +209,7 @@ function render() {
     roll: 'Role o dado.',
     move: 'Saiu ' + match.die + '. Toque ou clique em uma peça destacada.',
     pass: 'Saiu ' + match.die + '. Nenhuma peça pode avançar.',
-    finished: name + ' levou as quatro peças à chegada.',
+    finished: match.mode === 'quick' ? 'Primeira peça na chegada.' : 'Quatro peças na chegada.',
   };
   const prompt = abandoned ? 'Uma pessoa saiu da sala.'
     : room?.leaving ? 'Confirmando sua saída…'
@@ -194,6 +218,7 @@ function render() {
     : !finished && room && (room.pause?.active || !room.everyoneOnline) ? 'Aguarde a reconexão dos jogadores.'
     : effect?.kind === 'roll' ? 'Rolando o dado…'
     : effect?.kind === 'move' ? 'Movendo a peça…'
+    : !finished && computerTurn ? 'Computador jogando…'
     : !finished && !mine ? 'Aguarde sua vez.' : prompts[match.phase];
   setText(message, [effect || finished ? '' : skippedRoll || lastFeedback, prompt].filter(Boolean).join(' '));
   action.hidden = finished || !mine || match.phase !== 'roll';
@@ -220,7 +245,7 @@ function renderPlayers(room, finished) {
       item.dataset.color = side.id;
       const mark = document.createElement('span');
       mark.className = 'player-mark';
-      mark.textContent = side.mark;
+      mark.append(pawn());
       mark.setAttribute('aria-hidden', 'true');
       const information = document.createElement('div');
       const name = document.createElement('strong');
@@ -234,10 +259,9 @@ function renderPlayers(room, finished) {
   }
   match.players.forEach((player, index) => {
     const item = players.children[index];
-    const side = COLORS[player.color];
     const participant = room?.players[index];
-    const name = participant ? participant.name + (room.seat === index ? ' (você)' : '') : side.name;
-    const progress = player.pieces.filter(pos => pos === FINISH).length + '/4 na chegada';
+    const name = playerName(index) + (participant && room.seat === index ? ' (você)' : '');
+    const progress = player.pieces.filter(pos => pos === FINISH).length + '/' + goalFor(match.mode) + ' na chegada';
     setText(item.querySelector('.player-name'), name);
     setText(item.querySelector('.player-score'), participant?.left ? 'Saiu da partida'
       : participant && !participant.online ? 'Ausente' : progress);
@@ -258,7 +282,7 @@ function stopEffect() {
 }
 
 function focusAfterEffect() {
-  if (screen === 'game' && (!onlineState || onlineState.seat === match.turn)
+  if (screen === 'game' && !isComputerTurn() && (!onlineState || onlineState.seat === match.turn)
       && document.activeElement === document.body && !document.querySelector('dialog[open]')) focusAction();
 }
 
@@ -295,6 +319,7 @@ function present(feedback = '') {
   if (animated) effect = {kind:change.kind, animations:[]};
   render();
   finishLegacyPass();
+  scheduleComputer();
   if (!change) return;
   if (change.kind === 'turn') {
     sound.play('turn');
@@ -322,9 +347,26 @@ function present(feedback = '') {
     stopEffect();
     render();
     finishLegacyPass();
+    scheduleComputer();
     if (change.skipped) sound.play('turn');
     focusAfterEffect();
   }, duration);
+}
+
+function scheduleComputer() {
+  if (computerTimer !== undefined || screen !== 'game' || !isComputerTurn() || effect ||
+      match.phase === 'finished' || document.hidden || document.querySelector('dialog[open]')) return;
+  computerTimer = setTimeout(() => {
+    computerTimer = undefined;
+    if (document.hidden || document.querySelector('dialog[open]')) return;
+    if (match.phase === 'roll') {
+      rollLocal();
+    } else {
+      const result = computerMove(match);
+      if (result) playLocalMove(result);
+    }
+    focusAfterEffect();
+  }, match.phase === 'roll' ? 420 : 260);
 }
 
 function finishLegacyPass() {
@@ -361,51 +403,70 @@ function focusAction() {
 }
 
 get('local-menu').addEventListener('click', () => show('local'));
+get('computer-menu').addEventListener('click', () => show('computer'));
 main.addEventListener('click', event => {
-  if (event.target.closest('#game,#setup,#create-form,#join-form,#lobby')) sound.unlock();
+  if (event.target.closest('#game,#setup,#computer-setup,#create-form,#join-form,#lobby')) sound.unlock();
 }, true);
 function updateMotionPreference() {
   if (!effect || canAnimate()) return;
   stopEffect();
   render();
   finishLegacyPass();
+  scheduleComputer();
 }
 reducedMotion.addEventListener('change', updateMotionPreference);
-document.addEventListener('visibilitychange', updateMotionPreference);
-setup.addEventListener('submit', event => {
+document.addEventListener('visibilitychange', () => {
+  updateMotionPreference();
+  scheduleComputer();
+});
+
+function startLocal(event) {
   event.preventDefault();
-  match = createGame(Number(new FormData(setup).get('seats')));
+  const settings = new FormData(event.currentTarget);
+  computerGame = settings.has('opponents');
+  const seats = computerGame ? Number(settings.get('opponents')) + 1 : Number(settings.get('seats'));
+  match = createGame(seats, settings.get('mode'));
   onlineState = null;
   show('game');
   present();
   turn.focus();
-});
+}
+get('setup').addEventListener('submit', startLocal);
+get('computer-setup').addEventListener('submit', startLocal);
+
+function rollLocal() {
+  match = roll(match, Math.floor(Math.random() * 6) + 1);
+  present();
+}
 
 action.addEventListener('click', () => {
-  if (effect) return;
+  if (action.disabled || action.hidden) return;
   if (onlineState) {
     online.send('roll');
     return;
   }
-  match = roll(match, Math.floor(Math.random() * 6) + 1);
-  present();
-  focusAction();
+  rollLocal();
+  if (!isComputerTurn()) focusAction();
 });
 die.addEventListener('click', () => {
   if (die.hasAttribute('data-interactive')) action.click();
 });
 
 function choosePiece(index) {
-  if (effect || !match || !legalMoves(match).some(option => option.piece === index)) return;
+  if (effect || !match || isComputerTurn()) return;
   if (onlineState) {
     online.send('move', {piece: index});
     return;
   }
   const result = move(match, index);
   if (!result) return;
+  playLocalMove(result);
+  if (!isComputerTurn()) focusAction();
+}
+
+function playLocalMove(result) {
   match = result.game;
   present(describeMove(result));
-  focusAction();
 }
 
 board.addEventListener('click', event => {
@@ -416,6 +477,7 @@ board.addEventListener('click', event => {
 for (const button of document.querySelectorAll('[data-rules]')) {
   button.addEventListener('click', () => rules.showModal());
 }
+rules.addEventListener('close', scheduleComputer);
 get('restart').addEventListener('click', () => {
   if (match.winner !== null) {
     reset();
@@ -426,13 +488,15 @@ get('restart').addEventListener('click', () => {
 });
 restart.addEventListener('close', () => {
   if (restart.returnValue === 'restart') reset();
+  else scheduleComputer();
 });
 
 function reset() {
-  show('local');
+  show(computerGame ? 'computer' : 'local');
 }
 
 const online = mountOnline({show, focusAction, renderMatch(state) {
+  computerGame = false;
   onlineState = state;
   match = state.match;
   if (!state.connected) legacyPassRevision = null;

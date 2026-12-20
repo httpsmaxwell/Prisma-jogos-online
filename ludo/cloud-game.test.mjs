@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {persistentEngine} from '../blackjack/server-common.mjs';
 import {handleLudoRequest} from '../supabase/functions/ludo/handler.mjs';
 import {ludoAdapter} from './cloud-game.mjs';
-import {FINISH} from './game.mjs';
+import {BASE, FINISH} from './game.mjs';
 
 const ids = Array.from({length: 5}, (_, i) => '10000000-0000-4000-8000-00000000000' + (i + 1));
 const engine = persistentEngine(ludoAdapter);
@@ -55,8 +55,10 @@ function server() {
 
 for (const capacity of [2, 3, 4]) test(capacity + ' jogadores entram, jogam na vez e retomam após ausência', async () => {
   const {call, advance} = server();
-  const created = await call(0, 'create', {config: {capacity}});
+  const mode = capacity === 3 ? 'quick' : 'classic';
+  const created = await call(0, 'create', {config: {capacity, mode}});
   assert.equal(created.capacity, capacity);
+  assert.equal(created.mode, mode);
   const one = await call(0, 'command', {command: {type: 'start', revision: created.revision}}, 409);
   assert.match(one.error, /2 a 4/);
   for (let seat = 1; seat < capacity; seat++) await call(seat, 'join');
@@ -65,6 +67,7 @@ for (const capacity of [2, 3, 4]) test(capacity + ' jogadores entram, jogam na v
   await call(1, 'command', {command: {type: 'start', revision: lobby.revision}}, 409);
   const initial = await call(0, 'command', {command: {type: 'start', revision: lobby.revision}});
   assert.equal(initial.match.players.length, capacity);
+  assert.equal(initial.match.mode, mode);
   const roll = {type: 'roll', revision: initial.revision, round: initial.matchId, die: 99};
   await call(1, 'command', {command: roll}, 409);
   await call(0, 'command', {command: {...roll, round: 'outra-rodada'}}, 409);
@@ -98,12 +101,13 @@ for (const capacity of [2, 3, 4]) test(capacity + ' jogadores entram, jogam na v
   assert.equal(ended.phase, 'result');
 });
 
-test('o quarto peão encerra a rodada e a revanche exige os aceites e a rodada atual', () => {
-  const initial = engine.create({leader: {id: ids[0], name: 'Um'}, now: 1000});
+for (const mode of ['classic', 'quick']) test('a chegada no modo ' + mode + ' encerra a rodada e a revanche preserva as regras', () => {
+  const initial = engine.create({leader: {id: ids[0], name: 'Um'}, config:{mode}, now: 1000});
   initial.dispatch(ids[1], {type: 'join', name: 'Dois'}, 1000);
   initial.dispatch(ids[0], {type: 'start', revision: 1}, 1000);
   const saved = initial.checkpoint();
-  saved.data.match.players[0].pieces = [FINISH, FINISH, FINISH, FINISH - 1];
+  saved.data.match.players[0].pieces.fill(mode === 'quick' ? BASE : FINISH);
+  saved.data.match.players[0].pieces[3] = FINISH - 1;
   saved.data.match.phase = 'move';
   saved.data.match.die = 1;
   const resumed = engine.restore(saved);
@@ -123,4 +127,5 @@ test('o quarto peão encerra a rodada e a revanche exige os aceites e a rodada a
   assert.notEqual(next.matchId, won.matchId);
   assert.equal(next.match.die, null);
   assert.equal(next.phase, 'game');
+  assert.equal(next.match.mode, mode);
 });

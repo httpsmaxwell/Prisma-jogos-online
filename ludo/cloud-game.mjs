@@ -9,7 +9,7 @@ function startMatch(state) {
   if (players.some(player => !player.online)) throw Error('Aguarde todos se conectarem.');
   state.players = players;
   state.phase = 'game';
-  state.data.match = createGame(players.length);
+  state.data.match = createGame(players.length, state.data.mode);
   state.data.matchId = crypto.randomUUID();
   state.data.outcome = null;
   state.data.lastMove = null;
@@ -29,6 +29,7 @@ export const ludoAdapter = {
   fields: {start: [], roll: [], move: ['piece'], pass: [], rematch: []},
   create: config => ({
     capacity: [2, 3, 4].includes(config?.capacity) ? config.capacity : 4,
+    mode: config?.mode === 'quick' ? 'quick' : 'classic',
     match: null, matchId: null, outcome: null, lastMove: null,
   }),
   join() {},

@@ -38,10 +38,12 @@ export function mountOnline({show, renderMatch, focusAction}) {
     const players = activePlayers();
     const leader = view?.leaderId === identity?.id;
     const ready = players.length >= 2 && players.every(player => player.online);
+    const modeUnavailable = attempt?.create && attempt.config.mode === 'quick' && view?.mode !== 'quick';
     text('room-status', leaving ? 'Confirmando saída…'
       : roomReady ? 'Conectado' : view ? 'Reconectando…' : 'Conectando à sala…');
     get('room-status').dataset.state = roomReady ? 'ready' : 'pending';
     text('room-code', code || '—');
+    get('lobby-mode').hidden = view?.mode !== 'quick';
     const key = JSON.stringify([code, view?.leaderId, players]);
     if (key !== rosterKey) {
       rosterKey = key;
@@ -68,8 +70,9 @@ export function mountOnline({show, renderMatch, focusAction}) {
       }));
     }
     get('start').hidden = Boolean(view && !leader);
-    get('start').disabled = !roomReady || !leader || !ready || Boolean(pending);
-    status('start-hint', !roomReady ? '' : pending ? 'Começando a partida…'
+    get('start').disabled = !roomReady || !leader || !ready || modeUnavailable || Boolean(pending);
+    status('start-hint', !roomReady ? '' : modeUnavailable ? 'O modo rápido online ainda está indisponível.'
+      : pending ? 'Começando a partida…'
       : !leader ? 'Aguarde o líder iniciar.' : players.length < 2 ? 'Convide pelo menos mais uma pessoa.'
       : !ready ? 'Aguarde todos se conectarem.' : '');
     for (const id of ['share-link','copy-link','copy-code']) get(id).disabled = !roomReady;
@@ -209,7 +212,7 @@ export function mountOnline({show, renderMatch, focusAction}) {
     get('create-name').value = get('join-name').value = name;
     openTable({
       name, roomCode, create,
-      config: create ? {capacity: Number(get('capacity').value)} : undefined,
+      config: create ? {capacity: Number(get('capacity').value), mode: get('online-mode').value} : undefined,
       saved: create ? null : readCloudSession(PREFIX, roomCode),
     });
   }

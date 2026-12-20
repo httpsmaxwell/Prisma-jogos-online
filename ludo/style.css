@@ -116,19 +116,43 @@ main[data-screen="game"] { max-width: 900px; margin: 0 auto; }
 #board .token {
   display: grid;
   place-items: center;
-  width: 88%;
+  position: relative;
+  width: 94%;
   aspect-ratio: 1;
   padding: 0;
-  line-height: 1;
-  border: 1px solid #101b15;
-  border-radius: 50%;
-  background: linear-gradient(155deg, color-mix(in srgb, var(--side) 70%, white), var(--side) 57%);
-  color: var(--ink);
-  box-shadow: inset 0 0 0 1px #fff8, 0 1px 2px #0008;
-  font-size: 2.3cqw;
-  font-weight: 800;
+  border: 0;
+  border-radius: 22%;
+  background: transparent;
 }
-#board .token-cell[data-shared] .token { width: 100%; font-size: 1.1cqw; }
+#board .token-cell[data-shared] .token { width: 100%; }
+.pawn {
+  --pawn-light: color-mix(in srgb, var(--side) 58%, #fff5dd);
+  --pawn-body: color-mix(in srgb, var(--side) 92%, #fff5dd);
+  --pawn-dark: color-mix(in srgb, var(--side) 56%, #0b1220);
+  position: relative;
+  display: block;
+  width: 77%;
+  height: 96%;
+  pointer-events: none;
+  border-radius: 0 0 34% 34% / 0 0 12% 12%;
+  background: linear-gradient(180deg, var(--pawn-light), var(--pawn-dark) 70%) center bottom / 100% 18% no-repeat;
+  filter: drop-shadow(0 1px 1px #101710d9);
+}
+.pawn::before, .pawn::after { content: ''; position: absolute; }
+.pawn::before {
+  z-index: 1;
+  inset: 1% 21% auto;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle at 30% 22%, var(--pawn-light), var(--pawn-body) 47%, var(--pawn-dark) 96%);
+  box-shadow: inset 0 0 0 .5px #fff6;
+}
+.pawn::after {
+  inset: 31% 4% 13%;
+  clip-path: polygon(28% 0, 72% 0, 68% 20%, 72% 42%, 96% 77%, 100% 92%, 79% 100%, 21% 100%, 0 92%, 4% 77%, 28% 42%, 32% 20%);
+  background: linear-gradient(106deg, var(--pawn-dark), var(--pawn-body) 27%, var(--pawn-light) 45%, var(--pawn-body) 63%, var(--pawn-dark));
+}
+#board .token .pawn { position: absolute; inset: 2% 11%; width: auto; height: auto; }
 #board .token.available { outline: 2px solid var(--paper); outline-offset: 1px; cursor: pointer; }
 #board .token.available:focus-visible { outline: 3px solid var(--p1); outline-offset: 2px; }
 .token-cell:not([data-shared]) .token.available::before { content: ''; position: absolute; inset: -6px; }
@@ -174,9 +198,8 @@ main[data-screen="game"] { max-width: 900px; margin: 0 auto; }
   border-radius: 9px;
   background: var(--side);
   color: var(--ink);
-  font-size: .75rem;
-  font-weight: 800;
 }
+.player-mark .pawn { width: 13px; height: 18px; }
 .player-name, .player-score { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .player-name { font-size: .875rem; line-height: 1.3; }
 .player-score { color: var(--muted); font-size: .8125rem; font-variant-numeric: tabular-nums; }
@@ -258,6 +281,14 @@ dialog li { margin-bottom: 8px; line-height: 1.5; }
 @media (max-width: 650px) {
   .arena { max-width: 480px; grid-template-columns: minmax(0, 1fr); gap: 9px; margin-inline: auto; }
   .game-controls { padding: 9px 11px; }
+}
+
+@media (max-width: 380px) {
+  #game .game-nav { gap: 4px; }
+  .game-nav .back { padding-inline: 8px; }
+  .game-nav .prisma-display-controls { gap: 4px; }
+  .player-seat { grid-template-columns: 22px minmax(0, 1fr); gap: 5px; padding-inline: 6px; }
+  .player-mark { width: 22px; height: 24px; border-radius: 6px; }
 }
 
 @media (min-width: 651px) and (max-height: 510px) {

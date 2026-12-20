@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {BASE, COLORS, FINISH, HOME, TRACK, coordinate, createGame, legalMoves, move, pass, roll, trackIndex} from './game.mjs';
+import {computerMove} from './computer.mjs';
 
 test('a pista tem 52 casas únicas e as quatro chegadas são distintas', () => {
   assert.equal(new Set(TRACK.map(cell => cell.join())).size, 52);
@@ -59,19 +60,31 @@ test('exige valor exato na chegada e encerra com quatro peças', () => {
   assert.equal(roll(won.game, 6), won.game);
 });
 
-test('uma partida inteira progride até a vitória em cada tamanho de mesa', () => {
+test('no rápido a primeira chegada decide, inclusive com seis', () => {
+  const quick = createGame(2, 'quick');
+  quick.players[0].pieces[0] = FINISH - 6;
+  const won = move(roll(quick, 6), 0);
+  assert.equal(won.game.phase, 'finished');
+  assert.equal(won.game.winner, 0);
+  assert.equal(won.extra, false);
+  assert.deepEqual(won.game.players[0].pieces, [FINISH, BASE, BASE, BASE]);
+  const legacy = {...quick};
+  delete legacy.mode;
+  assert.equal(move(roll(legacy, 6), 0).game.winner, null);
+});
+
+for (const [mode, goal] of [['classic', 4], ['quick', 1]]) test('o computador joga até a vitória no modo ' + mode, () => {
   for (const count of [2, 3, 4]) {
     let seed = 48;
-    let game = createGame(count);
+    let game = createGame(count, mode);
     for (let steps = 0; steps < 2000 && game.winner === null; steps++) {
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
       game = roll(game, 1 + ((seed >>> 16) % 6));
       if (game.phase === 'move') {
-        const best = legalMoves(game).sort((a, b) => b.to - a.to)[0];
-        game = move(game, best.piece).game;
+        game = computerMove(game).game;
       }
     }
     assert.notEqual(game.winner, null);
-    assert.deepEqual(game.players[game.winner].pieces, Array(4).fill(FINISH));
+    assert.equal(game.players[game.winner].pieces.filter(position => position === FINISH).length, goal);
   }
 });

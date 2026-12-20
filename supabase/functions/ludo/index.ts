@@ -374,16 +374,19 @@ var TRACK = [
   [6, 0]
 ];
 var COLORS = [
-  { id: "vermelho", name: "Vermelho", mark: "VM", base: [0, 0], start: 0, home: [7, 1], step: [0, 1] },
-  { id: "verde", name: "Verde", mark: "VD", base: [0, 9], start: 13, home: [1, 7], step: [1, 0] },
-  { id: "amarelo", name: "Amarelo", mark: "AM", base: [9, 9], start: 26, home: [7, 13], step: [0, -1] },
-  { id: "azul", name: "Azul", mark: "AZ", base: [9, 0], start: 39, home: [13, 7], step: [-1, 0] }
+  { id: "vermelho", name: "Vermelho", base: [0, 0], start: 0, home: [7, 1], step: [0, 1] },
+  { id: "verde", name: "Verde", base: [0, 9], start: 13, home: [1, 7], step: [1, 0] },
+  { id: "amarelo", name: "Amarelo", base: [9, 9], start: 26, home: [7, 13], step: [0, -1] },
+  { id: "azul", name: "Azul", base: [9, 0], start: 39, home: [13, 7], step: [-1, 0] }
 ];
 var SAFE = /* @__PURE__ */ new Set([0, 8, 13, 21, 26, 34, 39, 47]);
 var BASE = -1;
 var HOME = 51;
 var FINISH = 56;
-function createGame(count) {
+function goalFor(mode) {
+  return mode === "quick" ? 1 : 4;
+}
+function createGame(count, mode = "classic") {
   if (![2, 3, 4].includes(count)) throw new RangeError("Escolha de 2 a 4 jogadores.");
   const seats = count === 2 ? [0, 2] : COLORS.slice(0, count).map((_, index) => index);
   return {
@@ -391,7 +394,8 @@ function createGame(count) {
     turn: 0,
     die: null,
     phase: "roll",
-    winner: null
+    winner: null,
+    mode
   };
 }
 function trackIndex(color, progress) {
@@ -442,7 +446,8 @@ function move(game, piece) {
       return BASE;
     }) };
   });
-  const winner = players[game.turn].pieces.every((progress) => progress === FINISH) ? game.turn : null;
+  const arrived = players[game.turn].pieces.filter((progress) => progress === FINISH).length;
+  const winner = arrived >= goalFor(game.mode) ? game.turn : null;
   const extra = game.die === 6 && winner === null;
   return {
     game: {
@@ -467,7 +472,7 @@ function startMatch(state) {
   if (players.some((player) => !player.online)) throw Error("Aguarde todos se conectarem.");
   state.players = players;
   state.phase = "game";
-  state.data.match = createGame(players.length);
+  state.data.match = createGame(players.length, state.data.mode);
   state.data.matchId = crypto.randomUUID();
   state.data.outcome = null;
   state.data.lastMove = null;
@@ -487,6 +492,7 @@ var ludoAdapter = {
   fields: { start: [], roll: [], move: ["piece"], pass: [], rematch: [] },
   create: (config) => ({
     capacity: [2, 3, 4].includes(config?.capacity) ? config.capacity : 4,
+    mode: config?.mode === "quick" ? "quick" : "classic",
     match: null,
     matchId: null,
     outcome: null,
