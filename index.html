@@ -127,6 +127,11 @@ h1{margin:0;font-size:2rem;letter-spacing:-.03em}
 @media (prefers-reduced-motion:reduce){.roulette-panel,.game,.r-card.is-winner{animation:none}.roulette-track,.r-card,.fly-card,.game{transition:none!important}}
 .cover-art{display:block;flex:none;width:100%;aspect-ratio:4/3;overflow:hidden;background:#f5efdf}
 .cover-art img{display:block;width:100%;height:100%;object-fit:contain;object-position:center}
+.cover-art--paper{background:#f3ead7;isolation:isolate}
+.cover-art--paper img{mix-blend-mode:darken;filter:brightness(1.035)}
+.cover-art--paper img[src$="/the-mind.png"]{filter:brightness(1.08)}
+.cover-art--paper img[src$="/arco.png"]{filter:brightness(1.13)}
+.cover-art--paper img[src$="/ludo.png"]{mix-blend-mode:normal;filter:none}
 main{position:relative}
 @media (max-width:600px){
   header{margin-bottom:20px}
@@ -455,7 +460,7 @@ const GAMES = [
 // O mesmo enquadramento acompanha a grade, o voo e os cartões da roleta.
 function coverMarkup(game, lazy = false) {
   const framing = game.url === 'traco/index.html' ? ' cover-art--traco' : game.url === 'batalha-naval/index.html' ? ' cover-art--naval' : '';
-  return `<span class="cover-art${framing}"><img src="${game.capa}" alt="" width="640" height="480"${lazy ? ' loading="lazy" decoding="async"' : ''}></span>`;
+  return `<span class="cover-art cover-art--paper${framing}"><img src="${game.capa}" alt="" width="640" height="480"${lazy ? ' loading="lazy" decoding="async"' : ''}></span>`;
 }
 
 const wrap = document.getElementById('games');
