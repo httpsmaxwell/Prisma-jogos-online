@@ -27,12 +27,12 @@
     <p class="sub">Limpe seu grupo e encaçape a bola 8.</p>
     <div id="resume-room" hidden><button class="sec" type="button">Retomar sala <small data-resume-game hidden></small></button><p role="status"></p></div>
     <div class="prisma-mode-menu">
-      <button id="create-menu" class="mc" type="button"><span class="mi" aria-hidden="true">◎</span><span class="mc-txt"><strong>Online</strong><span class="d">De 2 a 4 pessoas por link ou código</span></span><span class="chev" aria-hidden="true">›</span></button>
-      <button id="computer-menu" class="mc" type="button"><span class="mi" aria-hidden="true">◈</span><span class="mc-txt"><strong>Contra o computador</strong><span class="d">Até 3 computadores</span></span><span class="chev" aria-hidden="true">›</span></button>
-      <button id="local-menu" class="mc" type="button"><span class="mi" aria-hidden="true">◉</span><span class="mc-txt"><strong>2 a 4 jogadores</strong><span class="d">No mesmo aparelho</span></span><span class="chev" aria-hidden="true">›</span></button>
+      <button id="create-menu" class="mc" type="button" disabled><span class="mi" aria-hidden="true">◎</span><span class="mc-txt"><strong>Online</strong><span class="d">De 2 a 4 pessoas por link ou código</span></span><span class="chev" aria-hidden="true">›</span></button>
+      <button id="computer-menu" class="mc" type="button" disabled><span class="mi" aria-hidden="true">◈</span><span class="mc-txt"><strong>Contra o computador</strong><span class="d">Até 3 computadores</span></span><span class="chev" aria-hidden="true">›</span></button>
+      <button id="local-menu" class="mc" type="button" disabled><span class="mi" aria-hidden="true">◉</span><span class="mc-txt"><strong>2 a 4 jogadores</strong><span class="d">No mesmo aparelho</span></span><span class="chev" aria-hidden="true">›</span></button>
     </div>
-    <button id="join-menu" class="lk" type="button">Entrar com código</button>
-    <button class="pt-trigger" type="button" data-rules>ⓘ Tutorial · Como jogar</button>
+    <button id="join-menu" class="lk" type="button" disabled>Entrar com código</button>
+    <button id="menu-rules" class="pt-trigger" type="button" data-rules disabled>ⓘ Tutorial · Como jogar</button>
   </section>
   <section id="local" class="prisma-pregame" aria-labelledby="local-title" hidden>
     <div class="nav-row"><button class="ghost back-menu" type="button">← Voltar</button></div>
@@ -94,10 +94,24 @@
       <button class="sec" data-rules type="button" aria-label="Como jogar">?</button>
       <button type="button" class="sec theme-toggle" aria-label="Alternar tema">◐</button>
     </header>
+    <div id="rotate" class="rotate-notice" role="status">
+      <span aria-hidden="true">↻</span>
+      <h2>Vire o celular para jogar</h2>
+      <p>Deixe o aparelho na horizontal para ver a mesa inteira e usar a mira e a força.</p>
+    </div>
     <ul id="players" class="score" aria-label="Jogadores e bolas restantes"></ul>
     <div class="stage">
+      <div class="ball-return">
+        <span id="pocketed-label">Encaçapadas</span>
+        <ul id="pocketed" aria-labelledby="pocketed-label"></ul>
+      </div>
       <div id="table" class="table">
         <canvas id="felt" tabindex="0" aria-label="Mesa de sinuca. Use as setas para ajustar a mira ou reposicionar a bola branca." aria-describedby="feedback"></canvas>
+      </div>
+      <div class="power-rail">
+        <label for="power">Força</label>
+        <input id="power" type="range" min="8" max="100" value="80">
+        <output id="power-value" for="power">80%</output>
       </div>
       <div class="console">
         <div class="turn">
@@ -105,8 +119,6 @@
         </div>
         <div class="shot-controls">
           <label for="angle">Mira</label><input id="angle" type="range" min="-180" max="180" value="0">
-          <label for="power">Força <output id="power-value" for="power">80%</output></label>
-          <input id="power" type="range" min="8" max="100" value="80">
           <button id="shoot" class="full" type="button" aria-describedby="feedback">Tacada</button>
         </div>
         <div class="game-actions">

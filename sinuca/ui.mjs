@@ -1,7 +1,7 @@
 import {ballGroup, createGame, groupName, placeCue, shoot, teamFor} from './game.mjs';
 import {computerPlace, computerShot} from './computer.mjs';
 import {HEIGHT, WIDTH, canPlace, freePosition, simulate} from './physics.mjs';
-import {createTable} from './table.mjs';
+import {ballColor, createTable} from './table.mjs';
 import {mountOnline} from './online.mjs';
 
 const $ = id => document.getElementById(id);
@@ -10,19 +10,20 @@ const canvas = $('felt');
 const table = createTable(canvas);
 const angle = $('angle'), power = $('power'), action = $('shoot');
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
+const portraitPhone = matchMedia('(pointer: coarse) and (orientation: portrait) and (max-width: 700px)');
 const screens = ['menu','local','computer','create','join','lobby','game'];
 const fouls = {
   scratch:'A branca caiu.', contact:'Primeiro contato inválido.',
   cushion:'Nenhuma bola tocou a tabela depois do contato.', eight:'Bola 8 encaçapada antes da hora ou com falta.',
 };
 let screen = 'menu', localMode = 'local', game, room, placement, confirmAction;
-let animation, botTimer, scoreKey = '';
+let animation, botTimer, scoreKey = '', pocketedKey = '';
 const radians = () => Number(angle.value) * Math.PI / 180;
 const force = () => Number(power.value) / 100;
 const isBot = () => !room && localMode === 'computer' && game.turn !== 0;
 const finished = () => game.phase === 'finished' || room?.outcome === 'abandoned';
 const localTurn = () => room ? room.seat === game.turn : !isBot();
-const available = () => !animation && !finished() && localTurn()
+const available = () => !portraitPhone.matches && !animation && !finished() && localTurn()
   && (!room || room.connected && !room.pending && !room.leaving && room.everyoneOnline && !room.pause?.active);
 
 function show(next) {
@@ -89,6 +90,22 @@ function renderScore() {
   }));
 }
 
+function renderPocketed() {
+  const remaining = animation?.frame ?? game.balls;
+  const balls = remaining.filter(ball => ball.down && ball.id !== 0);
+  const key = game.count + ':' + balls.map(ball => ball.id).join(',');
+  if (key === pocketedKey) return;
+  pocketedKey = key;
+  $('pocketed').replaceChildren(...balls.map(ball => {
+    const item = document.createElement('li');
+    const label = document.createElement('span');
+    item.style.setProperty('--ball',ballColor(ball.id,game.count));
+    label.textContent = ball.id;
+    item.append(label);
+    return item;
+  }));
+}
+
 function roundFeedback() {
   const shot = game.lastShot;
   if (!shot) return 'Mire e ajuste a força.';
@@ -100,6 +117,7 @@ function roundFeedback() {
 function render() {
   if (!game || screen !== 'game') return;
   renderScore();
+  renderPocketed();
   const result = finished();
   const winner = game.count === 4 ? 'A dupla ' + (game.winner + 1)
     : game.winner === null ? '' : nameOf(game.winner) === 'Você' ? 'Você' : nameOf(game.winner);
@@ -147,7 +165,7 @@ function stopMotion() {
 function present(next, animate) {
   game = next;
   preparePlacement();
-  if (animate && next.lastShot && !motion.matches && !document.hidden) {
+  if (animate && next.lastShot && !motion.matches && !portraitPhone.matches && !document.hidden) {
     stopMotion();
     const {from,angle:direction,power:strength} = next.lastShot;
     const {frames} = simulate(from,direction,strength,true);
@@ -164,6 +182,7 @@ function present(next, animate) {
       }
       effect.frame = frames[Math.floor(progress * (frames.length - 1))];
       paint(effect.frame);
+      renderPocketed();
       effect.request = requestAnimationFrame(frame);
     }
     effect.request = requestAnimationFrame(frame);
@@ -182,10 +201,10 @@ function start(count,mode) {
 }
 
 function scheduleBot() {
-  if (botTimer !== undefined || !isBot() || animation || finished() || document.hidden || document.querySelector('dialog[open]')) return;
+  if (botTimer !== undefined || !isBot() || animation || finished() || portraitPhone.matches || document.hidden || document.querySelector('dialog[open]')) return;
   botTimer = setTimeout(()=>{
     botTimer = undefined;
-    if (document.hidden || document.querySelector('dialog[open]')) return;
+    if (portraitPhone.matches || document.hidden || document.querySelector('dialog[open]')) return;
     if (game.phase === 'place') {
       const spot = computerPlace(game);
       present(placeCue(game,spot.x,spot.y),false);
@@ -268,10 +287,11 @@ $('restart').onclick = () => {
 
 function respectMotion() {
   if (screen !== 'game') return;
-  if ((motion.matches || document.hidden) && animation) stopMotion();
+  if ((motion.matches || portraitPhone.matches || document.hidden) && animation) stopMotion();
   render();
 }
 motion.addEventListener('change',respectMotion);
+portraitPhone.addEventListener('change',respectMotion);
 document.addEventListener('visibilitychange',respectMotion);
 new ResizeObserver(()=>paint(animation?.frame)).observe(canvas);
 
@@ -287,3 +307,4 @@ const online = mountOnline({show,confirm,notice,onMatch(state) {
     present(state.match,same && state.match.shot === previous?.shot + 1 && state.outcome !== 'abandoned');
   }
 }});
+for (const id of ['create-menu','computer-menu','local-menu','join-menu','menu-rules']) $(id).disabled = false;

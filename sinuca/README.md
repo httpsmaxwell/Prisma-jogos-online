@@ -13,7 +13,7 @@ A Sinuca tem mesa própria de feltro verde, mira com previsão do primeiro conta
 ## Etapas da primeira versão
 
 1. Motor compartilhado com colisão, tabela, atrito, caçapas, faltas, troca de turno e fim de partida.
-2. Mesa responsiva com mira por toque ou mouse, controles de mira por teclado, força, colocação da branca e informação de turno.
+2. Mesa responsiva com jogadores no topo, bolas encaçapadas acima do feltro e força na lateral. No celular, a partida pede a tela na horizontal. A mira responde ao toque, mouse e teclado.
 3. Computador que escolhe tacadas usando a geometria da mesa e as regras de jogada válida.
 4. Sala persistente para até quatro pessoas. Criar, convidar por link ou código, receber a tacada confirmada do servidor, retomar e jogar a revanche.
 5. Catálogo, validação em celular e notebook e publicação seletiva da função `sinuca`.
