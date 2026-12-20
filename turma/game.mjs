@@ -50,8 +50,12 @@ export function restoreParty(saved){
         if(players.length<game.min)return bad('Convide mais uma pessoa para jogar.');
         if(players.length>game.max)return bad(game.max===2?'Este jogo é para duas pessoas. Escolha um jogo para a turma.':'Este jogo aceita até '+game.max+' pessoas.');
         if(players.some(p=>!p.online))return bad('Aguarde a turma reconectar antes de escolher o jogo.');
+        const mode=game.id==='ludo'?command.config?.mode??'classic':null;
+        if(game.id==='ludo'&&mode!=='classic'&&mode!=='quick')return bad('Escolha Clássico ou Rápido para jogar Ludo.');
         const code=game.prefix+'-'+crypto.randomUUID().replaceAll('-','').slice(0,7);
-        state.current={game:game.id,code,leaderId:state.leaderId,players:players.map(p=>p.id),participants:players.map(p=>p.id),revision:crypto.randomUUID(),createdAt:now};state.phase='playing';return ok();
+        state.current={game:game.id,code,leaderId:state.leaderId,players:players.map(p=>p.id),participants:players.map(p=>p.id),revision:crypto.randomUUID(),createdAt:now};
+        if(mode)state.current.mode=mode;
+        state.phase='playing';return ok();
       }
       return bad('Ação não permitida.');
     }

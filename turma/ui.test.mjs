@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import {createLobbyPlayerColors,lobbyParticipantSummary} from '../prisma-lobby-players.mjs';
 
-const games=[{id:'xadrez',name:'Xadrez',path:'xadrez/index.html',min:2,max:2},{id:'uno',name:'Uno',path:'uno/index.html',min:2,max:6},{id:'traco',name:'Traço',path:'traco/index.html',min:2,max:8}];
+const games=[{id:'xadrez',name:'Xadrez',path:'xadrez/index.html',min:2,max:2},{id:'uno',name:'Uno',path:'uno/index.html',min:2,max:6},{id:'traco',name:'Traço',path:'traco/index.html',min:2,max:8},{id:'ludo',name:'Ludo',path:'ludo/index.html',min:2,max:4}];
 const view=(extra={})=>({phase:'lobby',leaderId:'a',players:[{id:'a',name:'Ana',online:true},{id:'b',name:'Beto',online:true}],current:null,...extra});
 function fixture(){
   const nodes=new Map(),sent=[],mounts=[],callbacks=[];let loads=0,disposed=0;
@@ -37,6 +37,24 @@ test('game frames survive presence updates, follow the next game and preserve th
   f.ui.set(view({current:{...current,game:'traco',code:'traco-abc1234',revision:'two'}}));assert.equal(f.loads,2);assert.match(f.nodes.get('game-frame').src,/traco\/index.html#traco-/);
   f.nodes.get('table-menu').open=true;f.nodes.get('return').onclick();assert.equal(f.nodes.get('table-menu').open,false);assert(f.nodes.get('return-dialog').open);f.nodes.get('confirm-return').onclick();assert.equal(f.sent.at(-1).type,'return');
   f.ui.set(view());assert(f.nodes.get('table').classes.has('hide'));assert(!f.nodes.get('lobby').classes.has('hide'));assert.equal(f.nodes.get('game-frame').src,undefined);
+});
+
+test('the Ludo mode is available in the party picker and reaches the launch command',()=>{
+  const f=fixture();
+  f.ui.set(view());
+  const choice=f.nodes.get('game-choice'), settings=f.nodes.get('ludo-settings');
+  assert.equal(settings.hidden,true);
+  choice.value='ludo';choice.onchange();
+  assert.equal(settings.hidden,false);
+  f.nodes.get('ludo-mode').value='quick';
+  f.nodes.get('launch').onclick();
+  assert.equal(f.sent.at(-1).game,'ludo');
+  assert.equal(f.sent.at(-1).config.mode,'quick');
+  const current={game:'ludo',mode:'quick',code:'ludo-abc1234',participants:['a','b'],leaderId:'a'};
+  f.ui.set(view({current}),'b');
+  assert.equal(f.nodes.get('game-name').textContent,'Ludo · Rápido');
+  assert.equal(f.mounts[0].code,'turma-abc1234');
+  assert.equal(f.nodes.get('ludo-mode').disabled,true);
 });
 test('late arrivals wait for the next game and an old connection cannot replace a newer room',()=>{
   const f=fixture();f.ui.set(view({current:{game:'uno',code:'uno-abc1234',participants:['a'],revision:'one'}}),'b');assert.equal(f.loads,0);assert.match(f.nodes.get('lobby-hint').textContent,/próximo jogo/);

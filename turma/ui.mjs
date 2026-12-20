@@ -41,6 +41,8 @@ function renderPicker(){
   const select=$('game-choice');for(const option of select.children){const game=getPartyGame(option.value);option.disabled=!game||!capacity(game);if(!option.value)option.textContent=players().length<2?'Aguarde mais uma pessoa':'Escolha um jogo.';}
   if(!getPartyGame(select.value)||!capacity(getPartyGame(select.value))){const next=PARTY_GAMES.find(capacity);select.value=next?.id||'';}
   select.disabled=!connected||!isLeader()||Boolean(model?.current)||launching;
+  $('ludo-settings').hidden=select.value!=='ludo';
+  $('ludo-mode').disabled=select.disabled;
   $('launch').disabled=select.disabled||online()!==players().length||!getPartyGame(select.value)||!capacity(getPartyGame(select.value));
   $('game-picker').classList.toggle('hide',!isLeader()||Boolean(model?.current));
 }
@@ -69,7 +71,8 @@ function render(){
     let launch;try{launch=preparePartyGame({...model,code},identity);}catch(error){notice(error.message||'Não foi possível abrir o jogo. Tente novamente.',true);$('retry').classList.remove('hide');}
     if(launch){
       if(frameCode!==current.code)tableFeedback='';
-      show('table');text('game-name',getPartyGame(current.game)?.name||'Partida');text('table-hint',!connected?'Reconectando… Aguarde para trocar de jogo.':returning?'Encerrando a partida… A turma continua nesta sala.':tableFeedback);
+      const gameName=getPartyGame(current.game)?.name||'Partida';
+      show('table');text('game-name',current.game==='ludo'?gameName+(current.mode==='quick'?' · Rápido':' · Clássico'):gameName);text('table-hint',!connected?'Reconectando… Aguarde para trocar de jogo.':returning?'Encerrando a partida… A turma continua nesta sala.':tableFeedback);
       if(frameCode!==current.code){clearFrame();frameCode=current.code;unbindFrame=bindPartyFrame($('game-frame'),{code,onInteract:closeActions,onReturn:requestReturn,onExit:requestExit});$('frame-loading').classList.remove('hide');$('game-frame').src=launch.src;}
       return;
     }
@@ -97,7 +100,12 @@ for(const game of PARTY_GAMES){const option=make('option','',game.name+' · '+(g
 $('create-menu').onclick=()=>{notice();show('setup');};$('join-menu').onclick=()=>openJoin();document.querySelectorAll('.back-menu').forEach(button=>button.onclick=()=>{notice();show('menu');});
 $('setup-form').onsubmit=event=>{event.preventDefault();const name=$('name').value.trim();if(name)openRoom(name);};
 $('join-form').onsubmit=event=>{event.preventDefault();const value=$('join-code').value.trim().toLowerCase();if(!validCode(value)){joinError('Confira o código: turma- seguido de sete letras ou números.');return;}const name=$('join-name').value.trim();if(name)openRoom(name,value,readPartySession(value));};
-$('game-choice').onchange=renderPicker;$('launch').onclick=()=>{if($('launch').disabled)return;launching=command('launch',{game:$('game-choice').value});render();};
+$('game-choice').onchange=renderPicker;$('launch').onclick=()=>{
+  if($('launch').disabled)return;
+  const game=$('game-choice').value;
+  const selection=game==='ludo'?{game,config:{mode:$('ludo-mode').value}}:{game};
+  launching=command('launch',selection);render();
+};
 $('return').onclick=()=>{if(!$('return').disabled)requestReturn();};$('cancel-return').onclick=()=>$('return-dialog').close();$('confirm-return').onclick=()=>{if($('confirm-return').disabled||!isLeader()||!connected||!model?.current)return;returning=command('return');$('return-dialog').close();render();};
 document.querySelectorAll('.leave').forEach(button=>button.onclick=requestExit);$('confirm-exit').onclick=exit;$('cancel-exit').onclick=()=>$('exit-dialog').close();
 $('help').onclick=()=>$('help-dialog').showModal();$('close-help').onclick=()=>$('help-dialog').close();

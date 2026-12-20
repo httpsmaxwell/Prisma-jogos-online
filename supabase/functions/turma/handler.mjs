@@ -53,7 +53,7 @@ export async function handlePartyRequest(request,env){
       let child=null;
       if(input.action==='command'){
         const command=input.command;if(!command||!['launch','return','remove'].includes(command.type))return reply({error:'Ação não permitida.'},400);
-        const result=engine.dispatch(actor,{type:command.type,game:command.game,playerId:command.playerId},time);if(!result.ok)return reply({error:result.error},409);
+        const result=engine.dispatch(actor,{type:command.type,game:command.game,playerId:command.playerId,config:command.config},time);if(!result.ok)return reply({error:result.error},409);
         if(command.type==='launch'){
           state=engine.checkpoint();try{child=createPartyChild({current:state.current,players:state.players,config:command.config,now:time});}catch(error){return reply({error:error.message||'Configuração inválida.'},400);}
         }

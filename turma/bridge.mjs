@@ -52,6 +52,8 @@ export function bindPartyFrame(frame,{code,onReturn=()=>{},onExit=onReturn,onInt
       #lobby.prisma-lobby>.nav-row,main>footer,main>.foot{display:none!important}
       #lobby.prisma-lobby{padding:12px 0!important;border:0!important;border-radius:0!important;background:transparent!important}
       #game .game-top{justify-content:center;margin:0 0 12px}
+      /* O iframe segue a altura do conteúdo. Dimensione o tabuleiro pela largura disponível. */
+      main[data-game="ludo"] .arena{--board-size:580px}
     `;doc.head.append(style);
     // A captura na janela antecede confirmações internas dos jogos: só o
     // coordenador pode explicar e encerrar a participação na turma.

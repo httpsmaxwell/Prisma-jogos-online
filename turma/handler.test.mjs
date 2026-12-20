@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {handlePartyRequest} from '../supabase/functions/turma/handler.mjs';
 import {handleMindRequest} from '../supabase/functions/the-mind/handler.mjs';
+import {handleLudoRequest} from '../supabase/functions/ludo/handler.mjs';
 import {handleNavalRequest} from '../supabase/functions/batalha-naval/handler.mjs';
 import {handleUnoRequest} from '../supabase/functions/uno/handler.mjs';
 import {createUno,restoreUno} from '../uno/game.mjs';
@@ -63,6 +64,59 @@ test('party service authenticates, launches a private child once, swaps games an
   assert.equal((await f.call(ids[0],'command',{type:'return'})).status,200);assert(Date.parse(f.rows.get(child).expires_at)<1000);
   assert.equal((await f.call(ids[0],'command',{type:'launch',game:'xadrez'})).status,409,'three members cannot be silently split into a duel');
   f.conflict();const second=await f.call(ids[0],'command',{type:'launch',game:'traco'});assert.equal(second.status,200);assert.notEqual(second.body.view.current.code,child);assert.equal(f.rows.size,3,'conflict does not leave an orphan child');
+});
+
+test('the same party switches into Ludo Quick and Classic using the existing Ludo service',async()=>{
+  const f=fixture();await ready(f);
+  const first=await f.call(ids[0],'command',{type:'launch',game:'uno'});
+  assert.equal(first.status,200);
+  const firstCode=first.body.view.current.code;
+  assert.equal((await f.call(ids[0],'command',{type:'return'})).status,200);
+  assert(Date.parse(f.rows.get(firstCode).expires_at)<1000);
+  let lastCode=firstCode;
+  for(const mode of ['quick','classic']){
+    const launch=await f.call(ids[0],'command',{type:'launch',game:'ludo',config:{mode,capacity:4}});
+    assert.equal(launch.status,200);
+    const party=launch.body.view;
+    const {code:childCode}=party.current;
+    assert.equal(party.code,code);
+    assert.notEqual(childCode,lastCode);
+    assert.equal(party.current.mode,mode);
+    assert.deepEqual(party.current.participants,ids.slice(0,2));
+    assert.deepEqual(f.bindings.get(childCode),ids.slice(0,2));
+
+    async function ludo(actor,action,command){
+      const response=await handleLudoRequest(new Request('https://local/functions/v1/ludo',{
+        method:'POST',headers:{Authorization:'Bearer '+actor},
+        body:JSON.stringify({action,code:childCode,command,requestId:crypto.randomUUID()}),
+      }),{url:'https://mock.local',serviceKey:'sb_secret_test',fetch:f.fetcher,now:()=>1000});
+      return {status:response.status,body:await response.json()};
+    }
+    const player=await ludo(ids[0],'join');
+    const guest=await ludo(ids[1],'join');
+    assert.equal(player.status,200);
+    assert.equal(guest.status,200);
+    assert.equal(player.body.view.capacity,2);
+    assert.equal(player.body.view.phase,'game');
+    assert.equal(player.body.view.match.mode,mode);
+    assert.deepEqual(guest.body.view.match,player.body.view.match);
+    assert.equal((await ludo(ids[2],'join')).status,409);
+    const {revision,matchId}=player.body.view;
+    const rolled=await ludo(ids[0],'command',{type:'roll',revision,round:matchId});
+    assert.equal(rolled.status,200);
+    const resumed=await ludo(ids[1],'sync');
+    assert.deepEqual(resumed.body.view.match,rolled.body.view.match);
+    assert.equal((await f.call(ids[0],'command',{type:'return'})).body.view.code,code);
+    assert.equal((await ludo(ids[1],'sync')).status,410);
+    lastCode=childCode;
+  }
+});
+
+test('the Ludo migration extends only the atomic party allowlist',()=>{
+  const previous=fs.readFileSync(new URL('../supabase/migrations/202612130001_the_mind_party.sql',import.meta.url),'utf8');
+  const sql=fs.readFileSync(new URL('../supabase/migrations/202612200001_ludo_party.sql',import.meta.url),'utf8');
+  assert.notEqual(sql,previous);
+  assert.equal(sql.replace(/^--.*\n/,'').replace("'the-mind','ludo'","'the-mind'"),previous.replace(/^--.*\n/,''));
 });
 test('expired children return the party to selection and offline leaders migrate without changing game identities',async()=>{
   const f=fixture();await ready(f);const launched=await f.call(ids[0],'command',{type:'launch',game:'stop'}),child=launched.body.view.current.code;

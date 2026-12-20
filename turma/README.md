@@ -9,7 +9,7 @@ Coordenador online em `turma/index.html` para manter de 2 a 8 pessoas juntas ent
 3. Todos abrem automaticamente a mesma partida, com os nomes e identificações existentes.
 4. Para trocar, o líder usa **Escolher outro jogo** e confirma o encerramento da partida atual. Todos voltam à seleção na mesma sala, sem outro convite.
 
-Os duelos aceitam exatamente duas pessoas; Uno aceita de 2 a 6; Stop, Forca e Traço aceitam de 2 a 8 dentro da sala da turma. A escolha não exclui participantes silenciosamente: jogos sem capacidade para todos ficam bloqueados. Se alguém estiver ausente, o início aguarda sua volta; o líder pode remover pessoas ausentes no lobby.
+Os duelos aceitam exatamente duas pessoas; Uno aceita de 2 a 6; Stop, Forca e Traço aceitam de 2 a 8 dentro da sala da turma. Ludo aceita de 2 a 4. Ao escolher Ludo, o líder define Clássico ou Rápido e **Jogar juntos** leva todos direto ao tabuleiro. A escolha não exclui participantes silenciosamente: jogos sem capacidade para todos ficam bloqueados. Se alguém estiver ausente, o início aguarda sua volta; o líder pode remover pessoas ausentes no lobby.
 
 Quem chega pelo convite enquanto a turma já joga aguarda o próximo jogo. Essa chegada não cria participação nem visão privada na partida em andamento.
 
@@ -24,7 +24,7 @@ Uma ausência temporária não encerra a turma imediatamente. A presença é con
 ## Arquitetura e privacidade
 
 - `game.mjs` mantém participantes, liderança e a referência da partida atual.
-- `catalog.mjs` registra as rotas, chaves de sessão e capacidades dos 12 jogos; não acrescenta um 13º jogo ao catálogo.
+- `catalog.mjs` registra as rotas, chaves de sessão e capacidades dos jogos compatíveis.
 - `child-game.mjs` reutiliza os motores existentes para preparar a partida com os mesmos `auth.uid`. As regras e visões privadas continuam próprias de cada jogo.
 - `room.mjs` conecta ao endpoint `/functions/v1/turma`, com Auth anônimo, Realtime e leitura HTTP alternativa. Entrada e recuperação têm prazo finito e permitem nova tentativa.
 - `bridge.mjs` prepara apenas a sessão atribuída ao usuário antes de abrir o jogo em um iframe da mesma origem. O iframe não é recriado a cada confirmação de presença. As ações de convite continuam apontando para a turma.
@@ -46,10 +46,12 @@ npm run deploy:turma
 
 Depois, enviar a interface ao Git para atualização pelo Netlify, somente com autorização do usuário para subir. Mudanças posteriores somente na interface não exigem republicar os jogos; alterações do coordenador, factories ou dependências do servidor exigem regenerar e publicar a função `turma`. A nova migração não foi executada no banco real durante a implementação local.
 
+Para habilitar o Ludo depois da implantação inicial da Turma, aplicar `202612200001_ludo_party.sql` e publicar a função `turma` antes de atualizar o Netlify. A partida usa a função `ludo` já publicada com suporte às duas variantes.
+
 ## Validação
 
 ```sh
 node --test turma/*.test.mjs
 ```
 
-A cobertura automatizada inclui liderança, capacidades, factories dos 12 jogos, visões individuais, troca idempotente, reconexão, expiração, saída e chegada tardia. Os testes do handler usam banco simulado; a revisão do SQL e a simulação dos guards não substituem executar a migração e conferir a troca real em aparelhos distintos após a publicação.
+A cobertura automatizada inclui liderança, capacidades, criação dos jogos, visões individuais, troca idempotente, reconexão, expiração, saída e chegada tardia. Os testes do handler usam banco simulado. A conferência em produção depende da migração aplicada e de uma partida entre aparelhos.

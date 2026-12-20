@@ -13,6 +13,7 @@ var PARTY_GAMES = Object.freeze([
   ["batalha-naval", "Batalha Naval", "batalha-naval", "naval", 2, "prisma_cloud_naval_"],
   ["connect-four", "Connect Four", "connect-four", "connect", 2, "prisma_connect-four_cloud_"],
   ["xadrez", "Xadrez", "xadrez", "xadrez", 2, "prisma_xadrez_cloud_"],
+  ["ludo", "Ludo", "ludo", "ludo", 4, "prisma_cloud_ludo_"],
   ["entre-pontos", "Entre Pontos", "entre-pontos", "pontinhos", 2, "prisma_entre-pontos_cloud_"],
   ["the-mind", "The Mind", "the-mind", "mind", 4, "prisma_cloud_mind_"],
   ["blackjack", "Blackjack (21)", "blackjack", "blackjack", 2, "prisma_cloud_blackjack_"]
@@ -88,10 +89,10 @@ function restoreParty(saved) {
       if (!self.online) return bad("Reconecte para continuar.");
       if (actor !== state.leaderId) return bad("Somente o líder pode escolher o jogo.");
       if (command.type === "remove") {
-        const target = state.players.find((p) => p.id === command.playerId && !p.left);
-        if (state.phase !== "lobby" || !target || target.id === actor || target.online) return bad("Só é possível remover uma pessoa ausente antes da partida.");
-        target.left = true;
-        target.online = false;
+        const target2 = state.players.find((p) => p.id === command.playerId && !p.left);
+        if (state.phase !== "lobby" || !target2 || target2.id === actor || target2.online) return bad("Só é possível remover uma pessoa ausente antes da partida.");
+        target2.left = true;
+        target2.online = false;
         return ok();
       }
       if (command.type === "return") {
@@ -106,8 +107,11 @@ function restoreParty(saved) {
         if (players.length < game.min) return bad("Convide mais uma pessoa para jogar.");
         if (players.length > game.max) return bad(game.max === 2 ? "Este jogo é para duas pessoas. Escolha um jogo para a turma." : "Este jogo aceita até " + game.max + " pessoas.");
         if (players.some((p) => !p.online)) return bad("Aguarde a turma reconectar antes de escolher o jogo.");
+        const mode = game.id === "ludo" ? command.config?.mode ?? "classic" : null;
+        if (game.id === "ludo" && mode !== "classic" && mode !== "quick") return bad("Escolha Clássico ou Rápido para jogar Ludo.");
         const code = game.prefix + "-" + crypto.randomUUID().replaceAll("-", "").slice(0, 7);
         state.current = { game: game.id, code, leaderId: state.leaderId, players: players.map((p) => p.id), participants: players.map((p) => p.id), revision: crypto.randomUUID(), createdAt: now };
+        if (mode) state.current.mode = mode;
         state.phase = "playing";
         return ok();
       }
@@ -244,10 +248,10 @@ function build(s, random) {
     if (cmd.type === "leave" || cmd.type === "remove") {
       if (cmd.type === "remove") {
         if (id2 !== s.leaderId) return bad("Só o líder pode encerrar a participação de um ausente.");
-        const target = player(cmd.playerId);
-        if (!target || target.id === id2 || target.online || target.left) return bad("O jogador não está ausente.");
-        if (s.phase !== "lobby" && (!Number.isFinite(target.offlineSince) || now - target.offlineSince < 3e4)) return bad("Aguarde 30 segundos para permitir a reconexão.");
-        p = target;
+        const target2 = player(cmd.playerId);
+        if (!target2 || target2.id === id2 || target2.online || target2.left) return bad("O jogador não está ausente.");
+        if (s.phase !== "lobby" && (!Number.isFinite(target2.offlineSince) || now - target2.offlineSince < 3e4)) return bad("Aguarde 30 segundos para permitir a reconexão.");
+        p = target2;
       }
       if (s.phase === "playing" && s.turnId === p.id) {
         s.drawn = null;
@@ -644,8 +648,8 @@ function build2(state, random) {
     if (!player.online) return bad("Reconecte para continuar.");
     if (cmd.type === "remove") {
       if (state.phase !== "lobby" || actorId !== state.leaderId || cmd.playerId === actorId) return bad("Só o líder pode remover um ausente da sala.");
-      const target = state.players.find((p) => p.id === cmd.playerId);
-      if (!target || target.online) return bad("O jogador não está ausente.");
+      const target2 = state.players.find((p) => p.id === cmd.playerId);
+      if (!target2 || target2.online) return bad("O jogador não está ausente.");
       state.players = state.players.filter((p) => p.id !== cmd.playerId);
       change();
       return { ok: true, changed: true };
@@ -858,8 +862,8 @@ function pickWord(random = Math.random, options = {}) {
   const available = catalogue.filter((item) => !excluded.has(normalize(item.word)));
   const candidates = available.length ? available : catalogue;
   const requested = Number(difficulty);
-  const target = Number.isFinite(requested) ? Math.min(30, Math.max(1, Math.floor(requested))) : 1;
-  const above = candidates.filter((item) => item.difficulty >= target);
+  const target2 = Number.isFinite(requested) ? Math.min(30, Math.max(1, Math.floor(requested))) : 1;
+  const above = candidates.filter((item) => item.difficulty >= target2);
   const band = above.length ? Math.min(...above.map((item) => item.difficulty)) : Math.max(...candidates.map((item) => item.difficulty));
   const pool = candidates.filter((item) => item.difficulty === band);
   const value = Number(random());
@@ -923,7 +927,7 @@ function build3(state, random) {
     }
     return false;
   }
-  function nextTurn(after) {
+  function nextTurn2(after) {
     const eligible = guessers();
     if (!eligible.length) return null;
     const start = state.players.findIndex((p) => p.id === after);
@@ -988,7 +992,7 @@ function build3(state, random) {
         event("word-reset", next, now);
       }
     }
-    if (state.phase === "guessing" && !guessers().some((p) => p.id === state.turnId)) state.turnId = nextTurn(state.turnId);
+    if (state.phase === "guessing" && !guessers().some((p) => p.id === state.turnId)) state.turnId = nextTurn2(state.turnId);
   }
   const roundValid = (cmd) => cmd.matchId === state.matchId && cmd.roundId === state.roundId && cmd.round === state.round;
   function dispatch(actorId, cmd, now = Date.now()) {
@@ -1024,8 +1028,8 @@ function build3(state, random) {
     if (!actor.online) return bad("Reconecte para continuar.");
     if (cmd.type === "remove") {
       if (state.phase !== "lobby" || actorId !== state.leaderId || cmd.playerId === actorId) return bad("Só o líder pode remover um ausente da sala.");
-      const target = state.players.find((p) => p.id === cmd.playerId);
-      if (!target || target.online) return bad("O jogador não está ausente.");
+      const target2 = state.players.find((p) => p.id === cmd.playerId);
+      if (!target2 || target2.online) return bad("O jogador não está ausente.");
       state.players = state.players.filter((p) => p.id !== cmd.playerId);
       change();
       return { ok: true, changed: true };
@@ -1086,7 +1090,7 @@ function build3(state, random) {
       state.word = word;
       state.category = cmd.category?.trim() || "Sem categoria";
       state.phase = "guessing";
-      state.turnId = nextTurn(state.authorId);
+      state.turnId = nextTurn2(state.authorId);
     } else if (cmd.type === "guess") {
       if (state.phase !== "guessing" || actorId === state.authorId || actorId !== state.turnId) return bad("Aguarde a sua vez de escolher uma letra.");
       if (typeof cmd.letter !== "string" || !/^[A-Z]$/.test(cmd.letter)) return bad("Escolha uma letra de A a Z.");
@@ -1106,7 +1110,7 @@ function build3(state, random) {
       if (state.outcome) {
         state.phase = state.round >= state.config.rounds ? "finished" : "result";
         state.turnId = null;
-      } else state.turnId = nextTurn(actorId);
+      } else state.turnId = nextTurn2(actorId);
       event(correct ? "hit" : "miss", actor, now);
     } else return bad("Comando desconhecido.");
     change();
@@ -1239,7 +1243,7 @@ function build4(state, random) {
       [state.order[i], state.order[index2]] = [state.order[index2], state.order[i]];
     }
   }
-  function nextTurn(now) {
+  function nextTurn2(now) {
     let artist;
     do {
       if (state.turn >= state.totalTurns) {
@@ -1334,11 +1338,11 @@ function build4(state, random) {
         state.order = available().map((p) => p.id);
         state.totalTurns = state.order.length * state.config.rounds;
         state.turn = 0;
-        nextTurn(now);
+        nextTurn2(now);
       } else if (cmd.type === "next") {
         if (!roundValid(cmd)) return bad("A rodada mudou. Aguarde a atualização.");
         if (state.phase !== "result") return bad("Aguarde o fim do desenho.");
-        nextTurn(now);
+        nextTurn2(now);
       } else {
         if (state.phase !== "finished") return bad("A partida ainda não terminou.");
         state.matchId = uuid3();
@@ -1712,8 +1716,8 @@ function createDamas() {
 function rootNode(comment) {
   return comment !== null ? { comment, variations: [] } : { variations: [] };
 }
-function node(move, suffix, nag, comment, variations) {
-  const node2 = { move, variations };
+function node(move2, suffix, nag, comment, variations) {
+  const node2 = { move: move2, variations };
   if (suffix) {
     node2.suffix = suffix;
   }
@@ -3814,10 +3818,10 @@ function validateFen(fen) {
   }
   return { ok: true };
 }
-function getDisambiguator(move, moves) {
-  const from = move.from;
-  const to = move.to;
-  const piece = move.piece;
+function getDisambiguator(move2, moves) {
+  const from = move2.from;
+  const to = move2.to;
+  const piece = move2.piece;
   let ambiguities = 0;
   let sameRank = 0;
   let sameFile = 0;
@@ -3887,8 +3891,8 @@ function inferPieceType(san) {
   }
   return pieceType;
 }
-function strippedSan(move) {
-  return move.replace(/=/, "").replace(/[+#]?[?!]*$/, "");
+function strippedSan(move2) {
+  return move2.replace(/=/, "").replace(/[+#]?[?!]*$/, "");
 }
 var Chess = class {
   _board = new Array(128);
@@ -4370,9 +4374,9 @@ var Chess = class {
   moves({ verbose = false, square: square2 = void 0, piece = void 0 } = {}) {
     const moves = this._moves({ square: square2, piece });
     if (verbose) {
-      return moves.map((move) => new Move(this, move));
+      return moves.map((move2) => new Move(this, move2));
     } else {
-      return moves.map((move) => this._moveToSan(move, moves));
+      return moves.map((move2) => this._moveToSan(move2, moves));
     }
   }
   _moves({ legal = true, piece = void 0, square: square2 = void 0 } = {}) {
@@ -4468,36 +4472,36 @@ var Chess = class {
     if (!legal || this._kings[us] === -1) {
       return moves;
     }
-    const legalMoves = [];
+    const legalMoves2 = [];
     for (let i = 0, len = moves.length; i < len; i++) {
       this._makeMove(moves[i]);
       if (!this._isKingAttacked(us)) {
-        legalMoves.push(moves[i]);
+        legalMoves2.push(moves[i]);
       }
       this._undoMove();
     }
-    return legalMoves;
+    return legalMoves2;
   }
-  move(move, { strict = false } = {}) {
+  move(move2, { strict = false } = {}) {
     let moveObj = null;
-    if (typeof move === "string") {
-      moveObj = this._moveFromSan(move, strict);
-    } else if (move === null) {
+    if (typeof move2 === "string") {
+      moveObj = this._moveFromSan(move2, strict);
+    } else if (move2 === null) {
       moveObj = this._moveFromSan(SAN_NULLMOVE, strict);
-    } else if (typeof move === "object") {
+    } else if (typeof move2 === "object") {
       const moves = this._moves();
       for (let i = 0, len = moves.length; i < len; i++) {
-        if (move.from === algebraic(moves[i].from) && move.to === algebraic(moves[i].to) && (!("promotion" in moves[i]) || move.promotion === moves[i].promotion)) {
+        if (move2.from === algebraic(moves[i].from) && move2.to === algebraic(moves[i].to) && (!("promotion" in moves[i]) || move2.promotion === moves[i].promotion)) {
           moveObj = moves[i];
           break;
         }
       }
     }
     if (!moveObj) {
-      if (typeof move === "string") {
-        throw new Error(`Invalid move: ${move}`);
+      if (typeof move2 === "string") {
+        throw new Error(`Invalid move: ${move2}`);
       } else {
-        throw new Error(`Invalid move: ${JSON.stringify(move)}`);
+        throw new Error(`Invalid move: ${JSON.stringify(move2)}`);
       }
     }
     if (this.isCheck() && moveObj.flags & BITS.NULL_MOVE) {
@@ -4508,9 +4512,9 @@ var Chess = class {
     this._incPositionCount();
     return prettyMove;
   }
-  _push(move) {
+  _push(move2) {
     this._history.push({
-      move,
+      move: move2,
       kings: { b: this._kings.b, w: this._kings.w },
       turn: this._turn,
       castling: { b: this._castling.b, w: this._castling.w },
@@ -4525,11 +4529,11 @@ var Chess = class {
     delete this._board[from];
     this._hash ^= this._pieceKey(to);
   }
-  _makeMove(move) {
+  _makeMove(move2) {
     const us = this._turn;
     const them = swapColor(us);
-    this._push(move);
-    if (move.flags & BITS.NULL_MOVE) {
+    this._push(move2);
+    if (move2.flags & BITS.NULL_MOVE) {
       if (us === BLACK) {
         this._moveNumber++;
       }
@@ -4540,37 +4544,37 @@ var Chess = class {
     }
     this._hash ^= this._epKey();
     this._hash ^= this._castlingKey();
-    if (move.captured) {
-      this._hash ^= this._pieceKey(move.to);
+    if (move2.captured) {
+      this._hash ^= this._pieceKey(move2.to);
     }
-    this._movePiece(move.from, move.to);
-    if (move.flags & BITS.EP_CAPTURE) {
+    this._movePiece(move2.from, move2.to);
+    if (move2.flags & BITS.EP_CAPTURE) {
       if (this._turn === BLACK) {
-        this._clear(move.to - 16);
+        this._clear(move2.to - 16);
       } else {
-        this._clear(move.to + 16);
+        this._clear(move2.to + 16);
       }
     }
-    if (move.promotion) {
-      this._clear(move.to);
-      this._set(move.to, { type: move.promotion, color: us });
+    if (move2.promotion) {
+      this._clear(move2.to);
+      this._set(move2.to, { type: move2.promotion, color: us });
     }
-    if (this._board[move.to].type === KING) {
-      this._kings[us] = move.to;
-      if (move.flags & BITS.KSIDE_CASTLE) {
-        const castlingTo = move.to - 1;
-        const castlingFrom = move.to + 1;
+    if (this._board[move2.to].type === KING) {
+      this._kings[us] = move2.to;
+      if (move2.flags & BITS.KSIDE_CASTLE) {
+        const castlingTo = move2.to - 1;
+        const castlingFrom = move2.to + 1;
         this._movePiece(castlingFrom, castlingTo);
-      } else if (move.flags & BITS.QSIDE_CASTLE) {
-        const castlingTo = move.to + 1;
-        const castlingFrom = move.to - 2;
+      } else if (move2.flags & BITS.QSIDE_CASTLE) {
+        const castlingTo = move2.to + 1;
+        const castlingFrom = move2.to - 2;
         this._movePiece(castlingFrom, castlingTo);
       }
       this._castling[us] = 0;
     }
     if (this._castling[us]) {
       for (let i = 0, len = ROOKS[us].length; i < len; i++) {
-        if (move.from === ROOKS[us][i].square && this._castling[us] & ROOKS[us][i].flag) {
+        if (move2.from === ROOKS[us][i].square && this._castling[us] & ROOKS[us][i].flag) {
           this._castling[us] ^= ROOKS[us][i].flag;
           break;
         }
@@ -4578,21 +4582,21 @@ var Chess = class {
     }
     if (this._castling[them]) {
       for (let i = 0, len = ROOKS[them].length; i < len; i++) {
-        if (move.to === ROOKS[them][i].square && this._castling[them] & ROOKS[them][i].flag) {
+        if (move2.to === ROOKS[them][i].square && this._castling[them] & ROOKS[them][i].flag) {
           this._castling[them] ^= ROOKS[them][i].flag;
           break;
         }
       }
     }
     this._hash ^= this._castlingKey();
-    if (move.flags & BITS.BIG_PAWN) {
+    if (move2.flags & BITS.BIG_PAWN) {
       let epSquare;
       if (us === BLACK) {
-        epSquare = move.to - 16;
+        epSquare = move2.to - 16;
       } else {
-        epSquare = move.to + 16;
+        epSquare = move2.to + 16;
       }
-      if (!(move.to - 1 & 136) && this._board[move.to - 1]?.type === PAWN && this._board[move.to - 1]?.color === them || !(move.to + 1 & 136) && this._board[move.to + 1]?.type === PAWN && this._board[move.to + 1]?.color === them) {
+      if (!(move2.to - 1 & 136) && this._board[move2.to - 1]?.type === PAWN && this._board[move2.to - 1]?.color === them || !(move2.to + 1 & 136) && this._board[move2.to + 1]?.type === PAWN && this._board[move2.to + 1]?.color === them) {
         this._epSquare = epSquare;
         this._hash ^= this._epKey();
       } else {
@@ -4601,9 +4605,9 @@ var Chess = class {
     } else {
       this._epSquare = EMPTY;
     }
-    if (move.piece === PAWN) {
+    if (move2.piece === PAWN) {
       this._halfMoves = 0;
-    } else if (move.flags & (BITS.CAPTURE | BITS.EP_CAPTURE)) {
+    } else if (move2.flags & (BITS.CAPTURE | BITS.EP_CAPTURE)) {
       this._halfMoves = 0;
     } else {
       this._halfMoves++;
@@ -4616,9 +4620,9 @@ var Chess = class {
   }
   undo() {
     const hash = this._hash;
-    const move = this._undoMove();
-    if (move) {
-      const prettyMove = new Move(this, move);
+    const move2 = this._undoMove();
+    if (move2) {
+      const prettyMove = new Move(this, move2);
       this._decPositionCount(hash);
       return prettyMove;
     }
@@ -4631,7 +4635,7 @@ var Chess = class {
     }
     this._hash ^= this._epKey();
     this._hash ^= this._castlingKey();
-    const move = old.move;
+    const move2 = old.move;
     this._kings = old.kings;
     this._turn = old.turn;
     this._castling = old.castling;
@@ -4643,39 +4647,39 @@ var Chess = class {
     this._hash ^= SIDE_KEY;
     const us = this._turn;
     const them = swapColor(us);
-    if (move.flags & BITS.NULL_MOVE) {
-      return move;
+    if (move2.flags & BITS.NULL_MOVE) {
+      return move2;
     }
-    this._movePiece(move.to, move.from);
-    if (move.piece) {
-      this._clear(move.from);
-      this._set(move.from, { type: move.piece, color: us });
+    this._movePiece(move2.to, move2.from);
+    if (move2.piece) {
+      this._clear(move2.from);
+      this._set(move2.from, { type: move2.piece, color: us });
     }
-    if (move.captured) {
-      if (move.flags & BITS.EP_CAPTURE) {
+    if (move2.captured) {
+      if (move2.flags & BITS.EP_CAPTURE) {
         let index2;
         if (us === BLACK) {
-          index2 = move.to - 16;
+          index2 = move2.to - 16;
         } else {
-          index2 = move.to + 16;
+          index2 = move2.to + 16;
         }
         this._set(index2, { type: PAWN, color: them });
       } else {
-        this._set(move.to, { type: move.captured, color: them });
+        this._set(move2.to, { type: move2.captured, color: them });
       }
     }
-    if (move.flags & (BITS.KSIDE_CASTLE | BITS.QSIDE_CASTLE)) {
+    if (move2.flags & (BITS.KSIDE_CASTLE | BITS.QSIDE_CASTLE)) {
       let castlingTo, castlingFrom;
-      if (move.flags & BITS.KSIDE_CASTLE) {
-        castlingTo = move.to + 1;
-        castlingFrom = move.to - 1;
+      if (move2.flags & BITS.KSIDE_CASTLE) {
+        castlingTo = move2.to + 1;
+        castlingFrom = move2.to - 1;
       } else {
-        castlingTo = move.to - 2;
-        castlingFrom = move.to + 1;
+        castlingTo = move2.to - 2;
+        castlingFrom = move2.to + 1;
       }
       this._movePiece(castlingFrom, castlingTo);
     }
-    return move;
+    return move2;
   }
   pgn({ newline = "\n", maxWidth = 0 } = {}) {
     const result2 = [];
@@ -4708,21 +4712,21 @@ var Chess = class {
     }
     while (reversedHistory.length > 0) {
       moveString = appendComment(moveString);
-      const move = reversedHistory.pop();
-      if (!move) {
+      const move2 = reversedHistory.pop();
+      if (!move2) {
         break;
       }
-      if (!this._history.length && move.color === "b") {
+      if (!this._history.length && move2.color === "b") {
         const prefix = `${this._moveNumber}. ...`;
         moveString = moveString ? `${moveString} ${prefix}` : prefix;
-      } else if (move.color === "w") {
+      } else if (move2.color === "w") {
         if (moveString.length) {
           moves.push(moveString);
         }
         moveString = this._moveNumber + ".";
       }
-      moveString = moveString + " " + this._moveToSan(move, this._moves({ legal: true }));
-      this._makeMove(move);
+      moveString = moveString + " " + this._moveToSan(move2, this._moves({ legal: true }));
+      this._makeMove(move2);
     }
     if (moveString.length) {
       moves.push(appendComment(moveString));
@@ -4738,8 +4742,8 @@ var Chess = class {
       }
       return false;
     };
-    const wrapComment = function(width, move) {
-      for (const token of move.split(" ")) {
+    const wrapComment = function(width, move2) {
+      for (const token of move2.split(" ")) {
         if (!token) {
           continue;
         }
@@ -4845,11 +4849,11 @@ var Chess = class {
     let node2 = parsedPgn.root;
     while (node2) {
       if (node2.move) {
-        const move = this._moveFromSan(node2.move, strict);
-        if (move == null) {
+        const move2 = this._moveFromSan(node2.move, strict);
+        if (move2 == null) {
           throw new Error(`Invalid move in PGN: ${node2.move}`);
         } else {
-          this._makeMove(move);
+          this._makeMove(move2);
           this._incPositionCount();
         }
       }
@@ -4874,31 +4878,31 @@ var Chess = class {
    * 4. ... Nge7 is overly disambiguated because the knight on c6 is pinned
    * 4. ... Ne7 is technically the valid SAN
    */
-  _moveToSan(move, moves) {
+  _moveToSan(move2, moves) {
     let output = "";
-    if (move.flags & BITS.KSIDE_CASTLE) {
+    if (move2.flags & BITS.KSIDE_CASTLE) {
       output = "O-O";
-    } else if (move.flags & BITS.QSIDE_CASTLE) {
+    } else if (move2.flags & BITS.QSIDE_CASTLE) {
       output = "O-O-O";
-    } else if (move.flags & BITS.NULL_MOVE) {
+    } else if (move2.flags & BITS.NULL_MOVE) {
       return SAN_NULLMOVE;
     } else {
-      if (move.piece !== PAWN) {
-        const disambiguator = getDisambiguator(move, moves);
-        output += move.piece.toUpperCase() + disambiguator;
+      if (move2.piece !== PAWN) {
+        const disambiguator = getDisambiguator(move2, moves);
+        output += move2.piece.toUpperCase() + disambiguator;
       }
-      if (move.flags & (BITS.CAPTURE | BITS.EP_CAPTURE)) {
-        if (move.piece === PAWN) {
-          output += algebraic(move.from)[0];
+      if (move2.flags & (BITS.CAPTURE | BITS.EP_CAPTURE)) {
+        if (move2.piece === PAWN) {
+          output += algebraic(move2.from)[0];
         }
         output += "x";
       }
-      output += algebraic(move.to);
-      if (move.promotion) {
-        output += "=" + move.promotion.toUpperCase();
+      output += algebraic(move2.to);
+      if (move2.promotion) {
+        output += "=" + move2.promotion.toUpperCase();
       }
     }
-    this._makeMove(move);
+    this._makeMove(move2);
     if (this.isCheck()) {
       if (this.isCheckmate()) {
         output += "#";
@@ -4910,8 +4914,8 @@ var Chess = class {
     return output;
   }
   // convert a move from Standard Algebraic Notation (SAN) to 0x88 coordinates
-  _moveFromSan(move, strict = false) {
-    let cleanMove = strippedSan(move);
+  _moveFromSan(move2, strict = false) {
+    let cleanMove = strippedSan(move2);
     if (!strict) {
       if (cleanMove === "0-0") {
         cleanMove = "O-O";
@@ -5075,16 +5079,16 @@ var Chess = class {
       reversedHistory.push(this._undoMove());
     }
     while (true) {
-      const move = reversedHistory.pop();
-      if (!move) {
+      const move2 = reversedHistory.pop();
+      if (!move2) {
         break;
       }
       if (verbose) {
-        moveHistory.push(new Move(this, move));
+        moveHistory.push(new Move(this, move2));
       } else {
-        moveHistory.push(this._moveToSan(move, this._moves()));
+        moveHistory.push(this._moveToSan(move2, this._moves()));
       }
-      this._makeMove(move);
+      this._makeMove(move2);
     }
     return moveHistory;
   }
@@ -5119,11 +5123,11 @@ var Chess = class {
     }
     copyComment(this.fen());
     while (true) {
-      const move = reversedHistory.pop();
-      if (!move) {
+      const move2 = reversedHistory.pop();
+      if (!move2) {
         break;
       }
-      this._makeMove(move);
+      this._makeMove(move2);
       copyComment(this.fen());
     }
     this._comments = currentComments;
@@ -5239,11 +5243,11 @@ function settleClock(clock, now) {
   }
   return clock;
 }
-function switchClock(clock, nextTurn, now) {
+function switchClock(clock, nextTurn2, now) {
   if (!clock) return null;
   settleClock(clock, now);
   clock.remaining[clock.turn] += clock.incrementMs;
-  clock.turn = nextTurn;
+  clock.turn = nextTurn2;
   return clock;
 }
 function timeoutResult(engine, flaggedSide) {
@@ -5261,10 +5265,10 @@ function timeoutResult(engine, flaggedSide) {
 // tabuleiro/cloud-game.mjs
 var clone5 = (value) => JSON.parse(JSON.stringify(value));
 var factory = (game) => game === "xadrez" ? createXadrez : createDamas;
-var normalizedMove = (move) => ({ from: move.from, path: move.path.slice(), promotion: move.promotion ?? null, victims: move.victims.slice(), ...move.captured ? { captured: move.captured } : {} });
+var normalizedMove = (move2) => ({ from: move2.from, path: move2.path.slice(), promotion: move2.promotion ?? null, victims: move2.victims.slice(), ...move2.captured ? { captured: move2.captured } : {} });
 function findBoardMove(engine, value) {
   if (!value || !Array.isArray(value.path)) return null;
-  return engine.moves().find((move) => move.from === value.from && (move.promotion ?? null) === (value.promotion ?? null) && move.path.length === value.path.length && move.path.every((step, i) => step === value.path[i])) || null;
+  return engine.moves().find((move2) => move2.from === value.from && (move2.promotion ?? null) === (value.promotion ?? null) && move2.path.length === value.path.length && move2.path.every((step, i) => step === value.path[i])) || null;
 }
 function createBoardRoom({ game, leader, timeControl, now = Date.now() }) {
   return restoreBoardRoom({ game, leaderId: leader.id, players: [{ id: leader.id, name: leader.name, online: true, left: false }], phase: "lobby", moves: [], firstSide: 1, score: [0, 0], roundId: 0, rematch: [], version: 1, createdAt: now, ...game === "xadrez" ? { timeControl: normalizeTimeControl(timeControl), clock: null, result: null, endReason: null } : {} });
@@ -5328,10 +5332,10 @@ function restoreBoardRoom(checkpoint) {
       if (state.phase !== "playing" || engine.turn() !== side) return fail("Aguarde sua vez.");
       if (command.roundId !== state.roundId || command.ply !== state.moves.length) return fail("A posição mudou. Aguarde a sincronização e tente novamente.");
       if (state.players.some((player) => player.left)) return fail("O adversário saiu desta sala.");
-      const move = findBoardMove(engine, command);
-      if (!move) return fail("Jogada inválida.");
-      engine.play(move);
-      state.moves.push(normalizedMove(move));
+      const move2 = findBoardMove(engine, command);
+      if (!move2) return fail("Jogada inválida.");
+      engine.play(move2);
+      state.moves.push(normalizedMove(move2));
       switchClock(state.clock, engine.turn(), time);
       const result2 = engine.result();
       if (result2 !== null) finish(result2, null, time);
@@ -5425,9 +5429,10 @@ function persistentEngine(adapter) {
             const maxPlayers = adapter.capacity?.(state) ?? adapter.maxPlayers ?? 2;
             const seated = adapter.maxPlayers ? state.players.filter((player) => !player.left) : state.players;
             if (seated.length >= maxPlayers || state.phase !== "lobby") throw Error(adapter.maxPlayers ? "A sala está cheia ou a partida já começou." : "Esta sala já tem dois jogadores.");
-            state.players = seated;
+            const previousPlayers = state.players;
+            state.players = seated.slice();
             state.players.push({ id: actor, name: String(command.name || "Jogador").slice(0, 20), online: true, left: false });
-            adapter.join(state, time);
+            adapter.join(state, time, previousPlayers);
             state.revision++;
             return { ok: true };
           }
@@ -5440,7 +5445,7 @@ function persistentEngine(adapter) {
             p.left = true;
             p.online = false;
             if (!adapter.maxPlayers && state.phase === "lobby" || state.players.every((player) => player.left)) state.phase = "closed";
-            adapter.onLeave?.(state, index2);
+            if (adapter.onLeave?.(state, index2, time) === true) state.revision++;
             return { ok: true };
           }
           if (command.type === "message") {
@@ -5462,7 +5467,8 @@ function persistentEngine(adapter) {
           }
           if (command.revision !== state.revision && !adapter.acceptPreviousRevision?.(state, index2, command)) throw Error("A partida foi atualizada. Aguarde a sincronização e tente novamente.");
           if (command.type === "rematch") {
-            if (!adapter.over(state) || !state.players.every((x) => !x.left && (state.ready || []).includes(x.id))) throw Error("Aguarde seu amigo aceitar a revanche.");
+            const participants2 = adapter.rematchPlayers?.(state) ?? state.players;
+            if (participants2.length < 2 || !adapter.over(state) || !participants2.every((x) => !x.left && (state.ready || []).includes(x.id))) throw Error("Aguarde a confirmação da revanche.");
             state.ready = [];
           }
           adapter.command(state, index2, command, time);
@@ -5511,7 +5517,7 @@ function createRound(playerNames, deck2 = shuffledDeck(), againstDealer = true, 
   const dealer = saved ? saved.dealer.slice() : [];
   const remaining = (saved ? saved.remaining : deck2).slice();
   const draw = (cards) => cards.push(remaining.pop());
-  for (let pass = 0; !saved && pass < 1; pass++) {
+  for (let pass2 = 0; !saved && pass2 < 1; pass2++) {
     players.forEach(({ cards }) => draw(cards));
     if (againstDealer) draw(dealer);
   }
@@ -5610,9 +5616,9 @@ var blackjackAdapter = {
     const d = s.data;
     if (!d.match) throw Error("Aguarde seu amigo entrar.");
     const m = createMatch(s.players.map((p) => p.name), void 0, { againstDealer: false, saved: d.match });
-    const move = c.type === "rematch" ? { action: "again", version: m.state().version } : c.move;
-    if (c.type === "move" && (!move || !["hit", "stand"].includes(move.action))) throw Error("Jogada inválida.");
-    if (!m.act(seat, move)) throw Error("Não é sua vez ou esta jogada já foi aplicada.");
+    const move2 = c.type === "rematch" ? { action: "again", version: m.state().version } : c.move;
+    if (c.type === "move" && (!move2 || !["hit", "stand"].includes(move2.action))) throw Error("Jogada inválida.");
+    if (!m.act(seat, move2)) throw Error("Não é sua vez ou esta jogada já foi aplicada.");
     d.match = m.checkpoint();
     this.count(s);
   },
@@ -6102,6 +6108,235 @@ var mindAdapter = {
   }
 };
 
+// ludo/game.mjs
+var TRACK = [
+  [6, 1],
+  [6, 2],
+  [6, 3],
+  [6, 4],
+  [6, 5],
+  [5, 6],
+  [4, 6],
+  [3, 6],
+  [2, 6],
+  [1, 6],
+  [0, 6],
+  [0, 7],
+  [0, 8],
+  [1, 8],
+  [2, 8],
+  [3, 8],
+  [4, 8],
+  [5, 8],
+  [6, 9],
+  [6, 10],
+  [6, 11],
+  [6, 12],
+  [6, 13],
+  [6, 14],
+  [7, 14],
+  [8, 14],
+  [8, 13],
+  [8, 12],
+  [8, 11],
+  [8, 10],
+  [8, 9],
+  [9, 8],
+  [10, 8],
+  [11, 8],
+  [12, 8],
+  [13, 8],
+  [14, 8],
+  [14, 7],
+  [14, 6],
+  [13, 6],
+  [12, 6],
+  [11, 6],
+  [10, 6],
+  [9, 6],
+  [8, 5],
+  [8, 4],
+  [8, 3],
+  [8, 2],
+  [8, 1],
+  [8, 0],
+  [7, 0],
+  [6, 0]
+];
+var COLORS2 = [
+  { id: "vermelho", name: "Vermelho", base: [0, 0], start: 0, home: [7, 1], step: [0, 1] },
+  { id: "verde", name: "Verde", base: [0, 9], start: 13, home: [1, 7], step: [1, 0] },
+  { id: "amarelo", name: "Amarelo", base: [9, 9], start: 26, home: [7, 13], step: [0, -1] },
+  { id: "azul", name: "Azul", base: [9, 0], start: 39, home: [13, 7], step: [-1, 0] }
+];
+var SAFE = /* @__PURE__ */ new Set([0, 8, 13, 21, 26, 34, 39, 47]);
+var BASE = -1;
+var HOME = 51;
+var FINISH = 56;
+function goalFor(mode) {
+  return mode === "quick" ? 1 : 4;
+}
+function createGame(count, mode = "classic") {
+  if (![2, 3, 4].includes(count)) throw new RangeError("Escolha de 2 a 4 jogadores.");
+  const seats = count === 2 ? [0, 2] : COLORS2.slice(0, count).map((_, index2) => index2);
+  return {
+    players: seats.map((color) => ({ color, pieces: Array(4).fill(BASE) })),
+    turn: 0,
+    die: null,
+    phase: "roll",
+    winner: null,
+    mode
+  };
+}
+function trackIndex(color, progress) {
+  return progress >= 0 && progress < HOME ? (COLORS2[color].start + progress) % TRACK.length : null;
+}
+function target(progress, die) {
+  if (progress === BASE) return die === 6 ? 0 : null;
+  return progress + die <= FINISH ? progress + die : null;
+}
+function legalMoves(game) {
+  if (game.phase !== "move") return [];
+  const { pieces, color } = game.players[game.turn];
+  return pieces.flatMap((progress, piece) => {
+    const to = target(progress, game.die);
+    if (to === null) return [];
+    const index2 = trackIndex(color, to);
+    if (index2 !== null && !SAFE.has(index2) && pieces.includes(to)) return [];
+    return [{ piece, to }];
+  });
+}
+function roll(game, die) {
+  if (game.phase !== "roll" || !Number.isInteger(die) || die < 1 || die > 6) return game;
+  const next = { ...game, die, phase: "move" };
+  return legalMoves(next).length ? next : nextTurn(next);
+}
+function pass(game) {
+  if (game.phase !== "pass") return game;
+  return nextTurn(game);
+}
+function nextTurn(game) {
+  return { ...game, phase: "roll", turn: (game.turn + 1) % game.players.length };
+}
+function move(game, piece) {
+  const selected = legalMoves(game).find((option) => option.piece === piece);
+  if (!selected) return null;
+  const { to } = selected;
+  const { color } = game.players[game.turn];
+  const square2 = trackIndex(color, to);
+  const captures = [];
+  const players = game.players.map((player, index2) => {
+    if (index2 === game.turn) {
+      return { ...player, pieces: player.pieces.map((progress, id2) => id2 === piece ? to : progress) };
+    }
+    if (square2 === null || SAFE.has(square2)) return player;
+    return { ...player, pieces: player.pieces.map((progress, id2) => {
+      if (trackIndex(player.color, progress) !== square2) return progress;
+      captures.push({ color: player.color, piece: id2 });
+      return BASE;
+    }) };
+  });
+  const arrived = players[game.turn].pieces.filter((progress) => progress === FINISH).length;
+  const winner = arrived >= goalFor(game.mode) ? game.turn : null;
+  const extra = game.die === 6 && winner === null;
+  return {
+    game: {
+      ...game,
+      players,
+      winner,
+      turn: winner !== null || extra ? game.turn : (game.turn + 1) % players.length,
+      phase: winner === null ? "roll" : "finished"
+    },
+    captures,
+    extra,
+    to
+  };
+}
+
+// ludo/cloud-game.mjs
+var participants = (state) => state.players.filter((player) => !player.left);
+function startMatch(state) {
+  const players = participants(state);
+  if (players.length < 2 || players.length > state.data.capacity)
+    throw Error("Reúna de 2 a 4 jogadores para começar.");
+  if (players.some((player) => !player.online)) throw Error("Aguarde todos se conectarem.");
+  state.players = players;
+  state.phase = "game";
+  state.data.match = createGame(players.length, state.data.mode);
+  state.data.matchId = crypto.randomUUID();
+  state.data.outcome = null;
+  state.data.lastMove = null;
+}
+function rollDie() {
+  const value = new Uint8Array(1);
+  do {
+    crypto.getRandomValues(value);
+  } while (value[0] >= 252);
+  return value[0] % 6 + 1;
+}
+var ludoAdapter = {
+  game: "ludo",
+  prefix: "ludo",
+  maxPlayers: 4,
+  capacity: (state) => state.data.capacity,
+  fields: { start: [], roll: [], move: ["piece"], pass: [], rematch: [] },
+  create: (config) => ({
+    capacity: [2, 3, 4].includes(config?.capacity) ? config.capacity : 4,
+    mode: config?.mode === "quick" ? "quick" : "classic",
+    match: null,
+    matchId: null,
+    outcome: null,
+    lastMove: null
+  }),
+  join() {
+  },
+  onLeave(state) {
+    if (state.phase !== "game") return false;
+    state.data.outcome = "abandoned";
+    if (state.players.every((player) => player.left)) state.phase = "closed";
+    else state.phase = "result";
+    return true;
+  },
+  command(state, seat, command) {
+    const { data } = state;
+    if (command.type === "start" || command.type === "rematch") {
+      if (command.type === "start") {
+        if (state.phase !== "lobby") throw Error("A partida já começou.");
+        if (state.players[seat].id !== state.leaderId) throw Error("Somente o líder pode começar a partida.");
+      } else if (command.round !== data.matchId || state.phase !== "result") {
+        throw Error("Confira a rodada antes de começar a revanche.");
+      }
+      startMatch(state);
+      return;
+    }
+    if (state.phase !== "game" || command.round !== data.matchId) throw Error("Esta partida não aceita jogadas agora.");
+    if (state.players.some((player) => player.left || !player.online)) throw Error("Aguarde todos se reconectarem.");
+    if (seat !== data.match.turn) throw Error("Aguarde sua vez.");
+    if (command.type === "roll" && data.match.phase === "roll") {
+      data.match = roll(data.match, rollDie());
+      data.lastMove = null;
+    } else if (command.type === "pass" && data.match.phase === "pass") {
+      data.match = pass(data.match);
+      data.lastMove = null;
+    } else if (command.type === "move") {
+      const result2 = move(data.match, command.piece);
+      if (!result2) throw Error("Escolha uma peça que possa avançar.");
+      data.match = result2.game;
+      data.lastMove = { seat, captures: result2.captures, extra: result2.extra, to: result2.to };
+      if (result2.game.winner !== null) {
+        data.outcome = "win";
+        state.phase = "result";
+      }
+    } else {
+      throw Error("Ação indisponível nesta etapa.");
+    }
+  },
+  over: (state) => state.phase === "result",
+  round: (state) => state.data.matchId,
+  rematchPlayers: participants,
+  view: ({ data }) => ({ ...data })
+};
+
 // turma/child-game.mjs
 function createPartyChild({ current, players, config, now = Date.now() }) {
   const game = getPartyGame(current?.game), chosen = (current?.players || []).map((id2) => players.find((p) => p.id === id2));
@@ -6116,10 +6351,15 @@ function createPartyChild({ current, players, config, now = Date.now() }) {
   else if (game.id === "traco") engine = createTrace(options);
   else if (["damas", "xadrez"].includes(game.id)) engine = createBoardRoom({ ...options, game: game.id });
   else if (["entre-pontos", "connect-four", "jogo-da-velha"].includes(game.id)) engine = createDuel(game.id, options);
+  else if (game.id === "ludo") engine = persistentEngine(ludoAdapter).create({ ...options, config: { capacity: chosen.length, mode: current.mode } });
   else engine = persistentEngine({ "blackjack": blackjackAdapter, "batalha-naval": navalAdapter, "jogo-da-memoria": memoryAdapter, "the-mind": mindAdapter }[game.id]).create(options);
   for (const player of chosen) {
     if (player.id === leader.id) continue;
     const result2 = engine.dispatch(player.id, { type: "join", name: player.name }, now);
+    if (!result2.ok) throw Error(result2.error);
+  }
+  if (game.id === "ludo") {
+    const result2 = engine.dispatch(leader.id, { type: "start", revision: engine.checkpoint().revision }, now);
     if (!result2.ok) throw Error(result2.error);
   }
   const state = engine.checkpoint(), seen = Object.fromEntries(chosen.map((p) => [p.id, now]));
@@ -6205,7 +6445,7 @@ async function handlePartyRequest(request, env) {
       if (input.action === "command") {
         const command = input.command;
         if (!command || !["launch", "return", "remove"].includes(command.type)) return reply({ error: "Ação não permitida." }, 400);
-        const result2 = engine.dispatch(actor, { type: command.type, game: command.game, playerId: command.playerId }, time);
+        const result2 = engine.dispatch(actor, { type: command.type, game: command.game, playerId: command.playerId, config: command.config }, time);
         if (!result2.ok) return reply({ error: result2.error }, 409);
         if (command.type === "launch") {
           state = engine.checkpoint();
