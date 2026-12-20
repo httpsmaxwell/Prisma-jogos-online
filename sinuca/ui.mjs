@@ -25,6 +25,7 @@ const fouls = {
   cushion:'Nenhuma bola tocou a tabela depois do contato.', eight:'Bola 8 encaçapada antes da hora ou com falta.',
 };
 let screen = 'menu', localMode = 'local', game, room, placement, confirmAction, gesture;
+let computerLevel = 'mid';
 let angle = 0, power = 0;
 let spin = {spinX:0,spinY:0}, spinDraft = spin;
 let animation, botTimer, scoreKey = '', pocketedKey = '';
@@ -354,9 +355,10 @@ function present(next, animate) {
   render();
 }
 
-function start(count,mode,tableChoice) {
+function start(count,mode,tableChoice,level = 'mid') {
   room = null;
   localMode = mode;
+  computerLevel = level;
   angle = 0;
   show('game');
   present(createGame(count,{tableChoice}),false);
@@ -372,7 +374,7 @@ function scheduleBot() {
       const spot = computerPlace(game);
       present(placeCue(game,spot.x,spot.y),false);
     } else {
-      const shot = computerShot(game);
+      const shot = computerShot(game,computerLevel);
       present(shoot(game,shot.angle,shot.power),true);
     }
   },game.phase === 'place' ? 350 : 480);
@@ -548,7 +550,8 @@ for (const id of ['local','computer']) {
   $(id + '-menu').onclick = () => show(id);
   $(id + '-form').onsubmit = event => {
     event.preventDefault();
-    start(Number($(id + '-seats').value),id,$(id + '-table-theme').value);
+    start(Number($(id + '-seats').value),id,$(id + '-table-theme').value,
+      id === 'computer' ? $('computer-level').value : undefined);
   };
 }
 main.addEventListener('pointerdown',sound.unlock,true);

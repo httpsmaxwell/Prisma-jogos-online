@@ -1,4 +1,5 @@
 import {createDamas} from './damas.mjs';
+import {chooseDamasMove} from './damas-bot.mjs';
 import {createXadrez} from './xadrez.mjs';
 import {PEER_CONFIG} from './peer-config.mjs';
 import {createChessEngine} from './stockfish.mjs';
@@ -38,7 +39,7 @@ const store = {
 let rules, mode, own, from, path, options, finished, lost, ply, timer, conn, room;
 let wantMine = false, wantTheirs = false;
 let level = store.get(family+'_level') || 'mid', score = [0,0], sound = store.get(family+'_sound') !== '0', roundActive = false;
-const allowedLevels = chess ? ['easy','mid','hard','master'] : ['easy','mid','hard'];
+const allowedLevels = chess ? ['easy','mid','hard','master'] : ['easy','mid','hard','master','rafael'];
 if (!allowedLevels.includes(level)) level = 'mid';
 let onlineSession, moves = [], roundId = 0;
 let onlineNames = {mine:'', theirs:''};
@@ -442,13 +443,8 @@ async function ai() {
     $('message').append(retry);
     return;
   }
-  const value = {p:1,n:3,b:3,r:5,q:9};
-  const ranked = rules.moves().map(move => ({
-    move,
-    score: (value[move.captured] || move.victims.length) * 2 + (move.promotion ? value[move.promotion] : 0) + Math.random() * (level === 'easy' ? 20 : level === 'mid' ? 5 : 1),
-  }));
-  ranked.sort((a,b) => b.score-a.score);
-  apply(ranked[0].move);
+  const move = chooseDamasMove(rules.board(),rules.turn(),level);
+  if (move) apply(move);
 }
 
 function disconnected() {

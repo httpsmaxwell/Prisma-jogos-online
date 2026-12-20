@@ -73,7 +73,16 @@ try{if(/^damas-[a-z0-9]{7}$/.test(location.hash.slice(1).toLowerCase()))document
   <section id="setup" class="hide card prisma-pregame">
     <div class="nav-row"><button class="ghost back-menu" type="button">← Voltar</button></div><h1 id="setup-heading" class="setup-title">Contra o computador</h1>
     <div class="r2"><div><label class="fld" for="local-name">Seu nome</label><input id="local-name" autocomplete="nickname" maxlength="14" placeholder="Como quer ser chamado(a)?" inputmode="text" autocorrect="off" spellcheck="false" enterkeyhint="done"></div><div id="second-player" class="hide"><label class="fld" for="second-name">Jogador 2</label><input id="second-name" autocomplete="nickname" maxlength="14" placeholder="Nome do jogador 2" inputmode="text" autocorrect="off" spellcheck="false" enterkeyhint="done"></div></div>
-    <div id="difficulty-setup"><label class="fld">Dificuldade</label><div class="difficulty" role="group" aria-label="Dificuldade do computador"><button data-level="easy" type="button">Fácil</button><button data-level="mid" type="button">Médio</button><button data-level="hard" type="button">Difícil</button></div></div>
+    <div id="difficulty-setup">
+      <span class="fld">Dificuldade</span>
+      <div class="difficulty chess-difficulty" role="group" aria-label="Dificuldade">
+        <button type="button" data-level="easy"><strong>Fácil</strong></button>
+        <button type="button" data-level="mid"><strong>Médio</strong></button>
+        <button type="button" data-level="hard"><strong>Difícil</strong></button>
+        <button type="button" data-level="master"><strong>Mestre</strong></button>
+        <button type="button" data-level="rafael"><strong>Impossível</strong></button>
+      </div>
+    </div>
     <button id="start-ai" class="full" type="button">Jogar</button>
   </section>
   <section id="lobby" class="hide card prisma-pregame prisma-lobby">

@@ -179,6 +179,17 @@ test('computadores conseguem receber a branca e executar tacadas válidas para o
   assert(game.shot > 0);
 });
 
+test('a dificuldade muda a decisão e o Difícil avalia a saída forte com a física da mesa',()=>{
+  const game = createGame(2,{tableChoice:'jacaranda'});
+  const easy = computerShot(game,'easy',()=>.7);
+  const medium = computerShot(game,'mid');
+  const hard = computerShot(game,'hard');
+  assert.notEqual(easy.angle,medium.angle);
+  assert(easy.power < medium.power);
+  assert.equal(hard.power,1);
+  for (const {angle,power} of [easy,medium,hard]) assert.equal(shoot(game,angle,power).lastShot.foul,null);
+});
+
 test('a sala autoriza apenas o jogador da vez e guarda a jogada para os quatro perfis',()=>{
   const ids = ['a','b','c','d'];
   const engine = persistentEngine(sinucaAdapter).create({leader:{id:'a',name:'Ana'},config:{capacity:4}});
