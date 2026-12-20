@@ -12,6 +12,7 @@ export const SUPABASE_CONFIG = Object.freeze({
   mindEnabled: true,
   arcoEnabled: true,
   ludoEnabled: true,
+  sinucaEnabled: true,
   blackjackEnabled: true,
   stopEnabled: true, // Função publicada pela CLI e validada no Supabase real.
   forcaEnabled: true, // Função publicada pela CLI e validada no Supabase real.

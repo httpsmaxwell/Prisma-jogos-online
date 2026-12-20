@@ -14,9 +14,10 @@ const games=[
   ['the-mind','The Mind','mind','mindEnabled'],
   ['arco','Arco','arco','arcoEnabled'],
   ['ludo','Ludo','ludo','ludoEnabled'],
+  ['sinuca','Sinuca','sinuca','sinucaEnabled'],
   ['blackjack','Blackjack (21)','blackjack','blackjackEnabled'],
 ].map(([game,name,prefix,flag])=>({game,name,prefix,flag,
-  key:['naval','memoria','blackjack','mind','arco','ludo'].includes(prefix)?'prisma_cloud_'+prefix+'_':'prisma_'+game+'_cloud_'}));
+  key:['naval','memoria','blackjack','mind','arco','ludo','sinuca'].includes(prefix)?'prisma_cloud_'+prefix+'_':'prisma_'+game+'_cloud_'}));
 
 export function readResumeCandidates(storage,config=SUPABASE_CONFIG){
   const candidates=[];

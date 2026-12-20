@@ -1,0 +1,102 @@
+[hidden] { display: none !important; }
+
+.eight {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  flex: none;
+  border: 10px solid #21332c;
+  border-radius: 50%;
+  background: #f5ebd3;
+  color: #21332c;
+  box-shadow: 0 3px 6px #172d2a36;
+  font-size: .875rem;
+  font-weight: 800;
+}
+
+main[data-screen="game"] { max-width: 1180px; align-self: flex-start; margin: 0; }
+.game-nav { max-width: 100%; gap: 8px; margin: 0 0 20px; }
+.game-nav h1 { flex: 1; }
+.game-nav .back { margin: 0; min-height: 44px; }
+.game-nav .sec { min-width: 44px; }
+#game .game-nav .prisma-display-controls { margin-left: 0; }
+
+.score {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.score li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 3px 8px;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  overflow-wrap: anywhere;
+}
+.score [aria-current] { border-color: var(--p1); box-shadow: inset 3px 0 var(--p1); }
+.score strong, .score span { font-size: .875rem; }
+.score span { color: var(--muted); }
+
+.stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(210px, 260px);
+  gap: clamp(14px, 2vw, 28px);
+  align-items: center;
+}
+.table { min-width: 0; }
+#felt {
+  display: block;
+  width: 100%;
+  aspect-ratio: 986 / 536;
+  touch-action: none;
+  border-radius: 5% / 9%;
+  box-shadow: 0 16px 30px -16px #142d239e;
+  cursor: crosshair;
+}
+.console { min-width: 0; }
+.turn { min-height: 76px; margin-bottom: 10px; }
+.turn h2 { font-size: 1.18rem; }
+#feedback { margin-top: 4px; font-size: .875rem; line-height: 1.4; color: var(--muted); }
+.shot-controls { border-block: 1px solid var(--line); padding: 10px 0 13px; }
+.shot-controls label { display: flex; justify-content: space-between; font-size: .875rem; font-weight: 650; }
+.shot-controls output { font-variant-numeric: tabular-nums; }
+.shot-controls input {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  accent-color: var(--p1);
+}
+.shot-controls .full { margin-top: 8px; }
+.game-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 10px; }
+.game-actions button { min-height: 44px; }
+#retry { display: block; margin: 10px auto; }
+footer { text-align: center; margin: 24px 0 6px; color: var(--muted); font-size: .8125rem; }
+dialog ol { padding-inline-start: 1.3rem; }
+dialog li + li { margin-top: 10px; }
+:focus-visible { outline: 3px solid var(--p1); outline-offset: 2px; }
+
+@media (max-width: 740px) {
+  .stage { grid-template-columns: minmax(0, 1fr); }
+  .score { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .game-nav { margin-bottom: 12px; }
+  .turn { min-height: auto; }
+  .shot-controls {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 12px;
+  }
+  .shot-controls label:first-child { grid-column: 1; grid-row: 1; }
+  #angle { grid-column: 1; grid-row: 2; }
+  .shot-controls label[for="power"] { grid-column: 2; grid-row: 1; }
+  #power { grid-column: 2; grid-row: 2; }
+  .shot-controls .full { grid-column: 1 / -1; }
+}

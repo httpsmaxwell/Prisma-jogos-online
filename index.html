@@ -131,7 +131,7 @@ h1{margin:0;font-size:2rem;letter-spacing:-.03em}
 .cover-art--paper img{mix-blend-mode:darken;filter:brightness(1.035)}
 .cover-art--paper img[src$="/the-mind.png"]{filter:brightness(1.08)}
 .cover-art--paper img[src$="/arco.png"]{filter:brightness(1.13)}
-.cover-art--paper img[src$="/ludo.png"]{mix-blend-mode:normal;filter:none}
+.cover-art--paper img:is([src$="/ludo.png"],[src$="/sinuca.webp"]){mix-blend-mode:normal;filter:none}
 main{position:relative}
 @media (max-width:600px){
   header{margin-bottom:20px}
@@ -419,6 +419,14 @@ const GAMES = [
     cor: 'var(--p3)',
     capa: 'img/capas/ludo.png',
     modos: ['Online', '2 a 4 jogadores']
+  },
+  {
+    nome: 'Sinuca',
+    desc: 'Mire e jogue pela bola 8',
+    url: 'sinuca/index.html',
+    cor: 'var(--p2)',
+    capa: 'img/capas/sinuca.webp',
+    modos: ['Online', 'Contra o computador', '2 a 4 jogadores']
   },
   {
     nome: 'Entre Pontos',
