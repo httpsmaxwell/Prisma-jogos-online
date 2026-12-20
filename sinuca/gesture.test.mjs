@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {cueDragMode, onCue, pullPower, rotateCue} from './gesture.mjs';
+import {CUE_LENGTH, cueDragMode, onCue, pullPower, rotateCue} from './gesture.mjs';
 
 const point = (x,y) => ({x,y});
 
@@ -11,6 +11,8 @@ test('o toque no taco é distinto do toque à frente da branca para mirar',()=>{
   assert(!onCue(cue,point(280,180),0,20));
   assert(!onCue(cue,point(135,225),0,20));
   assert(onCue(cue,point(200,110),Math.PI / 2,20));
+  assert(onCue(cue,point(cue.x-CUE_LENGTH,180),0,20));
+  assert(!onCue(cue,point(cue.x-CUE_LENGTH-50,180),0,20));
 });
 
 test('o arrasto lateral gira o taco e o recuo define força sem alterar a mira',()=>{

@@ -1,6 +1,6 @@
 # Sinuca do Prisma
 
-A Sinuca tem mesa própria de feltro verde e mira com previsão do primeiro contato. Cada posição tem um desenho de taco, com a mesma potência máxima em todos os modos. O detalhe junto ao nome identifica o taco da pessoa. A pré-partida segue os padrões do Prisma para Online, Contra o computador e jogo local.
+A Sinuca tem mesa própria de feltro verde e mira com previsão do primeiro contato. Cada posição tem um taco ilustrado, com a mesma potência máxima em todos os modos. Os quatro desenhos são jacarandá, cobalto, vinho e esmeralda. Cada taco mede cerca de 60% da largura da mesa. O detalhe junto ao nome identifica o taco da pessoa. A pré-partida segue os padrões do Prisma para Online, Contra o computador e jogo local.
 
 ## Modos e regras
 

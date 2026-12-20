@@ -1,11 +1,12 @@
 const MIN_PULL = 11;
+export const CUE_LENGTH = 590;
 export const FULL_PULL = 150;
 
 export function onCue(cue, point, angle, tolerance) {
   const x = point.x - cue.x, y = point.y - cue.y;
   const dx = Math.cos(angle), dy = Math.sin(angle);
   const behind = -(x * dx + y * dy);
-  return behind >= -tolerance && behind <= 195 + tolerance && Math.abs(y * dx - x * dy) <= tolerance;
+  return behind >= -tolerance && behind <= CUE_LENGTH + 18 + tolerance && Math.abs(y * dx - x * dy) <= tolerance;
 }
 
 export function pullPower(origin,point,angle,range = FULL_PULL) {

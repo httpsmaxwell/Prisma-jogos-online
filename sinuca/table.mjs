@@ -1,4 +1,5 @@
 import {ballGroup, THREE_COLORS} from './game.mjs';
+import {CUE_LENGTH} from './gesture.mjs';
 import {HEIGHT, POCKETS, RADIUS, WIDTH, firstContact} from './physics.mjs';
 
 const EDGE = 43;
@@ -148,8 +149,8 @@ export function createTable(canvas,cueVisual) {
     const tipX = ballX - visibleGap * dx * scaleX;
     const tipY = ballY - visibleGap * dy * scaleY;
     const radians = Math.atan2(dy * scaleY,dx * scaleX);
-    const width = 180 * Math.hypot(dx * scaleX,dy * scaleY);
-    const height = Math.max(4,8 * scaleX);
+    const width = CUE_LENGTH * Math.hypot(dx * scaleX,dy * scaleY);
+    const height = Math.max(5,15 * Math.hypot(dy * scaleX,dx * scaleY));
     cueVisual.style.width = width + 'px';
     cueVisual.style.height = height + 'px';
     cueVisual.style.transform = 'translate(' + (tipX - width) + 'px,' + (tipY - height / 2) + 'px) rotate(' + radians + 'rad)';

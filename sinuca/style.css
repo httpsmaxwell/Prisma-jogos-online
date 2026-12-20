@@ -109,42 +109,26 @@ main[data-screen="game"] footer { display: none; }
   z-index: 1;
 }
 .cue-visual {
-  --shaft: #ebc798;
   position: absolute;
   top: 0;
   left: 0;
   transform-origin: right center;
-  filter: drop-shadow(0 1px 1px #17211bb0);
+  filter: drop-shadow(0 2px 1px #0e1b15ab);
 }
-.cue-visual[data-seat="0"], .score [data-seat="0"] {
-  --handle: linear-gradient(90deg,#a46842 0 12%,#efb779 12% 15%,#763d27 15% 35%,#dfac70 35% 38%,#985436 38%);
-  --cue-accent: #d59b66;
-}
-.cue-visual[data-seat="1"], .score [data-seat="1"] {
-  --handle: linear-gradient(90deg,#385671 0 16%,#73c6dd 16% 20%,#315979 20% 38%,#9adae7 38% 42%,#456279 42%);
-  --cue-accent: #73c6dd;
-  --shaft: #eee2c1;
-}
-.cue-visual[data-seat="2"], .score [data-seat="2"] {
-  --handle: repeating-linear-gradient(125deg,#652b43 0 7%,#f0ba88 7% 9%,#833e4a 9% 16%);
-  --cue-accent: #e394ae;
-  --shaft: #ecc2a1;
-}
-.cue-visual[data-seat="3"], .score [data-seat="3"] {
-  --handle: linear-gradient(90deg,#112e27 0 13%,#e5cd83 13% 17%,#194635 17% 25%,#e5cd83 25% 29%,#377459 29% 38%,#e5cd83 38% 43%,#112e27 43%);
-  --cue-accent: #a5cc91;
-  --shaft: #e4d299;
-}
+.cue-visual[data-seat="0"] { --cue-art: url('./img/tacos/jacaranda.webp'); }
+.cue-visual[data-seat="1"] { --cue-art: url('./img/tacos/cobalto.webp'); }
+.cue-visual[data-seat="2"] { --cue-art: url('./img/tacos/vinho.webp'); }
+.cue-visual[data-seat="3"] { --cue-art: url('./img/tacos/esmeralda.webp'); }
 .cue-visual::after {
   content: '';
   position: absolute;
   inset: 0;
-  clip-path: polygon(0 0,100% 21%,100% 79%,0 100%);
-  border-radius: 2px;
-  background: linear-gradient(180deg,#ffedc94d,transparent 58%,#261c1248),
-    linear-gradient(90deg,transparent 0 48%,var(--shaft) 48% 92%,#eae4ce 92% 96%,#82adb0 96%),
-    var(--handle);
+  background: center / 100% 100% no-repeat var(--cue-art);
 }
+.score [data-seat="0"] { --cue-accent: #d59b66; }
+.score [data-seat="1"] { --cue-accent: #73c6dd; }
+.score [data-seat="2"] { --cue-accent: #e394ae; }
+.score [data-seat="3"] { --cue-accent: #a5cc91; }
 .cue-visual[data-grip] { pointer-events: auto; cursor: grab; touch-action: none; }
 .cue-visual[data-grip]::before { content: ''; position: absolute; inset: -10px 0; }
 .score li strong::before {
