@@ -28,7 +28,7 @@ function stopChessEngine() {
 }
 const create = chess ? createXadrez : createDamas;
 const names = {p:'peão',n:'cavalo',b:'bispo',r:'torre',q:'dama',k:'rei'};
-const glyphs = {p:'♟',n:'♞',b:'♝',r:'♜',q:'♛',k:'♚'};
+const glyphs = {n:'♞',b:'♝',r:'♜',q:'♛',k:'♚'};
 const label = side => chess ? (side === 1 ? 'Brancas' : 'Pretas') : (side === 1 ? 'Vermelhas' : 'Pretas');
 const store = {
   get(key) { try { return localStorage.getItem(key) || ''; } catch { return ''; } },
@@ -185,7 +185,12 @@ function render() {
     if (!piece) return;
     const token = document.createElement('span');
     token.className = (chess ? 'chess' : 'disc')+(piece.side === 1 ? ' light-piece' : '');
-    token.textContent = chess ? glyphs[piece.kind] : piece.kind === 'dama' ? '◆' : '';
+    if (chess && piece.kind === 'p') {
+      // Alguns navegadores exibem o símbolo de peão como emoji e ignoram a cor.
+      token.classList.add('chess-pawn');
+    } else {
+      token.textContent = chess ? glyphs[piece.kind] : piece.kind === 'dama' ? '◆' : '';
+    }
     token.setAttribute('aria-hidden','true');
     cell.append(token);
   });

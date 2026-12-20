@@ -58,6 +58,14 @@ footer{text-align:center;color:var(--muted);font-size:.75rem;margin-top:18px}
 main[data-game="damas"] #board button.target::after{inset:31%;background:transparent;border:3px solid #fff8e8;box-shadow:0 0 0 1px #231f20}
 .chess{font-family:"Segoe UI Symbol","DejaVu Sans",serif;line-height:1;color:#231f20;text-shadow:0 1px 2px #fff9}
 .chess.light-piece{color:#fff8e8;text-shadow:0 1px 2px #000,1px 0 #000,-1px 0 #000}
+.chess-pawn{display:inline-block;position:relative;width:.66em;height:.83em;vertical-align:middle;filter:drop-shadow(0 1px 1px #fff9)}
+.chess-pawn.light-piece{filter:drop-shadow(0 1px 1px #000) drop-shadow(0 -1px .5px #000b)}
+.chess-pawn::before,.chess-pawn::after{content:'';position:absolute;background:currentColor}
+.chess-pawn::before{width:48%;aspect-ratio:1;left:26%;top:2%;border-radius:50%}
+.chess-pawn::after{
+  inset:36% 0 0;
+  clip-path:polygon(19% 0,81% 0,85% 12%,69% 22%,71% 43%,78% 62%,88% 74%,96% 80%,100% 93%,93% 100%,7% 100%,0 93%,4% 80%,12% 74%,22% 62%,29% 43%,31% 22%,15% 12%);
+}
 #board button:has(.in-motion){z-index:2}
 .in-motion{display:inline-grid;place-items:center;pointer-events:none;will-change:transform;filter:drop-shadow(0 3px 2px #0005)}
 .disc{width:72%;aspect-ratio:1;border:3px double #f1f5f9;display:grid;place-items:center;border-radius:50%;background:#252321;color:#fff;font-size:.48em;box-shadow:0 2px 2px #0006}
