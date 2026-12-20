@@ -96,11 +96,11 @@ label.fld{display:flex;align-items:center;gap:6px;font-size:.8rem;font-weight:60
 
 /* Jogo */
 .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:6px}
-.top button{min-height:36px;padding:6px 10px;font-size:.86rem}
+.top button{min-width:44px;min-height:44px;padding:6px 10px;font-size:.86rem}
 .meta{font-size:.82rem;color:var(--muted);font-weight:600;text-align:center;flex:1;min-width:0;overflow-wrap:anywhere;line-height:1.4}
-.score{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+.score{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:10px}
 .pl{padding:10px 12px;border-radius:12px;background:var(--card);border:2px solid var(--line);text-align:center;transition:.15s}
-.pl span{display:block;font-size:.88rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pl span{display:block;font-size:.88rem;overflow-wrap:anywhere}
 .pl b{display:block;font-size:1.6rem;line-height:1.15;margin-top:2px}
 .pl.on{border-color:currentColor;transform:translateY(-1px)}
 #s1{color:var(--p1)}#s2{color:var(--p2)}
@@ -114,6 +114,19 @@ label.fld{display:flex;align-items:center;gap:6px;font-size:.8rem;font-weight:60
 .column:focus-visible{outline:3px solid var(--p1);outline-offset:4px}.column:disabled{cursor:default;opacity:1}
 .slot{width:100%;aspect-ratio:1;background:var(--slot);border-radius:50%;position:relative;overflow:hidden;box-shadow:inset 0 3px 6px rgba(0,0,0,.25)}
 .disc{width:100%;height:100%;border-radius:50%;box-shadow:inset 0 -3px 6px rgba(0,0,0,.25)}
+.disc,.pdisc{position:relative}
+.disc::after,.pdisc::after{content:'';position:absolute;inset:35%;border-radius:50%;background:#fff}
+.disc.p2::after,.pdisc.p2::after{border-radius:0;transform:rotate(45deg) scale(.83)}
+:root[data-theme="dark"] :is(.disc,.pdisc)::after{background:#17191e}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]) :is(.disc,.pdisc)::after{background:#17191e}
+}
+@media (max-width:440px){
+  .board{padding:8px;gap:4px}
+  .column{gap:4px}
+  .preview{padding-inline:8px;gap:4px}
+  .column:focus-visible{outline-offset:0}
+}
 .disc.new{animation:drop .42s ease-out}
 .p1{background:var(--p1)}
 .p2{background:var(--p2)}
@@ -264,8 +277,8 @@ canvas#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-in
   </div>
   <div id="msg" aria-live="polite"></div>
   <p id="challenge-status" class="challenge-status" role="status" hidden></p>
-  <div class="preview" id="preview"></div>
-  <div class="board" id="board"></div>
+  <div class="preview" id="preview" aria-hidden="true"></div>
+  <div class="board" id="board" role="group" aria-label="Tabuleiro de sete colunas"></div>
   <div class="end hide" id="end">
     <button id="rematch-btn" type="button">Jogar novamente</button>
     <button id="menu-btn" class="sec" type="button">Menu inicial</button>
@@ -600,9 +613,13 @@ function renderBoard() {
 
     const col = document.createElement('button');
     col.type = 'button';
-    col.disabled = !canPlay() || avail(st.b,c) < 0;
+    const openRow = avail(st.b,c);
+    col.disabled = !canPlay() || openRow < 0;
     col.setAttribute('aria-describedby','msg');
-    col.setAttribute('aria-label', `Coluna ${c+1}: ${avail(st.b,c)<0 ? 'cheia' : 'jogar na linha '+(avail(st.b,c)+1)}`);
+    const pieces = st.b.map(row=>row[c]).reverse().filter(Boolean).map(player=>names[player - 1]);
+    const contents = pieces.length ? 'Da base para cima: ' + pieces.join(', ') + '.' : 'Vazia.';
+    const action = openRow < 0 ? 'Cheia.' : 'Livre na linha ' + (openRow + 1) + '.';
+    col.setAttribute('aria-label', `Coluna ${c+1}. ${action} ${contents}`);
     col.addEventListener('focus', () => preview(c, true));
     col.addEventListener('blur', () => preview(c, false));
     col.className = 'column';
@@ -630,6 +647,20 @@ function renderBoard() {
     target?.focus({preventScroll:true});
   }
 }
+
+boardEl.addEventListener('keydown',event=>{
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+  const column = event.target.closest('button[data-column]');
+  if (!column) return;
+  event.preventDefault();
+  const step = event.key === 'ArrowRight' ? 1 : -1;
+  let neighbor = step > 0 ? column.nextElementSibling : column.previousElementSibling;
+  while (neighbor?.disabled) {
+    neighbor = step > 0 ? neighbor.nextElementSibling : neighbor.previousElementSibling;
+  }
+  neighbor?.focus({preventScroll:true});
+});
 
 function preview(c, on) {
   const pc = previewEl.children[c];

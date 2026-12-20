@@ -98,34 +98,35 @@ label.fld{display:flex;align-items:center;gap:6px;font-size:.8rem;font-weight:60
 
 /* Jogo */
 .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:6px}
-.top button{min-height:36px;padding:6px 10px;font-size:.86rem}
+.top button{min-width:44px;min-height:44px;padding:6px 10px;font-size:.86rem}
 .meta{font-size:.82rem;color:var(--muted);font-weight:600;text-align:center;flex:1;min-width:0;overflow-wrap:anywhere;line-height:1.4}
-.score{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px}
+.score{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:10px}
 .pl{padding:10px 12px;border-radius:12px;background:var(--card);border:2px solid var(--line);text-align:center;transition:.15s}
-.pl span{display:block;font-size:.88rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pl span{display:block;font-size:.88rem;overflow-wrap:anywhere}
 .pl b{display:block;font-size:1.6rem;line-height:1.15;margin-top:2px}
 .pl.on{border-color:currentColor;transform:translateY(-1px)}
 #s1{color:var(--p1)}#s2{color:var(--p2)}
 #msg{text-align:center;min-height:2.6em;margin:6px 0 8px;font-weight:700;font-size:1rem;line-height:1.3;display:flex;align-items:center;justify-content:center}
 .legend{text-align:center;font-size:.76rem;color:var(--muted);margin:-2px 0 10px}
 .board{display:grid;gap:8px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px;box-shadow:0 14px 30px rgba(0,0,0,.08)}
-.tile{position:relative;aspect-ratio:1;border:none;background:none;padding:0;min-height:0;perspective:800px;border-radius:12px;color:var(--fg);display:block;transition:transform .14s ease}
+@media (max-width:440px){.board.size-6{gap:4px;padding:8px}}
+.tile{position:relative;aspect-ratio:1;border:none;background:none;padding:0;min-height:0;container-type:inline-size;perspective:800px;border-radius:12px;color:var(--fg);display:block;transition:transform .14s ease}
 .tile:not(:disabled):hover{transform:translateY(-2px)}
 .tile:disabled{opacity:1;cursor:default}
 .tile .inner{position:absolute;inset:0;transform-style:preserve-3d;transition:transform .55s cubic-bezier(.2,.8,.2,1)}
 .tile.up .inner{transform:rotateY(180deg)}
 .face{position:absolute;inset:0;border-radius:12px;border:1.5px solid var(--line);backface-visibility:hidden;-webkit-backface-visibility:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;overflow:hidden}
-.face.back{background:var(--bg)}
+.face.back{background:var(--bg);margin:0;min-height:0}
 .face.front{transform:rotateY(180deg);background:var(--card);border-color:var(--fg)}
 .tile.matched.p1 .face.front{background:color-mix(in srgb,var(--p1) 18%,var(--card));border-color:var(--p1)}
 .tile.matched.p2 .face.front{background:color-mix(in srgb,var(--p2) 18%,var(--card));border-color:var(--p2)}
 .tile.seen .face.back{border-color:var(--p3)}
-.tile.seen .face.back::after{content:'VISTA';position:absolute;bottom:3px;font-size:.52rem;letter-spacing:.06em;color:var(--p3);font-weight:800}
-.tile .num{font-size:.95rem;color:var(--muted);font-weight:700}
+.tile.seen .face.back::after{content:'VISTA';font-size:min(.62rem,26cqi);line-height:1;letter-spacing:.04em;color:var(--fg);font-weight:800}
+.tile .num{font-size:min(.95rem,46cqi);line-height:1;color:var(--muted);font-weight:700}
 .tile .ic{font-size:1.5rem;line-height:1}
-.tile .nm{font-size:.56rem;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);font-weight:700}
-.board.size-4 .tile .ic{font-size:1.7rem}
-.board.size-6 .tile .ic{font-size:1.1rem}
+.tile .nm{max-width:100%;padding-inline:2px;font-size:min(.62rem,18cqi);line-height:1.1;text-align:center;overflow-wrap:anywhere;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);font-weight:700}
+.board.size-4 .tile .ic{font-size:min(1.7rem,48cqi)}
+.board.size-6 .tile .ic{font-size:min(1.1rem,64cqi)}
 .board.size-6 .tile .nm{display:none}
 .board.over .tile:not(.matched){opacity:.45}
 .end{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
@@ -1150,7 +1151,9 @@ function renderBoard() {
     b.className = cls.join(' ');
     b.disabled = !canClick(i);
     b.setAttribute('aria-describedby','msg');
-    b.setAttribute('aria-label',`Carta ${i+1}: ${c.by ? 'par encontrado' : up ? c.name : 'virada para baixo'}`);
+    const status = c.by ? c.name + ', par encontrado' : up ? c.name
+      : c.seen ? 'virada para baixo, já vista' : 'virada para baixo';
+    b.setAttribute('aria-label',`Carta ${i+1}: ${status}`);
     const front = b.querySelector('.front');
     if (up && front.dataset.k !== c.name) {
       front.dataset.k = c.name;
