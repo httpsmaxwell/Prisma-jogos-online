@@ -103,7 +103,7 @@ export function mountOnline({show, renderMatch, focusAction}) {
     dispose();
     attempt = null;
     setHash();
-    show('setup');
+    show('menu');
   }
 
   function openJoin(invited = '') {

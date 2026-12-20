@@ -2,14 +2,16 @@
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f0ebdf">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#faf8f3">
   <title>Ludo · Prisma</title>
   <meta name="description" content="Jogue Ludo com 2 a 4 pessoas, online ou no mesmo aparelho.">
   <link rel="icon" href="../img/favicon-32.png" sizes="32x32">
+  <link rel="stylesheet" href="../tabuleiro/prisma.css">
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="../prisma-dialogs.css">
   <link rel="stylesheet" href="../prisma-qr.css">
+  <link rel="stylesheet" href="../prisma-tutorial.css">
   <link rel="stylesheet" href="../prisma-pregame.css">
   <script>
     try {
@@ -24,80 +26,96 @@
   <script type="module" src="./ui.mjs"></script>
 </head>
 <body>
-  <main>
-    <header class="nav-row">
-      <a class="back" href="../index.html">← Voltar ao Prisma</a>
-      <button id="open-rules" type="button" class="plain">Como jogar</button>
-      <button type="button" class="theme-toggle plain" aria-label="Alternar tema">Tema</button>
-    </header>
-    <div class="layout">
-      <div class="table">
-        <div id="board" class="board" aria-hidden="true"></div>
-        <ul id="players" class="players" aria-label="Peças na chegada por jogador" hidden></ul>
+  <main data-game="ludo" data-screen="menu">
+    <section id="menu" class="prisma-pregame prisma-menu" aria-labelledby="title">
+      <div class="nav-row">
+        <a class="back" href="../index.html">← Página inicial</a>
+        <button type="button" class="sec theme-toggle" aria-label="Alternar tema">◐</button>
       </div>
-      <section class="panel" aria-labelledby="title">
-        <h1 id="title">Ludo</h1>
-        <form id="setup">
-          <p>Leve suas quatro peças até a chegada.</p>
-          <fieldset>
-            <legend>Jogadores neste aparelho</legend>
-            <div class="seats">
-              <label><input type="radio" name="seats" value="2" checked><span>2</span></label>
-              <label><input type="radio" name="seats" value="3"><span>3</span></label>
-              <label><input type="radio" name="seats" value="4"><span>4</span></label>
-            </div>
-          </fieldset>
-          <button class="primary" type="submit">Começar partida</button>
-          <div class="online-actions">
-            <button id="create-menu" class="plain" type="button">Jogar online</button>
-            <button id="join-menu" class="plain" type="button">Entrar com código</button>
-          </div>
-          <div id="resume-room" hidden>
-            <button class="plain" type="button">Retomar sala <small data-resume-game hidden></small></button>
-            <p role="status"></p>
-          </div>
-        </form>
-        <section id="create" class="prisma-pregame" aria-labelledby="create-title" hidden>
-          <div class="nav-row"><button type="button" class="ghost back-menu">← Voltar</button></div>
-          <h2 id="create-title" class="prisma-page-title" tabindex="-1">Criar sala</h2>
-          <form id="create-form">
-            <label class="fld" for="create-name">Seu nome</label>
-            <input id="create-name" maxlength="20" autocomplete="nickname" required>
-            <label class="fld" for="capacity">Máximo de jogadores</label>
-            <select id="capacity"><option value="2">2 pessoas</option><option value="3">3 pessoas</option><option value="4" selected>4 pessoas</option></select>
-            <button class="full" type="submit">Criar sala</button>
-          </form>
-        </section>
-        <section id="join" class="prisma-pregame" aria-labelledby="join-title" hidden>
-          <div class="nav-row"><button type="button" class="ghost back-menu">← Voltar</button></div>
-          <h2 id="join-title" class="prisma-page-title" tabindex="-1">Entrar na sala</h2>
-          <form id="join-form">
-            <label class="fld" for="join-code">Código da sala</label>
-            <input id="join-code" maxlength="12" placeholder="ludo-xxxxxxx" autocapitalize="none" autocomplete="off" spellcheck="false" required>
-            <label class="fld" for="join-name">Seu nome</label>
-            <input id="join-name" maxlength="20" autocomplete="nickname" required>
-            <button class="full" type="submit">Entrar na sala</button>
-          </form>
-        </section>
-        <section id="lobby" class="prisma-pregame prisma-lobby" aria-labelledby="lobby-title" hidden>
-          <div class="nav-row">
-            <button id="leave-lobby" class="ghost" type="button">Sair da sala</button>
-            <span id="room-status" class="prisma-room-status" role="status"></span>
-          </div>
-          <h2 id="lobby-title" tabindex="-1">Aguardando a turma</h2>
-          <div class="prisma-invite-actions">
-            <button id="share-link" class="wa" type="button" disabled>Compartilhar convite</button>
-            <button id="copy-link" class="sec" type="button" disabled>Copiar link</button>
-          </div>
-          <button id="copy-code" class="room" type="button" disabled>
-            <strong id="room-code">—</strong><small>Copiar código da sala</small>
-          </button>
-          <p id="roster-title" class="hint">Participantes</p>
-          <ul id="roster" class="prisma-lobby-roster" aria-labelledby="roster-title"></ul>
-          <button id="start" class="full" type="button" disabled>Começar partida</button>
-          <p id="start-hint" class="hint"></p>
-        </section>
-        <div id="game" hidden>
+      <div class="brand"><span class="bigicon" aria-hidden="true">⚄</span><h1 id="title">Ludo</h1></div>
+      <p class="sub">Leve suas quatro peças até a chegada.</p>
+      <div id="resume-room" hidden>
+        <button class="sec" type="button">Retomar sala <small data-resume-game hidden></small></button>
+        <p role="status"></p>
+      </div>
+      <div class="prisma-mode-menu">
+        <button id="create-menu" class="mc" type="button" disabled>
+          <span class="mi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10M12 2a15.3 15.3 0 0 0-4 10 15.3 15.3 0 0 0 4 10"/></svg></span>
+          <span class="mc-txt"><strong>Online</strong><span class="d">De 2 a 4 pessoas por link ou código</span></span><span class="chev" aria-hidden="true">›</span>
+        </button>
+        <button id="local-menu" class="mc" type="button" disabled>
+          <span class="mi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
+          <span class="mc-txt"><strong>2 a 4 jogadores</strong><span class="d">No mesmo aparelho</span></span><span class="chev" aria-hidden="true">›</span>
+        </button>
+      </div>
+      <button id="join-menu" class="lk" type="button" disabled>Entrar com código</button>
+      <button id="open-rules" class="pt-trigger" data-rules type="button">ⓘ Tutorial · Como jogar</button>
+    </section>
+    <section id="local" class="prisma-pregame" aria-labelledby="local-title" hidden>
+      <div class="nav-row"><button class="ghost back-menu" type="button">← Voltar</button></div>
+      <h1 id="local-title" class="setup-title" tabindex="-1">No mesmo aparelho</h1>
+      <form id="setup">
+        <label class="fld" for="seats">Quantidade de jogadores</label>
+        <select id="seats" name="seats"><option value="2">2 jogadores</option><option value="3">3 jogadores</option><option value="4">4 jogadores</option></select>
+        <button class="full" type="submit">Jogar</button>
+      </form>
+      <button class="pt-trigger" data-rules type="button">ⓘ Tutorial · Como jogar</button>
+    </section>
+    <section id="create" class="prisma-pregame" aria-labelledby="create-title" hidden>
+      <div class="nav-row"><button class="ghost back-menu" type="button">← Voltar</button></div>
+      <h1 id="create-title" class="setup-title" tabindex="-1">Criar sala</h1>
+      <form id="create-form">
+        <label class="fld" for="create-name">Seu nome</label>
+        <input id="create-name" maxlength="20" autocomplete="nickname" inputmode="text" autocorrect="off" spellcheck="false" required>
+        <label class="fld" for="capacity">Máximo de jogadores</label>
+        <select id="capacity"><option value="2">2 pessoas</option><option value="3">3 pessoas</option><option value="4" selected>4 pessoas</option></select>
+        <button class="full" type="submit">Criar sala</button>
+      </form>
+      <button class="pt-trigger" data-rules type="button">ⓘ Tutorial · Como jogar</button>
+    </section>
+    <section id="join" class="prisma-pregame" aria-labelledby="join-title" hidden>
+      <div class="nav-row"><button class="ghost back-menu" type="button">← Voltar</button></div>
+      <h1 id="join-title" class="setup-title" tabindex="-1">Entrar na sala</h1>
+      <form id="join-form">
+        <label class="fld" for="join-code">Código da sala</label>
+        <input id="join-code" maxlength="12" placeholder="ludo-xxxxxxx" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false" required>
+        <label class="fld" for="join-name">Seu nome</label>
+        <input id="join-name" maxlength="20" autocomplete="nickname" inputmode="text" autocorrect="off" spellcheck="false" required>
+        <button class="full" type="submit">Entrar na sala</button>
+      </form>
+      <button class="pt-trigger" data-rules type="button">ⓘ Tutorial · Como jogar</button>
+    </section>
+    <section id="lobby" class="prisma-pregame prisma-lobby" aria-labelledby="lobby-title" hidden>
+      <div class="nav-row">
+        <button id="leave-lobby" class="ghost" type="button">Sair da sala</button>
+        <span id="room-status" class="prisma-room-status" role="status"></span>
+      </div>
+      <h1 id="lobby-title" class="prisma-lobby-title" tabindex="-1">Aguardando a turma</h1>
+      <div class="prisma-invite-actions">
+        <button id="share-link" class="wa" type="button" disabled>Compartilhar convite</button>
+        <button id="copy-link" class="sec" type="button" disabled>Copiar link</button>
+      </div>
+      <button id="copy-code" class="room" type="button" disabled>
+        <strong id="room-code">—</strong><small>Copiar código da sala</small>
+      </button>
+      <p id="roster-title" class="hint">Participantes</p>
+      <ul id="roster" class="prisma-lobby-roster" aria-labelledby="roster-title"></ul>
+      <button id="start" class="full" type="button" disabled>Começar partida</button>
+      <p id="start-hint" class="hint"></p>
+    </section>
+    <section id="game" aria-labelledby="game-title" hidden>
+      <header class="nav-row game-nav">
+        <a class="back" href="../index.html">← Página inicial</a>
+        <button type="button" class="plain" data-rules>Como jogar</button>
+        <button type="button" class="sec theme-toggle" aria-label="Alternar tema">◐</button>
+      </header>
+      <div class="layout">
+        <div class="table">
+          <div id="board" class="board" aria-hidden="true"></div>
+          <ul id="players" class="players" aria-label="Peças na chegada por jogador"></ul>
+        </div>
+        <div class="panel">
+          <h1 id="game-title">Ludo</h1>
           <div class="turn">
             <div>
               <h2 id="turn-title" tabindex="-1"></h2>
@@ -114,10 +132,12 @@
           </div>
           <p id="rematch-status" class="hint" role="status" hidden></p>
         </div>
-        <p id="connection-status" class="hint" role="status" hidden></p>
-        <p id="notice" role="alert" hidden></p>
-        <button id="retry" class="plain" type="button" hidden>Tentar reconectar</button>
-      </section>
+      </div>
+    </section>
+    <div class="online-feedback">
+      <p id="connection-status" class="hint" role="status" hidden></p>
+      <p id="notice" role="alert" hidden></p>
+      <button id="retry" class="sec" type="button" hidden>Tentar reconectar</button>
     </div>
     <footer>Developed by Max</footer>
   </main>

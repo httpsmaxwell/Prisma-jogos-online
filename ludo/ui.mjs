@@ -2,6 +2,7 @@ import {BASE, COLORS, FINISH, HOME, SAFE, TRACK, coordinate, createGame, legalMo
 import {mountOnline} from './online.mjs';
 
 const get = id => document.getElementById(id);
+const main = document.querySelector('main');
 const board = get('board');
 const setup = get('setup');
 const die = get('die');
@@ -14,22 +15,24 @@ const rules = get('rules');
 const restart = get('restart-dialog');
 let match;
 let onlineState;
-let screen = 'setup';
+let screen = 'menu';
 let renderKey = '';
-const screens = ['setup', 'create', 'join', 'lobby', 'game'];
+let menuAction = 'create-menu';
+const screens = ['menu', 'local', 'create', 'join', 'lobby', 'game'];
+const menuActions = ['create-menu', 'local-menu', 'join-menu', 'open-rules'];
 
 function show(next) {
   if (screen === next) return;
+  if (screen === 'menu' && menuActions.includes(document.activeElement?.id)) {
+    menuAction = document.activeElement.id;
+  }
   screen = next;
+  main.dataset.screen = next;
   for (const id of screens) get(id).hidden = id !== next;
-  players.hidden = next !== 'game';
-  if (next === 'setup') {
+  if (next !== 'game') {
     onlineState = match = null;
     renderKey = '';
-    drawTokens(createGame(Number(new FormData(setup).get('seats'))));
-    get('create-menu').focus({preventScroll: true});
-  } else if (next !== 'game') {
-    get(next + '-title').focus({preventScroll: true});
+    get(next === 'menu' ? menuAction : next + '-title').focus({preventScroll: true});
   }
 }
 
@@ -214,8 +217,7 @@ function focusAction() {
   (piece ?? (action.hidden || action.disabled ? fallback : action)).focus();
 }
 
-drawTokens(createGame(2));
-setup.addEventListener('change', () => drawTokens(createGame(Number(new FormData(setup).get('seats')))));
+get('local-menu').addEventListener('click', () => show('local'));
 setup.addEventListener('submit', event => {
   event.preventDefault();
   match = createGame(Number(new FormData(setup).get('seats')));
@@ -250,7 +252,9 @@ pieces.addEventListener('click', event => {
   focusAction();
 });
 
-get('open-rules').addEventListener('click', () => rules.showModal());
+for (const button of document.querySelectorAll('[data-rules]')) {
+  button.addEventListener('click', () => rules.showModal());
+}
 get('restart').addEventListener('click', () => {
   if (match.winner !== null) {
     reset();
@@ -264,8 +268,7 @@ restart.addEventListener('close', () => {
 });
 
 function reset() {
-  show('setup');
-  setup.querySelector('input:checked').focus();
+  show('local');
 }
 
 const online = mountOnline({show, focusAction, renderMatch(state) {
@@ -273,3 +276,4 @@ const online = mountOnline({show, focusAction, renderMatch(state) {
   match = state.match;
   render(state.outcome === 'abandoned' ? '' : describeMove(state.lastMove));
 }});
+for (const id of menuActions) get(id).disabled = false;

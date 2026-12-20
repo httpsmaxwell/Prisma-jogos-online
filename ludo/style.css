@@ -1,11 +1,5 @@
 :root {
   color-scheme: light;
-  --bg: #f1ede2;
-  --fg: #122b23;
-  --muted: #536154;
-  --card: #faf8ef;
-  --line: #c5cbb8;
-  --p1: #147451;
   --board-edge: #283931;
   --track: #f5edd9;
   --track-line: #9d9c81;
@@ -14,48 +8,31 @@
   --verde: #267453;
   --amarelo: #dfa62f;
   --azul: #305f97;
-  font-family: system-ui, sans-serif;
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #14231c;
-  --fg: #f9efe0;
-  --muted: #c0cabb;
-  --card: #20342a;
-  --line: #4c6454;
-  --p1: #a1e0b9;
   --board-edge: #08150e;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
     color-scheme: dark;
-    --bg: #14231c;
-    --fg: #f9efe0;
-    --muted: #c0cabb;
-    --card: #20342a;
-    --line: #4c6454;
-    --p1: #a1e0b9;
     --board-edge: #08150e;
   }
 }
 
-*, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
 [data-color="vermelho"] { --side: var(--vermelho); --ink: #fff8e7; }
 [data-color="verde"] { --side: var(--verde); --ink: #fff8e7; }
 [data-color="amarelo"] { --side: var(--amarelo); --ink: #2e2007; }
 [data-color="azul"] { --side: var(--azul); --ink: #fff8e7; }
 
-body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--fg); }
-main { width: min(100% - 32px, 1100px); margin: auto; }
-button, input { font: inherit; }
-button:not(:disabled) { cursor: pointer; }
+main[data-screen="game"] { max-width: 1100px; }
 :focus-visible { outline: 3px solid var(--p1); outline-offset: 3px; }
 
-.nav-row { display: flex; align-items: center; gap: 8px; padding-block: 20px; }
-.back, .plain {
+.game-nav { padding-block: 6px; }
+.game-nav .back, .plain {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -68,9 +45,7 @@ button:not(:disabled) { cursor: pointer; }
   text-decoration: none;
   font-weight: 650;
 }
-.nav-row .prisma-display-controls { margin-left: 0; }
-main:has(.prisma-pregame:not([hidden])) > .nav-row .prisma-display-controls { display: none; }
-#open-rules { margin-left: auto; }
+.game-nav .prisma-display-controls { margin-left: 0; }
 
 .layout {
   display: grid;
@@ -82,7 +57,8 @@ main:has(.prisma-pregame:not([hidden])) > .nav-row .prisma-display-controls { di
   margin-block: min(4vw, 44px) 24px;
 }
 .table { min-width: 0; }
-.board {
+#board.board {
+  display: block;
   position: relative;
   isolation: isolate;
   aspect-ratio: 1;
@@ -157,17 +133,10 @@ main:has(.prisma-pregame:not([hidden])) > .nav-row .prisma-display-controls { di
 .players li[aria-current] { color: var(--fg); font-weight: 700; }
 
 .panel { align-self: center; border-block: 1px solid var(--line); padding-block: 20px; }
-h1 { margin: 0 0 12px; font: 700 clamp(3rem, 8.8vw, 6.75rem)/.92 Georgia, serif; letter-spacing: -.07em; }
-h2 { margin: 0; font: 700 clamp(1.25rem, 4vw, 1.65rem)/1.2 Georgia, serif; }
-p { margin: 0 0 14px; line-height: 1.45; color: var(--muted); }
-fieldset { margin: 18px 0 14px; padding: 0; border: 0; }
-legend { margin-bottom: 8px; font-weight: 650; }
-.seats, .pieces { display: grid; gap: 8px; }
-.seats { grid-template-columns: repeat(3, 1fr); }
-.seats label { position: relative; cursor: pointer; }
-.seats :is(input, span) { width: 100%; min-height: 44px; margin: 0; }
-.seats input { position: absolute; opacity: 0; cursor: inherit; }
-.seats span, .pieces button {
+#game-title { text-align: left; margin: 0 0 12px; font: 700 clamp(3rem, 8.8vw, 6.75rem)/.92 Georgia, serif; letter-spacing: -.07em; }
+#turn-title { margin: 0; font: 700 clamp(1.25rem, 4vw, 1.65rem)/1.2 Georgia, serif; }
+.pieces { display: grid; gap: 8px; }
+.pieces button {
   display: grid;
   place-items: center;
   padding: 6px 8px;
@@ -177,8 +146,6 @@ legend { margin-bottom: 8px; font-weight: 650; }
   color: var(--fg);
   font-weight: 700;
 }
-.seats input:checked + span { border: 2px solid var(--p1); }
-.seats input:focus-visible + span { outline: 2px solid var(--p1); outline-offset: 2px; }
 .primary {
   width: 100%;
   min-height: 48px;
@@ -192,7 +159,7 @@ legend { margin-bottom: 8px; font-weight: 650; }
 .turn { display: flex; justify-content: space-between; align-items: start; gap: 12px; margin-bottom: 10px; }
 .turn > div { min-width: 0; overflow-wrap: anywhere; }
 .turn h2 { border-left: 5px solid var(--side); padding-left: 8px; }
-.turn p { margin: 5px 0 0; min-height: 2.9em; }
+#game #message { margin: 5px 0 0; min-height: 2.9em; line-height: 1.45; text-align: left; }
 .die {
   display: grid;
   place-items: center;
@@ -215,40 +182,28 @@ legend { margin-bottom: 8px; font-weight: 650; }
 #restart { margin-top: 12px; }
 .online-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .online-actions .plain { flex: 1; }
-#resume-room, #start-hint, #connection-status, #notice, #rematch-status { margin-top: 10px; }
+#resume-room { margin-bottom: 10px; }
+#resume-room button { width: 100%; }
+#start-hint, #connection-status, #notice, #rematch-status { margin-top: 10px; }
 #notice { font-weight: 650; }
-.panel:has(.prisma-pregame:not([hidden])) h1 { font-size: 2rem; }
-.panel .prisma-pregame .nav-row { padding-block: 0; }
-.panel .prisma-pregame label.fld { display: block; }
-.panel .prisma-pregame .sec, .panel .prisma-pregame button.room {
-  border: 1px solid var(--line);
-  background: var(--bg);
-  color: var(--fg);
-}
-.panel .prisma-pregame button.full { border: 0; }
 #lobby-title { margin-bottom: 12px; }
-.panel .prisma-lobby .room { margin-block: 10px 12px; }
-.panel .prisma-lobby-roster { grid-template-columns: 1fr; }
+.online-feedback { max-width: 460px; margin-inline: auto; }
+#retry { margin-top: 10px; }
 .players li { overflow-wrap: anywhere; }
-footer { padding-block: 14px 20px; color: var(--muted); text-align: center; font-size: .875rem; }
 dialog ol { padding-left: 1.4em; margin: 0; }
 dialog li { margin-bottom: 8px; line-height: 1.5; }
 
 @media (min-width: 741px) and (max-height: 580px) {
-  .nav-row { padding-block: 8px; }
   .layout { --table-size: max(230px, calc(100svh - 105px)); margin-block: 2px 12px; }
   .panel { padding-block: 12px; }
-  h1 { font-size: 3rem; margin-bottom: 8px; }
+  #game-title { font-size: 3rem; margin-bottom: 8px; }
 }
 
 @media (max-width: 740px) {
-  .nav-row { padding-block: 10px; }
   .layout { grid-template-columns: 1fr; gap: 14px; margin-block: 6px 14px; }
   .panel { grid-row: 1; padding-block: 12px; }
   .table { width: min(100%, 550px); justify-self: center; }
-  .layout:has(.prisma-pregame:not([hidden])) .table { display: none; }
-  h1 { margin-bottom: 8px; }
-  .panel:has(#game:not([hidden])) h1 { font-size: 1.8rem; margin-bottom: 8px; }
+  #game-title { font-size: 1.8rem; margin-bottom: 8px; }
   .pieces { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .pieces button { padding: 4px 2px; font-size: .875rem; }
   .pieces span { font-size: .8125rem; }
