@@ -60,7 +60,6 @@ main[data-screen="game"] footer { display: none; }
 .score li {
   display: grid;
   align-content: center;
-  gap: 2px;
   min-width: 0;
   min-height: 29px;
   padding: 3px 8px;
@@ -95,8 +94,8 @@ main[data-screen="game"] footer { display: none; }
 .score-balls {
   display: flex;
   align-items: center;
-  gap: 2px;
-  height: 15px;
+  gap: 4px;
+  height: 17px;
   min-width: 0;
   color: var(--muted);
   font-size: .6875rem;
@@ -211,7 +210,7 @@ main[data-screen="game"] footer { display: none; }
   padding: 0 1px;
 }
 .score-balls .ball-chip {
-  width: 15px;
+  width: 17px;
   min-width: 0;
   flex-shrink: 1;
 }
@@ -257,12 +256,18 @@ dialog li + li { margin-top: 10px; }
 
 @media (orientation: landscape) and (max-height: 440px) {
   .game-nav, .score { gap: 4px; }
+  .game-nav:has(.score > li:nth-child(4)) {
+    left: 50%;
+    width: min(calc(100% + 96px),calc(100dvw - max(8px,env(safe-area-inset-left)) - max(8px,env(safe-area-inset-right))));
+    transform: translateX(-50%);
+  }
   .score strong { font-size: .8125rem; }
   .score li { padding: 3px 6px; }
   .score:has(li:nth-child(4)) strong { font-size: .75rem; }
   .score:has(li:nth-child(4)) strong::before { width: 7px; margin-right: 3px; }
-  .score-balls { height: 12px; gap: 1px; }
-  .score-balls .ball-chip { width: 12px; font-size: 7px; }
+  .score-balls { height: 14px; }
+  .score:has(> li:nth-child(4)) .score-balls { gap: 2px; }
+  .score-balls .ball-chip { width: 14px; font-size: 8px; }
   .ball-return .ball-chip { font-size: 7px; }
 }
 
