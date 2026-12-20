@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {ballGroup, createGame, placeCue, pocketedBalls, shoot, teamFor} from './game.mjs';
-import {canPlace, RADIUS, shotSpeed, simulate} from './physics.mjs';
+import {canPlace, FELT_DRAG, RADIUS, shotSpeed, simulate} from './physics.mjs';
 import {computerPlace, computerShot} from './computer.mjs';
 import {interpolateBalls} from './replay.mjs';
 import {sinucaAdapter} from './cloud-game.mjs';
@@ -50,7 +50,7 @@ test('a saída forte espalha o triângulo e o replay reproduz a tacada confirmad
     for (const angle of [-.024,0,.024]) {
       const result = shoot(initial,angle,1);
       const {lastShot} = result;
-      const replay = simulate(lastShot.from,lastShot.angle,lastShot.power,true,lastShot.speed);
+      const replay = simulate(lastShot.from,lastShot.angle,lastShot.power,true,lastShot.speed,lastShot.spinX,lastShot.spinY,lastShot.rollDrag);
       const tableHits = new Set(replay.events.filter(event=>event.type==='rail' && event.id!==0).map(event=>event.id));
       const distances = replay.balls.slice(1).map((ball,index)=>{
         const start = initial.balls[index+1];
@@ -81,8 +81,8 @@ test('o ponto de impacto muda a posição final da branca e o replay reproduz o 
   const follow = shoot(game,0,.5,0,.7);
   assert(draw.balls[0].x < balls[0].x);
   assert(follow.balls[0].x > neutral.balls[0].x);
-  const {from,angle,power,speed,spinX,spinY} = follow.lastShot;
-  assert.deepEqual(simulate(from,angle,power,true,speed,spinX,spinY).balls,follow.balls);
+  const {from,angle,power,speed,spinX,spinY,rollDrag} = follow.lastShot;
+  assert.deepEqual(simulate(from,angle,power,true,speed,spinX,spinY,rollDrag).balls,follow.balls);
   assert.equal(shoot(game,0,.5,.7,.7),null);
   assert.equal(shoot(game,0,.5,'0',.3),null);
 
@@ -91,6 +91,18 @@ test('o ponto de impacto muda a posição final da branca e o replay reproduz o 
   const right = simulate(rail,0,.5,false,speed,.7,0);
   assert(left.balls[0].y < rail[0].y);
   assert(right.balls[0].y > rail[0].y);
+});
+
+test('as tacadas novas perdem menos velocidade no feltro e preservam a partida antiga no replay',()=>{
+  const balls = [{id:0,x:100,y:180,down:false}];
+  const power = 1, speed = shotSpeed(power,false);
+  const legacy = simulate(balls,0,power,true,speed);
+  const updated = simulate(balls,0,power,true,speed,0,0,FELT_DRAG);
+  const distance = ({frames}) => frames.slice(1).reduce((sum,frame,index)=>
+    sum + Math.abs(frame[0].x - frames[index][0].x),0);
+  assert(Math.abs(updated.frames[1][0].x - legacy.frames[1][0].x) < .2);
+  assert(distance(updated) > distance(legacy) * 1.3);
+  assert(updated.frames.length > legacy.frames.length);
 });
 
 test('o jogador limpa o grupo antes de encaçapar a bola 8',()=>{

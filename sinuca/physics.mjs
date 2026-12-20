@@ -8,7 +8,8 @@ export const POCKETS = [
 const POCKET_RADIUS = 23;
 const DIAMETER = RADIUS * 2;
 const REST_SPEED = 7;
-const ROLL_DRAG = 1.08;
+const LEGACY_ROLL_DRAG = 1.08;
+export const FELT_DRAG = .74;
 export const MAX_SPIN = .8;
 
 // The offset is relative to the face of the white ball and the shot direction.
@@ -130,7 +131,7 @@ function clothSpin(ball, spin, step, friction) {
   spin.side *= Math.exp(-.85 * step);
 }
 
-export function simulate(source, angle, power, record = false, launchSpeed, spinX = 0, spinY = 0) {
+export function simulate(source, angle, power, record = false, launchSpeed, spinX = 0, spinY = 0, rollDrag) {
   const balls = source.map(ball => ({...ball, vx: 0, vy: 0}));
   const sunk = [];
   const frames = [];
@@ -140,7 +141,7 @@ export function simulate(source, angle, power, record = false, launchSpeed, spin
   const stepsPerFrame = launchSpeed === undefined ? 3 : 5;
   const ticksPerSecond = stepsPerFrame * 50;
   const step = 1 / ticksPerSecond;
-  const friction = Math.exp(-ROLL_DRAG * step);
+  const friction = Math.exp(-(rollDrag ?? LEGACY_ROLL_DRAG) * step);
   const speed = launchSpeed ?? 75 + power * 1130;
   balls[0].vx = Math.cos(angle) * speed;
   balls[0].vy = Math.sin(angle) * speed;
@@ -159,7 +160,9 @@ export function simulate(source, angle, power, record = false, launchSpeed, spin
       strength:Math.min(1,impact / 840)});
   }
   if (record) frames.push(snapshot());
-  for (let tick = 0; tick < 7 * ticksPerSecond; tick++) {
+  // Lower drag needs more time to settle. Old shots keep their original cutoff.
+  const maxTicks = (rollDrag === undefined ? 7 : 10) * ticksPerSecond;
+  for (let tick = 0; tick < maxTicks; tick++) {
     for (const ball of balls) {
       if (ball.down) continue;
       ball.x += ball.vx * step;

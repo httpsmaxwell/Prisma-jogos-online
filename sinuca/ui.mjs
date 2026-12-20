@@ -286,9 +286,10 @@ function finishSound(result) {
 }
 
 function replay(result,groups) {
-  const {from,angle:direction,power:strength,speed,spinX,spinY} = result.lastShot;
-  const {frames,events} = simulate(from,direction,strength,true,speed,spinX,spinY);
-  const duration = Math.min(3100,Math.max(390,frames.length * 17));
+  const {from,angle:direction,power:strength,speed,spinX,spinY,rollDrag} = result.lastShot;
+  const {frames,events} = simulate(from,direction,strength,true,speed,spinX,spinY,rollDrag);
+  const rollTime = Math.max(390,frames.length * 17);
+  const duration = rollDrag === undefined ? Math.min(3100,rollTime) : rollTime;
   const strokeTime = 135;
   const effect = animation = {frame:frames[0],groups,effects:[],
     stroke:{angle:direction,gap:18 + strength * CUE_RECOIL,seat:result.lastShot.seat}};

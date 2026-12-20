@@ -6353,7 +6353,8 @@ var POCKETS = [
 var POCKET_RADIUS = 23;
 var DIAMETER = RADIUS * 2;
 var REST_SPEED = 7;
-var ROLL_DRAG = 1.08;
+var LEGACY_ROLL_DRAG = 1.08;
+var FELT_DRAG = 0.74;
 var MAX_SPIN = 0.8;
 function validSpin(x, y) {
   return Number.isFinite(x) && Number.isFinite(y) && Math.hypot(x, y) <= MAX_SPIN + 1e-9;
@@ -6455,7 +6456,7 @@ function clothSpin(ball, spin, step, friction) {
   }
   spin.side *= Math.exp(-0.85 * step);
 }
-function simulate(source, angle, power, record = false, launchSpeed, spinX = 0, spinY = 0) {
+function simulate(source, angle, power, record = false, launchSpeed, spinX = 0, spinY = 0, rollDrag) {
   const balls = source.map((ball) => ({ ...ball, vx: 0, vy: 0 }));
   const sunk = [];
   const frames = [];
@@ -6464,7 +6465,7 @@ function simulate(source, angle, power, record = false, launchSpeed, spinX = 0, 
   const stepsPerFrame = launchSpeed === void 0 ? 3 : 5;
   const ticksPerSecond = stepsPerFrame * 50;
   const step = 1 / ticksPerSecond;
-  const friction = Math.exp(-ROLL_DRAG * step);
+  const friction = Math.exp(-(rollDrag ?? LEGACY_ROLL_DRAG) * step);
   const speed = launchSpeed ?? 75 + power * 1130;
   balls[0].vx = Math.cos(angle) * speed;
   balls[0].vy = Math.sin(angle) * speed;
@@ -6488,7 +6489,8 @@ function simulate(source, angle, power, record = false, launchSpeed, spinX = 0, 
     });
   }
   if (record) frames.push(snapshot());
-  for (let tick = 0; tick < 7 * ticksPerSecond; tick++) {
+  const maxTicks = (rollDrag === void 0 ? 7 : 10) * ticksPerSecond;
+  for (let tick = 0; tick < maxTicks; tick++) {
     for (const ball of balls) {
       if (ball.down) continue;
       ball.x += ball.vx * step;
@@ -6627,7 +6629,7 @@ function shoot(game, angle, power, spinX = 0, spinY = 0) {
   const { count, turn } = game;
   const team = teamFor(turn, count);
   const speed = shotSpeed(power, game.shot === 0);
-  const { balls, first, sunk, rail } = simulate(game.balls, angle, power, false, speed, spinX, spinY);
+  const { balls, first, sunk, rail } = simulate(game.balls, angle, power, false, speed, spinX, spinY, FELT_DRAG);
   const scratch = sunk.includes(0);
   const foul = scratch ? "scratch" : !canHit(game, first) ? "contact" : !rail && !sunk.length ? "cushion" : null;
   const black = sunk.includes(8);
@@ -6660,7 +6662,7 @@ function shoot(game, angle, power, spinX = 0, spinY = 0) {
     shot: game.shot + 1,
     turn: winner === null ? nextSeats[nextTeam] : turn,
     phase: winner !== null ? "finished" : foulReason ? "place" : "aim",
-    lastShot: { angle, power, speed, spinX, spinY, from: game.balls, sunk, foul: foulReason, continues, seat: turn }
+    lastShot: { angle, power, speed, spinX, spinY, rollDrag: FELT_DRAG, from: game.balls, sunk, foul: foulReason, continues, seat: turn }
   };
 }
 
