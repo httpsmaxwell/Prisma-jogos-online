@@ -1,31 +1,24 @@
 import {ballGroup, createGame, groupName, placeCue, pocketedBalls, shoot, teamFor} from './game.mjs';
 import {computerPlace, computerShot} from './computer.mjs';
-import {HEIGHT, WIDTH, canPlace, freePosition, simulate} from './physics.mjs';
+import {HEIGHT, MAX_SPIN, WIDTH, canPlace, freePosition, simulate} from './physics.mjs';
 import {CUE_RECOIL, FULL_PULL, cueDragMode, onCue, pullPower, rotateCue} from './gesture.mjs';
 import {interpolateBalls} from './replay.mjs';
 import {createPoolSound} from './sound.mjs';
 import {ballColor, createTable, TABLE_WIDTH} from './table.mjs';
 import {mountOnline} from './online.mjs';
 import {mountTablePicker} from './table-picker.mjs';
+import {mountPresentation} from './presentation.mjs';
 
 const $ = id => document.getElementById(id);
 const main = document.querySelector('main');
 const canvas = $('felt');
 const cueVisual = $('cue-visual');
 const ballReturn = $('pocketed');
+const spinDialog = $('spin-dialog');
+const spinTarget = $('spin-target');
 const table = createTable(canvas,cueVisual,() => paint(animation?.frame));
 const sound = createPoolSound($('sound-btn'));
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
-const portraitQuery = '(pointer: coarse) and (orientation: portrait) and (max-width: 700px)';
-function phoneOrientation() {
-  try {
-    if (window.parent !== window && window.parent.location.origin === location.origin &&
-        new URLSearchParams(location.search).has('turma')) return window.parent.matchMedia(portraitQuery);
-  } catch {}
-  return matchMedia(portraitQuery);
-}
-const portraitPhone = phoneOrientation();
-main.toggleAttribute('data-phone-portrait',portraitPhone.matches);
 const screens = ['menu','local','computer','create','join','lobby','game'];
 const fouls = {
   scratch:'A branca caiu.', contact:'Primeiro contato inválido.',
@@ -33,12 +26,67 @@ const fouls = {
 };
 let screen = 'menu', localMode = 'local', game, room, placement, confirmAction, gesture;
 let angle = 0, power = 0;
+let spin = {spinX:0,spinY:0}, spinDraft = spin;
 let animation, botTimer, scoreKey = '', pocketedKey = '';
+const presentation = mountPresentation(main,respectMotion);
 const isBot = () => !room && localMode === 'computer' && game.turn !== 0;
 const finished = () => game.phase === 'finished' || room?.outcome === 'abandoned';
 const localTurn = () => room ? room.seat === game.turn : !isBot();
-const available = () => screen === 'game' && game && !portraitPhone.matches && !animation && !finished() && localTurn()
+const available = () => screen === 'game' && game && !presentation.blocked() && !animation && !finished() && localTurn()
   && (!room || room.connected && !room.pending && !room.leaving && room.everyoneOnline && !room.pause?.active);
+
+function paintSpin(marker,{spinX,spinY}) {
+  marker.style.setProperty('--spin-x',50 + spinX * 50 + '%');
+  marker.style.setProperty('--spin-y',50 - spinY * 50 + '%');
+}
+
+function selectSpin(x,y) {
+  const scale = Math.max(1,Math.hypot(x,y) / MAX_SPIN);
+  spinDraft = {spinX:x / scale,spinY:y / scale};
+  paintSpin($('spin-point'),spinDraft);
+  const direction = (value,positive,negative) => Math.abs(value) < .01 ? '' :
+    (value > 0 ? positive : negative) + ' ' + Math.round(Math.abs(value) / MAX_SPIN * 100) + '%';
+  $('spin-value').textContent = [
+    direction(spinDraft.spinY,'Acima','Abaixo'),direction(spinDraft.spinX,'Direita','Esquerda'),
+  ].filter(Boolean).join(' · ') || 'Centro';
+}
+
+function canSelectSpin() {
+  return available() && game.phase === 'aim' && (!room || room.spinSupported);
+}
+
+$('spin-toggle').onclick = () => {
+  if (!canSelectSpin()) return;
+  cancelGesture();
+  paint();
+  selectSpin(spin.spinX,spin.spinY);
+  spinDialog.showModal();
+};
+function spinFromPointer(event) {
+  const rect = spinTarget.getBoundingClientRect();
+  selectSpin((event.clientX - rect.left) / rect.width * 2 - 1,1 - (event.clientY - rect.top) / rect.height * 2);
+}
+spinTarget.addEventListener('pointerdown',event=>{
+  if (event.button !== 0 || !event.isPrimary) return;
+  spinTarget.setPointerCapture(event.pointerId);
+  spinFromPointer(event);
+});
+spinTarget.addEventListener('pointermove',event=>{
+  if (spinTarget.hasPointerCapture(event.pointerId)) spinFromPointer(event);
+});
+const spinKeys = {ArrowLeft:[-.1,0],ArrowRight:[.1,0],ArrowUp:[0,.1],ArrowDown:[0,-.1]};
+spinTarget.addEventListener('keydown',event=>{
+  const delta = spinKeys[event.key];
+  if (!delta) return;
+  event.preventDefault();
+  selectSpin(spinDraft.spinX + delta[0],spinDraft.spinY + delta[1]);
+});
+$('spin-reset').onclick = () => selectSpin(0,0);
+spinDialog.querySelector('form').addEventListener('submit',()=>{
+  if (!canSelectSpin()) return;
+  spin = spinDraft;
+  paintSpin($('spin-preview'),spin);
+});
 
 function show(next) {
   if (screen === next) return;
@@ -46,6 +94,7 @@ function show(next) {
   main.dataset.screen = next;
   for (const id of screens) $(id).hidden = id !== next;
   if (next !== 'game') {
+    if (spinDialog.open) spinDialog.close();
     cancelGesture();
     stopMotion();
     sound.silence();
@@ -54,6 +103,7 @@ function show(next) {
     botTimer = undefined;
     game = room = placement = null;
   }
+  presentation.setActive(next === 'game');
   const title = $(next === 'menu' ? 'create-menu' : next + '-title');
   title?.focus({preventScroll:true});
 }
@@ -81,7 +131,7 @@ function paint(frame) {
   const interact = available();
   const aim = interact && game.phase === 'aim';
   const ball = game.balls[0];
-  const readyCue = !animation && !finished() && !portraitPhone.matches && game.phase === 'aim' && !ball.down;
+  const readyCue = !animation && !finished() && !presentation.blocked() && game.phase === 'aim' && !ball.down;
   const cue = animation?.stroke ?? (readyCue ? {
     angle:localTurn() ? angle : Math.atan2(HEIGHT / 2 - ball.y,WIDTH / 2 - ball.x),
     gap:18 + power * CUE_RECOIL,seat:game.turn,grip:aim && !gesture,
@@ -181,6 +231,8 @@ function renderPocketed() {
 function render() {
   if (!game || screen !== 'game') return;
   if (!available()) cancelGesture();
+  $('spin-toggle').disabled = !canSelectSpin();
+  if (spinDialog.open && !canSelectSpin()) spinDialog.close();
   renderScore();
   renderPocketed();
   const result = finished() && !animation;
@@ -234,8 +286,8 @@ function finishSound(result) {
 }
 
 function replay(result,groups) {
-  const {from,angle:direction,power:strength,speed} = result.lastShot;
-  const {frames,events} = simulate(from,direction,strength,true,speed);
+  const {from,angle:direction,power:strength,speed,spinX,spinY} = result.lastShot;
+  const {frames,events} = simulate(from,direction,strength,true,speed,spinX,spinY);
   const duration = Math.min(3100,Math.max(390,frames.length * 17));
   const strokeTime = 135;
   const effect = animation = {frame:frames[0],groups,effects:[],
@@ -281,12 +333,14 @@ function replay(result,groups) {
 
 function present(next, animate) {
   cancelGesture();
+  spin = {spinX:0,spinY:0};
+  paintSpin($('spin-preview'),spin);
   const previous = game;
   const placed = previous?.phase === 'place' && next.phase === 'aim';
   game = next;
   preparePlacement();
   if (placed) sound.play('rail',.18);
-  if (animate && next.lastShot && !portraitPhone.matches && !document.hidden) {
+  if (animate && next.lastShot && !presentation.blocked() && !document.hidden) {
     stopMotion();
     if (motion.matches) {
       sound.play('cue',next.lastShot.power);
@@ -305,13 +359,14 @@ function start(count,mode,tableChoice) {
   angle = 0;
   show('game');
   present(createGame(count,{tableChoice}),false);
+  void presentation.enterFullscreen();
 }
 
 function scheduleBot() {
-  if (botTimer !== undefined || !isBot() || animation || finished() || portraitPhone.matches || document.hidden || document.querySelector('dialog[open]')) return;
+  if (botTimer !== undefined || !isBot() || animation || finished() || presentation.blocked() || document.hidden || document.querySelector('dialog[open]')) return;
   botTimer = setTimeout(()=>{
     botTimer = undefined;
-    if (portraitPhone.matches || document.hidden || document.querySelector('dialog[open]')) return;
+    if (presentation.blocked() || document.hidden || document.querySelector('dialog[open]')) return;
     if (game.phase === 'place') {
       const spot = computerPlace(game);
       present(placeCue(game,spot.x,spot.y),false);
@@ -324,11 +379,13 @@ function scheduleBot() {
 
 function play(type, fields) {
   if (!available()) return;
+  if (type === 'shoot' && (spin.spinX || spin.spinY) && canSelectSpin()) fields = {...fields,...spin};
   if (room) {
     online.send(type,fields);
     return;
   }
-  const next = type === 'place' ? placeCue(game,fields.x,fields.y) : shoot(game,fields.angle,fields.power);
+  const next = type === 'place' ? placeCue(game,fields.x,fields.y)
+    : shoot(game,fields.angle,fields.power,fields.spinX,fields.spinY);
   if (next) present(next,type === 'shoot');
 }
 
@@ -508,18 +565,14 @@ $('leave-game').onclick = () => {
 
 function respectMotion() {
   if (screen !== 'game') return;
-  if (portraitPhone.matches || document.hidden) cancelGesture();
-  if (motion.matches || portraitPhone.matches || document.hidden) {
+  if (presentation.blocked() || document.hidden) cancelGesture();
+  if (motion.matches || presentation.blocked() || document.hidden) {
     stopMotion();
     for (const roll of ballReturn.getAnimations({subtree:true})) roll.cancel();
   }
   render();
 }
 motion.addEventListener('change',respectMotion);
-portraitPhone.addEventListener('change',()=>{
-  main.toggleAttribute('data-phone-portrait',portraitPhone.matches);
-  respectMotion();
-});
 document.addEventListener('visibilitychange',respectMotion);
 addEventListener('scroll',()=>paint(animation?.frame),{passive:true});
 new ResizeObserver(()=>paint(animation?.frame)).observe(canvas);

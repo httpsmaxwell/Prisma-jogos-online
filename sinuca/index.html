@@ -7,6 +7,7 @@
   <meta name="description" content="Sinuca para até quatro pessoas, com mesa de Bola 8, partidas por convite e adversários de computador.">
   <title>Sinuca · Prisma</title>
   <link rel="icon" href="../img/favicon-32.png" sizes="32x32">
+  <link rel="manifest" href="../prisma.webmanifest">
   <link rel="stylesheet" href="../tabuleiro/prisma.css">
   <link rel="stylesheet" href="../prisma-pregame.css">
   <link rel="stylesheet" href="../prisma-dialogs.css">
@@ -106,6 +107,7 @@
     <header class="game-nav nav-row">
       <button id="leave-game" class="sec" type="button" aria-label="Sair da partida">← Sair</button>
       <ul id="players" class="score" aria-label="Jogadores e bolas restantes"></ul>
+      <button id="spin-toggle" class="sec" type="button" aria-label="Efeito na bola branca" aria-haspopup="dialog" title="Efeito na bola branca"><span class="spin-ball" aria-hidden="true"><span id="spin-preview" class="spin-mark"></span></span></button>
       <button class="sec" data-rules type="button" aria-label="Como jogar">?</button>
       <button id="sound-btn" class="sec" type="button" aria-label="Alternar som da Sinuca">🔊</button>
     </header>
@@ -113,10 +115,12 @@
       <span aria-hidden="true">↻</span>
       <h2>Vire o celular para jogar</h2>
       <p>Deixe o aparelho na horizontal para ver a mesa inteira e usar a mira e a força.</p>
+      <button id="enter-fullscreen" class="sec" type="button" hidden>Entrar em tela cheia</button>
     </div>
     <div class="stage">
       <div id="table" class="table">
         <canvas id="felt" tabindex="0" aria-label="Mesa de sinuca" aria-describedby="table-controls feedback"></canvas>
+        <div class="cue-layer" aria-hidden="true"><div id="cue-visual" class="cue-visual" hidden></div></div>
         <p id="table-note" class="table-note" hidden></p>
         <div id="result" class="result" hidden>
           <h2 id="result-title"></h2>
@@ -127,7 +131,6 @@
         <ul id="pocketed" aria-label="Bolas encaçapadas"></ul>
       </div>
     </div>
-    <div class="cue-layer" aria-hidden="true"><div id="cue-visual" class="cue-visual" hidden></div></div>
     <p id="table-controls" class="sr-only">Arraste o taco de lado ou toque no feltro para mirar. Puxe o taco para trás e solte para tacar. No teclado, use as setas para mirar, segure Espaço para puxar e solte para tacar. Use Escape para cancelar.</p>
     <p id="feedback" class="sr-only" role="status"></p>
   </section>
@@ -135,10 +138,21 @@
   <button id="retry" class="sec" type="button" hidden>Tentar reconectar</button>
   <footer>Developed by Max</footer>
 </main>
+<dialog id="spin-dialog" class="prisma-dialog" aria-labelledby="spin-title">
+  <h2 id="spin-title">Efeito na branca</h2>
+  <p id="spin-help" class="hint">Toque ou arraste o círculo para escolher o ponto da tacada. No teclado, use as setas.</p>
+  <button id="spin-target" class="spin-ball" type="button" aria-label="Ponto de impacto" aria-describedby="spin-help spin-value" autofocus><span id="spin-point" class="spin-mark" aria-hidden="true"></span></button>
+  <p id="spin-value" class="hint" role="status"></p>
+  <form class="prisma-dialog-actions spin-actions" method="dialog">
+    <button id="spin-reset" class="sec" type="button">Centralizar</button>
+    <button type="submit">Aplicar</button>
+  </form>
+</dialog>
 <dialog id="rules" class="prisma-dialog" aria-labelledby="rules-title">
   <h2 id="rules-title">Como jogar</h2>
   <ol>
     <li>Arraste o taco de lado para girar a mira ou toque no feltro. Quando a direção estiver pronta, puxe o taco para trás e solte. Quanto mais você puxar, mais forte a tacada.</li>
+    <li>Abra a bola branca no placar para escolher o ponto de impacto. Acima do centro, a branca tende a seguir após o contato. Abaixo, ela pode voltar. À esquerda ou à direita, muda o rebote na tabela. O efeito volta ao centro depois da tacada.</li>
     <li>Se ganhar a branca na mão, toque em um espaço livre ou arraste a bola até ele e solte. No teclado, use as setas para mirar ou mover a branca, Enter para colocá-la e Espaço para puxar e soltar o taco. Escape cancela a puxada.</li>
     <li>Em dupla, os parceiros se revezam. Em três, cada jogador tem quatro bolas da própria cor. Em dois ou quatro, a mesa começa aberta e a primeira bola encaçapada em uma tacada válida define quem fica com as lisas e quem fica com as listradas.</li>
     <li>Acerte primeiro uma bola do seu grupo. Se encaçapar uma delas sem falta, o seu lado continua. Se errar o primeiro contato, encaçapar a branca ou não tocar uma tabela após o contato em uma tacada sem caçapa, o próximo jogador ganha a branca na mão.</li>

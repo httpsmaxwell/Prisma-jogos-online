@@ -20,7 +20,11 @@ Antes de jogar, escolha Jacarandá, Maré, Vinho, Ônix ou The Rock. As quatro p
 4. Sala persistente para até quatro pessoas. Criar, convidar por link ou código, receber a tacada confirmada do servidor, retomar e jogar a revanche.
 5. Catálogo, validação em celular e notebook e publicação seletiva da função `sinuca`.
 
-O servidor recebe ângulo e força e executa a simulação. O navegador usa o mesmo motor para reproduzir a tacada, com o resultado do servidor como referência.
+O servidor recebe ângulo, força e ponto de impacto e executa a simulação. O navegador usa o mesmo motor para reproduzir a tacada confirmada. Tacadas guardadas sem ponto de impacto usam o centro.
+
+Abra a bola branca no placar e escolha o ponto com toque, mouse ou setas. O efeito volta ao centro após a tacada. O atrito do feltro reduz o deslizamento e determina quanto a branca segue ou recua após bater em outra bola. O giro lateral altera o ângulo do rebote nas tabelas. [Efeito na branca no 8 Ball Pool](https://support.miniclip.com/hc/en-us/articles/35451960569361-Advanced-Plays-Spins-8-Ball-Pool) · [Física de deslizamento e rolagem](https://drdavepoolinfo.com/technical_proofs/TP_4-1.pdf) · [Física do rebote](https://drdavepoolinfo.com/FAQ/bank-kick/effects/)
+
+No celular, a mesa abre na horizontal em tela cheia. Se o navegador não oferecer tela cheia para páginas, adicione o Prisma à Tela de Início e abra como app. A partida móvel bloqueia os gestos de ampliação. O taco é desenhado com a mesma origem da mesa para manter a ponta alinhada à branca após mudanças de tamanho da janela.
 
 O taco passa visualmente por cima das bordas da mesa ao recuar. O curso completo é de 240 unidades da mesa e se adapta ao espaço de arrasto perto das bordas da tela. As bolas restantes aparecem abaixo dos nomes depois da definição dos grupos. As bolas encaçapadas rolam para baixo no retorno à direita e ficam na ordem em que caíram. O golpe, os contatos entre bolas, as tabelas e as caçapas têm efeitos sincronizados. O jogo usa o controle de áudio do Prisma e respeita a preferência de movimento reduzido.
 

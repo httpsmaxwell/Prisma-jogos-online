@@ -24,6 +24,7 @@
 }
 
 body:has(main[data-screen="game"]) {
+  overflow-x: clip;
   padding: max(4px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right))
     max(4px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));
 }
@@ -33,20 +34,54 @@ main[data-screen="game"] {
   margin: 0;
 }
 main[data-screen="game"] footer { display: none; }
+html:fullscreen main[data-screen="game"] { --sinuca-viewport: 100dvh !important; }
 
 .game-nav {
   display: grid;
   position: relative;
   z-index: 2;
-  grid-template-columns: max-content minmax(0,1fr) max-content max-content;
+  grid-template-columns: max-content minmax(0,1fr) max-content max-content max-content;
   gap: 8px;
   align-items: center;
   margin: 0 0 6px;
 }
 .game-nav > button { min-width: 44px; white-space: nowrap; }
-.game-nav > [data-rules] { grid-column: 3; }
-.game-nav > #sound-btn, .game-nav > .prisma-display-controls { grid-column: 4; margin: 0; }
+.game-nav > [data-rules] { grid-column: 4; }
+.game-nav > #sound-btn, .game-nav > .prisma-display-controls { grid-column: 5; margin: 0; }
 .game-nav .prisma-theme-control { display: none; }
+#spin-toggle { grid-column: 3; display: grid; place-items: center; padding-inline: 6px; }
+.spin-ball {
+  position: relative;
+  display: block;
+  aspect-ratio: 1;
+  border: 1px solid #b5aa91;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 27%,#fff 12%,#f8f3e6 58%,#c4b8a0);
+  box-shadow: inset -2px -3px 8px #6f5e4440;
+}
+#spin-toggle .spin-ball { width: 26px; }
+.spin-mark {
+  position: absolute;
+  left: var(--spin-x,50%);
+  top: var(--spin-y,50%);
+  width: 19%;
+  aspect-ratio: 1;
+  border: max(1.5px,.08em) solid #ba232a;
+  border-radius: 50%;
+  transform: translate(-50%,-50%);
+  pointer-events: none;
+}
+html body #spin-target {
+  width: min(160px,44dvh,65vw);
+  margin: 10px auto;
+  padding: 0;
+  border-radius: 50%;
+  touch-action: none;
+  cursor: crosshair;
+}
+#spin-target .spin-mark { border-width: 3px; }
+#spin-dialog .hint { text-align: center; }
+html body .spin-actions { grid-template-columns: 1fr 1fr; }
 .score {
   display: grid;
   grid-column: 2;
@@ -122,9 +157,8 @@ main[data-screen="game"] footer { display: none; }
 #felt[data-pulling] { cursor: grabbing; }
 
 .cue-layer {
-  position: fixed;
+  position: absolute;
   inset: 0;
-  overflow: hidden;
   pointer-events: none;
   z-index: 1;
 }
@@ -255,8 +289,19 @@ dialog li + li { margin-top: 10px; }
 :focus-visible { outline: 3px solid var(--p1); outline-offset: 2px; }
 
 @media (orientation: landscape) and (max-height: 440px) {
+  html body #spin-dialog[open] {
+    display: grid;
+    grid-template-columns: minmax(0, .85fr) minmax(0,1.15fr);
+    align-items: center;
+    gap: 6px 12px;
+    padding: 12px 16px;
+  }
+  html body #spin-dialog > h2 { grid-column: 1 / -1; margin: 0; font-size: 1.125rem; }
+  html body #spin-target { grid-area: 2 / 1 / 5; width: min(150px,40dvh,100%); margin-block: 6px; }
+  #spin-dialog .hint { grid-column: 2; margin: 0; }
+  html body #spin-dialog .spin-actions { grid-column: 2; margin: 0; gap: 6px; }
   .game-nav, .score { gap: 4px; }
-  .game-nav:has(.score > li:nth-child(4)) {
+  .game-nav {
     left: 50%;
     width: min(calc(100% + 96px),calc(100dvw - max(8px,env(safe-area-inset-left)) - max(8px,env(safe-area-inset-right))));
     transform: translateX(-50%);
@@ -271,12 +316,15 @@ dialog li + li { margin-top: 10px; }
   .ball-return .ball-chip { font-size: 7px; }
 }
 
-[data-phone-portrait] #game .score, [data-phone-portrait] #game .stage { display: none; }
-[data-phone-portrait] .rotate-notice {
+html:has([data-phone-game]), body:has([data-phone-game]) { overflow: hidden; }
+body:has([data-phone-game]) { touch-action: pan-y; }
+[data-arena-blocked] #game :is(.score,.stage,#spin-toggle) { visibility: hidden; }
+[data-arena-blocked] #game .stage { display: none; }
+[data-arena-blocked] .rotate-notice {
   display: grid;
   justify-items: center;
   gap: 12px;
-  margin-top: min(calc(var(--sinuca-viewport, 100dvh) * .2),130px);
+  margin-top: min(calc(var(--sinuca-viewport, 100dvh) * .12),100px);
   padding: 24px;
   text-align: center;
 }

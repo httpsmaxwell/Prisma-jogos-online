@@ -1,4 +1,4 @@
-import {HEIGHT, RADIUS, WIDTH, canPlace, freePosition, shotSpeed, simulate} from './physics.mjs';
+import {HEIGHT, RADIUS, WIDTH, canPlace, freePosition, shotSpeed, simulate, validSpin} from './physics.mjs';
 import {resolveTableTheme} from './table-themes.mjs';
 
 const THREE_GROUPS = [[1, 2, 3, 4], [5, 6, 7, 9], [10, 11, 12, 13]];
@@ -57,13 +57,13 @@ export function placeCue(game, x, y) {
   return {...game, balls, phase: 'aim'};
 }
 
-export function shoot(game, angle, power) {
+export function shoot(game, angle, power, spinX = 0, spinY = 0) {
   if (game.phase !== 'aim' || !Number.isFinite(angle) || Math.abs(angle) > Math.PI ||
-      !Number.isFinite(power) || power < .08 || power > 1) return null;
+      !Number.isFinite(power) || power < .08 || power > 1 || !validSpin(spinX,spinY)) return null;
   const {count, turn} = game;
   const team = teamFor(turn,count);
   const speed = shotSpeed(power,game.shot === 0);
-  const {balls, first, sunk, rail} = simulate(game.balls,angle,power,false,speed);
+  const {balls, first, sunk, rail} = simulate(game.balls,angle,power,false,speed,spinX,spinY);
   const scratch = sunk.includes(0);
   const foul = scratch ? 'scratch' : !canHit(game,first) ? 'contact' : !rail && !sunk.length ? 'cushion' : null;
   const black = sunk.includes(8);
@@ -90,6 +90,6 @@ export function shoot(game, angle, power) {
     ...game, balls, pocketed, groups, nextSeats, winner, shot: game.shot + 1,
     turn: winner === null ? nextSeats[nextTeam] : turn,
     phase: winner !== null ? 'finished' : foulReason ? 'place' : 'aim',
-    lastShot: {angle, power, speed, from:game.balls, sunk, foul:foulReason, continues, seat:turn},
+    lastShot: {angle, power, speed, spinX, spinY, from:game.balls, sunk, foul:foulReason, continues, seat:turn},
   };
 }

@@ -9,6 +9,12 @@ const POCKET_RADIUS = 23;
 const DIAMETER = RADIUS * 2;
 const REST_SPEED = 7;
 const ROLL_DRAG = 1.08;
+export const MAX_SPIN = .8;
+
+// The offset is relative to the face of the white ball and the shot direction.
+export function validSpin(x, y) {
+  return Number.isFinite(x) && Number.isFinite(y) && Math.hypot(x,y) <= MAX_SPIN + 1e-9;
+}
 
 export function shotSpeed(power, opening) {
   return 75 + power * 1130 + power ** 3 * (opening ? 595 : 285);
@@ -74,22 +80,57 @@ function orderedContacts(balls) {
   return contacts.sort((a,b)=>a.age === b.age ? 0 : b.age - a.age);
 }
 
-function cushion(ball) {
+function cushion(ball, spin) {
   let hit = false;
   if (ball.x < RADIUS || ball.x > WIDTH - RADIUS) {
     ball.x = Math.max(RADIUS, Math.min(WIDTH - RADIUS, ball.x));
-    ball.vx = (ball.x === RADIUS ? 1 : -1) * Math.abs(ball.vx) * .79;
+    const normal = ball.x === RADIUS ? -1 : 1;
+    if (spin) railSpin(ball,spin,0,normal,Math.abs(ball.vx));
+    ball.vx = -normal * Math.abs(ball.vx) * .79;
     hit = true;
   }
   if (ball.y < RADIUS || ball.y > HEIGHT - RADIUS) {
     ball.y = Math.max(RADIUS, Math.min(HEIGHT - RADIUS, ball.y));
-    ball.vy = (ball.y === RADIUS ? 1 : -1) * Math.abs(ball.vy) * .79;
+    const normal = ball.y === RADIUS ? -1 : 1;
+    if (spin) railSpin(ball,spin,-normal,0,Math.abs(ball.vy));
+    ball.vy = -normal * Math.abs(ball.vy) * .79;
     hit = true;
   }
   return hit;
 }
 
-export function simulate(source, angle, power, record = false, launchSpeed) {
+// Friction at the cushion exchanges sideways surface speed and translation.
+// Spin is expressed as radius times angular velocity (table units per second).
+function railSpin(ball, spin, tx, ty, normalSpeed) {
+  const slip = ball.vx * tx + ball.vy * ty + spin.side;
+  const limit = normalSpeed * .22;
+  const change = Math.max(-limit,Math.min(limit,-slip / 3.5));
+  ball.vx += change * tx;
+  ball.vy += change * ty;
+  spin.side += change * 2.5;
+}
+
+// Sliding cloth friction drives the cue ball toward rolling without slipping.
+// The solid sphere's rotational inertia gives a ratio of 2.5 between changes
+// in surface speed and linear speed. The cloth coefficient is tuned to the table.
+function clothSpin(ball, spin, step, friction) {
+  if (spin.vertical) {
+    const dx = ball.vx - spin.rollX, dy = ball.vy - spin.rollY;
+    const slip = Math.hypot(dx,dy);
+    if (slip > 0) {
+      const fraction = Math.min(1 / 3.5,420 * step / slip);
+      ball.vx -= dx * fraction;
+      ball.vy -= dy * fraction;
+      spin.rollX += dx * fraction * 2.5;
+      spin.rollY += dy * fraction * 2.5;
+    }
+    spin.rollX *= friction;
+    spin.rollY *= friction;
+  }
+  spin.side *= Math.exp(-.85 * step);
+}
+
+export function simulate(source, angle, power, record = false, launchSpeed, spinX = 0, spinY = 0) {
   const balls = source.map(ball => ({...ball, vx: 0, vy: 0}));
   const sunk = [];
   const frames = [];
@@ -103,6 +144,12 @@ export function simulate(source, angle, power, record = false, launchSpeed) {
   const speed = launchSpeed ?? 75 + power * 1130;
   balls[0].vx = Math.cos(angle) * speed;
   balls[0].vy = Math.sin(angle) * speed;
+  const spin = validSpin(spinX,spinY) && (spinX || spinY) ? {
+    vertical:spinY !== 0,
+    rollX:balls[0].vx * spinY * 2,
+    rollY:balls[0].vy * spinY * 2,
+    side:-speed * spinX * 2,
+  } : null;
   let first = null, rail = false;
   function resolve(a,b) {
     const impact = collide(a,b);
@@ -124,7 +171,7 @@ export function simulate(source, angle, power, record = false, launchSpeed) {
         ball.down = true;
         ball.vx = ball.vy = 0;
         sunk.push(ball.id);
-      } else if (cushion(ball)) {
+      } else if (cushion(ball,ball.id === 0 && spin?.side ? spin : null)) {
         if (first !== null) rail = true;
         if (record) events.push({type:'rail',frame:frames.length,id:ball.id,x:ball.x,y:ball.y,
           strength:Math.min(1,Math.hypot(ball.vx,ball.vy) / 640)});
@@ -142,9 +189,13 @@ export function simulate(source, angle, power, record = false, launchSpeed) {
     }
     let moving = false;
     for (const ball of balls) {
+      if (ball.down) continue;
+      const cueSpin = ball.id === 0 ? spin : null;
+      if (cueSpin) clothSpin(ball,cueSpin,step,friction);
       ball.vx *= friction;
       ball.vy *= friction;
-      if (ball.vx ** 2 + ball.vy ** 2 < REST_SPEED ** 2) ball.vx = ball.vy = 0;
+      const sliding = cueSpin?.vertical && Math.hypot(cueSpin.rollX - ball.vx,cueSpin.rollY - ball.vy) > REST_SPEED * 3.5;
+      if (!sliding && ball.vx ** 2 + ball.vy ** 2 < REST_SPEED ** 2) ball.vx = ball.vy = 0;
       else moving = true;
     }
     if (record && (tick + 1) % stepsPerFrame === 0) frames.push(snapshot());

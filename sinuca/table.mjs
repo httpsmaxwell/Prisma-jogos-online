@@ -200,8 +200,9 @@ export function createTable(canvas,cueVisual,repaint) {
     const backY = dy > 0 ? ballY / (dy * scaleY) : (ballY - innerHeight) / (dy * scaleY);
     // Keep the tip and part of the shaft visible when the white ball hugs a rail.
     const visibleGap = Math.min(gap,Math.max(12,Math.min(dx ? backX : Infinity,dy ? backY : Infinity) - 24));
-    const tipX = ballX - visibleGap * dx * scaleX;
-    const tipY = ballY - visibleGap * dy * scaleY;
+    // Anchor the cue and the guides in the same coordinate space as the felt.
+    const tipX = (ball.x + EDGE - visibleGap * dx) * scaleX;
+    const tipY = (ball.y + EDGE - visibleGap * dy) * scaleY;
     const radians = Math.atan2(dy * scaleY,dx * scaleX);
     const width = CUE_LENGTH * Math.hypot(dx * scaleX,dy * scaleY);
     const height = Math.max(5,15 * Math.hypot(dy * scaleX,dx * scaleY));

@@ -152,11 +152,13 @@ test('a Turma troca do Ludo à Sinuca com quatro pessoas, sincroniza uma tacada 
     assert.equal(current.body.view.match.tableTheme,initial.match.tableTheme);
   }
   const readyView=(await play(ids[0],'sync')).body.view;
-  const command={type:'shoot',angle:0,power:.82,revision:readyView.revision,round:readyView.matchId};
+  const command={type:'shoot',angle:0,power:.82,spinX:.3,spinY:-.2,revision:readyView.revision,round:readyView.matchId};
   assert.equal((await play(ids[1],'command',command)).status,409);
   const shot=await play(ids[0],'command',command);
   assert.equal(shot.status,200);
   assert.equal(shot.body.view.match.shot,1);
+  assert.equal(shot.body.view.match.lastShot.spinX,.3);
+  assert.equal(shot.body.view.match.lastShot.spinY,-.2);
   const resumed=await play(ids[3],'join');
   assert.deepEqual(resumed.body.view.match,shot.body.view.match);
   const returned=await f.call(ids[0],'command',{type:'return'});

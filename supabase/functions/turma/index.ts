@@ -6354,6 +6354,10 @@ var POCKET_RADIUS = 23;
 var DIAMETER = RADIUS * 2;
 var REST_SPEED = 7;
 var ROLL_DRAG = 1.08;
+var MAX_SPIN = 0.8;
+function validSpin(x, y) {
+  return Number.isFinite(x) && Number.isFinite(y) && Math.hypot(x, y) <= MAX_SPIN + 1e-9;
+}
 function shotSpeed(power, opening) {
   return 75 + power * 1130 + power ** 3 * (opening ? 595 : 285);
 }
@@ -6409,21 +6413,49 @@ function orderedContacts(balls) {
   }
   return contacts.sort((a, b) => a.age === b.age ? 0 : b.age - a.age);
 }
-function cushion(ball) {
+function cushion(ball, spin) {
   let hit = false;
   if (ball.x < RADIUS || ball.x > WIDTH - RADIUS) {
     ball.x = Math.max(RADIUS, Math.min(WIDTH - RADIUS, ball.x));
-    ball.vx = (ball.x === RADIUS ? 1 : -1) * Math.abs(ball.vx) * 0.79;
+    const normal = ball.x === RADIUS ? -1 : 1;
+    if (spin) railSpin(ball, spin, 0, normal, Math.abs(ball.vx));
+    ball.vx = -normal * Math.abs(ball.vx) * 0.79;
     hit = true;
   }
   if (ball.y < RADIUS || ball.y > HEIGHT - RADIUS) {
     ball.y = Math.max(RADIUS, Math.min(HEIGHT - RADIUS, ball.y));
-    ball.vy = (ball.y === RADIUS ? 1 : -1) * Math.abs(ball.vy) * 0.79;
+    const normal = ball.y === RADIUS ? -1 : 1;
+    if (spin) railSpin(ball, spin, -normal, 0, Math.abs(ball.vy));
+    ball.vy = -normal * Math.abs(ball.vy) * 0.79;
     hit = true;
   }
   return hit;
 }
-function simulate(source, angle, power, record = false, launchSpeed) {
+function railSpin(ball, spin, tx, ty, normalSpeed) {
+  const slip = ball.vx * tx + ball.vy * ty + spin.side;
+  const limit = normalSpeed * 0.22;
+  const change = Math.max(-limit, Math.min(limit, -slip / 3.5));
+  ball.vx += change * tx;
+  ball.vy += change * ty;
+  spin.side += change * 2.5;
+}
+function clothSpin(ball, spin, step, friction) {
+  if (spin.vertical) {
+    const dx = ball.vx - spin.rollX, dy = ball.vy - spin.rollY;
+    const slip = Math.hypot(dx, dy);
+    if (slip > 0) {
+      const fraction = Math.min(1 / 3.5, 420 * step / slip);
+      ball.vx -= dx * fraction;
+      ball.vy -= dy * fraction;
+      spin.rollX += dx * fraction * 2.5;
+      spin.rollY += dy * fraction * 2.5;
+    }
+    spin.rollX *= friction;
+    spin.rollY *= friction;
+  }
+  spin.side *= Math.exp(-0.85 * step);
+}
+function simulate(source, angle, power, record = false, launchSpeed, spinX = 0, spinY = 0) {
   const balls = source.map((ball) => ({ ...ball, vx: 0, vy: 0 }));
   const sunk = [];
   const frames = [];
@@ -6436,6 +6468,12 @@ function simulate(source, angle, power, record = false, launchSpeed) {
   const speed = launchSpeed ?? 75 + power * 1130;
   balls[0].vx = Math.cos(angle) * speed;
   balls[0].vy = Math.sin(angle) * speed;
+  const spin = validSpin(spinX, spinY) && (spinX || spinY) ? {
+    vertical: spinY !== 0,
+    rollX: balls[0].vx * spinY * 2,
+    rollY: balls[0].vy * spinY * 2,
+    side: -speed * spinX * 2
+  } : null;
   let first = null, rail = false;
   function resolve(a, b) {
     const impact = collide(a, b);
@@ -6470,7 +6508,7 @@ function simulate(source, angle, power, record = false, launchSpeed) {
         ball.down = true;
         ball.vx = ball.vy = 0;
         sunk.push(ball.id);
-      } else if (cushion(ball)) {
+      } else if (cushion(ball, ball.id === 0 && spin?.side ? spin : null)) {
         if (first !== null) rail = true;
         if (record) events.push({
           type: "rail",
@@ -6494,9 +6532,13 @@ function simulate(source, angle, power, record = false, launchSpeed) {
     }
     let moving = false;
     for (const ball of balls) {
+      if (ball.down) continue;
+      const cueSpin = ball.id === 0 ? spin : null;
+      if (cueSpin) clothSpin(ball, cueSpin, step, friction);
       ball.vx *= friction;
       ball.vy *= friction;
-      if (ball.vx ** 2 + ball.vy ** 2 < REST_SPEED ** 2) ball.vx = ball.vy = 0;
+      const sliding = cueSpin?.vertical && Math.hypot(cueSpin.rollX - ball.vx, cueSpin.rollY - ball.vy) > REST_SPEED * 3.5;
+      if (!sliding && ball.vx ** 2 + ball.vy ** 2 < REST_SPEED ** 2) ball.vx = ball.vy = 0;
       else moving = true;
     }
     if (record && (tick + 1) % stepsPerFrame === 0) frames.push(snapshot());
@@ -6580,12 +6622,12 @@ function placeCue(game, x, y) {
   balls[0] = { id: 0, x, y, down: false };
   return { ...game, balls, phase: "aim" };
 }
-function shoot(game, angle, power) {
-  if (game.phase !== "aim" || !Number.isFinite(angle) || Math.abs(angle) > Math.PI || !Number.isFinite(power) || power < 0.08 || power > 1) return null;
+function shoot(game, angle, power, spinX = 0, spinY = 0) {
+  if (game.phase !== "aim" || !Number.isFinite(angle) || Math.abs(angle) > Math.PI || !Number.isFinite(power) || power < 0.08 || power > 1 || !validSpin(spinX, spinY)) return null;
   const { count, turn } = game;
   const team = teamFor(turn, count);
   const speed = shotSpeed(power, game.shot === 0);
-  const { balls, first, sunk, rail } = simulate(game.balls, angle, power, false, speed);
+  const { balls, first, sunk, rail } = simulate(game.balls, angle, power, false, speed, spinX, spinY);
   const scratch = sunk.includes(0);
   const foul = scratch ? "scratch" : !canHit(game, first) ? "contact" : !rail && !sunk.length ? "cushion" : null;
   const black = sunk.includes(8);
@@ -6618,7 +6660,7 @@ function shoot(game, angle, power) {
     shot: game.shot + 1,
     turn: winner === null ? nextSeats[nextTeam] : turn,
     phase: winner !== null ? "finished" : foulReason ? "place" : "aim",
-    lastShot: { angle, power, speed, from: game.balls, sunk, foul: foulReason, continues, seat: turn }
+    lastShot: { angle, power, speed, spinX, spinY, from: game.balls, sunk, foul: foulReason, continues, seat: turn }
   };
 }
 
@@ -6629,7 +6671,7 @@ var sinucaAdapter = {
   prefix: "sinuca",
   maxPlayers: 4,
   capacity: (state) => state.data.capacity,
-  fields: { start: ["tableTheme"], rematch: [], place: ["x", "y"], shoot: ["angle", "power"] },
+  fields: { start: ["tableTheme"], rematch: [], place: ["x", "y"], shoot: ["angle", "power", "spinX", "spinY"] },
   create: (config) => ({
     capacity: [2, 3, 4].includes(config?.capacity) ? config.capacity : 4,
     match: null,
@@ -6667,7 +6709,7 @@ var sinucaAdapter = {
     if (state.phase !== "game" || command.round !== data.matchId) throw Error("Esta rodada não aceita tacadas.");
     if (state.players.some((player) => player.left || !player.online)) throw Error("Aguarde todos se reconectarem.");
     if (data.match.turn !== seat) throw Error("Aguarde sua vez.");
-    const next = command.type === "place" ? placeCue(data.match, command.x, command.y) : command.type === "shoot" ? shoot(data.match, command.angle, command.power) : null;
+    const next = command.type === "place" ? placeCue(data.match, command.x, command.y) : command.type === "shoot" ? shoot(data.match, command.angle, command.power, command.spinX, command.spinY) : null;
     if (!next) throw Error("Ação inválida para a situação da mesa.");
     data.match = next;
     if (next.phase === "finished") {
@@ -6678,7 +6720,7 @@ var sinucaAdapter = {
   over: (state) => state.phase === "result",
   round: (state) => state.data.matchId,
   rematchPlayers: participants2,
-  view: ({ data }) => ({ ...data })
+  view: ({ data }) => ({ ...data, spinSupported: true })
 };
 
 // turma/child-game.mjs

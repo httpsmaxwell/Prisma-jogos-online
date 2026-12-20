@@ -73,6 +73,26 @@ test('a potência continua progressiva e o reforço favorece as tacadas fortes',
   }
 });
 
+test('o ponto de impacto muda a posição final da branca e o replay reproduz o efeito',()=>{
+  const balls = [{id:0,x:310,y:200},{id:1,x:380,y:200}];
+  const game = {...rack,balls,shot:1};
+  const neutral = shoot(game,0,.5);
+  const draw = shoot(game,0,.5,0,-.7);
+  const follow = shoot(game,0,.5,0,.7);
+  assert(draw.balls[0].x < balls[0].x);
+  assert(follow.balls[0].x > neutral.balls[0].x);
+  const {from,angle,power,speed,spinX,spinY} = follow.lastShot;
+  assert.deepEqual(simulate(from,angle,power,true,speed,spinX,spinY).balls,follow.balls);
+  assert.equal(shoot(game,0,.5,.7,.7),null);
+  assert.equal(shoot(game,0,.5,'0',.3),null);
+
+  const rail = [{id:0,x:780,y:180}];
+  const left = simulate(rail,0,.5,false,speed,-.7,0);
+  const right = simulate(rail,0,.5,false,speed,.7,0);
+  assert(left.balls[0].y < rail[0].y);
+  assert(right.balls[0].y > rail[0].y);
+});
+
 test('o jogador limpa o grupo antes de encaçapar a bola 8',()=>{
   const game = {...rack,groups:[0,1],balls:vertical(rack.balls,8)};
   const win = shoot(game,aimUp,.7);
@@ -158,7 +178,7 @@ test('a sala autoriza apenas o jogador da vez e guarda a jogada para os quatro p
   assert(engine.dispatch('a',start,1000).ok);
   const initial = engine.view('a',1000);
   assert.equal(initial.match.tableTheme,'the-rock');
-  const command = {type:'shoot',round:initial.matchId,revision:initial.revision,angle:0,power:1};
+  const command = {type:'shoot',round:initial.matchId,revision:initial.revision,angle:0,power:1,spinX:.2,spinY:-.4};
   assert.equal(engine.dispatch('b',command,1000).ok,false);
   assert.equal(engine.dispatch('a',{...command,power:900},1000).ok,false);
   assert(engine.dispatch('a',command,1000).ok);
@@ -166,6 +186,8 @@ test('a sala autoriza apenas o jogador da vez e guarda a jogada para os quatro p
   assert.equal(confirmed.tableTheme,initial.match.tableTheme);
   assert.equal(confirmed.shot,1);
   assert.equal(confirmed.lastShot.speed,shotSpeed(1,true));
+  assert.equal(confirmed.lastShot.spinX,.2);
+  assert.equal(confirmed.lastShot.spinY,-.4);
   for (const id of ids) assert.deepEqual(engine.view(id,1000).match,confirmed);
   const saved = persistentEngine(sinucaAdapter).restore(engine.checkpoint());
   assert.deepEqual(saved.view('c',1000).match,confirmed);

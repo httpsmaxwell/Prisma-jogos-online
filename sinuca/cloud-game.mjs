@@ -5,7 +5,7 @@ const participants = state => state.players.filter(player => !player.left);
 export const sinucaAdapter = {
   game:'sinuca', prefix:'sinuca', maxPlayers:4,
   capacity:state => state.data.capacity,
-  fields:{start:['tableTheme'],rematch:[],place:['x','y'],shoot:['angle','power']},
+  fields:{start:['tableTheme'],rematch:[],place:['x','y'],shoot:['angle','power','spinX','spinY']},
   create:config => ({
     capacity:[2,3,4].includes(config?.capacity) ? config.capacity : 4,
     match:null, matchId:null, outcome:null,
@@ -41,7 +41,7 @@ export const sinucaAdapter = {
     if (state.players.some(player => player.left || !player.online)) throw Error('Aguarde todos se reconectarem.');
     if (data.match.turn !== seat) throw Error('Aguarde sua vez.');
     const next = command.type === 'place' ? placeCue(data.match,command.x,command.y)
-      : command.type === 'shoot' ? shoot(data.match,command.angle,command.power) : null;
+      : command.type === 'shoot' ? shoot(data.match,command.angle,command.power,command.spinX,command.spinY) : null;
     if (!next) throw Error('Ação inválida para a situação da mesa.');
     data.match = next;
     if (next.phase === 'finished') {
@@ -52,5 +52,5 @@ export const sinucaAdapter = {
   over:state => state.phase === 'result',
   round:state => state.data.matchId,
   rematchPlayers:participants,
-  view:({data}) => ({...data}),
+  view:({data}) => ({...data,spinSupported:true}),
 };
