@@ -51,6 +51,8 @@ export function mountOnline({show, onMatch, confirm, notice}) {
     const everyone = list.every(player=>player.online);
     $('start').hidden = Boolean(view && !leader);
     $('start').disabled = !decisive || !leader || list.length < 2 || !everyone || Boolean(pending);
+    $('lobby-table-settings').hidden = !leader || !view;
+    $('lobby-table-theme').disabled = !decisive || !leader || Boolean(pending);
     $('start-hint').textContent = !decisive ? '' : pending ? 'Preparando a mesa…'
       : !leader ? 'Aguarde o líder iniciar.' : list.length < 2 ? 'Convide mais uma pessoa.'
       : !everyone ? 'Aguarde todos se conectarem.' : '';
@@ -185,7 +187,7 @@ export function mountOnline({show, onMatch, confirm, notice}) {
   $('join-menu').onclick = () => openJoin();
   $('create-form').onsubmit = event => submit(event,true);
   $('join-form').onsubmit = event => submit(event,false);
-  $('start').onclick = () => send('start');
+  $('start').onclick = () => send('start',{tableTheme:$('lobby-table-theme').value});
   $('leave-lobby').onclick = leave;
   $('copy-link').onclick = () => void window.PrismaCopy(invitation());
   $('copy-code').onclick = () => void window.PrismaCopy(code,{success:'Código copiado!'});

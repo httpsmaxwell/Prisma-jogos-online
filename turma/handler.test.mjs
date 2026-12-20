@@ -127,7 +127,7 @@ test('a Turma troca do Ludo à Sinuca com quatro pessoas, sincroniza uma tacada 
   assert.equal(ludo.status,200);
   const previous=ludo.body.view.current.code;
   assert.equal((await f.call(ids[0],'command',{type:'return'})).status,200);
-  const launched=await f.call(ids[0],'command',{type:'launch',game:'sinuca'});
+  const launched=await f.call(ids[0],'command',{type:'launch',game:'sinuca',config:{tableTheme:'the-rock'}});
   assert.equal(launched.status,200);
   const party=launched.body.view,child=party.current.code;
   assert.equal(party.code,code);
@@ -141,14 +141,17 @@ test('a Turma troca do Ludo à Sinuca com quatro pessoas, sincroniza uma tacada 
     }),{url:'https://mock.local',serviceKey:'sb_secret_test',fetch:f.fetcher,now:()=>1000});
     return {status:response.status,body:await response.json()};
   }
+  const initial=(await play(ids[0],'sync')).body.view;
+  assert.equal(initial.match.tableTheme,'the-rock');
   for(const id of ids){
     const current=await play(id,'join');
     assert.equal(current.status,200);
     assert.equal(current.body.view.phase,'game');
     assert.equal(current.body.view.match.count,4);
+    assert.equal(current.body.view.match.tableTheme,initial.match.tableTheme);
   }
-  const initial=(await play(ids[0],'sync')).body.view;
-  const command={type:'shoot',angle:0,power:.82,revision:initial.revision,round:initial.matchId};
+  const readyView=(await play(ids[0],'sync')).body.view;
+  const command={type:'shoot',angle:0,power:.82,revision:readyView.revision,round:readyView.matchId};
   assert.equal((await play(ids[1],'command',command)).status,409);
   const shot=await play(ids[0],'command',command);
   assert.equal(shot.status,200);

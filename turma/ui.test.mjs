@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import {createLobbyPlayerColors,lobbyParticipantSummary} from '../prisma-lobby-players.mjs';
+import {mountTablePicker} from '../sinuca/table-picker.mjs';
 
 const games=[{id:'xadrez',name:'Xadrez',path:'xadrez/index.html',min:2,max:2},{id:'uno',name:'Uno',path:'uno/index.html',min:2,max:6},{id:'traco',name:'Traço',path:'traco/index.html',min:2,max:8},{id:'ludo',name:'Ludo',path:'ludo/index.html',min:2,max:4}];
 const view=(extra={})=>({phase:'lobby',leaderId:'a',players:[{id:'a',name:'Ana',online:true},{id:'b',name:'Beto',online:true}],current:null,...extra});
@@ -19,7 +20,9 @@ function fixture(){
   const leaveButton=new Element(),main=new Element(),document={getElementById:id=>nodes.get(id),createElement:()=>new Element(),querySelector:()=>main,querySelectorAll:selector=>selector==='.leave'?[leaveButton]:[],documentElement:new Element(),addEventListener(){},hidden:false};
   const context={connectionStatusText,document,PARTY_GAMES:games,getPartyGame:id=>games.find(game=>game.id===id),createLobbyPlayerColors,lobbyParticipantSummary,playerPresenceLabel:p=>p.online?'Conectado':'Ausente',preparePartyGame(model,identity){if(!model.current.participants.includes(identity.id))return null;return {src:'../'+games.find(game=>game.id===model.current.game).path+'#'+model.current.code};},bindPartyFrame(frame,options){mounts.push(options);return ()=>disposed++;},connectParty(options){callbacks.push(options);return {send:command=>{sent.push(command);return true;},close(){},resume(){},reconnect(){}};},readPartySession(){return null;},clearPartySession(){},location:{hash:'',origin:'http://localhost',pathname:'/turma/index.html',search:''},history:{replaceState(){}},localStorage:{getItem(){return '';},setItem(){}},navigator:{},window:{},matchMedia:()=>({matches:false}),addEventListener(){}};
   const source=fs.readFileSync(new URL('./ui.mjs',import.meta.url),'utf8').replace(/^import .*;\r?\n/gm,'');
-  const sandbox={...context,sent};vm.runInNewContext(source+`\nglobalThis.ui={set(value,self='a'){model=value;launching=returning=false;identity={id:self};code='turma-abc1234';connected=true;room={send:command=>{sent.push(command);return true},close(){}};render();},openRoom,render};`,sandbox);
+  const sandbox={...context,sent,mountTablePicker};
+  for(const node of nodes.values())node.ownerDocument=document;
+  vm.runInNewContext(source+`\nglobalThis.ui={set(value,self='a'){model=value;launching=returning=false;identity={id:self};code='turma-abc1234';connected=true;room={send:command=>{sent.push(command);return true},close(){}};render();},openRoom,render};`,sandbox);
   return {ui:sandbox.ui,nodes,sent,mounts,callbacks,leaveButton,get loads(){return loads;},get disposed(){return disposed;}};
 }
 test('only the leader launches a compatible game and guests wait without changing the room',()=>{

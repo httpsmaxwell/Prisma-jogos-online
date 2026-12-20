@@ -1,6 +1,8 @@
 import {ballGroup, THREE_COLORS} from './game.mjs';
 import {CUE_LENGTH} from './gesture.mjs';
 import {HEIGHT, POCKETS, RADIUS, WIDTH, firstContact} from './physics.mjs';
+import {DEFAULT_TABLE_THEME, TABLE_THEMES} from './table-themes.mjs';
+import {tableArtworkURL} from './table-picker.mjs';
 
 const EDGE = 43;
 const PIGMENTS = ['#f5ebd2','#eeb42f','#3675c3','#cb4531','#6f438f','#df7b2a','#3f8c68','#a44940','#202b2b'];
@@ -26,57 +28,24 @@ function rounded(ctx,x,y,w,h,radius,fill) {
   ctx.fill();
 }
 
-function grain(ctx) {
-  let seed = 207;
-  for (let index = 0; index < 4700; index++) {
-    seed = (Math.imul(seed,1664525) + 1013904223) >>> 0;
-    const x = (seed & 65535) / 65535 * WIDTH;
-    const y = (seed >>> 16) / 65535 * HEIGHT;
-    ctx.fillStyle = index % 2 ? '#fff4d109' : '#09251f24';
-    ctx.fillRect(x,y,2,1);
-  }
-}
-
-function makeSurface() {
+function makeSurface(theme, artwork) {
   const canvas = document.createElement('canvas');
-  canvas.width = TABLE_WIDTH;
-  canvas.height = TABLE_HEIGHT;
+  canvas.width = artwork?.naturalWidth ?? TABLE_WIDTH;
+  canvas.height = artwork?.naturalHeight ?? TABLE_HEIGHT;
   const ctx = canvas.getContext('2d');
-  ctx.translate(EDGE, EDGE);
-  const wood = ctx.createLinearGradient(0,-EDGE,70,HEIGHT + EDGE);
-  wood.addColorStop(0,'#754b30');
-  wood.addColorStop(.48,'#452b23');
-  wood.addColorStop(1,'#241916');
-  rounded(ctx,-EDGE,-EDGE,TABLE_WIDTH,TABLE_HEIGHT,29,wood);
-  rounded(ctx,-35,-35,WIDTH + 70,HEIGHT + 70,24,'#b5814c');
-  rounded(ctx,-32,-32,WIDTH + 64,HEIGHT + 64,22,'#392820');
-  rounded(ctx,-17,-17,WIDTH + 34,HEIGHT + 34,18,'#153e30');
-  const felt = ctx.createRadialGradient(445,140,20,445,210,590);
-  felt.addColorStop(0,'#377459');
-  felt.addColorStop(1,'#245441');
-  rounded(ctx,0,0,WIDTH,HEIGHT,15,felt);
-  grain(ctx);
-  ctx.strokeStyle = '#bfd3a132';
-  ctx.setLineDash([5,7]);
-  ctx.beginPath();
-  ctx.moveTo(WIDTH / 4,5);
-  ctx.lineTo(WIDTH / 4,HEIGHT - 5);
-  ctx.stroke();
-  ctx.setLineDash([]);
-  circle(ctx,WIDTH / 4,HEIGHT / 2,3,'#c8d3a65c');
-  circle(ctx,620,HEIGHT / 2,3,'#c8d3a65c');
-  for (let index = 1; index < 8; index++) {
-    if (index !== 4) {
-      circle(ctx,WIDTH / 8 * index,-25,3,'#d7b77f');
-      circle(ctx,WIDTH / 8 * index,HEIGHT + 25,3,'#d7b77f');
-    }
-    if (index % 2 === 0) {
-      circle(ctx,-25,HEIGHT / 8 * index,3,'#d7b77f');
-      circle(ctx,WIDTH + 25,HEIGHT / 8 * index,3,'#d7b77f');
-    }
+  ctx.scale(canvas.width / TABLE_WIDTH,canvas.height / TABLE_HEIGHT);
+  if (!artwork) {
+    rounded(ctx,0,0,TABLE_WIDTH,TABLE_HEIGHT,27,theme.rail);
+    rounded(ctx,7,7,TABLE_WIDTH - 14,TABLE_HEIGHT - 14,22,theme.trim);
+    rounded(ctx,10,10,TABLE_WIDTH - 20,TABLE_HEIGHT - 20,20,theme.rail);
   }
+  ctx.fillStyle = theme.felt;
+  ctx.fillRect(EDGE,EDGE,WIDTH,HEIGHT);
+  if (artwork) ctx.drawImage(artwork,0,0,TABLE_WIDTH,TABLE_HEIGHT);
+  ctx.translate(EDGE, EDGE);
   for (const pocket of POCKETS) {
-    circle(ctx,pocket.x,pocket.y,26,'#0d251c');
+    circle(ctx,pocket.x,pocket.y,26,theme.rail);
+    circle(ctx,pocket.x,pocket.y,23.5,theme.trim);
     circle(ctx,pocket.x,pocket.y,22,'#111615');
     circle(ctx,pocket.x + 1,pocket.y - 2,16,'#080d0c');
   }
@@ -130,9 +99,32 @@ function drawContact(ctx,effect,count) {
   ctx.restore();
 }
 
-export function createTable(canvas,cueVisual) {
+export function createTable(canvas,cueVisual,repaint) {
   const ctx = canvas.getContext('2d');
-  const surface = makeSurface();
+  const surfaces = new Map();
+
+  function surfaceFor(game) {
+    const id = Object.hasOwn(TABLE_THEMES,game.tableTheme) ? game.tableTheme : DEFAULT_TABLE_THEME;
+    const theme = TABLE_THEMES[id];
+    if (!surfaces.has(id)) {
+      const entry = {image:makeSurface(theme),illustrated:false};
+      surfaces.set(id,entry);
+      const artwork = new Image();
+      artwork.onload = () => {
+        entry.image = makeSurface(theme,artwork);
+        entry.illustrated = true;
+        if (canvas.dataset.tableTheme === id) repaint();
+      };
+      artwork.src = tableArtworkURL(id);
+    }
+    const {image,illustrated} = surfaces.get(id);
+    if (canvas.dataset.tableTheme !== id) {
+      canvas.dataset.tableTheme = id;
+      canvas.setAttribute('aria-label','Mesa de sinuca ' + theme.name);
+    }
+    canvas.toggleAttribute('data-table-illustrated',illustrated);
+    return image;
+  }
 
   function positionCue(ball,cue) {
     const {angle,gap,seat,grip} = cue;
@@ -172,7 +164,7 @@ export function createTable(canvas,cueVisual) {
     }
     ctx.setTransform(width / TABLE_WIDTH,0,0,height / TABLE_HEIGHT,0,0);
     ctx.clearRect(0,0,TABLE_WIDTH,TABLE_HEIGHT);
-    ctx.drawImage(surface,0,0);
+    ctx.drawImage(surfaceFor(game),0,0,TABLE_WIDTH,TABLE_HEIGHT);
     ctx.save();
     ctx.translate(EDGE, EDGE);
     ctx.beginPath();

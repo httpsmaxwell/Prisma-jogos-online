@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="../prisma-qr.css">
   <link rel="stylesheet" href="../prisma-tutorial.css">
   <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./table-picker.css">
   <script src="../prisma-controls.js"></script>
   <script src="../prisma-copy.js" defer></script>
   <script src="../prisma-qr.js" defer></script>
@@ -41,6 +42,9 @@
     <form id="local-form">
       <label for="local-seats" class="fld">Quantidade de jogadores</label>
       <select id="local-seats"><option value="2">2 jogadores</option><option value="3">3 jogadores</option><option value="4">4 jogadores</option></select>
+      <label for="local-table-theme" class="fld">Mesa</label>
+      <select id="local-table-theme"><option value="random">Aleatória</option></select>
+      <img id="local-table-preview" class="sinuca-table-preview" alt="" hidden>
       <button class="full" type="submit">Jogar</button>
     </form>
     <button class="pt-trigger" data-rules type="button">ⓘ Tutorial · Como jogar</button>
@@ -51,6 +55,9 @@
     <form id="computer-form">
       <label for="computer-seats" class="fld">Quantidade de computadores</label>
       <select id="computer-seats"><option value="2">1 computador</option><option value="3">2 computadores</option><option value="4">3 computadores · Duplas</option></select>
+      <label for="computer-table-theme" class="fld">Mesa</label>
+      <select id="computer-table-theme"><option value="random">Aleatória</option></select>
+      <img id="computer-table-preview" class="sinuca-table-preview" alt="" hidden>
       <button class="full" type="submit">Jogar</button>
     </form>
     <button class="pt-trigger" data-rules type="button">ⓘ Tutorial · Como jogar</button>
@@ -86,6 +93,11 @@
     <button id="copy-code" class="room" type="button" disabled><strong id="room-code">—</strong><small>Copiar código da sala</small></button>
     <p id="roster-title" class="hint">Participantes</p>
     <ul id="roster" class="prisma-lobby-roster" aria-labelledby="roster-title"></ul>
+    <div id="lobby-table-settings" hidden>
+      <label for="lobby-table-theme" class="fld">Mesa</label>
+      <select id="lobby-table-theme"><option value="random">Aleatória</option></select>
+      <img id="lobby-table-preview" class="sinuca-table-preview" alt="" hidden>
+    </div>
     <button id="start" class="full" type="button" disabled>Começar partida</button>
     <p id="start-hint" class="hint" role="status"></p>
   </section>

@@ -3,6 +3,7 @@ import {PARTY_GAMES,getPartyGame} from './catalog.mjs';
 import {preparePartyGame,bindPartyFrame} from './bridge.mjs';
 import {createLobbyPlayerColors,lobbyParticipantSummary} from '../prisma-lobby-players.mjs';
 import {playerPresenceLabel,connectionStatusText} from '../prisma-connection.mjs';
+import {mountTablePicker} from '../sinuca/table-picker.mjs';
 
 const $=id=>document.getElementById(id),colors=createLobbyPlayerColors();
 const make=(tag,cls='',text='')=>{const node=document.createElement(tag);node.className=cls;node.textContent=text;return node;};
@@ -43,6 +44,8 @@ function renderPicker(){
   select.disabled=!connected||!isLeader()||Boolean(model?.current)||launching;
   $('ludo-settings').hidden=select.value!=='ludo';
   $('ludo-mode').disabled=select.disabled;
+  $('sinuca-settings').hidden=select.value!=='sinuca';
+  $('sinuca-table-theme').disabled=select.disabled;
   $('launch').disabled=select.disabled||online()!==players().length||!getPartyGame(select.value)||!capacity(getPartyGame(select.value));
   $('game-picker').classList.toggle('hide',!isLeader()||Boolean(model?.current));
 }
@@ -98,13 +101,16 @@ function openRoom(name,roomCode='',saved=null){
 function openJoin(value=''){notice();joinError();$('join-code').value=value;$('code-field').classList.toggle('hide',Boolean(value));$('join-code').required=!value;text('join-badge',value);$('join-badge').classList.toggle('hide',!value);show('join');}
 const pickerGuide=make('option','','Aguarde mais uma pessoa');pickerGuide.value='';pickerGuide.disabled=true;$('game-choice').append(pickerGuide);
 for(const game of PARTY_GAMES){const option=make('option','',game.name+' · '+(game.min===game.max?game.max:game.min+'–'+game.max)+' pessoas');option.value=game.id;$('game-choice').append(option);}
+mountTablePicker($('sinuca-table-theme'),$('sinuca-table-preview'));
 $('create-menu').onclick=()=>{notice();show('setup');};$('join-menu').onclick=()=>openJoin();document.querySelectorAll('.back-menu').forEach(button=>button.onclick=()=>{notice();show('menu');});
 $('setup-form').onsubmit=event=>{event.preventDefault();const name=$('name').value.trim();if(name)openRoom(name);};
 $('join-form').onsubmit=event=>{event.preventDefault();const value=$('join-code').value.trim().toLowerCase();if(!validCode(value)){joinError('Confira o código: turma- seguido de sete letras ou números.');return;}const name=$('join-name').value.trim();if(name)openRoom(name,value,readPartySession(value));};
 $('game-choice').onchange=renderPicker;$('launch').onclick=()=>{
   if($('launch').disabled)return;
   const game=$('game-choice').value;
-  const selection=game==='ludo'?{game,config:{mode:$('ludo-mode').value}}:{game};
+  const selection={game};
+  if(game==='ludo')selection.config={mode:$('ludo-mode').value};
+  if(game==='sinuca')selection.config={tableTheme:$('sinuca-table-theme').value};
   launching=command('launch',selection);render();
 };
 $('return').onclick=()=>{if(!$('return').disabled)requestReturn();};$('cancel-return').onclick=()=>$('return-dialog').close();$('confirm-return').onclick=()=>{if($('confirm-return').disabled||!isLeader()||!connected||!model?.current)return;returning=command('return');$('return-dialog').close();render();};

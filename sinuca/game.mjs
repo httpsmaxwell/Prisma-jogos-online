@@ -1,7 +1,9 @@
-import {HEIGHT, RADIUS, WIDTH, canPlace, freePosition, simulate} from './physics.mjs';
+import {HEIGHT, RADIUS, WIDTH, canPlace, freePosition, shotSpeed, simulate} from './physics.mjs';
+import {resolveTableTheme} from './table-themes.mjs';
 
 const THREE_GROUPS = [[1, 2, 3, 4], [5, 6, 7, 9], [10, 11, 12, 13]];
 const RACK = [1, 9, 2, 10, 8, 3, 4, 11, 5, 12, 6, 13, 14, 7, 15];
+const RACK_SPACING = 2 * RADIUS + .025;
 export const THREE_COLORS = ['#daac46', '#5fa9e5', '#db7771'];
 export const groupName = (count, group) => count === 3
   ? ['Douradas', 'Azuis', 'Vermelhas'][group]
@@ -15,19 +17,20 @@ export function ballGroup(id, count) {
 
 export const teamFor = (seat, count) => count === 4 ? seat % 2 : seat;
 
-export function createGame(count) {
+export function createGame(count, {tableChoice = 'random', random = Math.random} = {}) {
   if (![2, 3, 4].includes(count)) throw new RangeError('Escolha de 2 a 4 jogadores.');
   const rack = count === 3 ? RACK.filter(id => id < 14) : RACK;
   const balls = [{id: 0, x: WIDTH / 4, y: HEIGHT / 2, down: false}];
   let index = 0;
   for (let row = 0; index < rack.length; row++) {
     for (let col = 0; col <= row && index < rack.length; col++) {
-      balls.push({id: rack[index++], x: 620 + row * (RADIUS * Math.sqrt(3) + .35),
-        y: HEIGHT / 2 + (col - row / 2) * (2 * RADIUS + .4), down: false});
+      balls.push({id: rack[index++], x: 620 + row * RACK_SPACING * Math.sqrt(3) / 2,
+        y: HEIGHT / 2 + (col - row / 2) * RACK_SPACING, down: false});
     }
   }
   return {
-    count, balls, turn: 0, phase: 'aim', groups: count === 3 ? [0, 1, 2] : [null, null],
+    count, balls, tableTheme: resolveTableTheme(tableChoice,random), turn: 0, phase: 'aim',
+    groups: count === 3 ? [0, 1, 2] : [null, null],
     nextSeats: count === 3 ? [0, 1, 2] : [0, 1], winner: null, shot: 0, lastShot: null,
   };
 }
@@ -52,7 +55,8 @@ export function shoot(game, angle, power) {
       !Number.isFinite(power) || power < .08 || power > 1) return null;
   const {count, turn} = game;
   const team = teamFor(turn,count);
-  const {balls, first, sunk, rail} = simulate(game.balls, angle, power);
+  const speed = shotSpeed(power,game.shot === 0);
+  const {balls, first, sunk, rail} = simulate(game.balls,angle,power,false,speed);
   const scratch = sunk.includes(0);
   const foul = scratch ? 'scratch' : !canHit(game,first) ? 'contact' : !rail && !sunk.length ? 'cushion' : null;
   const black = sunk.includes(8);
@@ -78,6 +82,6 @@ export function shoot(game, angle, power) {
     ...game, balls, groups, nextSeats, winner, shot: game.shot + 1,
     turn: winner === null ? nextSeats[nextTeam] : turn,
     phase: winner !== null ? 'finished' : foulReason ? 'place' : 'aim',
-    lastShot: {angle, power, from:game.balls, sunk, foul:foulReason, continues, seat:turn},
+    lastShot: {angle, power, speed, from:game.balls, sunk, foul:foulReason, continues, seat:turn},
   };
 }

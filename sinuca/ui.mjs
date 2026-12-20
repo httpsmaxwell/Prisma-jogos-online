@@ -6,12 +6,13 @@ import {interpolateBalls} from './replay.mjs';
 import {createPoolSound} from './sound.mjs';
 import {ballColor, createTable, TABLE_WIDTH} from './table.mjs';
 import {mountOnline} from './online.mjs';
+import {mountTablePicker} from './table-picker.mjs';
 
 const $ = id => document.getElementById(id);
 const main = document.querySelector('main');
 const canvas = $('felt');
 const cueVisual = $('cue-visual');
-const table = createTable(canvas,cueVisual);
+const table = createTable(canvas,cueVisual,() => paint(animation?.frame));
 const sound = createPoolSound($('sound-btn'));
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
 const portraitQuery = '(pointer: coarse) and (orientation: portrait) and (max-width: 700px)';
@@ -189,8 +190,8 @@ function finishSound(result) {
 }
 
 function replay(result) {
-  const {from,angle:direction,power:strength} = result.lastShot;
-  const {frames,events} = simulate(from,direction,strength,true);
+  const {from,angle:direction,power:strength,speed} = result.lastShot;
+  const {frames,events} = simulate(from,direction,strength,true,speed);
   const duration = Math.min(3100,Math.max(390,frames.length * 17));
   const strokeTime = 135;
   const effect = animation = {frame:frames[0],effects:[],stroke:{angle:direction,gap:18 + strength * 82,seat:result.lastShot.seat}};
@@ -251,12 +252,12 @@ function present(next, animate) {
   render();
 }
 
-function start(count,mode) {
+function start(count,mode,tableChoice) {
   room = null;
   localMode = mode;
   angle = 0;
   show('game');
-  present(createGame(count),false);
+  present(createGame(count,{tableChoice}),false);
 }
 
 function scheduleBot() {
@@ -435,9 +436,15 @@ canvas.addEventListener('keyup',event=>{
 });
 canvas.addEventListener('blur',()=>{cancelGesture();paint();});
 
+for (const id of ['local','computer','lobby']) {
+  mountTablePicker($(id + '-table-theme'),$(id + '-table-preview'));
+}
 for (const id of ['local','computer']) {
   $(id + '-menu').onclick = () => show(id);
-  $(id + '-form').onsubmit = event => {event.preventDefault();start(Number($(id + '-seats').value),id);};
+  $(id + '-form').onsubmit = event => {
+    event.preventDefault();
+    start(Number($(id + '-seats').value),id,$(id + '-table-theme').value);
+  };
 }
 main.addEventListener('pointerdown',sound.unlock,true);
 main.addEventListener('keydown',sound.unlock,true);

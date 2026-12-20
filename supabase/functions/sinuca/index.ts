@@ -331,10 +331,12 @@ var POCKETS = [
   { x: WIDTH, y: HEIGHT }
 ];
 var POCKET_RADIUS = 23;
-var DT = 1 / 150;
 var DIAMETER = RADIUS * 2;
-var FRICTION = Math.exp(-1.08 * DT);
 var REST_SPEED = 7;
+var ROLL_DRAG = 1.08;
+function shotSpeed(power, opening) {
+  return 75 + power * 1130 + power ** 3 * (opening ? 595 : 285);
+}
 function canPlace(balls, x, y, omit = 0) {
   return Number.isFinite(x) && Number.isFinite(y) && x >= RADIUS && x <= WIDTH - RADIUS && y >= RADIUS && y <= HEIGHT - RADIUS && POCKETS.every((pocket) => Math.hypot(x - pocket.x, y - pocket.y) > POCKET_RADIUS + 4) && balls.every((ball) => ball.id === omit || ball.down || Math.hypot(x - ball.x, y - ball.y) >= DIAMETER + 0.5);
 }
@@ -368,6 +370,25 @@ function collide(a, b) {
   b.vy += impulse * ny;
   return impulse;
 }
+function orderedContacts(balls) {
+  const contacts = [];
+  for (let i = 0; i < balls.length - 1; i++) {
+    const a = balls[i];
+    if (a.down) continue;
+    for (let j = i + 1; j < balls.length; j++) {
+      const b = balls[j];
+      if (b.down) continue;
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const squared = dx * dx + dy * dy;
+      if (squared >= DIAMETER ** 2) continue;
+      const distance = Math.sqrt(squared);
+      const closing = distance ? ((a.vx - b.vx) * dx + (a.vy - b.vy) * dy) / distance : 0;
+      const age = closing > 0 ? (DIAMETER - distance) / closing : -Infinity;
+      contacts.push({ a, b, age });
+    }
+  }
+  return contacts.sort((a, b) => a.age === b.age ? 0 : b.age - a.age);
+}
 function cushion(ball) {
   let hit = false;
   if (ball.x < RADIUS || ball.x > WIDTH - RADIUS) {
@@ -382,22 +403,38 @@ function cushion(ball) {
   }
   return hit;
 }
-function simulate(source, angle, power, record = false) {
+function simulate(source, angle, power, record = false, launchSpeed) {
   const balls = source.map((ball) => ({ ...ball, vx: 0, vy: 0 }));
   const sunk = [];
   const frames = [];
   const events = [];
   const snapshot = () => balls.map(({ vx, vy, ...ball }) => ball);
-  const speed = 75 + power * 1130;
+  const stepsPerFrame = launchSpeed === void 0 ? 3 : 5;
+  const ticksPerSecond = stepsPerFrame * 50;
+  const step = 1 / ticksPerSecond;
+  const friction = Math.exp(-ROLL_DRAG * step);
+  const speed = launchSpeed ?? 75 + power * 1130;
   balls[0].vx = Math.cos(angle) * speed;
   balls[0].vy = Math.sin(angle) * speed;
   let first = null, rail = false;
+  function resolve(a, b) {
+    const impact = collide(a, b);
+    if (!impact) return;
+    if (a.id === 0 && first === null) first = b.id;
+    if (record) events.push({
+      type: "ball",
+      frame: frames.length,
+      x: (a.x + b.x) / 2,
+      y: (a.y + b.y) / 2,
+      strength: Math.min(1, impact / 840)
+    });
+  }
   if (record) frames.push(snapshot());
-  for (let tick = 0; tick < 1050; tick++) {
+  for (let tick = 0; tick < 7 * ticksPerSecond; tick++) {
     for (const ball of balls) {
       if (ball.down) continue;
-      ball.x += ball.vx * DT;
-      ball.y += ball.vy * DT;
+      ball.x += ball.vx * step;
+      ball.y += ball.vy * step;
       const pocket = POCKETS.find((pocket2) => Math.hypot(ball.x - pocket2.x, ball.y - pocket2.y) < POCKET_RADIUS);
       if (pocket) {
         if (record) events.push({
@@ -418,37 +455,31 @@ function simulate(source, angle, power, record = false) {
         if (record) events.push({
           type: "rail",
           frame: frames.length,
+          id: ball.id,
           x: ball.x,
           y: ball.y,
           strength: Math.min(1, Math.hypot(ball.vx, ball.vy) / 640)
         });
       }
     }
-    for (let i = 0; i < balls.length - 1; i++) {
-      if (balls[i].down) continue;
-      for (let j = i + 1; j < balls.length; j++) {
-        if (balls[j].down) continue;
-        const a = balls[i], b = balls[j];
-        const impact = collide(a, b);
-        if (!impact) continue;
-        if (i === 0 && first === null) first = b.id;
-        if (record) events.push({
-          type: "ball",
-          frame: frames.length,
-          x: (a.x + b.x) / 2,
-          y: (a.y + b.y) / 2,
-          strength: Math.min(1, impact / 840)
-        });
+    if (launchSpeed === void 0) {
+      for (let i = 0; i < balls.length - 1; i++) {
+        if (balls[i].down) continue;
+        for (let j = i + 1; j < balls.length; j++) {
+          if (!balls[j].down) resolve(balls[i], balls[j]);
+        }
       }
+    } else {
+      for (const { a, b } of orderedContacts(balls)) resolve(a, b);
     }
     let moving = false;
     for (const ball of balls) {
-      ball.vx *= FRICTION;
-      ball.vy *= FRICTION;
+      ball.vx *= friction;
+      ball.vy *= friction;
       if (ball.vx ** 2 + ball.vy ** 2 < REST_SPEED ** 2) ball.vx = ball.vy = 0;
       else moving = true;
     }
-    if (record && tick % 3 === 2) frames.push(snapshot());
+    if (record && (tick + 1) % stepsPerFrame === 0) frames.push(snapshot());
     if (!moving) break;
   }
   const result = snapshot();
@@ -456,16 +487,33 @@ function simulate(source, angle, power, record = false) {
   return { balls: result, first, sunk, rail, frames, events };
 }
 
+// sinuca/table-themes.mjs
+var TABLE_THEMES = {
+  jacaranda: { name: "Jacarandá", felt: "#2d604b", rail: "#50271a", trim: "#bd8544" },
+  mare: { name: "Maré", felt: "#256274", rail: "#172641", trim: "#9dbbc2" },
+  vinho: { name: "Vinho", felt: "#663d52", rail: "#431e27", trim: "#c38f67" },
+  onix: { name: "Ônix", felt: "#435365", rail: "#24272b", trim: "#b5774c" },
+  "the-rock": { name: "The Rock", felt: "#494844", rail: "#252323", trim: "#ad8c63" }
+};
+var themeIds = Object.keys(TABLE_THEMES);
+var DEFAULT_TABLE_THEME = themeIds[0];
+function resolveTableTheme(choice, random) {
+  if (choice === "random") return themeIds[Math.floor(random() * themeIds.length)];
+  if (typeof choice === "string" && Object.hasOwn(TABLE_THEMES, choice)) return choice;
+  throw new RangeError("Escolha uma das mesas da Sinuca.");
+}
+
 // sinuca/game.mjs
 var THREE_GROUPS = [[1, 2, 3, 4], [5, 6, 7, 9], [10, 11, 12, 13]];
 var RACK = [1, 9, 2, 10, 8, 3, 4, 11, 5, 12, 6, 13, 14, 7, 15];
+var RACK_SPACING = 2 * RADIUS + 0.025;
 function ballGroup(id, count) {
   if (id === 0 || id === 8) return null;
   if (count === 3) return THREE_GROUPS.findIndex((group) => group.includes(id));
   return id < 8 ? 0 : 1;
 }
 var teamFor = (seat, count) => count === 4 ? seat % 2 : seat;
-function createGame(count) {
+function createGame(count, { tableChoice = "random", random = Math.random } = {}) {
   if (![2, 3, 4].includes(count)) throw new RangeError("Escolha de 2 a 4 jogadores.");
   const rack = count === 3 ? RACK.filter((id) => id < 14) : RACK;
   const balls = [{ id: 0, x: WIDTH / 4, y: HEIGHT / 2, down: false }];
@@ -474,8 +522,8 @@ function createGame(count) {
     for (let col = 0; col <= row && index < rack.length; col++) {
       balls.push({
         id: rack[index++],
-        x: 620 + row * (RADIUS * Math.sqrt(3) + 0.35),
-        y: HEIGHT / 2 + (col - row / 2) * (2 * RADIUS + 0.4),
+        x: 620 + row * RACK_SPACING * Math.sqrt(3) / 2,
+        y: HEIGHT / 2 + (col - row / 2) * RACK_SPACING,
         down: false
       });
     }
@@ -483,6 +531,7 @@ function createGame(count) {
   return {
     count,
     balls,
+    tableTheme: resolveTableTheme(tableChoice, random),
     turn: 0,
     phase: "aim",
     groups: count === 3 ? [0, 1, 2] : [null, null],
@@ -508,7 +557,8 @@ function shoot(game, angle, power) {
   if (game.phase !== "aim" || !Number.isFinite(angle) || Math.abs(angle) > Math.PI || !Number.isFinite(power) || power < 0.08 || power > 1) return null;
   const { count, turn } = game;
   const team = teamFor(turn, count);
-  const { balls, first, sunk, rail } = simulate(game.balls, angle, power);
+  const speed = shotSpeed(power, game.shot === 0);
+  const { balls, first, sunk, rail } = simulate(game.balls, angle, power, false, speed);
   const scratch = sunk.includes(0);
   const foul = scratch ? "scratch" : !canHit(game, first) ? "contact" : !rail && !sunk.length ? "cushion" : null;
   const black = sunk.includes(8);
@@ -539,7 +589,7 @@ function shoot(game, angle, power) {
     shot: game.shot + 1,
     turn: winner === null ? nextSeats[nextTeam] : turn,
     phase: winner !== null ? "finished" : foulReason ? "place" : "aim",
-    lastShot: { angle, power, from: game.balls, sunk, foul: foulReason, continues, seat: turn }
+    lastShot: { angle, power, speed, from: game.balls, sunk, foul: foulReason, continues, seat: turn }
   };
 }
 
@@ -550,7 +600,7 @@ var sinucaAdapter = {
   prefix: "sinuca",
   maxPlayers: 4,
   capacity: (state) => state.data.capacity,
-  fields: { start: [], rematch: [], place: ["x", "y"], shoot: ["angle", "power"] },
+  fields: { start: ["tableTheme"], rematch: [], place: ["x", "y"], shoot: ["angle", "power"] },
   create: (config) => ({
     capacity: [2, 3, 4].includes(config?.capacity) ? config.capacity : 4,
     match: null,
@@ -575,9 +625,12 @@ var sinucaAdapter = {
         throw Error("Confira a rodada antes de começar a revanche.");
       if (players.length < 2 || players.some((player) => !player.online))
         throw Error("Reúna a turma e aguarde todos se conectarem.");
+      const tableChoice = (command.type === "start" ? command.tableTheme : data.tableChoice) ?? "random";
+      const match = createGame(players.length, { tableChoice });
       state.players = players;
       state.phase = "game";
-      data.match = createGame(players.length);
+      data.match = match;
+      data.tableChoice = tableChoice;
       data.matchId = crypto.randomUUID();
       data.outcome = null;
       return;

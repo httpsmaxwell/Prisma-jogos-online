@@ -5,7 +5,7 @@ const participants = state => state.players.filter(player => !player.left);
 export const sinucaAdapter = {
   game:'sinuca', prefix:'sinuca', maxPlayers:4,
   capacity:state => state.data.capacity,
-  fields:{start:[],rematch:[],place:['x','y'],shoot:['angle','power']},
+  fields:{start:['tableTheme'],rematch:[],place:['x','y'],shoot:['angle','power']},
   create:config => ({
     capacity:[2,3,4].includes(config?.capacity) ? config.capacity : 4,
     match:null, matchId:null, outcome:null,
@@ -27,9 +27,12 @@ export const sinucaAdapter = {
         throw Error('Confira a rodada antes de começar a revanche.');
       if (players.length < 2 || players.some(player => !player.online))
         throw Error('Reúna a turma e aguarde todos se conectarem.');
+      const tableChoice = (command.type === 'start' ? command.tableTheme : data.tableChoice) ?? 'random';
+      const match = createGame(players.length,{tableChoice});
       state.players = players;
       state.phase = 'game';
-      data.match = createGame(players.length);
+      data.match = match;
+      data.tableChoice = tableChoice;
       data.matchId = crypto.randomUUID();
       data.outcome = null;
       return;

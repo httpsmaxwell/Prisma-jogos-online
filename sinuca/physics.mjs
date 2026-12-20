@@ -6,10 +6,13 @@ export const POCKETS = [
   {x: 0, y: HEIGHT}, {x: WIDTH / 2, y: HEIGHT}, {x: WIDTH, y: HEIGHT},
 ];
 const POCKET_RADIUS = 23;
-const DT = 1 / 150;
 const DIAMETER = RADIUS * 2;
-const FRICTION = Math.exp(-1.08 * DT);
 const REST_SPEED = 7;
+const ROLL_DRAG = 1.08;
+
+export function shotSpeed(power, opening) {
+  return 75 + power * 1130 + power ** 3 * (opening ? 595 : 285);
+}
 
 export function canPlace(balls, x, y, omit = 0) {
   return Number.isFinite(x) && Number.isFinite(y) &&
@@ -50,6 +53,27 @@ function collide(a, b) {
   return impulse;
 }
 
+function orderedContacts(balls) {
+  const contacts = [];
+  for (let i = 0; i < balls.length - 1; i++) {
+    const a = balls[i];
+    if (a.down) continue;
+    for (let j = i + 1; j < balls.length; j++) {
+      const b = balls[j];
+      if (b.down) continue;
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const squared = dx * dx + dy * dy;
+      if (squared >= DIAMETER ** 2) continue;
+      const distance = Math.sqrt(squared);
+      const closing = distance ? ((a.vx - b.vx) * dx + (a.vy - b.vy) * dy) / distance : 0;
+      const age = closing > 0 ? (DIAMETER - distance) / closing : -Infinity;
+      contacts.push({a,b,age});
+    }
+  }
+  // Estimate which contacts began earlier in this step before resolving a cluster.
+  return contacts.sort((a,b)=>a.age === b.age ? 0 : b.age - a.age);
+}
+
 function cushion(ball) {
   let hit = false;
   if (ball.x < RADIUS || ball.x > WIDTH - RADIUS) {
@@ -65,22 +89,34 @@ function cushion(ball) {
   return hit;
 }
 
-export function simulate(source, angle, power, record = false) {
+export function simulate(source, angle, power, record = false, launchSpeed) {
   const balls = source.map(ball => ({...ball, vx: 0, vy: 0}));
   const sunk = [];
   const frames = [];
   const events = [];
   const snapshot = () => balls.map(({vx, vy, ...ball}) => ball);
-  const speed = 75 + power * 1130;
+  // Older server snapshots have no launch speed. Replay them with the old step and force.
+  const stepsPerFrame = launchSpeed === undefined ? 3 : 5;
+  const ticksPerSecond = stepsPerFrame * 50;
+  const step = 1 / ticksPerSecond;
+  const friction = Math.exp(-ROLL_DRAG * step);
+  const speed = launchSpeed ?? 75 + power * 1130;
   balls[0].vx = Math.cos(angle) * speed;
   balls[0].vy = Math.sin(angle) * speed;
   let first = null, rail = false;
+  function resolve(a,b) {
+    const impact = collide(a,b);
+    if (!impact) return;
+    if (a.id === 0 && first === null) first = b.id;
+    if (record) events.push({type:'ball',frame:frames.length,x:(a.x + b.x) / 2,y:(a.y + b.y) / 2,
+      strength:Math.min(1,impact / 840)});
+  }
   if (record) frames.push(snapshot());
-  for (let tick = 0; tick < 1050; tick++) {
+  for (let tick = 0; tick < 7 * ticksPerSecond; tick++) {
     for (const ball of balls) {
       if (ball.down) continue;
-      ball.x += ball.vx * DT;
-      ball.y += ball.vy * DT;
+      ball.x += ball.vx * step;
+      ball.y += ball.vy * step;
       const pocket = POCKETS.find(pocket => Math.hypot(ball.x - pocket.x, ball.y - pocket.y) < POCKET_RADIUS);
       if (pocket) {
         if (record) events.push({type:'pocket',frame:frames.length,id:ball.id,x:pocket.x,y:pocket.y,
@@ -90,30 +126,28 @@ export function simulate(source, angle, power, record = false) {
         sunk.push(ball.id);
       } else if (cushion(ball)) {
         if (first !== null) rail = true;
-        if (record) events.push({type:'rail',frame:frames.length,x:ball.x,y:ball.y,
+        if (record) events.push({type:'rail',frame:frames.length,id:ball.id,x:ball.x,y:ball.y,
           strength:Math.min(1,Math.hypot(ball.vx,ball.vy) / 640)});
       }
     }
-    for (let i = 0; i < balls.length - 1; i++) {
-      if (balls[i].down) continue;
-      for (let j = i + 1; j < balls.length; j++) {
-        if (balls[j].down) continue;
-        const a = balls[i], b = balls[j];
-        const impact = collide(a,b);
-        if (!impact) continue;
-        if (i === 0 && first === null) first = b.id;
-        if (record) events.push({type:'ball',frame:frames.length,x:(a.x + b.x) / 2,y:(a.y + b.y) / 2,
-          strength:Math.min(1,impact / 840)});
+    if (launchSpeed === undefined) {
+      for (let i = 0; i < balls.length - 1; i++) {
+        if (balls[i].down) continue;
+        for (let j = i + 1; j < balls.length; j++) {
+          if (!balls[j].down) resolve(balls[i],balls[j]);
+        }
       }
+    } else {
+      for (const {a,b} of orderedContacts(balls)) resolve(a,b);
     }
     let moving = false;
     for (const ball of balls) {
-      ball.vx *= FRICTION;
-      ball.vy *= FRICTION;
+      ball.vx *= friction;
+      ball.vy *= friction;
       if (ball.vx ** 2 + ball.vy ** 2 < REST_SPEED ** 2) ball.vx = ball.vy = 0;
       else moving = true;
     }
-    if (record && tick % 3 === 2) frames.push(snapshot());
+    if (record && (tick + 1) % stepsPerFrame === 0) frames.push(snapshot());
     if (!moving) break;
   }
   const result = snapshot();

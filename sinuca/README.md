@@ -1,6 +1,8 @@
 # Sinuca do Prisma
 
-A Sinuca tem mesa própria de feltro verde e mira com previsão do primeiro contato. Cada posição tem um taco ilustrado, com a mesma potência máxima em todos os modos. Os quatro desenhos são jacarandá, cobalto, vinho e esmeralda. Cada taco mede cerca de 60% da largura da mesa. O detalhe junto ao nome identifica o taco da pessoa. A pré-partida segue os padrões do Prisma para Online, Contra o computador e jogo local.
+A mira da Sinuca prevê o primeiro contato. Cada posição tem um taco ilustrado, com a mesma potência máxima em todos os modos. Os quatro desenhos são jacarandá, cobalto, vinho e esmeralda. Cada taco mede cerca de 60% da largura da mesa. O detalhe junto ao nome identifica o taco da pessoa. A pré-partida segue os padrões do Prisma para Online, Contra o computador e jogo local.
+
+Antes de jogar, escolha Jacarandá, Maré, Vinho, Ônix ou The Rock. As quatro primeiras têm bordas ilustradas com IA e feltro de cor lisa. A The Rock usa a foto fornecida pelo jogador. A opção Aleatória sorteia uma das cinco, inclusive nas revanches. Online e na Sala da Turma, o líder escolhe a mesa e todos jogam com o mesmo visual, inclusive ao reconectar. A revanche preserva a opção escolhida. Partidas salvas antes dos temas abrem com a mesa Jacarandá.
 
 ## Modos e regras
 
@@ -26,3 +28,4 @@ O taco passa visualmente por cima das bordas da mesa ao recuar. O golpe, os cont
 
 - O controle web de 8 Ball Pool documenta ajustar a direção arrastando e puxar e soltar para tacar. O Prisma distingue o arrasto lateral do recuo no próprio taco, com mouse ou toque, e fixa o ângulo durante o recuo. [Controles básicos da Miniclip](https://support.miniclip.com/hc/en-us/articles/35451942766865-Basic-Controls-Improving-your-skills-8-Ball-Pool)
 - As faltas de contato e de tabela e a branca na mão têm referência nas regras de Bola 8. As regras do Prisma incluem variantes próprias para mesas de três e quatro pessoas. [Regras da WPA, seções 3 e 4](https://www.wpapool.com/wp-content/uploads/2026/01/2026.01.02-WPA-Rules.pdf)
+- A saída combina um triângulo mais justo, potência progressiva e resolução dos contatos pela ordem estimada do impacto. Na comparação do motor com uma saída central a 100% e 15 bolas, o deslocamento médio entre início e repouso passou de 75 para 165 unidades em uma mesa de 900. Uma bola tocava a tabela antes do ajuste, contra oito depois. A velocidade inicial vai junto com a jogada confirmada para o navegador reproduzir a mesma tacada. [Técnica de saída, Dr. Dave](https://drdavepoolinfo.com/bd_articles/2016/june16.pdf)

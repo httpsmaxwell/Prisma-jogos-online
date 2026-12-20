@@ -29,7 +29,9 @@ export function createPartyChild({current,players,config,now=Date.now()}){
   else engine=persistentEngine({'blackjack':blackjackAdapter,'batalha-naval':navalAdapter,'jogo-da-memoria':memoryAdapter,'the-mind':mindAdapter}[game.id]).create(options);
   for(const player of chosen){if(player.id===leader.id)continue;const result=engine.dispatch(player.id,{type:'join',name:player.name},now);if(!result.ok)throw Error(result.error);}
   if(startAdapter){
-    const result=engine.dispatch(leader.id,{type:'start',revision:engine.checkpoint().revision},now);
+    const command={type:'start',revision:engine.checkpoint().revision};
+    if(game.id==='sinuca')command.tableTheme=config?.tableTheme;
+    const result=engine.dispatch(leader.id,command,now);
     if(!result.ok)throw Error(result.error);
   }
   const state=engine.checkpoint(),seen=Object.fromEntries(chosen.map(p=>[p.id,now]));

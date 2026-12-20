@@ -1,16 +1,33 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {ballGroup, createGame, placeCue, shoot, teamFor} from './game.mjs';
-import {canPlace, simulate} from './physics.mjs';
+import {canPlace, RADIUS, shotSpeed, simulate} from './physics.mjs';
 import {computerPlace, computerShot} from './computer.mjs';
 import {interpolateBalls} from './replay.mjs';
 import {sinucaAdapter} from './cloud-game.mjs';
+import {TABLE_THEMES} from './table-themes.mjs';
 import {persistentEngine} from '../blackjack/server-common.mjs';
 
 const rack = createGame(2);
 const aimUp = -Math.PI / 2;
 const vertical = (balls, objectId) => balls.map(ball => ball.id === 0 ? {...ball,x:450,y:180}
   : ball.id === objectId ? {...ball,x:450,y:60,down:false} : {...ball,down:true});
+
+test('cada tema pode ser sorteado e permanece após tacar e repor a branca',()=>{
+  const themes = ['jacaranda','mare','vinho','onix','the-rock'];
+  assert.deepEqual(Object.keys(TABLE_THEMES),themes);
+  for (const [index,theme] of themes.entries()) {
+    const game = createGame(2,{random:()=>(index + .5) / themes.length});
+    assert.equal(game.tableTheme,theme);
+    const missed = shoot(game,aimUp,.4);
+    assert.equal(missed.phase,'place');
+    assert.equal(missed.tableTheme,theme);
+    assert.equal(placeCue(missed,225,225).tableTheme,theme);
+  }
+  const named = createGame(2,{tableChoice:'the-rock',random:()=>assert.fail('mesa escolhida não usa sorteio')});
+  assert.equal(named.tableTheme,'the-rock');
+  assert.throws(()=>createGame(2,{tableChoice:'constructor'}),/Escolha uma das mesas/);
+});
 
 test('a abertura é determinística e o cliente reproduz a posição confirmada pelo motor',()=>{
   const first = simulate(rack.balls,0,1,true);
@@ -25,6 +42,35 @@ test('a abertura é determinística e o cliente reproduz a posição confirmada 
   assert.equal(halfway[0].x,(first.frames[0][0].x+first.frames[1][0].x)/2);
   assert(first.balls.some((ball,index)=>ball.x !== rack.balls[index].x));
   assert.equal(rack.balls[0].x,225);
+});
+
+test('a saída forte espalha o triângulo e o replay reproduz a tacada confirmada',()=>{
+  for (const count of [2,3,4]) {
+    const initial = createGame(count);
+    for (const angle of [-.024,0,.024]) {
+      const result = shoot(initial,angle,1);
+      const {lastShot} = result;
+      const replay = simulate(lastShot.from,lastShot.angle,lastShot.power,true,lastShot.speed);
+      const tableHits = new Set(replay.events.filter(event=>event.type==='rail' && event.id!==0).map(event=>event.id));
+      const distances = replay.balls.slice(1).map((ball,index)=>{
+        const start = initial.balls[index+1];
+        return Math.hypot(ball.x-start.x,ball.y-start.y);
+      });
+      assert.equal(result.lastShot.foul,null);
+      assert.deepEqual(replay.frames.at(-1),result.balls);
+      assert(tableHits.size>=4);
+      assert(distances.reduce((sum,distance)=>sum+distance,0)/distances.length>=6*2*RADIUS);
+    }
+  }
+});
+
+test('a potência continua progressiva e o reforço favorece as tacadas fortes',()=>{
+  assert(shotSpeed(.15,false) - (75 + .15*1130)<2);
+  assert(shotSpeed(1,true)>shotSpeed(1,false));
+  for (const opening of [false,true]) {
+    const speeds = [.08,.25,.5,.75,1].map(power=>shotSpeed(power,opening));
+    assert(speeds.every((speed,index)=>index===0 || speed>speeds[index-1]));
+  }
 });
 
 test('o jogador limpa o grupo antes de encaçapar a bola 8',()=>{
@@ -89,16 +135,21 @@ test('a sala autoriza apenas o jogador da vez e guarda a jogada para os quatro p
   const ids = ['a','b','c','d'];
   const engine = persistentEngine(sinucaAdapter).create({leader:{id:'a',name:'Ana'},config:{capacity:4}});
   for (const id of ids.slice(1)) assert(engine.dispatch(id,{type:'join',name:id},1000).ok);
-  const start = {type:'start',revision:engine.view('a',1000).revision};
+  const start = {type:'start',revision:engine.view('a',1000).revision,tableTheme:'the-rock'};
   assert.equal(engine.dispatch('b',start,1000).ok,false);
+  assert.equal(engine.dispatch('a',{...start,tableTheme:'invalida'},1000).ok,false);
+  assert.equal(engine.view('a',1000).phase,'lobby');
   assert(engine.dispatch('a',start,1000).ok);
   const initial = engine.view('a',1000);
+  assert.equal(initial.match.tableTheme,'the-rock');
   const command = {type:'shoot',round:initial.matchId,revision:initial.revision,angle:0,power:1};
   assert.equal(engine.dispatch('b',command,1000).ok,false);
   assert.equal(engine.dispatch('a',{...command,power:900},1000).ok,false);
   assert(engine.dispatch('a',command,1000).ok);
   const confirmed = engine.view('a',1000).match;
+  assert.equal(confirmed.tableTheme,initial.match.tableTheme);
   assert.equal(confirmed.shot,1);
+  assert.equal(confirmed.lastShot.speed,shotSpeed(1,true));
   for (const id of ids) assert.deepEqual(engine.view(id,1000).match,confirmed);
   const saved = persistentEngine(sinucaAdapter).restore(engine.checkpoint());
   assert.deepEqual(saved.view('c',1000).match,confirmed);
