@@ -1,4 +1,4 @@
-import {BASE, FINISH, coordinate} from './game.mjs';
+import {BASE, FINISH, coordinate, legalMoves} from './game.mjs';
 
 const pips = [[], [4], [0, 8], [0, 4, 8], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8]];
 export const ROLL_MS = 410;
@@ -22,9 +22,14 @@ export function compareMoves(before, after) {
       if (from !== to) changes.push({seat, color: player.color, piece, from, to});
     }
   }
-  if (before.phase === 'roll' && ['move', 'pass'].includes(after.phase) &&
-      before.turn === after.turn && after.die && changes.length === 0) {
-    return {kind:'roll', value: after.die};
+  if (before.phase === 'roll' && after.die && changes.length === 0) {
+    if (before.turn === after.turn && ['move', 'pass'].includes(after.phase)) {
+      return {kind:'roll', value: after.die};
+    }
+    if (after.phase === 'roll' && after.turn === (before.turn + 1) % before.players.length &&
+        !legalMoves({...before, phase:'move', die:after.die}).length) {
+      return {kind:'roll', value:after.die, skipped:true};
+    }
   }
   if (before.phase === 'pass' && after.phase === 'roll' && before.turn !== after.turn && changes.length === 0) {
     return {kind:'turn'};

@@ -55,11 +55,15 @@ export function legalMoves(game) {
 export function roll(game, die) {
   if (game.phase !== 'roll' || !Number.isInteger(die) || die < 1 || die > 6) return game;
   const next = {...game, die, phase: 'move'};
-  return legalMoves(next).length ? next : {...next, phase: 'pass'};
+  return legalMoves(next).length ? next : nextTurn(next);
 }
 
 export function pass(game) {
   if (game.phase !== 'pass') return game;
+  return nextTurn(game);
+}
+
+function nextTurn(game) {
   return {...game, phase: 'roll', turn: (game.turn + 1) % game.players.length};
 }
 

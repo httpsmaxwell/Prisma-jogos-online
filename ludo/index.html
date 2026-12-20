@@ -114,7 +114,7 @@
       </header>
       <div class="arena">
         <div class="table">
-          <div id="board" class="board" aria-hidden="true"></div>
+          <div id="board" class="board" role="group" aria-label="Tabuleiro"></div>
           <ul id="players" class="players" aria-label="Peças na chegada por jogador"></ul>
         </div>
         <div class="game-controls">
@@ -129,7 +129,6 @@
             </div>
             <button id="roll" class="primary" type="button" aria-describedby="message">Rolar dado</button>
           </div>
-          <div id="pieces" class="pieces" aria-label="Escolher peça" role="group" hidden></div>
           <div class="game-actions">
             <button id="restart" class="plain" type="button">Nova partida</button>
             <div id="online-game-actions" class="game-actions" hidden>
@@ -151,8 +150,8 @@
   <dialog id="rules" class="prisma-dialog" aria-labelledby="rules-title">
     <h2 id="rules-title">Como jogar</h2>
     <ol>
-      <li>Role o dado. Tire 6 para tirar uma peça da base. Um 6 que permite jogar dá outra rolagem.</li>
-      <li>Escolha uma das peças destacadas. Mover até uma peça adversária a devolve para a base, exceto nas casas seguras, marcadas com estrela.</li>
+      <li>Role o dado. Tire 6 para tirar uma peça da base. Um 6 que permite jogar dá outra rolagem. Se nenhuma peça puder se mover, a vez passa automaticamente.</li>
+      <li>Toque ou clique em uma peça destacada no tabuleiro para movê-la. Mover até uma peça adversária a devolve para a base, exceto nas casas seguras, marcadas com estrela.</li>
       <li>A faixa colorida final pertence ao seu lado. Tire o valor exato para chegar ao fim. Vence quem levar as quatro peças à chegada.</li>
     </ol>
     <form class="prisma-dialog-actions" method="dialog"><button type="submit">Entendi</button></form>

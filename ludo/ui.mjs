@@ -1,4 +1,4 @@
-import {BASE, COLORS, FINISH, HOME, SAFE, TRACK, coordinate, createGame, legalMoves, move, pass, roll} from './game.mjs';
+import {BASE, COLORS, FINISH, HOME, SAFE, TRACK, coordinate, createGame, legalMoves, move, roll} from './game.mjs';
 import {mountOnline} from './online.mjs';
 import {ROLL_MS, compareMoves, moveAnimations, paintFace, readTokenCenters} from './motion.mjs';
 import {createSound} from './sound.mjs';
@@ -9,7 +9,6 @@ const board = get('board');
 const setup = get('setup');
 const die = get('die');
 const action = get('roll');
-const pieces = get('pieces');
 const players = get('players');
 const turn = get('turn-title');
 const message = get('message');
@@ -24,6 +23,8 @@ let paintedMatch;
 let paintedRound;
 let effect;
 let lastFeedback = '';
+let skippedRoll = '';
+let legacyPassRevision;
 let screen = 'menu';
 let renderKey = '';
 let rosterKey = '';
@@ -45,6 +46,7 @@ function show(next) {
     onlineState = match = null;
     paintedMatch = paintedRound = null;
     renderKey = rosterKey = '';
+    legacyPassRevision = null;
     get(next === 'menu' ? menuAction : next + '-title').focus({preventScroll: true});
   } else if (canAnimate()) {
     get('game').animate?.([{opacity:.68, transform:'translateY(3px)'}, {opacity:1, transform:'none'}],
@@ -71,11 +73,15 @@ function tile(className, position, color) {
   return node;
 }
 
+const surface = document.createElement('div');
+surface.className = 'board-surface';
+surface.setAttribute('aria-hidden', 'true');
+board.append(surface);
 const cells = new Map();
 function addSquare(position, color, kind = '') {
   const node = tile('square ' + kind, position, color);
   cells.set(position.join('/'), node);
-  board.append(node);
+  surface.append(node);
 }
 
 for (const [index, position] of TRACK.entries()) {
@@ -85,11 +91,11 @@ for (const [index, position] of TRACK.entries()) {
 for (const [index, color] of COLORS.entries()) {
   const base = tile('base', color.base, color.id);
   base.textContent = color.name;
-  board.append(base);
-  for (let piece = 0; piece < 4; piece++) board.append(tile('slot', coordinate(index, piece, BASE), color.id));
+  surface.append(base);
+  for (let piece = 0; piece < 4; piece++) surface.append(tile('slot', coordinate(index, piece, BASE), color.id));
   for (let pos = HOME; pos < FINISH; pos++) addSquare(coordinate(index, 0, pos), color.id, 'lane');
 }
-board.append(tile('center', [6,6]));
+surface.append(tile('center', [6,6]));
 for (const [index, color] of COLORS.entries()) {
   addSquare(coordinate(index, 0, FINISH), color.id, 'finish');
 }
@@ -111,13 +117,22 @@ function drawTokens(game, canPlay = true) {
       const [row, col] = coordinate(player.color, index, progress);
       const key = row + '/' + col;
       if (!groups.has(key)) groups.set(key, {position: [row, col], tokens: []});
-      const token = document.createElement('span');
+      const playable = seat === game.turn && options.some(option => option.piece === index);
+      const color = COLORS[player.color];
+      const token = document.createElement(playable ? 'button' : 'span');
       token.className = 'token';
-      token.dataset.color = COLORS[player.color].id;
+      token.dataset.color = color.id;
       token.dataset.token = player.color + '-' + index;
       token.dataset.piece = index;
-      token.textContent = progress === BASE ? index + 1 : COLORS[player.color].mark + (index + 1);
-      token.classList.toggle('available', seat === game.turn && options.some(option => option.piece === index));
+      token.textContent = progress === BASE ? index + 1 : color.mark + (index + 1);
+      if (playable) {
+        const instruction = progress === BASE ? 'Tirar da base.' : 'Avançar ' + game.die + (game.die === 1 ? ' casa.' : ' casas.');
+        token.type = 'button';
+        token.classList.add('available');
+        token.setAttribute('aria-label', color.name + ', peça ' + (index + 1) + '. ' + instruction);
+      } else {
+        token.setAttribute('aria-hidden', 'true');
+      }
       groups.get(key).tokens.push(token);
     }
   }
@@ -132,13 +147,6 @@ function drawTokens(game, canPlay = true) {
     square.append(...tokens);
     return square;
   }));
-}
-
-function piecePosition(progress) {
-  if (progress === BASE) return 'Na base';
-  if (progress === FINISH) return 'Na chegada';
-  if (progress >= HOME) return 'Faixa final, faltam ' + (FINISH - progress);
-  return 'Percurso, casa ' + (progress + 1);
 }
 
 function setText(element, value) {
@@ -175,7 +183,7 @@ function render() {
   }
   const prompts = {
     roll: 'Role o dado.',
-    move: 'Saiu ' + match.die + '. Escolha uma peça destacada.',
+    move: 'Saiu ' + match.die + '. Toque ou clique em uma peça destacada.',
     pass: 'Saiu ' + match.die + '. Nenhuma peça pode avançar.',
     finished: name + ' levou as quatro peças à chegada.',
   };
@@ -187,12 +195,10 @@ function render() {
     : effect?.kind === 'roll' ? 'Rolando o dado…'
     : effect?.kind === 'move' ? 'Movendo a peça…'
     : !finished && !mine ? 'Aguarde sua vez.' : prompts[match.phase];
-  setText(message, [effect ? '' : lastFeedback, prompt].filter(Boolean).join(' '));
-  action.hidden = finished || !mine || !['roll', 'pass'].includes(match.phase);
+  setText(message, [effect || finished ? '' : skippedRoll || lastFeedback, prompt].filter(Boolean).join(' '));
+  action.hidden = finished || !mine || match.phase !== 'roll';
   action.disabled = !available;
   die.toggleAttribute('data-interactive', available && match.phase === 'roll');
-  setText(action, match.phase === 'pass' ? 'Passar a vez' : 'Rolar dado');
-  pieces.hidden = finished || !mine || match.phase !== 'move' || effect?.kind === 'roll';
   get('restart').hidden = Boolean(room);
   get('online-game-actions').hidden = !room;
   if (room) renderOnlineActions(room);
@@ -201,22 +207,6 @@ function render() {
   if (renderKey === key) return;
   renderKey = key;
   drawTokens(match, available);
-  const positions = active.pieces;
-  const valid = new Set(available ? legalMoves(match).map(option => option.piece) : []);
-  pieces.replaceChildren(...positions.map((progress, index) => {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.dataset.piece = index;
-    button.dataset.color = side.id;
-    button.disabled = !valid.has(index);
-    button.setAttribute('aria-describedby', 'message');
-    const title = document.createElement('strong');
-    title.textContent = 'Peça ' + (index + 1);
-    const detail = document.createElement('span');
-    detail.textContent = piecePosition(progress);
-    button.append(title, detail);
-    return button;
-  }));
 }
 
 function renderPlayers(room, finished) {
@@ -293,6 +283,10 @@ function present(feedback = '') {
   const round = onlineState?.matchId ?? null;
   const change = paintedRound === round ? compareMoves(paintedMatch, match) : null;
   const newRound = paintedRound !== round;
+  if (change || newRound) skippedRoll = '';
+  if (change?.skipped || change?.kind === 'turn') {
+    skippedRoll = 'Saiu ' + match.die + '. A vez passou automaticamente.';
+  }
   paintedMatch = match;
   paintedRound = round;
   if (change || newRound) stopEffect();
@@ -300,6 +294,7 @@ function present(feedback = '') {
   const from = animated && change.kind === 'move' ? readTokenCenters(board) : null;
   if (animated) effect = {kind:change.kind, animations:[]};
   render();
+  finishLegacyPass();
   if (!change) return;
   if (change.kind === 'turn') {
     sound.play('turn');
@@ -326,8 +321,21 @@ function present(feedback = '') {
     if (effect !== current) return;
     stopEffect();
     render();
+    finishLegacyPass();
+    if (change.skipped) sound.play('turn');
     focusAfterEffect();
   }, duration);
+}
+
+function finishLegacyPass() {
+  // Rooms created before automatic turns can still be waiting for a pass.
+  const room = onlineState;
+  if (effect || !room?.connected || room.pending || room.leaving || !room.everyoneOnline ||
+      room.pause?.active || room.phase !== 'game' || match.phase !== 'pass' || room.seat !== match.turn) return;
+  const key = room.matchId + '/' + room.revision;
+  if (legacyPassRevision === key) return;
+  legacyPassRevision = key;
+  online.send('pass');
 }
 
 function renderOnlineActions(room) {
@@ -346,7 +354,7 @@ function renderOnlineActions(room) {
 
 function focusAction() {
   if (effect) return;
-  const piece = pieces.hidden ? null : pieces.querySelector('button:enabled');
+  const piece = board.querySelector('button.token.available');
   const rematch = get('rematch');
   const fallback = !onlineState ? get('restart') : !rematch.hidden && !rematch.disabled ? rematch : get('leave-game');
   (piece ?? (action.hidden || action.disabled ? fallback : action)).focus();
@@ -360,6 +368,7 @@ function updateMotionPreference() {
   if (!effect || canAnimate()) return;
   stopEffect();
   render();
+  finishLegacyPass();
 }
 reducedMotion.addEventListener('change', updateMotionPreference);
 document.addEventListener('visibilitychange', updateMotionPreference);
@@ -375,10 +384,10 @@ setup.addEventListener('submit', event => {
 action.addEventListener('click', () => {
   if (effect) return;
   if (onlineState) {
-    online.send(match.phase === 'pass' ? 'pass' : 'roll');
+    online.send('roll');
     return;
   }
-  match = match.phase === 'pass' ? pass(match) : roll(match, Math.floor(Math.random() * 6) + 1);
+  match = roll(match, Math.floor(Math.random() * 6) + 1);
   present();
   focusAction();
 });
@@ -399,12 +408,8 @@ function choosePiece(index) {
   focusAction();
 }
 
-pieces.addEventListener('click', event => {
-  const button = event.target.closest('button[data-piece]:enabled');
-  if (button) choosePiece(Number(button.dataset.piece));
-});
 board.addEventListener('click', event => {
-  const token = event.target.closest('.token.available');
+  const token = event.target.closest('button.token.available');
   if (token) choosePiece(Number(token.dataset.piece));
 });
 
@@ -430,6 +435,7 @@ function reset() {
 const online = mountOnline({show, focusAction, renderMatch(state) {
   onlineState = state;
   match = state.match;
+  if (!state.connected) legacyPassRevision = null;
   if (effect && state.pause?.active) stopEffect();
   present(state.outcome === 'abandoned' ? '' : describeMove(state.lastMove));
 }});

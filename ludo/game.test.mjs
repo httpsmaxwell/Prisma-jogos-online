@@ -17,9 +17,12 @@ test('quem não pode mover passa a vez e quem sai com seis joga outra vez', () =
   const initial = createGame(2);
   assert.deepEqual(initial.players.map(player => player.color), [0, 2]);
   const blocked = roll(initial, 5);
-  assert.equal(blocked.phase, 'pass');
-  assert.equal(pass(blocked).turn, 1);
-  assert.equal(roll(blocked, 6), blocked);
+  assert.equal(blocked.phase, 'roll');
+  assert.equal(blocked.turn, 1);
+  assert.equal(blocked.die, 5);
+  assert.equal(roll(blocked, 6).turn, 1);
+  const legacy = {...initial, phase: 'pass', die: 5};
+  assert.deepEqual(pass(legacy), blocked);
   const ready = roll(initial, 6);
   assert.equal(legalMoves(ready).length, 4);
   const played = move(ready, 2);
@@ -47,7 +50,9 @@ test('captura em casa comum, protege a casa segura e impede empilhar em casa com
 test('exige valor exato na chegada e encerra com quatro peças', () => {
   const game = createGame(2);
   game.players[0].pieces = [FINISH, FINISH, FINISH, FINISH - 2];
-  assert.equal(roll(game, 3).phase, 'pass');
+  const blocked = roll(game, 3);
+  assert.equal(blocked.phase, 'roll');
+  assert.equal(blocked.turn, 1);
   const won = move(roll(game, 2), 3);
   assert.equal(won.game.phase, 'finished');
   assert.equal(won.game.winner, 0);
@@ -61,9 +66,7 @@ test('uma partida inteira progride até a vitória em cada tamanho de mesa', () 
     for (let steps = 0; steps < 2000 && game.winner === null; steps++) {
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
       game = roll(game, 1 + ((seed >>> 16) % 6));
-      if (game.phase === 'pass') {
-        game = pass(game);
-      } else {
+      if (game.phase === 'move') {
         const best = legalMoves(game).sort((a, b) => b.to - a.to)[0];
         game = move(game, best.piece).game;
       }

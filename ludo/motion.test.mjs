@@ -17,7 +17,10 @@ test('a rolagem repetida de seis anima uma vez por transição, inclusive no mod
 test('distingue avanço, captura, passagem sem lance e chegada final', () => {
   const start = createGame(2);
   const blocked = roll(start, 1);
-  assert.deepEqual(compareMoves(blocked, pass(blocked)), {kind:'turn'});
+  assert.deepEqual(compareMoves(start, blocked), {kind:'roll', value:1, skipped:true});
+  assert.equal(compareMoves(blocked, structuredClone(blocked)), null);
+  const legacy = {...start, phase:'pass', die:1};
+  assert.deepEqual(compareMoves(legacy, pass(legacy)), {kind:'turn'});
 
   start.players[0].pieces[0] = 25;
   start.players[1].pieces[1] = 1;
