@@ -35,4 +35,16 @@ dialog li+li{margin-top:10px}
 dialog .full{width:100%;margin-top:10px}
 :focus-visible{outline:2px solid var(--p1);outline-offset:3px}
 @media(max-width:700px){body:has(main.playing){padding:8px max(12px,env(safe-area-inset-right)) 12px max(12px,env(safe-area-inset-left))}}
+@media(orientation:landscape) and (max-height:460px){
+  body:has(main.playing #table[data-game="sinuca"]){padding-block:4px 6px}
+  #table[data-game="sinuca"]{position:relative}
+  #table[data-game="sinuca"] .party-bar{min-height:44px;padding:0;margin-bottom:4px}
+  #table[data-game="sinuca"] .party-title>span,
+  #table[data-game="sinuca"] .party-bar>.prisma-display-controls{display:none}
+  #table[data-game="sinuca"] #table-hint{
+    position:absolute;inset:6px 8px auto auto;z-index:3;margin:0;
+    width:max-content;max-width:calc(100% - 175px);padding:3px 8px;
+    border-radius:7px;background:var(--card);pointer-events:none
+  }
+}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}

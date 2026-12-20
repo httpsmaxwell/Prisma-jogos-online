@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {handlePartyRequest} from '../supabase/functions/turma/handler.mjs';
 import {handleMindRequest} from '../supabase/functions/the-mind/handler.mjs';
 import {handleLudoRequest} from '../supabase/functions/ludo/handler.mjs';
+import {handleSinucaRequest} from '../supabase/functions/sinuca/handler.mjs';
 import {handleNavalRequest} from '../supabase/functions/batalha-naval/handler.mjs';
 import {handleUnoRequest} from '../supabase/functions/uno/handler.mjs';
 import {createUno,restoreUno} from '../uno/game.mjs';
@@ -117,6 +118,54 @@ test('the Ludo migration extends only the atomic party allowlist',()=>{
   const sql=fs.readFileSync(new URL('../supabase/migrations/202612200001_ludo_party.sql',import.meta.url),'utf8');
   assert.notEqual(sql,previous);
   assert.equal(sql.replace(/^--.*\n/,'').replace("'the-mind','ludo'","'the-mind'"),previous.replace(/^--.*\n/,''));
+});
+
+test('a Turma troca do Ludo à Sinuca com quatro pessoas, sincroniza uma tacada e mantém o convite',async()=>{
+  const f=fixture();await ready(f);
+  for(const id of ids.slice(2))assert.equal((await f.call(id,'join')).status,200);
+  const ludo=await f.call(ids[0],'command',{type:'launch',game:'ludo'});
+  assert.equal(ludo.status,200);
+  const previous=ludo.body.view.current.code;
+  assert.equal((await f.call(ids[0],'command',{type:'return'})).status,200);
+  const launched=await f.call(ids[0],'command',{type:'launch',game:'sinuca'});
+  assert.equal(launched.status,200);
+  const party=launched.body.view,child=party.current.code;
+  assert.equal(party.code,code);
+  assert.deepEqual(party.current.participants,ids);
+  assert.deepEqual(f.bindings.get(child),ids);
+  assert(Date.parse(f.rows.get(previous).expires_at)<1000);
+  async function play(id,action,command){
+    const response=await handleSinucaRequest(new Request('https://local/functions/v1/sinuca',{
+      method:'POST',headers:{Authorization:'Bearer '+id},
+      body:JSON.stringify({action,code:child,command,requestId:crypto.randomUUID()}),
+    }),{url:'https://mock.local',serviceKey:'sb_secret_test',fetch:f.fetcher,now:()=>1000});
+    return {status:response.status,body:await response.json()};
+  }
+  for(const id of ids){
+    const current=await play(id,'join');
+    assert.equal(current.status,200);
+    assert.equal(current.body.view.phase,'game');
+    assert.equal(current.body.view.match.count,4);
+  }
+  const initial=(await play(ids[0],'sync')).body.view;
+  const command={type:'shoot',angle:0,power:.82,revision:initial.revision,round:initial.matchId};
+  assert.equal((await play(ids[1],'command',command)).status,409);
+  const shot=await play(ids[0],'command',command);
+  assert.equal(shot.status,200);
+  assert.equal(shot.body.view.match.shot,1);
+  const resumed=await play(ids[3],'join');
+  assert.deepEqual(resumed.body.view.match,shot.body.view.match);
+  const returned=await f.call(ids[0],'command',{type:'return'});
+  assert.equal(returned.body.view.code,code);
+  assert.equal(returned.body.view.current,null);
+  assert.equal((await play(ids[2],'sync')).status,410);
+});
+
+test('a migração da Sinuca só amplia a lista de jogos da troca atômica',()=>{
+  const previous=fs.readFileSync(new URL('../supabase/migrations/202612200001_ludo_party.sql',import.meta.url),'utf8');
+  const sql=fs.readFileSync(new URL('../supabase/migrations/202612200002_sinuca_party.sql',import.meta.url),'utf8');
+  assert.notEqual(sql,previous);
+  assert.equal(sql.replace(/^--.*\n/,'').replace("'ludo','sinuca'","'ludo'"),previous.replace(/^--.*\n/,''));
 });
 test('expired children return the party to selection and offline leaders migrate without changing game identities',async()=>{
   const f=fixture();await ready(f);const launched=await f.call(ids[0],'command',{type:'launch',game:'stop'}),child=launched.body.view.current.code;

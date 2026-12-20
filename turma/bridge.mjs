@@ -59,13 +59,30 @@ export function bindPartyFrame(frame,{code,onReturn=()=>{},onExit=onReturn,onInt
     // coordenador pode explicar e encerrar a participação na turma.
     syncActions();win.addEventListener('click',capture,true);
     doc.addEventListener('pointerdown',onInteract,true);
-    let scheduled=0;
-    function resize(){scheduled=0;syncActions();const main=doc.querySelector('main');if(!main)return;const css=win.getComputedStyle(doc.body);const height=Math.max(240,Math.ceil(main.getBoundingClientRect().height+parseFloat(css.paddingTop||0)+parseFloat(css.paddingBottom||0)+16));if(frame.height!==String(height))frame.height=String(height);}
+    const isSinuca=doc.querySelector('main')?.dataset?.game==='sinuca';
+    let scheduled=0,sinucaHeight;
+    function resize(){
+      scheduled=0;syncActions();
+      const main=doc.querySelector('main');if(!main)return;
+      if(isSinuca){
+        // A mesa se ajusta ao espaço disponível na Turma e não à altura do próprio iframe.
+        const stage=frame.closest('#table');
+        const toolbar=stage?frame.getBoundingClientRect().top-stage.getBoundingClientRect().top:0;
+        const available=Math.max(200,Math.floor(window.innerHeight-toolbar-24));
+        if(available!==sinucaHeight){
+          sinucaHeight=available;main.style.setProperty('--sinuca-viewport',available+'px');
+        }
+      }
+      const css=win.getComputedStyle(doc.body);
+      const height=Math.max(240,Math.ceil(main.getBoundingClientRect().height+parseFloat(css.paddingTop||0)+parseFloat(css.paddingBottom||0)+(isSinuca?0:16)));
+      if(frame.height!==String(height))frame.height=String(height);
+    }
     function schedule(){if(!scheduled)scheduled=requestAnimationFrame(resize);}
     const observer=new MutationObserver(schedule);observer.observe(doc.body,{childList:true,subtree:true,attributes:true,attributeFilter:['class','hidden','open']});
     const sizes=typeof ResizeObserver==='function'?new ResizeObserver(schedule):null;sizes?.observe(doc.querySelector('main')||doc.body);
+    if(isSinuca)window.addEventListener('resize',schedule);
     schedule();
-    dispose=()=>{observer.disconnect();sizes?.disconnect();if(scheduled)cancelAnimationFrame(scheduled);win.removeEventListener('click',capture,true);doc.removeEventListener('pointerdown',onInteract,true);style.remove();};
+    dispose=()=>{observer.disconnect();sizes?.disconnect();if(scheduled)cancelAnimationFrame(scheduled);if(isSinuca)window.removeEventListener('resize',schedule);win.removeEventListener('click',capture,true);doc.removeEventListener('pointerdown',onInteract,true);style.remove();};
   }
   frame.addEventListener('load',loaded);
   return ()=>{closed=true;frame.removeEventListener('load',loaded);dispose();};

@@ -13,14 +13,16 @@ A Sinuca tem mesa própria de feltro verde, mira com previsão do primeiro conta
 ## Etapas da primeira versão
 
 1. Motor compartilhado com colisão, tabela, atrito, caçapas, faltas, troca de turno e fim de partida.
-2. Mesa responsiva com jogadores no topo e bolas encaçapadas junto ao feltro. No celular, a partida pede a tela na horizontal. Toque ou arraste no feltro para mirar. Puxe o taco na direção oposta à tacada e solte, com força proporcional ao deslocamento. Para jogar pelo teclado, use as setas para mirar e segure e solte Espaço para tacar.
+2. Mesa responsiva com jogadores no topo e bolas encaçapadas junto ao feltro. No celular, a partida pede a tela na horizontal. Gire o taco com um arrasto lateral ou ajuste a direção tocando ou arrastando no feltro. Puxe o taco para trás e solte, com força proporcional ao deslocamento. Para jogar pelo teclado, use as setas para mirar e segure e solte Espaço para tacar.
 3. Computador que escolhe tacadas usando a geometria da mesa e as regras de jogada válida.
 4. Sala persistente para até quatro pessoas. Criar, convidar por link ou código, receber a tacada confirmada do servidor, retomar e jogar a revanche.
 5. Catálogo, validação em celular e notebook e publicação seletiva da função `sinuca`.
 
 O servidor recebe ângulo e força e executa a simulação. O navegador usa o mesmo motor para reproduzir a tacada, com o resultado do servidor como referência.
 
+O golpe do taco, os contatos entre bolas, as tabelas e as caçapas têm efeitos sincronizados. O jogo usa o controle de áudio do Prisma e respeita a preferência de movimento reduzido.
+
 ### Referências de interação e regras
 
-- O controle web de 8 Ball Pool documenta puxar e soltar para tacar. O Prisma aplica esse gesto no próprio taco com mouse e toque. [Manual de mira da Miniclip](https://support.miniclip.com/hc/en-us/articles/203747546-How-to-Aim-with-the-Cue-8-Ball-Pool)
+- O controle web de 8 Ball Pool documenta ajustar a direção arrastando e puxar e soltar para tacar. O Prisma distingue o arrasto lateral do recuo no próprio taco, com mouse ou toque, e fixa o ângulo durante o recuo. [Controles básicos da Miniclip](https://support.miniclip.com/hc/en-us/articles/35451942766865-Basic-Controls-Improving-your-skills-8-Ball-Pool)
 - As faltas de contato e de tabela e a branca na mão têm referência nas regras de Bola 8. As regras do Prisma incluem variantes próprias para mesas de três e quatro pessoas. [Regras da WPA, seções 3 e 4](https://www.wpapool.com/wp-content/uploads/2026/01/2026.01.02-WPA-Rules.pdf)

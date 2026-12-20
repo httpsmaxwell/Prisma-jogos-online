@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {ballGroup, createGame, placeCue, shoot, teamFor} from './game.mjs';
 import {canPlace, simulate} from './physics.mjs';
 import {computerPlace, computerShot} from './computer.mjs';
+import {interpolateBalls} from './replay.mjs';
 import {sinucaAdapter} from './cloud-game.mjs';
 import {persistentEngine} from '../blackjack/server-common.mjs';
 
@@ -16,6 +17,12 @@ test('a abertura é determinística e o cliente reproduz a posição confirmada 
   const second = simulate(rack.balls,0,1);
   assert.equal(first.first,1);
   assert.deepEqual(first.frames.at(-1),second.balls);
+  assert.deepEqual(first.balls,second.balls);
+  assert(first.events.some(event=>event.type==='ball' && event.strength>0));
+  assert(first.events.every(event=>event.frame>0 && event.frame<first.frames.length));
+  assert.equal(second.events.length,0);
+  const halfway=interpolateBalls(first.frames,.5);
+  assert.equal(halfway[0].x,(first.frames[0][0].x+first.frames[1][0].x)/2);
   assert(first.balls.some((ball,index)=>ball.x !== rack.balls[index].x));
   assert.equal(rack.balls[0].x,225);
 });
@@ -25,6 +32,10 @@ test('o jogador limpa o grupo antes de encaçapar a bola 8',()=>{
   const win = shoot(game,aimUp,.7);
   assert.equal(win.phase,'finished');
   assert.equal(win.winner,0);
+  const replay=simulate(game.balls,aimUp,.7,true);
+  const pocket=replay.events.find(event=>event.type==='pocket'&&event.id===8);
+  assert.equal(pocket.x,450);
+  assert.equal(pocket.y,0);
   const object = game.balls.find(ball=>ball.id===1);
   Object.assign(object,{down:false,x:180,y:90});
   const loss = shoot(game,aimUp,.7);

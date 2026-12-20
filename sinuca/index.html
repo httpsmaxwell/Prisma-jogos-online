@@ -17,6 +17,7 @@
   <script src="../prisma-copy.js" defer></script>
   <script src="../prisma-qr.js" defer></script>
   <script src="../prisma-invite.js" data-room-prefix="sinuca" defer></script>
+  <script src="../prisma-feedback.js" defer></script>
   <script type="module" src="./ui.mjs"></script>
 </head>
 <body>
@@ -90,10 +91,11 @@
   </section>
   <section id="game" aria-labelledby="game-title" hidden>
     <h1 id="game-title" class="sr-only" tabindex="-1">Sinuca</h1>
-    <header class="game-nav">
+    <header class="game-nav nav-row">
       <button id="leave-game" class="sec" type="button" aria-label="Sair da partida">← Sair</button>
       <ul id="players" class="score" aria-label="Jogadores e bolas restantes"></ul>
       <button class="sec" data-rules type="button" aria-label="Como jogar">?</button>
+      <button id="sound-btn" class="sec" type="button" aria-label="Alternar som da Sinuca">🔊</button>
     </header>
     <div id="rotate" class="rotate-notice" role="status">
       <span aria-hidden="true">↻</span>
@@ -111,7 +113,7 @@
       </div>
       <ul id="pocketed" class="ball-return" aria-label="Bolas encaçapadas" hidden></ul>
     </div>
-    <p id="table-controls" class="sr-only">Toque no feltro para mirar. Puxe o taco para trás e solte para tacar. No teclado, use as setas para mirar, segure Espaço para puxar e solte para tacar. Use Escape para cancelar.</p>
+    <p id="table-controls" class="sr-only">Arraste o taco de lado ou toque no feltro para mirar. Puxe o taco para trás e solte para tacar. No teclado, use as setas para mirar, segure Espaço para puxar e solte para tacar. Use Escape para cancelar.</p>
     <p id="feedback" class="sr-only" role="status"></p>
   </section>
   <p id="notice" class="hint" role="alert" hidden></p>
@@ -121,7 +123,7 @@
 <dialog id="rules" class="prisma-dialog" aria-labelledby="rules-title">
   <h2 id="rules-title">Como jogar</h2>
   <ol>
-    <li>Toque ou arraste no feltro para mirar. Depois puxe o taco para trás e solte. Quanto mais você puxar, mais forte a tacada.</li>
+    <li>Arraste o taco de lado para girar a mira ou toque no feltro. Quando a direção estiver pronta, puxe o taco para trás e solte. Quanto mais você puxar, mais forte a tacada.</li>
     <li>Se ganhar a branca na mão, toque em um espaço livre ou arraste a bola até ele e solte. No teclado, use as setas para mirar ou mover a branca, Enter para colocá-la e Espaço para puxar e soltar o taco. Escape cancela a puxada.</li>
     <li>Em dupla, os parceiros se revezam. Em três, cada jogador tem quatro bolas da própria cor. Em dois ou quatro, a mesa começa aberta e a primeira bola encaçapada em uma tacada válida define quem fica com as lisas e quem fica com as listradas.</li>
     <li>Acerte primeiro uma bola do seu grupo. Se encaçapar uma delas sem falta, o seu lado continua. Se errar o primeiro contato, encaçapar a branca ou não tocar uma tabela após o contato em uma tacada sem caçapa, o próximo jogador ganha a branca na mão.</li>

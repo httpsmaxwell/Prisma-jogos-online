@@ -72,6 +72,7 @@ function render(){
     if(launch){
       if(frameCode!==current.code)tableFeedback='';
       const gameName=getPartyGame(current.game)?.name||'Partida';
+      $('table').dataset.game=current.game;
       show('table');text('game-name',current.game==='ludo'?gameName+(current.mode==='quick'?' · Rápido':' · Clássico'):gameName);text('table-hint',!connected?'Reconectando… Aguarde para trocar de jogo.':returning?'Encerrando a partida… A turma continua nesta sala.':tableFeedback);
       if(frameCode!==current.code){clearFrame();frameCode=current.code;unbindFrame=bindPartyFrame($('game-frame'),{code,onInteract:closeActions,onReturn:requestReturn,onExit:requestExit});$('frame-loading').classList.remove('hide');$('game-frame').src=launch.src;}
       return;

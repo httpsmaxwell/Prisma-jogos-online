@@ -14,6 +14,7 @@ var PARTY_GAMES = Object.freeze([
   ["connect-four", "Connect Four", "connect-four", "connect", 2, "prisma_connect-four_cloud_"],
   ["xadrez", "Xadrez", "xadrez", "xadrez", 2, "prisma_xadrez_cloud_"],
   ["ludo", "Ludo", "ludo", "ludo", 4, "prisma_cloud_ludo_"],
+  ["sinuca", "Sinuca", "sinuca", "sinuca", 4, "prisma_cloud_sinuca_"],
   ["entre-pontos", "Entre Pontos", "entre-pontos", "pontinhos", 2, "prisma_entre-pontos_cloud_"],
   ["the-mind", "The Mind", "the-mind", "mind", 4, "prisma_cloud_mind_"],
   ["blackjack", "Blackjack (21)", "blackjack", "blackjack", 2, "prisma_cloud_blackjack_"]
@@ -5467,8 +5468,8 @@ function persistentEngine(adapter) {
           }
           if (command.revision !== state.revision && !adapter.acceptPreviousRevision?.(state, index2, command)) throw Error("A partida foi atualizada. Aguarde a sincronização e tente novamente.");
           if (command.type === "rematch") {
-            const participants2 = adapter.rematchPlayers?.(state) ?? state.players;
-            if (participants2.length < 2 || !adapter.over(state) || !participants2.every((x) => !x.left && (state.ready || []).includes(x.id))) throw Error("Aguarde a confirmação da revanche.");
+            const participants3 = adapter.rematchPlayers?.(state) ?? state.players;
+            if (participants3.length < 2 || !adapter.over(state) || !participants3.every((x) => !x.left && (state.ready || []).includes(x.id))) throw Error("Aguarde a confirmação da revanche.");
             state.ready = [];
           }
           adapter.command(state, index2, command, time);
@@ -6337,6 +6338,287 @@ var ludoAdapter = {
   view: ({ data }) => ({ ...data })
 };
 
+// sinuca/physics.mjs
+var WIDTH = 900;
+var HEIGHT = 450;
+var RADIUS = 11;
+var POCKETS = [
+  { x: 0, y: 0 },
+  { x: WIDTH / 2, y: 0 },
+  { x: WIDTH, y: 0 },
+  { x: 0, y: HEIGHT },
+  { x: WIDTH / 2, y: HEIGHT },
+  { x: WIDTH, y: HEIGHT }
+];
+var POCKET_RADIUS = 23;
+var DT = 1 / 150;
+var DIAMETER = RADIUS * 2;
+var FRICTION = Math.exp(-1.08 * DT);
+var REST_SPEED = 7;
+function canPlace(balls, x, y, omit = 0) {
+  return Number.isFinite(x) && Number.isFinite(y) && x >= RADIUS && x <= WIDTH - RADIUS && y >= RADIUS && y <= HEIGHT - RADIUS && POCKETS.every((pocket) => Math.hypot(x - pocket.x, y - pocket.y) > POCKET_RADIUS + 4) && balls.every((ball) => ball.id === omit || ball.down || Math.hypot(x - ball.x, y - ball.y) >= DIAMETER + 0.5);
+}
+function freePosition(balls, x, y, omit = 0) {
+  if (canPlace(balls, x, y, omit)) return { x, y };
+  for (let radius = 24; radius <= 240; radius += 24) {
+    for (let step = 0; step < 16; step++) {
+      const angle = step * Math.PI / 8;
+      const next = { x: x + Math.cos(angle) * radius, y: y + Math.sin(angle) * radius };
+      if (canPlace(balls, next.x, next.y, omit)) return next;
+    }
+  }
+  return { x: WIDTH / 4, y: HEIGHT / 2 };
+}
+function collide(a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const distance = Math.hypot(dx, dy);
+  if (distance >= DIAMETER) return false;
+  const nx = distance ? dx / distance : 1, ny = distance ? dy / distance : 0;
+  const correction = (DIAMETER - distance + 1e-3) / 2;
+  a.x -= nx * correction;
+  a.y -= ny * correction;
+  b.x += nx * correction;
+  b.y += ny * correction;
+  const relative = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
+  if (relative <= 0) return false;
+  const impulse = relative * 0.985;
+  a.vx -= impulse * nx;
+  a.vy -= impulse * ny;
+  b.vx += impulse * nx;
+  b.vy += impulse * ny;
+  return impulse;
+}
+function cushion(ball) {
+  let hit = false;
+  if (ball.x < RADIUS || ball.x > WIDTH - RADIUS) {
+    ball.x = Math.max(RADIUS, Math.min(WIDTH - RADIUS, ball.x));
+    ball.vx = (ball.x === RADIUS ? 1 : -1) * Math.abs(ball.vx) * 0.79;
+    hit = true;
+  }
+  if (ball.y < RADIUS || ball.y > HEIGHT - RADIUS) {
+    ball.y = Math.max(RADIUS, Math.min(HEIGHT - RADIUS, ball.y));
+    ball.vy = (ball.y === RADIUS ? 1 : -1) * Math.abs(ball.vy) * 0.79;
+    hit = true;
+  }
+  return hit;
+}
+function simulate(source, angle, power, record = false) {
+  const balls = source.map((ball) => ({ ...ball, vx: 0, vy: 0 }));
+  const sunk = [];
+  const frames = [];
+  const events = [];
+  const snapshot = () => balls.map(({ vx, vy, ...ball }) => ball);
+  const speed = 75 + power * 1130;
+  balls[0].vx = Math.cos(angle) * speed;
+  balls[0].vy = Math.sin(angle) * speed;
+  let first = null, rail = false;
+  if (record) frames.push(snapshot());
+  for (let tick = 0; tick < 1050; tick++) {
+    for (const ball of balls) {
+      if (ball.down) continue;
+      ball.x += ball.vx * DT;
+      ball.y += ball.vy * DT;
+      const pocket = POCKETS.find((pocket2) => Math.hypot(ball.x - pocket2.x, ball.y - pocket2.y) < POCKET_RADIUS);
+      if (pocket) {
+        if (record) events.push({
+          type: "pocket",
+          frame: frames.length,
+          id: ball.id,
+          x: pocket.x,
+          y: pocket.y,
+          fromX: ball.x,
+          fromY: ball.y,
+          strength: 1
+        });
+        ball.down = true;
+        ball.vx = ball.vy = 0;
+        sunk.push(ball.id);
+      } else if (cushion(ball)) {
+        if (first !== null) rail = true;
+        if (record) events.push({
+          type: "rail",
+          frame: frames.length,
+          x: ball.x,
+          y: ball.y,
+          strength: Math.min(1, Math.hypot(ball.vx, ball.vy) / 640)
+        });
+      }
+    }
+    for (let i = 0; i < balls.length - 1; i++) {
+      if (balls[i].down) continue;
+      for (let j = i + 1; j < balls.length; j++) {
+        if (balls[j].down) continue;
+        const a = balls[i], b = balls[j];
+        const impact = collide(a, b);
+        if (!impact) continue;
+        if (i === 0 && first === null) first = b.id;
+        if (record) events.push({
+          type: "ball",
+          frame: frames.length,
+          x: (a.x + b.x) / 2,
+          y: (a.y + b.y) / 2,
+          strength: Math.min(1, impact / 840)
+        });
+      }
+    }
+    let moving = false;
+    for (const ball of balls) {
+      ball.vx *= FRICTION;
+      ball.vy *= FRICTION;
+      if (ball.vx ** 2 + ball.vy ** 2 < REST_SPEED ** 2) ball.vx = ball.vy = 0;
+      else moving = true;
+    }
+    if (record && tick % 3 === 2) frames.push(snapshot());
+    if (!moving) break;
+  }
+  const result2 = snapshot();
+  if (record) frames.push(result2);
+  return { balls: result2, first, sunk, rail, frames, events };
+}
+
+// sinuca/game.mjs
+var THREE_GROUPS = [[1, 2, 3, 4], [5, 6, 7, 9], [10, 11, 12, 13]];
+var RACK = [1, 9, 2, 10, 8, 3, 4, 11, 5, 12, 6, 13, 14, 7, 15];
+function ballGroup(id2, count) {
+  if (id2 === 0 || id2 === 8) return null;
+  if (count === 3) return THREE_GROUPS.findIndex((group) => group.includes(id2));
+  return id2 < 8 ? 0 : 1;
+}
+var teamFor = (seat, count) => count === 4 ? seat % 2 : seat;
+function createGame2(count) {
+  if (![2, 3, 4].includes(count)) throw new RangeError("Escolha de 2 a 4 jogadores.");
+  const rack = count === 3 ? RACK.filter((id2) => id2 < 14) : RACK;
+  const balls = [{ id: 0, x: WIDTH / 4, y: HEIGHT / 2, down: false }];
+  let index2 = 0;
+  for (let row = 0; index2 < rack.length; row++) {
+    for (let col = 0; col <= row && index2 < rack.length; col++) {
+      balls.push({
+        id: rack[index2++],
+        x: 620 + row * (RADIUS * Math.sqrt(3) + 0.35),
+        y: HEIGHT / 2 + (col - row / 2) * (2 * RADIUS + 0.4),
+        down: false
+      });
+    }
+  }
+  return {
+    count,
+    balls,
+    turn: 0,
+    phase: "aim",
+    groups: count === 3 ? [0, 1, 2] : [null, null],
+    nextSeats: count === 3 ? [0, 1, 2] : [0, 1],
+    winner: null,
+    shot: 0,
+    lastShot: null
+  };
+}
+function canHit(game, id2) {
+  if (id2 === null || id2 === 0) return false;
+  const assigned = game.groups[teamFor(game.turn, game.count)];
+  if (id2 === 8) return assigned !== null && !game.balls.some((ball) => !ball.down && ballGroup(ball.id, game.count) === assigned);
+  return assigned === null || ballGroup(id2, game.count) === assigned;
+}
+function placeCue(game, x, y) {
+  if (game.phase !== "place" || !canPlace(game.balls, x, y)) return null;
+  const balls = game.balls.slice();
+  balls[0] = { id: 0, x, y, down: false };
+  return { ...game, balls, phase: "aim" };
+}
+function shoot(game, angle, power) {
+  if (game.phase !== "aim" || !Number.isFinite(angle) || Math.abs(angle) > Math.PI || !Number.isFinite(power) || power < 0.08 || power > 1) return null;
+  const { count, turn } = game;
+  const team = teamFor(turn, count);
+  const { balls, first, sunk, rail } = simulate(game.balls, angle, power);
+  const scratch = sunk.includes(0);
+  const foul = scratch ? "scratch" : !canHit(game, first) ? "contact" : !rail && !sunk.length ? "cushion" : null;
+  const black = sunk.includes(8);
+  const legalBlack = black && !foul && canHit(game, 8);
+  const winner = legalBlack ? team : black && count !== 3 ? 1 - team : null;
+  const foulReason = black && !legalBlack ? "eight" : foul;
+  if (black && count === 3 && !legalBlack) {
+    const spot = freePosition(balls, 620, HEIGHT / 2, 8);
+    Object.assign(balls.find((ball) => ball.id === 8), spot, { down: false });
+  }
+  const groups3 = game.groups.slice();
+  const scored = sunk.map((id2) => ballGroup(id2, count)).filter((group) => group !== null);
+  if (groups3[team] === null && !foulReason && scored.length) {
+    groups3[team] = scored[0];
+    groups3[1 - team] = 1 - scored[0];
+  }
+  const continues = !foulReason && scored.includes(groups3[team]);
+  const nextSeats = game.nextSeats.slice();
+  if (count === 4) nextSeats[team] = (turn + 2) % 4;
+  const nextTeam = continues ? team : (team + 1) % groups3.length;
+  if (winner === null && foulReason) balls[0].down = true;
+  return {
+    ...game,
+    balls,
+    groups: groups3,
+    nextSeats,
+    winner,
+    shot: game.shot + 1,
+    turn: winner === null ? nextSeats[nextTeam] : turn,
+    phase: winner !== null ? "finished" : foulReason ? "place" : "aim",
+    lastShot: { angle, power, from: game.balls, sunk, foul: foulReason, continues, seat: turn }
+  };
+}
+
+// sinuca/cloud-game.mjs
+var participants2 = (state) => state.players.filter((player) => !player.left);
+var sinucaAdapter = {
+  game: "sinuca",
+  prefix: "sinuca",
+  maxPlayers: 4,
+  capacity: (state) => state.data.capacity,
+  fields: { start: [], rematch: [], place: ["x", "y"], shoot: ["angle", "power"] },
+  create: (config) => ({
+    capacity: [2, 3, 4].includes(config?.capacity) ? config.capacity : 4,
+    match: null,
+    matchId: null,
+    outcome: null
+  }),
+  join() {
+  },
+  onLeave(state) {
+    if (state.phase !== "game") return false;
+    state.data.outcome = "abandoned";
+    state.phase = participants2(state).length ? "result" : "closed";
+    return true;
+  },
+  command(state, seat, command) {
+    const { data } = state;
+    if (command.type === "start" || command.type === "rematch") {
+      const players = participants2(state);
+      if (command.type === "start" && (state.phase !== "lobby" || state.players[seat].id !== state.leaderId))
+        throw Error("Somente o líder pode começar a partida.");
+      if (command.type === "rematch" && (state.phase !== "result" || command.round !== data.matchId))
+        throw Error("Confira a rodada antes de começar a revanche.");
+      if (players.length < 2 || players.some((player) => !player.online))
+        throw Error("Reúna a turma e aguarde todos se conectarem.");
+      state.players = players;
+      state.phase = "game";
+      data.match = createGame2(players.length);
+      data.matchId = crypto.randomUUID();
+      data.outcome = null;
+      return;
+    }
+    if (state.phase !== "game" || command.round !== data.matchId) throw Error("Esta rodada não aceita tacadas.");
+    if (state.players.some((player) => player.left || !player.online)) throw Error("Aguarde todos se reconectarem.");
+    if (data.match.turn !== seat) throw Error("Aguarde sua vez.");
+    const next = command.type === "place" ? placeCue(data.match, command.x, command.y) : command.type === "shoot" ? shoot(data.match, command.angle, command.power) : null;
+    if (!next) throw Error("Ação inválida para a situação da mesa.");
+    data.match = next;
+    if (next.phase === "finished") {
+      state.phase = "result";
+      data.outcome = "win";
+    }
+  },
+  over: (state) => state.phase === "result",
+  round: (state) => state.data.matchId,
+  rematchPlayers: participants2,
+  view: ({ data }) => ({ ...data })
+};
+
 // turma/child-game.mjs
 function createPartyChild({ current, players, config, now = Date.now() }) {
   const game = getPartyGame(current?.game), chosen = (current?.players || []).map((id2) => players.find((p) => p.id === id2));
@@ -6344,6 +6626,7 @@ function createPartyChild({ current, players, config, now = Date.now() }) {
   const leader = chosen.find((p) => p.id === current.leaderId);
   if (!leader) throw Error("Líder inválido.");
   const options = { leader: { id: leader.id, name: leader.name }, now, config };
+  const startAdapter = game.id === "ludo" ? ludoAdapter : game.id === "sinuca" ? sinucaAdapter : null;
   let engine;
   if (game.id === "uno") engine = createUno(options);
   else if (game.id === "stop") engine = createStop(options);
@@ -6351,14 +6634,14 @@ function createPartyChild({ current, players, config, now = Date.now() }) {
   else if (game.id === "traco") engine = createTrace(options);
   else if (["damas", "xadrez"].includes(game.id)) engine = createBoardRoom({ ...options, game: game.id });
   else if (["entre-pontos", "connect-four", "jogo-da-velha"].includes(game.id)) engine = createDuel(game.id, options);
-  else if (game.id === "ludo") engine = persistentEngine(ludoAdapter).create({ ...options, config: { capacity: chosen.length, mode: current.mode } });
+  else if (startAdapter) engine = persistentEngine(startAdapter).create({ ...options, config: { capacity: chosen.length, mode: current.mode } });
   else engine = persistentEngine({ "blackjack": blackjackAdapter, "batalha-naval": navalAdapter, "jogo-da-memoria": memoryAdapter, "the-mind": mindAdapter }[game.id]).create(options);
   for (const player of chosen) {
     if (player.id === leader.id) continue;
     const result2 = engine.dispatch(player.id, { type: "join", name: player.name }, now);
     if (!result2.ok) throw Error(result2.error);
   }
-  if (game.id === "ludo") {
+  if (startAdapter) {
     const result2 = engine.dispatch(leader.id, { type: "start", revision: engine.checkpoint().revision }, now);
     if (!result2.ok) throw Error(result2.error);
   }

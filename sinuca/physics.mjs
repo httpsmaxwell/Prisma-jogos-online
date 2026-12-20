@@ -47,7 +47,7 @@ function collide(a, b) {
   a.vy -= impulse * ny;
   b.vx += impulse * nx;
   b.vy += impulse * ny;
-  return true;
+  return impulse;
 }
 
 function cushion(ball) {
@@ -69,6 +69,7 @@ export function simulate(source, angle, power, record = false) {
   const balls = source.map(ball => ({...ball, vx: 0, vy: 0}));
   const sunk = [];
   const frames = [];
+  const events = [];
   const snapshot = () => balls.map(({vx, vy, ...ball}) => ball);
   const speed = 75 + power * 1130;
   balls[0].vx = Math.cos(angle) * speed;
@@ -80,18 +81,29 @@ export function simulate(source, angle, power, record = false) {
       if (ball.down) continue;
       ball.x += ball.vx * DT;
       ball.y += ball.vy * DT;
-      if (POCKETS.some(pocket => Math.hypot(ball.x - pocket.x, ball.y - pocket.y) < POCKET_RADIUS)) {
+      const pocket = POCKETS.find(pocket => Math.hypot(ball.x - pocket.x, ball.y - pocket.y) < POCKET_RADIUS);
+      if (pocket) {
+        if (record) events.push({type:'pocket',frame:frames.length,id:ball.id,x:pocket.x,y:pocket.y,
+          fromX:ball.x,fromY:ball.y,strength:1});
         ball.down = true;
         ball.vx = ball.vy = 0;
         sunk.push(ball.id);
-      } else if (cushion(ball) && first !== null) {
-        rail = true;
+      } else if (cushion(ball)) {
+        if (first !== null) rail = true;
+        if (record) events.push({type:'rail',frame:frames.length,x:ball.x,y:ball.y,
+          strength:Math.min(1,Math.hypot(ball.vx,ball.vy) / 640)});
       }
     }
     for (let i = 0; i < balls.length - 1; i++) {
       if (balls[i].down) continue;
       for (let j = i + 1; j < balls.length; j++) {
-        if (!balls[j].down && collide(balls[i], balls[j]) && i === 0 && first === null) first = balls[j].id;
+        if (balls[j].down) continue;
+        const a = balls[i], b = balls[j];
+        const impact = collide(a,b);
+        if (!impact) continue;
+        if (i === 0 && first === null) first = b.id;
+        if (record) events.push({type:'ball',frame:frames.length,x:(a.x + b.x) / 2,y:(a.y + b.y) / 2,
+          strength:Math.min(1,impact / 840)});
       }
     }
     let moving = false;
@@ -106,7 +118,7 @@ export function simulate(source, angle, power, record = false) {
   }
   const result = snapshot();
   if (record) frames.push(result);
-  return {balls: result, first, sunk, rail, frames};
+  return {balls: result, first, sunk, rail, frames, events};
 }
 
 export function firstContact(balls, angle) {

@@ -1,7 +1,9 @@
 import {ballGroup, createGame, groupName, placeCue, shoot, teamFor} from './game.mjs';
 import {computerPlace, computerShot} from './computer.mjs';
 import {HEIGHT, WIDTH, canPlace, freePosition, simulate} from './physics.mjs';
-import {FULL_PULL, onCue, pullPower} from './gesture.mjs';
+import {FULL_PULL, cueDragMode, onCue, pullPower, rotateCue} from './gesture.mjs';
+import {interpolateBalls} from './replay.mjs';
+import {createPoolSound} from './sound.mjs';
 import {ballColor, createTable, TABLE_WIDTH} from './table.mjs';
 import {mountOnline} from './online.mjs';
 
@@ -9,8 +11,18 @@ const $ = id => document.getElementById(id);
 const main = document.querySelector('main');
 const canvas = $('felt');
 const table = createTable(canvas);
+const sound = createPoolSound($('sound-btn'));
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
-const portraitPhone = matchMedia('(pointer: coarse) and (orientation: portrait) and (max-width: 700px)');
+const portraitQuery = '(pointer: coarse) and (orientation: portrait) and (max-width: 700px)';
+function phoneOrientation() {
+  try {
+    if (window.parent !== window && window.parent.location.origin === location.origin &&
+        new URLSearchParams(location.search).has('turma')) return window.parent.matchMedia(portraitQuery);
+  } catch {}
+  return matchMedia(portraitQuery);
+}
+const portraitPhone = phoneOrientation();
+main.toggleAttribute('data-phone-portrait',portraitPhone.matches);
 const screens = ['menu','local','computer','create','join','lobby','game'];
 const fouls = {
   scratch:'A branca caiu.', contact:'Primeiro contato inválido.',
@@ -33,6 +45,7 @@ function show(next) {
   if (next !== 'game') {
     cancelGesture();
     stopMotion();
+    sound.silence();
     clearTimeout(botTimer);
     botTimer = undefined;
     game = room = placement = null;
@@ -62,7 +75,7 @@ function nameOf(index) {
 function paint(frame) {
   if (screen !== 'game' || !game) return;
   const interact = available();
-  table.paint(game,{angle,power,frame,
+  table.paint(game,{angle,power,frame,stroke:animation?.stroke,effects:animation?.effects,
     placement:interact && game.phase === 'place' ? placement : null,
     aim:interact && game.phase === 'aim'});
 }
@@ -94,7 +107,8 @@ function renderScore() {
 
 function renderPocketed() {
   const remaining = animation?.frame ?? game.balls;
-  const balls = remaining.filter(ball => ball.down && ball.id !== 0);
+  const balls = remaining.filter(ball => ball.down && ball.id !== 0 &&
+    !animation?.effects.some(effect=>effect.type==='pocket'&&effect.id===ball.id));
   const key = game.count + ':' + balls.map(ball => ball.id).join(',');
   if (key === pocketedKey) return;
   pocketedKey = key;
@@ -159,31 +173,70 @@ function stopMotion() {
   animation = undefined;
 }
 
-function present(next, animate) {
-  cancelGesture();
-  game = next;
-  preparePlacement();
-  if (animate && next.lastShot && !motion.matches && !portraitPhone.matches && !document.hidden) {
-    stopMotion();
-    const {from,angle:direction,power:strength} = next.lastShot;
-    const {frames} = simulate(from,direction,strength,true);
-    const duration = Math.min(2900,Math.max(380,frames.length * 16));
-    const effect = animation = {frame:frames[0]};
-    const start = performance.now();
-    function frame(now) {
-      if (animation !== effect) return;
-      const progress = (now - start) / duration;
-      if (progress >= 1) {
+function finishSound(result) {
+  if (result.phase === 'finished') sound.play('win');
+  else if (result.lastShot.foul) sound.play('foul',.68);
+}
+
+function replay(result) {
+  const {from,angle:direction,power:strength} = result.lastShot;
+  const {frames,events} = simulate(from,direction,strength,true);
+  const duration = Math.min(3100,Math.max(390,frames.length * 17));
+  const strokeTime = 135;
+  const effect = animation = {frame:frames[0],effects:[],stroke:{angle:direction,gap:18 + strength * 64}};
+  const start = performance.now();
+  let nextEvent = 0;
+  let struck = false;
+  function frame(now) {
+    if (animation !== effect) return;
+    const elapsed = now - start;
+    if (elapsed < strokeTime) {
+      const progress = elapsed / strokeTime;
+      effect.stroke.gap = 12 + (6 + strength * 64) * (1 - progress ** 2);
+    } else {
+      if (!struck) {struck = true;effect.stroke = null;sound.play('cue',strength);}
+      const progress = Math.min(1,(elapsed - strokeTime) / duration);
+      const position = progress * (frames.length - 1);
+      effect.frame = interpolateBalls(frames,position);
+      while (events[nextEvent] && events[nextEvent].frame <= position) {
+        const event = events[nextEvent++];
+        if (event.strength < .08) continue;
+        sound.play(event.type,event.strength);
+        effect.effects.push({...event,at:now,progress:0});
+      }
+      effect.effects = effect.effects.filter(event => {
+        event.progress = (now - event.at) / (event.type === 'pocket' ? 190 : 115);
+        return event.progress < 1;
+      });
+      if (progress === 1 && !effect.effects.length) {
         stopMotion();
+        finishSound(result);
         render();
         return;
       }
-      effect.frame = frames[Math.floor(progress * (frames.length - 1))];
-      paint(effect.frame);
-      renderPocketed();
-      effect.request = requestAnimationFrame(frame);
     }
+    paint(effect.frame);
+    renderPocketed();
     effect.request = requestAnimationFrame(frame);
+  }
+  effect.request = requestAnimationFrame(frame);
+}
+
+function present(next, animate) {
+  cancelGesture();
+  const placed = game?.phase === 'place' && next.phase === 'aim';
+  game = next;
+  preparePlacement();
+  if (placed) sound.play('rail',.18);
+  if (animate && next.lastShot && !portraitPhone.matches && !document.hidden) {
+    stopMotion();
+    if (motion.matches) {
+      sound.play('cue',next.lastShot.power);
+      if (next.lastShot.sunk.length) sound.play('pocket',.62);
+      finishSound(next);
+    } else {
+      replay(next);
+    }
   }
   render();
 }
@@ -261,8 +314,7 @@ canvas.addEventListener('pointerdown',event=>{
     const scale = TABLE_WIDTH / canvas.getBoundingClientRect().width;
     const tolerance = (event.pointerType === 'touch' ? 18 : 10) * scale;
     if (onCue(game.balls[0],point,angle,tolerance)) {
-      gesture = {kind:'pull',id:event.pointerId,origin:point,range:pullRange(event,scale)};
-      canvas.dataset.pulling = 'true';
+      gesture = {kind:'cue',id:event.pointerId,origin:point,angle,range:pullRange(event,scale)};
     } else {
       gesture = {kind:'aim',id:event.pointerId};
       aimAt(point);
@@ -274,9 +326,7 @@ canvas.addEventListener('pointerdown',event=>{
 canvas.addEventListener('pointermove',event=>{
   if (gesture?.id !== event.pointerId || !available()) return;
   const point = table.position(event);
-  if (gesture.kind === 'pull') power = pullPower(gesture.origin,point,angle,gesture.range);
-  else if (gesture.kind === 'place') updatePlacement(point);
-  else aimAt(point);
+  updateDrag(point);
   paint();
 });
 
@@ -284,14 +334,27 @@ canvas.addEventListener('pointerup',event=>{
   if (gesture?.id !== event.pointerId) return;
   if (!available()) { cancelGesture(); paint(); return; }
   const point = table.position(event);
-  const {kind,origin,range} = gesture;
-  const strength = kind === 'pull' ? pullPower(origin,point,angle,range) : 0;
+  if (gesture.kind !== 'place') updateDrag(point);
+  const kind = gesture.kind;
+  const strength = kind === 'pull' ? power : 0;
   cancelGesture();
   if (kind === 'place' && updatePlacement(point)) play('place',point);
   else if (strength) play('shoot',{angle,power:strength});
-  else if (kind === 'aim') aimAt(point);
   paint();
 });
+
+function updateDrag(point) {
+  if (gesture.kind === 'cue') {
+    const mode = cueDragMode(gesture.origin,point,gesture.angle);
+    if (!mode) return;
+    gesture.kind = mode;
+    if (mode === 'pull') canvas.dataset.pulling = 'true';
+  }
+  if (gesture.kind === 'pull') power = pullPower(gesture.origin,point,gesture.angle,gesture.range);
+  else if (gesture.kind === 'rotate') angle = rotateCue(game.balls[0],gesture.origin,point,gesture.angle);
+  else if (gesture.kind === 'place') updatePlacement(point);
+  else aimAt(point);
+}
 
 function cancelPointer(event) {
   if (gesture?.id !== event.pointerId) return;
@@ -363,6 +426,8 @@ for (const id of ['local','computer']) {
   $(id + '-menu').onclick = () => show(id);
   $(id + '-form').onsubmit = event => {event.preventDefault();start(Number($(id + '-seats').value),id);};
 }
+main.addEventListener('pointerdown',sound.unlock,true);
+main.addEventListener('keydown',sound.unlock,true);
 for (const button of document.querySelectorAll('[data-rules]')) button.onclick = () => $('rules').showModal();
 for (const dialog of [$('rules'),$('confirm')]) dialog.addEventListener('close',()=>{
   if (dialog.id === 'confirm' && dialog.returnValue === 'confirm') confirmAction?.();
@@ -381,7 +446,10 @@ function respectMotion() {
   render();
 }
 motion.addEventListener('change',respectMotion);
-portraitPhone.addEventListener('change',respectMotion);
+portraitPhone.addEventListener('change',()=>{
+  main.toggleAttribute('data-phone-portrait',portraitPhone.matches);
+  respectMotion();
+});
 document.addEventListener('visibilitychange',respectMotion);
 new ResizeObserver(()=>paint(animation?.frame)).observe(canvas);
 

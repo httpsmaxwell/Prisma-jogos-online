@@ -11,6 +11,7 @@ export const PARTY_GAMES=Object.freeze([
   ['connect-four','Connect Four','connect-four','connect',2,'prisma_connect-four_cloud_'],
   ['xadrez','Xadrez','xadrez','xadrez',2,'prisma_xadrez_cloud_'],
   ['ludo','Ludo','ludo','ludo',4,'prisma_cloud_ludo_'],
+  ['sinuca','Sinuca','sinuca','sinuca',4,'prisma_cloud_sinuca_'],
   ['entre-pontos','Entre Pontos','entre-pontos','pontinhos',2,'prisma_entre-pontos_cloud_'],
   ['the-mind','The Mind','the-mind','mind',4,'prisma_cloud_mind_'],
   ['blackjack','Blackjack (21)','blackjack','blackjack',2,'prisma_cloud_blackjack_'],

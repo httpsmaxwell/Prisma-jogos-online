@@ -109,10 +109,44 @@ function drawBall(ctx,ball,count) {
   }
 }
 
+function drawCue(ctx,cue,angle,gap) {
+  ctx.save();
+  ctx.translate(cue.x,cue.y);
+  ctx.rotate(angle);
+  const wood = ctx.createLinearGradient(0,-4,0,4);
+  wood.addColorStop(0,'#d79858');
+  wood.addColorStop(.38,'#c08049');
+  wood.addColorStop(1,'#593424');
+  rounded(ctx,-gap - 180,-3.7,180,7.4,3,wood);
+  rounded(ctx,-gap - 114,-2.5,114,5,2,'#edd299');
+  rounded(ctx,-gap - 10,-2.5,10,5,2,'#76a8ae');
+  ctx.restore();
+}
+
+function drawContact(ctx,effect,count) {
+  const {type,x,y,strength,progress} = effect;
+  ctx.save();
+  if (type === 'pocket') {
+    const eased = 1 - (1 - progress) ** 2;
+    ctx.translate(effect.fromX+(x-effect.fromX)*eased,effect.fromY+(y-effect.fromY)*eased);
+    ctx.scale(1 - eased * .84,1 - eased * .84);
+    ctx.globalAlpha = 1 - progress;
+    drawBall(ctx,{id:effect.id,x:0,y:0},count);
+  } else {
+    ctx.strokeStyle = type === 'rail' ? '#b3e6c9' : '#ffe0a1';
+    ctx.globalAlpha = (1-progress) * (.23 + .5*strength);
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(x,y,4 + progress*(12 + strength*10),0,Math.PI*2);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 export function createTable(canvas) {
   const ctx = canvas.getContext('2d');
   const surface = makeSurface();
-  function paint(game,{angle=0,power=0,placement=null,aim=false,frame}={}) {
+  function paint(game,{angle=0,power=0,placement=null,aim=false,frame,stroke,effects=[]}={}) {
     const density = Math.min(2,window.devicePixelRatio || 1);
     const width = Math.round(canvas.clientWidth * density);
     const height = Math.round(canvas.clientHeight * density);
@@ -156,16 +190,11 @@ export function createTable(canvas) {
         ctx.stroke();
         ctx.restore();
       }
-      ctx.save();
-      ctx.translate(cue.x,cue.y);
-      ctx.rotate(angle);
-      const gap = 18 + power * 82;
-      rounded(ctx,-gap - 180,-3,180,6,3,'#b87742');
-      rounded(ctx,-gap - 112,-2.3,112,4.6,2,'#edd299');
-      rounded(ctx,-gap - 7,-2.3,7,4.6,2,'#6f9699');
-      ctx.restore();
+      drawCue(ctx,cue,angle,18 + power * 82);
     }
+    if (stroke) drawCue(ctx,frame[0],stroke.angle,stroke.gap);
     for (const ball of frame ?? game.balls) if (!ball.down) drawBall(ctx,ball,game.count);
+    for (const effect of effects) drawContact(ctx,effect,game.count);
     if (aim && power > 0) {
       const cue = game.balls[0];
       ctx.strokeStyle = '#f3d18d';
