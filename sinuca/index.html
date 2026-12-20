@@ -89,45 +89,30 @@
     <p id="start-hint" class="hint" role="status"></p>
   </section>
   <section id="game" aria-labelledby="game-title" hidden>
-    <header class="nav-row game-nav">
-      <a class="back" href="../index.html">← Prisma</a><h1 id="game-title" tabindex="-1">Sinuca</h1>
+    <h1 id="game-title" class="sr-only" tabindex="-1">Sinuca</h1>
+    <header class="game-nav">
+      <button id="leave-game" class="sec" type="button" aria-label="Sair da partida">← Sair</button>
+      <ul id="players" class="score" aria-label="Jogadores e bolas restantes"></ul>
       <button class="sec" data-rules type="button" aria-label="Como jogar">?</button>
-      <button type="button" class="sec theme-toggle" aria-label="Alternar tema">◐</button>
     </header>
     <div id="rotate" class="rotate-notice" role="status">
       <span aria-hidden="true">↻</span>
       <h2>Vire o celular para jogar</h2>
       <p>Deixe o aparelho na horizontal para ver a mesa inteira e usar a mira e a força.</p>
     </div>
-    <ul id="players" class="score" aria-label="Jogadores e bolas restantes"></ul>
     <div class="stage">
-      <div class="ball-return">
-        <span id="pocketed-label">Encaçapadas</span>
-        <ul id="pocketed" aria-labelledby="pocketed-label"></ul>
-      </div>
       <div id="table" class="table">
-        <canvas id="felt" tabindex="0" aria-label="Mesa de sinuca. Use as setas para ajustar a mira ou reposicionar a bola branca." aria-describedby="feedback"></canvas>
-      </div>
-      <div class="power-rail">
-        <label for="power">Força</label>
-        <input id="power" type="range" min="8" max="100" value="80">
-        <output id="power-value" for="power">80%</output>
-      </div>
-      <div class="console">
-        <div class="turn">
-          <h2 id="turn-title"></h2><p id="feedback" role="status"></p>
-        </div>
-        <div class="shot-controls">
-          <label for="angle">Mira</label><input id="angle" type="range" min="-180" max="180" value="0">
-          <button id="shoot" class="full" type="button" aria-describedby="feedback">Tacada</button>
-        </div>
-        <div class="game-actions">
-          <button id="restart" class="sec" type="button">Nova partida</button>
+        <canvas id="felt" tabindex="0" aria-label="Mesa de sinuca" aria-describedby="table-controls feedback"></canvas>
+        <p id="table-note" class="table-note" hidden></p>
+        <div id="result" class="result" hidden>
+          <h2 id="result-title"></h2>
           <button id="rematch" class="sec" type="button" hidden>Jogar novamente</button>
-          <button id="leave-game" class="ghost" type="button" hidden>Sair da partida</button>
         </div>
       </div>
+      <ul id="pocketed" class="ball-return" aria-label="Bolas encaçapadas" hidden></ul>
     </div>
+    <p id="table-controls" class="sr-only">Toque no feltro para mirar. Puxe o taco para trás e solte para tacar. No teclado, use as setas para mirar, segure Espaço para puxar e solte para tacar. Use Escape para cancelar.</p>
+    <p id="feedback" class="sr-only" role="status"></p>
   </section>
   <p id="notice" class="hint" role="alert" hidden></p>
   <button id="retry" class="sec" type="button" hidden>Tentar reconectar</button>
@@ -136,7 +121,8 @@
 <dialog id="rules" class="prisma-dialog" aria-labelledby="rules-title">
   <h2 id="rules-title">Como jogar</h2>
   <ol>
-    <li>Toque ou arraste na mesa para mirar. Ajuste a força e toque em Tacada. Você também pode usar os controles de mira e força pelo teclado.</li>
+    <li>Toque ou arraste no feltro para mirar. Depois puxe o taco para trás e solte. Quanto mais você puxar, mais forte a tacada.</li>
+    <li>Se ganhar a branca na mão, toque em um espaço livre ou arraste a bola até ele e solte. No teclado, use as setas para mirar ou mover a branca, Enter para colocá-la e Espaço para puxar e soltar o taco. Escape cancela a puxada.</li>
     <li>Em dupla, os parceiros se revezam. Em três, cada jogador tem quatro bolas da própria cor. Em dois ou quatro, a mesa começa aberta e a primeira bola encaçapada em uma tacada válida define quem fica com as lisas e quem fica com as listradas.</li>
     <li>Acerte primeiro uma bola do seu grupo. Se encaçapar uma delas sem falta, o seu lado continua. Se errar o primeiro contato, encaçapar a branca ou não tocar uma tabela após o contato em uma tacada sem caçapa, o próximo jogador ganha a branca na mão.</li>
     <li>Depois de limpar seu grupo, encaçape a 8. Se ela cair cedo ou com falta, o outro lado vence em dois ou quatro jogadores. Em três, a 8 volta à mesa e a vez passa com falta.</li>

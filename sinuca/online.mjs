@@ -186,7 +186,7 @@ export function mountOnline({show, onMatch, confirm, notice}) {
   $('create-form').onsubmit = event => submit(event,true);
   $('join-form').onsubmit = event => submit(event,false);
   $('start').onclick = () => send('start');
-  $('leave-lobby').onclick = $('leave-game').onclick = leave;
+  $('leave-lobby').onclick = leave;
   $('copy-link').onclick = () => void window.PrismaCopy(invitation());
   $('copy-code').onclick = () => void window.PrismaCopy(code,{success:'Código copiado!'});
   $('share-link').onclick = () => void window.PrismaInvite.share({
@@ -207,5 +207,5 @@ export function mountOnline({show, onMatch, confirm, notice}) {
     if (saved?.leaveIntent) resume(saved.code);
   }
   mountRoomResume($('resume-room'),{game:PREFIX,navigate:url=>resume(new URL(url,location.origin).hash.slice(1))});
-  return {send};
+  return {send,leave};
 }

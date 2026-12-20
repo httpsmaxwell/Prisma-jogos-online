@@ -140,17 +140,40 @@ export function createTable(canvas) {
       ctx.lineTo(contact.x,contact.y);
       ctx.stroke();
       ctx.setLineDash([]);
-      if (contact.ball) circle(ctx,contact.x,contact.y,RADIUS,'#fff5cd40');
+      if (contact.ball) {
+        const {x,y} = contact.ball;
+        const normalX = (x - contact.x) / (2 * RADIUS);
+        const normalY = (y - contact.y) / (2 * RADIUS);
+        circle(ctx,contact.x,contact.y,RADIUS,'#fff5cd40');
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0,0,WIDTH,HEIGHT);
+        ctx.clip();
+        ctx.beginPath();
+        ctx.moveTo(x + normalX * RADIUS,y + normalY * RADIUS);
+        ctx.lineTo(x + normalX * 63,y + normalY * 63);
+        ctx.strokeStyle = '#f3d18dc9';
+        ctx.stroke();
+        ctx.restore();
+      }
       ctx.save();
       ctx.translate(cue.x,cue.y);
       ctx.rotate(angle);
-      const gap = 19 + power * 22;
+      const gap = 18 + power * 82;
       rounded(ctx,-gap - 180,-3,180,6,3,'#b87742');
       rounded(ctx,-gap - 112,-2.3,112,4.6,2,'#edd299');
       rounded(ctx,-gap - 7,-2.3,7,4.6,2,'#6f9699');
       ctx.restore();
     }
     for (const ball of frame ?? game.balls) if (!ball.down) drawBall(ctx,ball,game.count);
+    if (aim && power > 0) {
+      const cue = game.balls[0];
+      ctx.strokeStyle = '#f3d18d';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(cue.x,cue.y,RADIUS + 5,angle - Math.PI / 2,angle - Math.PI / 2 + power * 2 * Math.PI);
+      ctx.stroke();
+    }
     if (placement) {
       ctx.globalAlpha = .76;
       drawBall(ctx,{...placement,id:0},game.count);

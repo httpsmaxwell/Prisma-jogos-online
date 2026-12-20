@@ -1,14 +1,14 @@
 import {ballGroup, createGame, groupName, placeCue, shoot, teamFor} from './game.mjs';
 import {computerPlace, computerShot} from './computer.mjs';
 import {HEIGHT, WIDTH, canPlace, freePosition, simulate} from './physics.mjs';
-import {ballColor, createTable} from './table.mjs';
+import {FULL_PULL, onCue, pullPower} from './gesture.mjs';
+import {ballColor, createTable, TABLE_WIDTH} from './table.mjs';
 import {mountOnline} from './online.mjs';
 
 const $ = id => document.getElementById(id);
 const main = document.querySelector('main');
 const canvas = $('felt');
 const table = createTable(canvas);
-const angle = $('angle'), power = $('power'), action = $('shoot');
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
 const portraitPhone = matchMedia('(pointer: coarse) and (orientation: portrait) and (max-width: 700px)');
 const screens = ['menu','local','computer','create','join','lobby','game'];
@@ -16,14 +16,13 @@ const fouls = {
   scratch:'A branca caiu.', contact:'Primeiro contato inválido.',
   cushion:'Nenhuma bola tocou a tabela depois do contato.', eight:'Bola 8 encaçapada antes da hora ou com falta.',
 };
-let screen = 'menu', localMode = 'local', game, room, placement, confirmAction;
+let screen = 'menu', localMode = 'local', game, room, placement, confirmAction, gesture;
+let angle = 0, power = 0;
 let animation, botTimer, scoreKey = '', pocketedKey = '';
-const radians = () => Number(angle.value) * Math.PI / 180;
-const force = () => Number(power.value) / 100;
 const isBot = () => !room && localMode === 'computer' && game.turn !== 0;
 const finished = () => game.phase === 'finished' || room?.outcome === 'abandoned';
 const localTurn = () => room ? room.seat === game.turn : !isBot();
-const available = () => !portraitPhone.matches && !animation && !finished() && localTurn()
+const available = () => screen === 'game' && game && !portraitPhone.matches && !animation && !finished() && localTurn()
   && (!room || room.connected && !room.pending && !room.leaving && room.everyoneOnline && !room.pause?.active);
 
 function show(next) {
@@ -32,6 +31,7 @@ function show(next) {
   main.dataset.screen = next;
   for (const id of screens) $(id).hidden = id !== next;
   if (next !== 'game') {
+    cancelGesture();
     stopMotion();
     clearTimeout(botTimer);
     botTimer = undefined;
@@ -62,7 +62,7 @@ function nameOf(index) {
 function paint(frame) {
   if (screen !== 'game' || !game) return;
   const interact = available();
-  table.paint(game,{angle:radians(),power:force(),frame,
+  table.paint(game,{angle,power,frame,
     placement:interact && game.phase === 'place' ? placement : null,
     aim:interact && game.phase === 'aim'});
 }
@@ -72,10 +72,11 @@ function renderScore() {
     const side = teamFor(seat,game.count);
     const group = game.groups[side];
     const remaining = game.balls.filter(ball=>!ball.down && ballGroup(ball.id,game.count) === group).length;
-    const label = group === null ? 'Mesa aberta' : remaining ? groupName(game.count,group) + ' · ' + remaining : 'Na bola 8';
-    const pair = game.count === 4 ? 'Dupla ' + (side + 1) + ' · ' : '';
+    const label = group === null ? '' : remaining ? groupName(game.count,group) + ' · ' + remaining : 'Na bola 8';
+    const pair = game.count === 4 ? 'Dupla ' + (side + 1) : '';
     const name = nameOf(seat) + (room?.seat === seat ? ' (você)' : '');
-    return {name,label:pair + label,current:seat === game.turn && !finished()};
+    const activeSeat = animation ? game.lastShot.seat : game.turn;
+    return {name,label:[pair,label].filter(Boolean).join(' · '),current:seat === activeSeat && (Boolean(animation) || !finished())};
   });
   const key = JSON.stringify(rows);
   if (key === scoreKey) return;
@@ -85,7 +86,8 @@ function renderScore() {
     text.textContent = name;
     group.textContent = label;
     if (current) li.setAttribute('aria-current','true');
-    li.append(text,group);
+    li.append(text);
+    if (label) li.append(group);
     return li;
   }));
 }
@@ -96,6 +98,7 @@ function renderPocketed() {
   const key = game.count + ':' + balls.map(ball => ball.id).join(',');
   if (key === pocketedKey) return;
   pocketedKey = key;
+  $('pocketed').hidden = balls.length === 0;
   $('pocketed').replaceChildren(...balls.map(ball => {
     const item = document.createElement('li');
     const label = document.createElement('span');
@@ -106,42 +109,30 @@ function renderPocketed() {
   }));
 }
 
-function roundFeedback() {
-  const shot = game.lastShot;
-  if (!shot) return 'Mire e ajuste a força.';
-  if (shot.foul) return 'Falta. ' + fouls[shot.foul];
-  if (shot.sunk.length) return 'Bolas encaçapadas: ' + shot.sunk.join(', ') + '.';
-  return 'A mesa está parada.';
-}
-
 function render() {
   if (!game || screen !== 'game') return;
+  if (!available()) cancelGesture();
   renderScore();
   renderPocketed();
-  const result = finished();
+  const result = finished() && !animation;
   const winner = game.count === 4 ? 'A dupla ' + (game.winner + 1)
-    : game.winner === null ? '' : nameOf(game.winner) === 'Você' ? 'Você' : nameOf(game.winner);
-  const title = room?.outcome === 'abandoned' ? 'Partida encerrada'
-    : result ? winner + ' venceu!' : animation ? 'Tacada de ' + nameOf(game.lastShot.seat)
-    : localTurn() && (room || localMode === 'computer') ? 'Sua vez' : 'Vez de ' + nameOf(game.turn);
+    : game.winner === null ? '' : nameOf(game.winner);
+  const title = room?.outcome === 'abandoned' ? 'Partida encerrada' : winner + ' venceu!';
   const feedback = room?.leaving ? 'Confirmando sua saída…'
     : room && !room.connected ? 'Reconectando… Sua sala continua salva.'
     : room?.pending ? 'Confirmando a ação…'
-    : room?.outcome === 'abandoned' ? 'Uma pessoa saiu da partida.'
-    : animation ? 'As bolas estão em movimento…'
-    : result ? roundFeedback()
-    : room && (room.pause?.active || !room.everyoneOnline) ? 'Aguarde a reconexão dos jogadores.'
-    : isBot() ? 'Computador preparando a jogada…'
-    : localTurn() && game.phase === 'place' ? roundFeedback() + ' Posicione e confirme a branca.'
-    : localTurn() ? roundFeedback() : 'Aguarde sua vez.';
-  $('turn-title').textContent = title;
-  $('feedback').textContent = feedback;
-  const aiming = available() && game.phase === 'aim';
-  angle.disabled = power.disabled = !aiming;
-  action.disabled = !available();
-  action.textContent = game.phase === 'place' ? 'Confirmar posição' : 'Tacada';
-  $('restart').hidden = Boolean(room);
-  $('leave-game').hidden = !room;
+    : result || animation ? ''
+    : room && (room.pause?.active || !room.everyoneOnline) ? 'Aguardando reconexão.'
+    : localTurn() && game.phase === 'place' ? 'Coloque a branca em um espaço livre.' : '';
+  const announcement = result ? title : animation ? '' : [
+    'Vez de ' + nameOf(game.turn) + '.',
+    game.phase === 'place' && game.lastShot?.foul ? fouls[game.lastShot.foul] : '',
+    feedback,
+  ].filter(Boolean).join(' ');
+  if ($('feedback').textContent !== announcement) $('feedback').textContent = announcement;
+  setTableNote(room?.pending && !room.leaving ? '' : feedback);
+  $('result').hidden = !result;
+  if (result) $('result-title').textContent = title;
   $('leave-game').disabled = Boolean(room?.leaving);
   const participants = room?.players.filter(player=>!player.left) ?? [];
   const missing = participants.filter(player=>!room.ready.includes(player.id));
@@ -151,6 +142,12 @@ function render() {
   $('rematch').textContent = !missing.length ? 'Começar revanche' : accepted ? 'Aguardando os demais' : 'Jogar novamente';
   paint(animation?.frame);
   scheduleBot();
+}
+
+function setTableNote(text) {
+  const note = $('table-note');
+  if (note.textContent !== text) note.textContent = text;
+  note.hidden = !text;
 }
 
 function preparePlacement() {
@@ -163,6 +160,7 @@ function stopMotion() {
 }
 
 function present(next, animate) {
+  cancelGesture();
   game = next;
   preparePlacement();
   if (animate && next.lastShot && !motion.matches && !portraitPhone.matches && !document.hidden) {
@@ -193,9 +191,7 @@ function present(next, animate) {
 function start(count,mode) {
   room = null;
   localMode = mode;
-  angle.value = '0';
-  power.value = '80';
-  $('power-value').value = '80%';
+  angle = 0;
   show('game');
   present(createGame(count),false);
 }
@@ -215,61 +211,153 @@ function scheduleBot() {
   },game.phase === 'place' ? 350 : 480);
 }
 
-function selectPoint(x,y) {
-  if (!game || !available()) return;
-  if (game.phase === 'place') {
-    if (canPlace(game.balls,x,y)) {
-      placement = {x,y};
-      $('feedback').textContent = 'Posição pronta. Confirme para mirar.';
-    } else {
-      $('feedback').textContent = 'Escolha um espaço livre no feltro.';
-    }
-  } else {
-    const cue = game.balls[0];
-    if (Math.hypot(x - cue.x,y - cue.y) > 4) angle.value = String(Math.round(Math.atan2(y - cue.y,x - cue.x) * 180 / Math.PI));
+function play(type, fields) {
+  if (!available()) return;
+  if (room) {
+    online.send(type,fields);
+    return;
   }
-  paint();
+  const next = type === 'place' ? placeCue(game,fields.x,fields.y) : shoot(game,fields.angle,fields.power);
+  if (next) present(next,type === 'shoot');
+}
+
+function cancelGesture() {
+  const previous = gesture;
+  gesture = null;
+  power = 0;
+  delete canvas.dataset.pulling;
+  if (previous?.request !== undefined) cancelAnimationFrame(previous.request);
+  if (previous?.id !== undefined && canvas.hasPointerCapture(previous.id)) canvas.releasePointerCapture(previous.id);
+}
+
+function updatePlacement(point) {
+  const valid = canPlace(game.balls,point.x,point.y);
+  if (valid) placement = point;
+  setTableNote(valid ? 'Solte para colocar a branca.' : 'Escolha um espaço livre.');
+  return valid;
+}
+
+function aimAt(point) {
+  const cue = game.balls[0];
+  if (Math.hypot(point.x - cue.x,point.y - cue.y) > 4) angle = Math.atan2(point.y - cue.y,point.x - cue.x);
+}
+
+function pullRange(event,scale) {
+  const dx = -Math.cos(angle), dy = -Math.sin(angle);
+  const travelX = ((dx > 0 ? innerWidth : 0) - event.clientX) / dx;
+  const travelY = ((dy > 0 ? innerHeight : 0) - event.clientY) / dy;
+  return Math.max(30,Math.min(FULL_PULL,Math.min(dx === 0 ? Infinity : travelX,dy === 0 ? Infinity : travelY) * scale - 5));
 }
 
 canvas.addEventListener('pointerdown',event=>{
-  if (event.button !== 0 || !available()) return;
+  if (event.button !== 0 || gesture || !available()) return;
+  canvas.focus({preventScroll:true});
   canvas.setPointerCapture(event.pointerId);
   const point = table.position(event);
-  selectPoint(point.x,point.y);
+  if (game.phase === 'place') {
+    gesture = {kind:'place',id:event.pointerId};
+    updatePlacement(point);
+  } else {
+    const scale = TABLE_WIDTH / canvas.getBoundingClientRect().width;
+    const tolerance = (event.pointerType === 'touch' ? 18 : 10) * scale;
+    if (onCue(game.balls[0],point,angle,tolerance)) {
+      gesture = {kind:'pull',id:event.pointerId,origin:point,range:pullRange(event,scale)};
+      canvas.dataset.pulling = 'true';
+    } else {
+      gesture = {kind:'aim',id:event.pointerId};
+      aimAt(point);
+    }
+  }
+  paint();
 });
+
 canvas.addEventListener('pointermove',event=>{
-  if (!canvas.hasPointerCapture(event.pointerId)) return;
+  if (gesture?.id !== event.pointerId || !available()) return;
   const point = table.position(event);
-  selectPoint(point.x,point.y);
+  if (gesture.kind === 'pull') power = pullPower(gesture.origin,point,angle,gesture.range);
+  else if (gesture.kind === 'place') updatePlacement(point);
+  else aimAt(point);
+  paint();
 });
+
+canvas.addEventListener('pointerup',event=>{
+  if (gesture?.id !== event.pointerId) return;
+  if (!available()) { cancelGesture(); paint(); return; }
+  const point = table.position(event);
+  const {kind,origin,range} = gesture;
+  const strength = kind === 'pull' ? pullPower(origin,point,angle,range) : 0;
+  cancelGesture();
+  if (kind === 'place' && updatePlacement(point)) play('place',point);
+  else if (strength) play('shoot',{angle,power:strength});
+  else if (kind === 'aim') aimAt(point);
+  paint();
+});
+
+function cancelPointer(event) {
+  if (gesture?.id !== event.pointerId) return;
+  cancelGesture();
+  if (game?.phase === 'place') setTableNote('Coloque a branca em um espaço livre.');
+  paint();
+}
+canvas.addEventListener('pointercancel',cancelPointer);
+canvas.addEventListener('lostpointercapture',cancelPointer);
+
+function keyboardPower(start) {
+  const elapsed = performance.now() - start;
+  return elapsed < 85 ? 0 : .08 + .92 * Math.min(1,(elapsed - 85) / 840);
+}
+
 canvas.addEventListener('keydown',event=>{
-  if (!available() || !['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.key)) return;
+  if (event.key === 'Escape' && gesture) {
+    event.preventDefault();
+    cancelGesture();
+    paint();
+    return;
+  }
+  if (!available()) return;
+  if (event.code === 'Space') {
+    event.preventDefault();
+    if (gesture || game.phase !== 'aim') return;
+    const current = gesture = {kind:'keyboard',start:performance.now()};
+    canvas.dataset.pulling = 'true';
+    function drawCharge() {
+      if (gesture !== current) return;
+      power = keyboardPower(current.start);
+      paint();
+      if (power < 1) current.request = requestAnimationFrame(drawCharge);
+    }
+    current.request = requestAnimationFrame(drawCharge);
+    return;
+  }
+  if (gesture) return;
+  if (event.key === 'Enter' && game.phase === 'place') {
+    event.preventDefault();
+    play('place',placement);
+    return;
+  }
+  if (!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.key)) return;
   event.preventDefault();
   if (game.phase === 'place') {
     const dx = event.key === 'ArrowRight' ? 12 : event.key === 'ArrowLeft' ? -12 : 0;
     const dy = event.key === 'ArrowDown' ? 12 : event.key === 'ArrowUp' ? -12 : 0;
-    selectPoint(placement.x + dx,placement.y + dy);
+    updatePlacement({x:placement.x + dx,y:placement.y + dy});
   } else {
-    const move = event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 1;
-    angle.value = String((Number(angle.value) + move * (event.shiftKey ? 8 : 1) + 540) % 360 - 180);
-    paint();
+    const direction = event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 1;
+    const next = angle + direction * (event.shiftKey ? .012 : .04);
+    angle = Math.atan2(Math.sin(next),Math.cos(next));
   }
-});
-angle.addEventListener('input',()=>paint());
-power.addEventListener('input',()=>{
-  $('power-value').value = power.value + '%';
   paint();
 });
-action.onclick = () => {
-  if (!available()) return;
-  const placing = game.phase === 'place';
-  if (room) {
-    online.send(placing ? 'place' : 'shoot',placing ? placement : {angle:radians(),power:force()});
-    return;
-  }
-  const next = placing ? placeCue(game,placement.x,placement.y) : shoot(game,radians(),force());
-  if (next) present(next,!placing);
-};
+
+canvas.addEventListener('keyup',event=>{
+  if (event.code !== 'Space' || gesture?.kind !== 'keyboard') return;
+  event.preventDefault();
+  const strength = keyboardPower(gesture.start);
+  cancelGesture();
+  if (strength) play('shoot',{angle,power:strength});
+  paint();
+});
+canvas.addEventListener('blur',()=>{cancelGesture();paint();});
 
 for (const id of ['local','computer']) {
   $(id + '-menu').onclick = () => show(id);
@@ -280,13 +368,15 @@ for (const dialog of [$('rules'),$('confirm')]) dialog.addEventListener('close',
   if (dialog.id === 'confirm' && dialog.returnValue === 'confirm') confirmAction?.();
   if (screen === 'game') scheduleBot();
 });
-$('restart').onclick = () => {
-  if (finished()) show(localMode);
-  else confirm('Começar outra partida?',()=>show(localMode));
+$('leave-game').onclick = () => {
+  if (room) online.leave();
+  else if (finished()) show('menu');
+  else confirm('Sair da partida?',()=>show('menu'));
 };
 
 function respectMotion() {
   if (screen !== 'game') return;
+  if (portraitPhone.matches || document.hidden) cancelGesture();
   if ((motion.matches || portraitPhone.matches || document.hidden) && animation) stopMotion();
   render();
 }
@@ -304,7 +394,8 @@ const online = mountOnline({show,confirm,notice,onMatch(state) {
     game = state.match;
     render();
   } else {
-    present(state.match,same && state.match.shot === previous?.shot + 1 && state.outcome !== 'abandoned');
+    present(state.match,same && state.match.shot === previous?.shot + 1
+      && state.outcome !== 'abandoned' && !state.pause?.active);
   }
 }});
 for (const id of ['create-menu','computer-menu','local-menu','join-menu','menu-rules']) $(id).disabled = false;
