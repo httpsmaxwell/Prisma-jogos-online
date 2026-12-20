@@ -1,10 +1,10 @@
 .sinuca-table-preview {
-  width: min(100%, 240px);
+  width: min(75%, 240px);
   height: auto;
   aspect-ratio: 986 / 536;
   border-radius: 4% / 7%;
   display: block;
-  margin: 0 auto 12px;
+  margin: 12px auto;
 }
 .sinuca-table-preview[hidden] {
   display: none;
