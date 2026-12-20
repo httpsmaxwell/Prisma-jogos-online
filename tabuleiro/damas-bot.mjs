@@ -4,7 +4,7 @@ const limits = {
   mid:{depth:2,nodes:400},
   hard:{depth:4,nodes:2000},
   master:{depth:6,nodes:6000},
-  rafael:{depth:8,nodes:16000},
+  rafael:{depth:10,nodes:28000},
 };
 const MATE = 10000;
 
