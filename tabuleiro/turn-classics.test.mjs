@@ -12,7 +12,10 @@ function message(game,values={}){
  if(game.includes('connect-four')||game.includes('jogo-da-memoria'))code=fn(text,'renderMsg')+';renderMsg();';
  else if(game.includes('entre-pontos'))code=fn(text,'updateMsg')+';updateMsg();';
  else if(game.includes('batalha-naval'))code=text.slice(text.indexOf('  let newMsg;'),text.indexOf("  $('msg').textContent = newMsg;")+"  $('msg').textContent = newMsg;".length);
- else if(game==='tabuleiro/ui.mjs')code=text.slice(text.indexOf("  $('message').textContent ="),text.indexOf("  if (endReason === 'timeout'"));
+ else if(game==='tabuleiro/ui.mjs'){
+  Object.assign(context,{chess:true,endReason:null,playerName:()=>'',...values});
+  code=fn(text,'resultSummary')+';'+fn(text,'boardMessage')+";$('message').textContent=boardMessage(resultSummary());";
+ }
  else code=text.slice(text.indexOf('  const winner = outcome?.winner;'),text.indexOf("  $('message').classList.toggle('result'"));
  vm.runInNewContext(code,context);return nodes.get(game.endsWith('ui.mjs')?'message':'msg').textContent;
 }
@@ -46,6 +49,12 @@ test('Batalha Naval distinguishes connection, pause and pending shot',()=>{
 test('Tabuleiro pause has priority over an otherwise playable turn',()=>{
  const values={mode:'online',lost:false,finished:null,thinking:false,path:[],own:1,rules:{turn:()=>1},label:side=>side===1?'Brancas':'Pretas',cloudConnection:{pause:{active:true}}};
  assert.match(message('tabuleiro/ui.mjs',values),/Partida pausada/);
+});
+test('resultado do tabuleiro explica xeque-mate, falta de lances e fim de tempo',()=>{
+ const values={mode:'local',lost:false,finished:-1,own:1,label:side=>side===1?'Brancas':'Pretas',playerName:()=> 'Beto'};
+ assert.equal(message('tabuleiro/ui.mjs',values),'Beto venceu. Xeque-mate.');
+ assert.equal(message('tabuleiro/ui.mjs',{...values,chess:false}),'Beto venceu. Brancas ficaram sem jogadas.');
+ assert.equal(message('tabuleiro/ui.mjs',{...values,finished:0,endReason:'timeout'}),'Empate. Tempo esgotado. Material insuficiente para dar mate.');
 });
 test('Velha explains a pending move instead of inviting another move',()=>{
  const values={mode:'online',lost:false,outcome:null,turn:'X',perspective:'X',series:{names:{X:'Ana',O:'Beto'}},pending:true,connection:null};

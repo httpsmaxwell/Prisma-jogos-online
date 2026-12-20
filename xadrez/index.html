@@ -133,7 +133,7 @@ try{if(/^xadrez-[a-z0-9]{7}$/.test(location.hash.slice(1).toLowerCase()))documen
   </section>
   <section id="game" class="hide">
     <div class="nav-row"><button class="sec back-menu">← Sair</button><span id="mode"></span><button class="sec theme-toggle" type="button" aria-label="Alternar tema">🌓</button><button class="sec sound" aria-label="Alternar som" id="sound">🔊</button></div>
-    <div id="score" class="score"></div>
+    <div id="score" class="score board-score" role="group" aria-label="Placar da série"></div>
     <section id="chess-info" class="chess-info" aria-label="Tempo e material">
       <div id="chess-clocks" class="chess-clocks" hidden>
         <div id="clock-white" class="chess-clock"><span>Brancas</span><span id="clock-white-time" class="chess-clock-time" role="timer" aria-label="Tempo das brancas" aria-live="off">00:00</span></div>

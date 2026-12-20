@@ -50,6 +50,7 @@ footer{text-align:center;color:var(--muted);font-size:.75rem;margin-top:18px}
 #mode{color:var(--muted);font-size:.85rem}
 #board{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));border:1px solid color-mix(in srgb,var(--line) 75%,#53677c);border-radius:16px;overflow:hidden;touch-action:manipulation;box-shadow:0 12px 28px -16px #0008,0 2px 5px #0002}
 #board button{aspect-ratio:1;min-height:0;min-width:0;border-radius:0;padding:0;background:linear-gradient(145deg,#f0e8d9,#e4d8c3);color:#211d17;position:relative;font-size:clamp(1.2rem,7.7vw,2.55rem);transition:filter .16s ease}
+main:is([data-game="damas"],[data-game="xadrez"]) #board button{-webkit-tap-highlight-color:transparent}
 #board button.dark{background:linear-gradient(145deg,#74889a,#5d7184)}
 #board button:hover{filter:brightness(1.045)}
 #board button:focus-visible{outline:3px solid #2563eb;outline-offset:-3px;z-index:1}
@@ -76,6 +77,13 @@ main[data-game="damas"] #board button.target::after{inset:31%;background:transpa
 .score{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;margin:10px 0;color:var(--muted);font-size:.84rem}
 .score strong{color:var(--fg);font-size:1.05rem}
 .score span:last-child{text-align:right}
+#score.board-score{grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;gap:8px;margin:0 0 10px}
+.board-player{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;padding:8px 10px;border:1px solid var(--line);border-radius:12px;background:var(--card);overflow-wrap:anywhere}
+.board-player[aria-current="true"]{border-color:var(--p1);box-shadow:inset 3px 0 var(--p1);background:color-mix(in srgb,var(--card) 94%,var(--p1))}
+.board-player strong{display:block;font-size:.9rem;line-height:1.25}
+.board-player span:not(.board-wins){font-size:.75rem;color:var(--muted)}
+.board-player[aria-current="true"] span:not(.board-wins){color:var(--fg)}
+.board-wins{flex:none;font-size:1.25rem;font-weight:750;font-variant-numeric:tabular-nums}
 .difficulty{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .chess-difficulty{grid-template-columns:repeat(2,minmax(0,1fr))}
 .difficulty.chess-difficulty button{
@@ -108,12 +116,11 @@ main[data-game="damas"] #board button.target::after{inset:31%;background:transpa
 #setup .r2:has(#second-player.hide){grid-template-columns:1fr}
 #score>span:not(:nth-child(2)){padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--card);overflow-wrap:anywhere}
 #game .nav-row{flex-wrap:wrap}
-
 #score{grid-template-columns:1fr 1fr;gap:10px;margin:0 0 10px}
 #score>span:nth-child(2){display:none}
 #score>span:not(:nth-child(2)){display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;transition:border-color .15s}
 #score>span.active{border-color:var(--p1);box-shadow:inset 0 0 0 1px var(--p1)}
-#score strong{font-size:1.4rem}
+#score>span strong{font-size:1.4rem}
 #message.result{padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--fg);font-weight:600}
 .end{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
 .end button{flex:1;min-width:140px}

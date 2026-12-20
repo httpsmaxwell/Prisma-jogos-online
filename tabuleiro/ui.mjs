@@ -98,6 +98,8 @@ function renderChessInfo() {
 }
 const buttons = [];
 const square = i => 'abcdefgh'[i % 8] + (8 - (i >> 3));
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const motionOff = () => document.documentElement.classList.contains('prisma-reduce-motion') || reducedMotion.matches;
 const show = id => { ['menu','setup','lobby','game'].forEach(key => $(key).classList.toggle('hide',key !== id)); window.PrismaEmoji?.refresh(); };
 window.PrismaEmoji?.init({
   isVisible: () => !$('game').classList.contains('hide'),
@@ -108,6 +110,20 @@ window.PrismaEmoji?.init({
 });
 const canPlay = () => finished === null && !lost && !(mode === 'online' && cloudConnection?.pause?.active) && (mode === 'local' || rules.turn() === own);
 const status = text => { $('lobby-status-join').textContent = text; };
+
+const scorePlayers = [0,1].map(()=>{
+  const card = document.createElement('div');
+  card.className = 'board-player';
+  const identity = document.createElement('div');
+  const name = document.createElement('strong');
+  const side = document.createElement('span');
+  const wins = document.createElement('span');
+  wins.className = 'board-wins';
+  identity.append(name,side);
+  card.append(identity,wins);
+  $('score').append(card);
+  return {card,name,side,wins};
+});
 
 for (let i = 0; i < 64; i++) {
   const cell = document.createElement('button');
@@ -153,7 +169,6 @@ function start(nextMode, side = 1) {
   resetSelection();
   $('mode').textContent = {local:'2 jogadores',ai:'Contra o computador',online:'Online · '+label(own)}[mode];
   show('game');
-  renderScore();
   render();
 }
 
@@ -164,8 +179,30 @@ function resetSelection() {
   $('promotion').classList.add('hide');
 }
 
+function resultSummary() {
+  if (finished === null) return {title:'',cause:''};
+  const name = finished === 0 ? '' : playerName(finished);
+  const title = finished === 0 ? 'Empate' : mode !== 'local' ? (finished === own ? 'Você venceu' : 'Você perdeu')
+    : name ? name + ' venceu' : label(finished) + ' venceram';
+  const cause = endReason === 'timeout' ? (finished === 0 ? 'Tempo esgotado. Material insuficiente para dar mate.' : 'Tempo esgotado.')
+    : finished === 0 ? '' : chess ? 'Xeque-mate.' : label(-finished) + ' ficaram sem jogadas.';
+  return {title,cause};
+}
+
+function boardMessage(result) {
+  if (mode === 'online' && cloudConnection?.pause?.active && finished === null) return 'Partida pausada. Aguarde a reconexão.';
+  if (finished !== null) return result.title + '.' + (result.cause ? ' ' + result.cause : '');
+  if (lost) return cloudConnection?.statusText || 'Reconectando… Aguarde para jogar.';
+  if (thinking || mode === 'ai' && rules.turn() !== own) return 'Vez do computador. Aguarde.';
+  if (path.length) return 'Continue a captura.';
+  const turn = mode !== 'local' && rules.turn() === own ? 'Sua vez' : 'Vez das '+label(rules.turn()).toLowerCase();
+  const capture = !chess && canPlay() && (options[0] ?? rules.moves()[0])?.victims.length;
+  return turn + (rules.check?.() ? ' · Xeque!' : '.') + (capture ? ' Captura obrigatória.' : '');
+}
+
 function render() {
   const targets = new Set(options.map(m => m.path[path.length]));
+  const paused = mode === 'online' && cloudConnection?.pause?.active;
   const board = rules.board();
   if (path.length) {
     board[path.at(-1)] = board[from];
@@ -194,16 +231,11 @@ function render() {
     token.setAttribute('aria-hidden','true');
     cell.append(token);
   });
-  $('message').textContent = mode === 'online' && cloudConnection?.pause?.active && finished === null ? 'Partida pausada. Aguarde a reconexão.'
-    : lost ? (cloudConnection?.statusText || 'Reconectando… Aguarde para jogar.')
-    : finished === 0 ? 'Empate.'
-    : finished !== null ? (mode === 'local' ? label(finished)+' venceram!' : finished === own ? 'Você venceu! 🎉' : 'Você perdeu.')
-    : thinking || mode === 'ai' && rules.turn() !== own ? 'Vez do computador. Aguarde.'
-    : path.length ? 'Continue a captura.'
-    : (mode !== 'local' && rules.turn() === own ? 'Sua vez' : 'Vez das '+label(rules.turn()).toLowerCase())+(rules.check?.() ? ' · Xeque!' : '.');
-  if (endReason === 'timeout' && finished !== null) $('message').textContent += finished === 0 ? ' Tempo esgotado; não há material para dar mate.' : ' Tempo esgotado.';
+  const result = resultSummary();
+  const message = boardMessage(result);
+  if ($('message').textContent !== message) $('message').textContent = message;
   renderChessInfo();
-  renderScore();
+  renderScore(finished === null && !lost && !paused ? rules.turn() : null);
   $('end-bar').classList.toggle('hide',finished === null && !lost);
   $('message').classList.toggle('result',finished !== null || lost);
   $('again').classList.toggle('hide',finished === null || lost);
@@ -211,18 +243,24 @@ function render() {
   $('again').disabled = wantMine;
   window.PrismaMatch?.update({mode,outcome:finished === 0 ? 'draw' : mode === 'local' ? 'local' : finished === own ? 'win' : 'loss',historyId:mode === 'online' ? room+':'+roundId : undefined,party:mode === 'online' ? {host:onlineSession.host,connected:Boolean(conn?.open) && !lost,round:room+':'+roundId,name:onlineNames.mine,send:packet=>conn?.send(packet) ?? false} : null,
     rematchPlayers:mode==='online'?[{name:onlineNames.mine||'Você',self:true,accepted:wantMine,online:!lost},{name:onlineNames.theirs||'Seu amigo',accepted:wantTheirs,online:!lost,left:Boolean(cloudView?.players.some(player=>player.id!==cloudView.selfId&&player.left))}]:null,
-    message:'message',end:'end-bar',over:finished !== null,
+    message:'message',end:'end-bar',over:finished !== null,immediateResult:motionOff(),
     lost,turnLabel:finished !== null || lost || mode === 'online' && cloudConnection?.pause?.active ? '' : '▶ '+label(rules.turn()),
-    result:finished === 0 ? 'Empate' : label(finished)+' venceram',score:'Série: '+score[0]+' × '+score[1]});
+    result:result.title,score:[result.cause,`Série: ${label(1)} ${score[0]} × ${score[1]} ${label(-1)}`].filter(Boolean).join(' · ')});
 }
 
 function select(i) {
   if (!canPlay() || !$('promotion').classList.contains('hide')) return;
   const matches = options.filter(m => m.path[path.length] === i);
   if (matches.length) {
+    const origin = path.at(-1) ?? from;
     path.push(i);
     const complete = matches.filter(m => m.path.length === path.length);
-    if (!complete.length) { options = matches; render(); return; }
+    if (!complete.length) {
+      options = matches;
+      render();
+      animateBoardMove({from:origin,path:[i]});
+      return;
+    }
     if (complete.length === 1) { submit(complete[0]); return; }
     $('promotion').replaceChildren(...complete.map(move => {
       const button = document.createElement('button');
@@ -242,8 +280,14 @@ function select(i) {
   render();
 }
 
-function animateChessMove(move) {
-  if (!move || document.documentElement.classList.contains('prisma-reduce-motion') || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+function visibleMove(move) {
+  if (chess || path.length < 2 || path.length !== move.path.length || from !== move.from ||
+      !path.every((step,index)=>step === move.path[index])) return move;
+  return {from:path.at(-2),path:[path.at(-1)]};
+}
+
+function animateBoardMove(move) {
+  if (!move || motionOff()) return;
   const to = move.path.at(-1);
   function slide(from, destination, knight = false) {
     const piece = buttons[destination].firstElementChild;
@@ -283,6 +327,7 @@ function apply(move) {
   const now = localClockNow();
   if (chess && mode !== 'online' && finishOnTime(now)) return;
   rules.play(move);
+  const animated = visibleMove(move);
   moves.push({from:move.from,path:move.path,promotion:move.promotion ?? null});
   ply++;
   resetSelection();
@@ -297,19 +342,29 @@ function apply(move) {
     roundActive = false;
   }
   render();
-  animateChessMove(move);
-  renderScore();
+  animateBoardMove(animated);
 }
 
-function renderScore() {
-  $('score').innerHTML = `<span>Você <strong>${mode === 'online' && own === -1 ? score[1] : score[0]}</strong></span><span>×</span><span>Adversário <strong>${mode === 'online' && own === -1 ? score[0] : score[1]}</strong></span>`;
-  const labels = $('score').querySelectorAll('span');
-  labels[0].firstChild.textContent = (mode === 'online' ? onlineNames.mine : $('local-name').value.trim() || label(1))+' ';
+function playerName(side) {
+  if (mode === 'online') return side === own ? onlineNames.mine : onlineNames.theirs;
+  if (mode === 'ai' && side !== own) return 'Computador';
+  return $(side === 1 ? 'local-name' : 'second-name').value.trim();
+}
+
+function renderScore(activeSide) {
   const firstSide = mode === 'online' ? own : 1;
-  labels[0].classList.toggle('active',finished === null && !lost && rules.turn() === firstSide);
-  labels[2].classList.toggle('active',finished === null && !lost && rules.turn() !== firstSide);
-  labels[0].setAttribute('aria-label',label(firstSide)+': '+labels[0].textContent+' vitórias');
-  labels[2].firstChild.textContent = (mode === 'local' ? $('second-name').value.trim() || label(-1) : mode === 'ai' ? 'Computador' : onlineNames.theirs)+' ';
+  [firstSide,-firstSide].forEach((side,index)=>{
+    const entry = scorePlayers[index];
+    const name = playerName(side);
+    const wins = score[side === 1 ? 0 : 1];
+    entry.name.textContent = name || label(side);
+    entry.side.textContent = [name ? label(side) : '',side === activeSide ? 'Vez' : ''].filter(Boolean).join(' · ');
+    entry.side.hidden = !entry.side.textContent;
+    entry.wins.textContent = wins;
+    entry.wins.setAttribute('aria-label',wins + (wins === 1 ? ' vitória' : ' vitórias'));
+    if (side === activeSide) entry.card.setAttribute('aria-current','true');
+    else entry.card.removeAttribute('aria-current');
+  });
 }
 
 function toggleTheme() {
@@ -459,6 +514,7 @@ function restorePosition(position, host) {
   receiveClock(position);
   roundActive = finished === null;
   const last = moves.at(-1);
+  const animated = animateLast && visibleMove(last);
   lost = cloudEnabled && cloudView ? cloudView.players.some(player=>player.id!==cloudView.selfId&&(!player.online||player.left)) : false;
   wantMine = cloudEnabled && cloudView ? cloudView.wantMine : false;
   wantTheirs = cloudEnabled && cloudView ? cloudView.wantTheirs : false;
@@ -466,7 +522,7 @@ function restorePosition(position, host) {
   $('mode').textContent = 'Online · ' + label(own);
   show('game');
   render();
-  if (animateLast) {animateChessMove(last);if(cloudEnabled&&lastApplied)moveFeedback(lastApplied);}
+  if (animated) {animateBoardMove(animated);if(cloudEnabled&&lastApplied)moveFeedback(lastApplied);}
   return true;
 }
 function setInviteActions(ready, text = ready ? 'Sala pronta' : 'Reconectando…', state = ready ? 'ready' : '') {

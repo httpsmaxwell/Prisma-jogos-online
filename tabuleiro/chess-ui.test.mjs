@@ -13,12 +13,13 @@ function page(family='xadrez') {
   const elements=new Map(), intervals=[];
   function element(id='') {
     const classes=new Set(['menu','setup','lobby','game'].includes(id)&&id!=='menu'?['hide']:[]);
+    const attributes=new Map();
     const e={id,value:'',dataset:{},textContent:'',children:[],hidden:false,disabled:false,
       firstChild:{textContent:''},className:'',
       classList:{add(...v){v.forEach(x=>classes.add(x));},remove(...v){v.forEach(x=>classes.delete(x));},contains:x=>classes.has(x),toggle(x,on){if(on??!classes.has(x))classes.add(x);else classes.delete(x);}},
-      setAttribute(){},addEventListener(){},append(...items){this.children.push(...items);},
-      replaceChildren(...items){this.children=items;},focus(){},querySelectorAll(){return this.labels||[];}};
-    if(id==='score')e.labels=[element(),element(),element()];
+      setAttribute(name,value){attributes.set(name,String(value));},getAttribute(name){return attributes.get(name)??null;},
+      removeAttribute(name){attributes.delete(name);},addEventListener(){},append(...items){this.children.push(...items);},
+      replaceChildren(...items){this.children=items;},focus(){}};
     return e;
   }
   const get=id=>{if(!elements.has(id))elements.set(id,element(id));return elements.get(id);};
@@ -35,7 +36,7 @@ function page(family='xadrez') {
   });
   vm.runInContext(source+`\nthis.ui={start,submit,ai,cleanup,restorePosition,receiveClock,renderChessInfo,configure,
     get state(){return {finished,score,matchClock,rules,mode,endReason};},
-    online(view){cloudView=view;cloudConnection={resume(){}};onlineSession={host:true};restorePosition(view.position,true);}};`,context);
+    online(view){cloudView=view;cloudConnection={pause:view.pause,resume(){}};onlineSession={host:true};restorePosition(view.position,true);}};`,context);
   return {ui:context.ui,get,replyAI:move=>resolveAI(move),advance(ms){elapsed+=ms;intervals.forEach(fn=>fn());}};
 }
 function move(page,from,to) {
@@ -64,6 +65,8 @@ test('online: resultado de tempo sem novo lance é restaurado e relógios pausad
     clock:clocks.createClock({minutes:5},1000),result:null};
   const view={position,selfId:'a',players:[{id:'a',online:true},{id:'b',online:true}],pause:{active:true,since:10000}};
   p.ui.online(view);p.advance(10000);assert.equal(p.get('clock-white-time').textContent,'4:51');
+  assert(p.get('score').children.every(card=>card.getAttribute('aria-current')===null));
+  assert.match(p.get('message').textContent,/Partida pausada/);
   view.pause.active=false;position.result=-1;position.endReason='timeout';position.score=[0,1];position.clock.remaining['1']=0;position.clock.startedAt=null;
   p.ui.online(view);assert.equal(p.ui.state.finished,-1);assert.match(p.get('message').textContent,/Tempo esgotado/);
 });

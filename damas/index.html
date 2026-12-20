@@ -104,7 +104,7 @@ try{if(/^damas-[a-z0-9]{7}$/.test(location.hash.slice(1).toLowerCase()))document
   </section>
   <section id="game" class="hide">
     <div class="nav-row"><button class="sec back-menu">← Sair</button><span id="mode"></span><button class="sec theme-toggle" type="button" aria-label="Alternar tema">🌓</button><button class="sec sound" aria-label="Alternar som" id="sound">🔊</button></div>
-    <div id="score" class="score"></div>
+    <div id="score" class="score board-score" role="group" aria-label="Placar da série"></div>
     <p id="message" role="status"></p>
     <div id="board" aria-label="Tabuleiro" role="group"></div>
     <div id="promotion" class="hide" role="group" aria-label="Promoção"></div>
