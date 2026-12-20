@@ -10,7 +10,8 @@ import {mountOnline} from './online.mjs';
 const $ = id => document.getElementById(id);
 const main = document.querySelector('main');
 const canvas = $('felt');
-const table = createTable(canvas);
+const cueVisual = $('cue-visual');
+const table = createTable(canvas,cueVisual);
 const sound = createPoolSound($('sound-btn'));
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
 const portraitQuery = '(pointer: coarse) and (orientation: portrait) and (max-width: 700px)';
@@ -46,6 +47,7 @@ function show(next) {
     cancelGesture();
     stopMotion();
     sound.silence();
+    cueVisual.hidden = true;
     clearTimeout(botTimer);
     botTimer = undefined;
     game = room = placement = null;
@@ -75,9 +77,16 @@ function nameOf(index) {
 function paint(frame) {
   if (screen !== 'game' || !game) return;
   const interact = available();
-  table.paint(game,{angle,power,frame,stroke:animation?.stroke,effects:animation?.effects,
+  const aim = interact && game.phase === 'aim';
+  const ball = game.balls[0];
+  const readyCue = !animation && !finished() && !portraitPhone.matches && game.phase === 'aim' && !ball.down;
+  const cue = animation?.stroke ?? (readyCue ? {
+    angle:localTurn() ? angle : Math.atan2(HEIGHT / 2 - ball.y,WIDTH / 2 - ball.x),
+    gap:18 + power * 82,seat:game.turn,grip:aim && !gesture,
+  } : null);
+  table.paint(game,{angle,power,frame,cue,effects:animation?.effects,
     placement:interact && game.phase === 'place' ? placement : null,
-    aim:interact && game.phase === 'aim'});
+    aim});
 }
 
 function renderScore() {
@@ -89,13 +98,14 @@ function renderScore() {
     const pair = game.count === 4 ? 'Dupla ' + (side + 1) : '';
     const name = nameOf(seat) + (room?.seat === seat ? ' (você)' : '');
     const activeSeat = animation ? game.lastShot.seat : game.turn;
-    return {name,label:[pair,label].filter(Boolean).join(' · '),current:seat === activeSeat && (Boolean(animation) || !finished())};
+    return {seat,name,label:[pair,label].filter(Boolean).join(' · '),current:seat === activeSeat && (Boolean(animation) || !finished())};
   });
   const key = JSON.stringify(rows);
   if (key === scoreKey) return;
   scoreKey = key;
-  $('players').replaceChildren(...rows.map(({name,label,current})=>{
+  $('players').replaceChildren(...rows.map(({seat,name,label,current})=>{
     const li = document.createElement('li'), text = document.createElement('strong'), group = document.createElement('span');
+    li.dataset.seat = seat;
     text.textContent = name;
     group.textContent = label;
     if (current) li.setAttribute('aria-current','true');
@@ -183,7 +193,7 @@ function replay(result) {
   const {frames,events} = simulate(from,direction,strength,true);
   const duration = Math.min(3100,Math.max(390,frames.length * 17));
   const strokeTime = 135;
-  const effect = animation = {frame:frames[0],effects:[],stroke:{angle:direction,gap:18 + strength * 64}};
+  const effect = animation = {frame:frames[0],effects:[],stroke:{angle:direction,gap:18 + strength * 82,seat:result.lastShot.seat}};
   const start = performance.now();
   let nextEvent = 0;
   let struck = false;
@@ -192,7 +202,7 @@ function replay(result) {
     const elapsed = now - start;
     if (elapsed < strokeTime) {
       const progress = elapsed / strokeTime;
-      effect.stroke.gap = 12 + (6 + strength * 64) * (1 - progress ** 2);
+      effect.stroke.gap = 12 + (6 + strength * 82) * (1 - progress ** 2);
     } else {
       if (!struck) {struck = true;effect.stroke = null;sound.play('cue',strength);}
       const progress = Math.min(1,(elapsed - strokeTime) / duration);
@@ -302,8 +312,9 @@ function pullRange(event,scale) {
   return Math.max(30,Math.min(FULL_PULL,Math.min(dx === 0 ? Infinity : travelX,dy === 0 ? Infinity : travelY) * scale - 5));
 }
 
-canvas.addEventListener('pointerdown',event=>{
+function beginGesture(event) {
   if (event.button !== 0 || gesture || !available()) return;
+  event.preventDefault();
   canvas.focus({preventScroll:true});
   canvas.setPointerCapture(event.pointerId);
   const point = table.position(event);
@@ -313,7 +324,7 @@ canvas.addEventListener('pointerdown',event=>{
   } else {
     const scale = TABLE_WIDTH / canvas.getBoundingClientRect().width;
     const tolerance = (event.pointerType === 'touch' ? 18 : 10) * scale;
-    if (onCue(game.balls[0],point,angle,tolerance)) {
+    if (event.currentTarget === cueVisual || onCue(game.balls[0],point,angle,tolerance)) {
       gesture = {kind:'cue',id:event.pointerId,origin:point,angle,range:pullRange(event,scale)};
     } else {
       gesture = {kind:'aim',id:event.pointerId};
@@ -321,7 +332,9 @@ canvas.addEventListener('pointerdown',event=>{
     }
   }
   paint();
-});
+}
+canvas.addEventListener('pointerdown',beginGesture);
+cueVisual.addEventListener('pointerdown',beginGesture);
 
 canvas.addEventListener('pointermove',event=>{
   if (gesture?.id !== event.pointerId || !available()) return;
@@ -451,6 +464,7 @@ portraitPhone.addEventListener('change',()=>{
   respectMotion();
 });
 document.addEventListener('visibilitychange',respectMotion);
+addEventListener('scroll',()=>paint(animation?.frame),{passive:true});
 new ResizeObserver(()=>paint(animation?.frame)).observe(canvas);
 
 const online = mountOnline({show,confirm,notice,onMatch(state) {

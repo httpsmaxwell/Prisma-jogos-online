@@ -1,6 +1,6 @@
 # Sinuca do Prisma
 
-A Sinuca tem mesa própria de feltro verde, mira com previsão do primeiro contato e um único taco com a mesma potência máxima em todos os modos. A pré-partida segue os padrões do Prisma para Online, Contra o computador e jogo local.
+A Sinuca tem mesa própria de feltro verde e mira com previsão do primeiro contato. Cada posição tem um desenho de taco, com a mesma potência máxima em todos os modos. O detalhe junto ao nome identifica o taco da pessoa. A pré-partida segue os padrões do Prisma para Online, Contra o computador e jogo local.
 
 ## Modos e regras
 
@@ -20,7 +20,7 @@ A Sinuca tem mesa própria de feltro verde, mira com previsão do primeiro conta
 
 O servidor recebe ângulo e força e executa a simulação. O navegador usa o mesmo motor para reproduzir a tacada, com o resultado do servidor como referência.
 
-O golpe do taco, os contatos entre bolas, as tabelas e as caçapas têm efeitos sincronizados. O jogo usa o controle de áudio do Prisma e respeita a preferência de movimento reduzido.
+O taco passa visualmente por cima das bordas da mesa ao recuar. O golpe, os contatos entre bolas, as tabelas e as caçapas têm efeitos sincronizados. O jogo usa o controle de áudio do Prisma e respeita a preferência de movimento reduzido.
 
 ### Referências de interação e regras
 

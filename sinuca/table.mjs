@@ -109,20 +109,6 @@ function drawBall(ctx,ball,count) {
   }
 }
 
-function drawCue(ctx,cue,angle,gap) {
-  ctx.save();
-  ctx.translate(cue.x,cue.y);
-  ctx.rotate(angle);
-  const wood = ctx.createLinearGradient(0,-4,0,4);
-  wood.addColorStop(0,'#d79858');
-  wood.addColorStop(.38,'#c08049');
-  wood.addColorStop(1,'#593424');
-  rounded(ctx,-gap - 180,-3.7,180,7.4,3,wood);
-  rounded(ctx,-gap - 114,-2.5,114,5,2,'#edd299');
-  rounded(ctx,-gap - 10,-2.5,10,5,2,'#76a8ae');
-  ctx.restore();
-}
-
 function drawContact(ctx,effect,count) {
   const {type,x,y,strength,progress} = effect;
   ctx.save();
@@ -143,14 +129,42 @@ function drawContact(ctx,effect,count) {
   ctx.restore();
 }
 
-export function createTable(canvas) {
+export function createTable(canvas,cueVisual) {
   const ctx = canvas.getContext('2d');
   const surface = makeSurface();
-  function paint(game,{angle=0,power=0,placement=null,aim=false,frame,stroke,effects=[]}={}) {
+
+  function positionCue(ball,cue) {
+    const {angle,gap,seat,grip} = cue;
+    const box = canvas.getBoundingClientRect();
+    const scaleX = box.width / TABLE_WIDTH;
+    const scaleY = box.height / TABLE_HEIGHT;
+    const dx = Math.cos(angle), dy = Math.sin(angle);
+    const ballX = box.x + (ball.x + EDGE) * scaleX;
+    const ballY = box.y + (ball.y + EDGE) * scaleY;
+    const backX = dx > 0 ? ballX / (dx * scaleX) : (ballX - innerWidth) / (dx * scaleX);
+    const backY = dy > 0 ? ballY / (dy * scaleY) : (ballY - innerHeight) / (dy * scaleY);
+    // Keep the tip and part of the shaft visible when the white ball hugs a rail.
+    const visibleGap = Math.min(gap,Math.max(12,Math.min(dx ? backX : Infinity,dy ? backY : Infinity) - 24));
+    const tipX = ballX - visibleGap * dx * scaleX;
+    const tipY = ballY - visibleGap * dy * scaleY;
+    const radians = Math.atan2(dy * scaleY,dx * scaleX);
+    const width = 180 * Math.hypot(dx * scaleX,dy * scaleY);
+    const height = Math.max(4,8 * scaleX);
+    cueVisual.style.width = width + 'px';
+    cueVisual.style.height = height + 'px';
+    cueVisual.style.transform = 'translate(' + (tipX - width) + 'px,' + (tipY - height / 2) + 'px) rotate(' + radians + 'rad)';
+    cueVisual.dataset.seat = seat;
+    cueVisual.toggleAttribute('data-grip',grip);
+    cueVisual.hidden = false;
+  }
+
+  function paint(game,{angle=0,power=0,placement=null,aim=false,frame,cue,effects=[]}={}) {
     const density = Math.min(2,window.devicePixelRatio || 1);
     const width = Math.round(canvas.clientWidth * density);
     const height = Math.round(canvas.clientHeight * density);
-    if (!width || !height) return;
+    if (!width || !height) { cueVisual.hidden = true; return; }
+    if (cue) positionCue((frame ?? game.balls)[0],cue);
+    else cueVisual.hidden = true;
     if (canvas.width !== width || canvas.height !== height) {
       canvas.width = width;
       canvas.height = height;
@@ -190,9 +204,7 @@ export function createTable(canvas) {
         ctx.stroke();
         ctx.restore();
       }
-      drawCue(ctx,cue,angle,18 + power * 82);
     }
-    if (stroke) drawCue(ctx,frame[0],stroke.angle,stroke.gap);
     for (const ball of frame ?? game.balls) if (!ball.down) drawBall(ctx,ball,game.count);
     for (const effect of effects) drawContact(ctx,effect,game.count);
     if (aim && power > 0) {
