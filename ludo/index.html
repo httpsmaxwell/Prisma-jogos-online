@@ -23,6 +23,7 @@
   <script src="../prisma-copy.js" defer></script>
   <script src="../prisma-qr.js" defer></script>
   <script src="../prisma-invite.js" data-room-prefix="ludo" defer></script>
+  <script src="../prisma-feedback.js" defer></script>
   <script type="module" src="./ui.mjs"></script>
 </head>
 <body>
@@ -105,30 +106,36 @@
     </section>
     <section id="game" aria-labelledby="game-title" hidden>
       <header class="nav-row game-nav">
-        <a class="back" href="../index.html">← Página inicial</a>
-        <button type="button" class="plain" data-rules>Como jogar</button>
+        <a class="back" href="../index.html" aria-label="Voltar à página inicial do Prisma">← Prisma</a>
+        <h1 id="game-title">Ludo</h1>
+        <button type="button" class="sec game-help" data-rules aria-label="Como jogar">?</button>
+        <button id="sound-btn" type="button" class="sec" aria-label="Alternar som">🔊</button>
         <button type="button" class="sec theme-toggle" aria-label="Alternar tema">◐</button>
       </header>
-      <div class="layout">
+      <div class="arena">
         <div class="table">
           <div id="board" class="board" aria-hidden="true"></div>
           <ul id="players" class="players" aria-label="Peças na chegada por jogador"></ul>
         </div>
-        <div class="panel">
-          <h1 id="game-title">Ludo</h1>
-          <div class="turn">
-            <div>
-              <h2 id="turn-title" tabindex="-1"></h2>
-              <p id="message" role="status"></p>
-            </div>
-            <output id="die" class="die" aria-label="Dado" aria-live="off">–</output>
+        <div class="game-controls">
+          <div class="turn" aria-describedby="message">
+            <h2 id="turn-title" tabindex="-1"></h2>
+            <p id="message" role="status"></p>
           </div>
-          <button id="roll" class="primary" type="button" aria-describedby="message">Rolar dado</button>
-          <div id="pieces" class="pieces" aria-label="Suas peças" role="group"></div>
-          <button id="restart" class="plain" type="button">Nova partida</button>
-          <div id="online-game-actions" class="online-actions" hidden>
-            <button id="rematch" class="primary" type="button" hidden>Jogar novamente</button>
-            <button id="leave-game" class="plain" type="button">Sair da partida</button>
+          <div class="dice-console">
+            <div id="die" class="die" role="img" aria-label="Dado sem resultado">
+              <span class="die-empty" aria-hidden="true">–</span>
+              <span class="pips" aria-hidden="true"></span>
+            </div>
+            <button id="roll" class="primary" type="button" aria-describedby="message">Rolar dado</button>
+          </div>
+          <div id="pieces" class="pieces" aria-label="Escolher peça" role="group" hidden></div>
+          <div class="game-actions">
+            <button id="restart" class="plain" type="button">Nova partida</button>
+            <div id="online-game-actions" class="game-actions" hidden>
+              <button id="rematch" class="primary" type="button" hidden>Jogar novamente</button>
+              <button id="leave-game" class="plain" type="button">Sair da partida</button>
+            </div>
           </div>
           <p id="rematch-status" class="hint" role="status" hidden></p>
         </div>

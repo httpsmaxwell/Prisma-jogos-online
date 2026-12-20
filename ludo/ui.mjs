@@ -1,5 +1,7 @@
 import {BASE, COLORS, FINISH, HOME, SAFE, TRACK, coordinate, createGame, legalMoves, move, pass, roll} from './game.mjs';
 import {mountOnline} from './online.mjs';
+import {ROLL_MS, compareMoves, moveAnimations, paintFace, readTokenCenters} from './motion.mjs';
+import {createSound} from './sound.mjs';
 
 const get = id => document.getElementById(id);
 const main = document.querySelector('main');
@@ -13,10 +15,18 @@ const turn = get('turn-title');
 const message = get('message');
 const rules = get('rules');
 const restart = get('restart-dialog');
+const sound = createSound(get('sound-btn'));
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const canAnimate = () => !reducedMotion.matches && !document.hidden;
 let match;
 let onlineState;
+let paintedMatch;
+let paintedRound;
+let effect;
+let lastFeedback = '';
 let screen = 'menu';
 let renderKey = '';
+let rosterKey = '';
 let menuAction = 'create-menu';
 const screens = ['menu', 'local', 'create', 'join', 'lobby', 'game'];
 const menuActions = ['create-menu', 'local-menu', 'join-menu', 'open-rules'];
@@ -30,10 +40,22 @@ function show(next) {
   main.dataset.screen = next;
   for (const id of screens) get(id).hidden = id !== next;
   if (next !== 'game') {
+    stopEffect();
+    sound.silence();
     onlineState = match = null;
-    renderKey = '';
+    paintedMatch = paintedRound = null;
+    renderKey = rosterKey = '';
     get(next === 'menu' ? menuAction : next + '-title').focus({preventScroll: true});
+  } else if (canAnimate()) {
+    get('game').animate?.([{opacity:.68, transform:'translateY(3px)'}, {opacity:1, transform:'none'}],
+      {duration:200, easing:'ease-out'});
   }
+}
+
+for (let index = 0; index < 9; index++) {
+  const pip = document.createElement('i');
+  pip.className = 'pip';
+  die.querySelector('.pips').append(pip);
 }
 
 function place(node, [row, col]) {
@@ -92,13 +114,15 @@ function drawTokens(game, canPlay = true) {
       const token = document.createElement('span');
       token.className = 'token';
       token.dataset.color = COLORS[player.color].id;
+      token.dataset.token = player.color + '-' + index;
+      token.dataset.piece = index;
       token.textContent = progress === BASE ? index + 1 : COLORS[player.color].mark + (index + 1);
       token.classList.toggle('available', seat === game.turn && options.some(option => option.piece === index));
       groups.get(key).tokens.push(token);
     }
   }
   tokenLayer.replaceChildren(...Array.from(groups.values(), ({position, tokens}) => {
-    const square = tile('stack', position);
+    const square = tile('token-cell', position);
     if (tokens.length > 1) {
       const columns = Math.ceil(Math.sqrt(tokens.length));
       square.style.setProperty('--columns', columns);
@@ -130,7 +154,7 @@ function describeMove(result) {
   return feedback.join(' ');
 }
 
-function render(feedback) {
+function render() {
   const active = match.players[match.turn];
   const {color} = active;
   const side = COLORS[color];
@@ -138,14 +162,17 @@ function render(feedback) {
   const abandoned = room?.outcome === 'abandoned';
   const finished = match.phase === 'finished' || abandoned;
   const mine = !room || room.seat === match.turn;
-  const available = !finished && mine && (!room || room.connected && !room.pending && !room.leaving
+  const available = !effect && !finished && mine && (!room || room.connected && !room.pending && !room.leaving
     && room.everyoneOnline && !room.pause?.active);
   const name = room?.players[match.turn]?.name ?? side.name;
   const caption = room && mine && !finished ? 'Sua vez · ' + side.name : 'Vez de ' + name;
   setText(turn, abandoned ? 'Rodada encerrada' : finished ? name + ' venceu!' : caption);
-  turn.dataset.color = side.id;
-  setText(die, String(match.die ?? '–'));
-  die.setAttribute('aria-label', match.die === null ? 'Dado sem resultado' : 'Dado: ' + match.die);
+  turn.parentElement.dataset.color = side.id;
+  if (effect?.kind === 'roll') die.setAttribute('aria-label', 'Dado rolando');
+  else {
+    paintFace(die, match.die);
+    die.setAttribute('aria-label', match.die === null ? 'Dado sem resultado' : 'Dado: ' + match.die);
+  }
   const prompts = {
     roll: 'Role o dado.',
     move: 'Saiu ' + match.die + '. Escolha uma peça destacada.',
@@ -157,16 +184,20 @@ function render(feedback) {
     : room && !room.connected ? 'Reconectando… Sua sala continua salva.'
     : room?.pending ? 'Confirmando a ação…'
     : !finished && room && (room.pause?.active || !room.everyoneOnline) ? 'Aguarde a reconexão dos jogadores.'
+    : effect?.kind === 'roll' ? 'Rolando o dado…'
+    : effect?.kind === 'move' ? 'Movendo a peça…'
     : !finished && !mine ? 'Aguarde sua vez.' : prompts[match.phase];
-  setText(message, [feedback, prompt].filter(Boolean).join(' '));
+  setText(message, [effect ? '' : lastFeedback, prompt].filter(Boolean).join(' '));
   action.hidden = finished || !mine || !['roll', 'pass'].includes(match.phase);
   action.disabled = !available;
+  die.toggleAttribute('data-interactive', available && match.phase === 'roll');
   setText(action, match.phase === 'pass' ? 'Passar a vez' : 'Rolar dado');
-  pieces.hidden = finished || !mine;
+  pieces.hidden = finished || !mine || match.phase !== 'move' || effect?.kind === 'roll';
   get('restart').hidden = Boolean(room);
   get('online-game-actions').hidden = !room;
   if (room) renderOnlineActions(room);
-  const key = JSON.stringify([match, available, room?.seat, room?.players.map(player => player.name)]);
+  renderPlayers(room, finished);
+  const key = JSON.stringify([match, available, room?.seat]);
   if (renderKey === key) return;
   renderKey = key;
   drawTokens(match, available);
@@ -186,14 +217,117 @@ function render(feedback) {
     button.append(title, detail);
     return button;
   }));
-  players.replaceChildren(...match.players.map((player, index) => {
-    const item = document.createElement('li');
-    item.dataset.color = COLORS[player.color].id;
-    const playerName = room ? room.players[index].name + ' · ' : '';
-    item.textContent = playerName + COLORS[player.color].name + ' ' + player.pieces.filter(pos => pos === FINISH).length + '/4';
-    if (player.color === color) item.setAttribute('aria-current', 'true');
-    return item;
-  }));
+}
+
+function renderPlayers(room, finished) {
+  const key = match.players.map(player => player.color).join('/');
+  if (key !== rosterKey) {
+    rosterKey = key;
+    players.replaceChildren(...match.players.map(({color}) => {
+      const side = COLORS[color];
+      const item = document.createElement('li');
+      item.className = 'player-seat';
+      item.dataset.color = side.id;
+      const mark = document.createElement('span');
+      mark.className = 'player-mark';
+      mark.textContent = side.mark;
+      mark.setAttribute('aria-hidden', 'true');
+      const information = document.createElement('div');
+      const name = document.createElement('strong');
+      name.className = 'player-name';
+      const score = document.createElement('span');
+      score.className = 'player-score';
+      information.append(name, score);
+      item.append(mark, information);
+      return item;
+    }));
+  }
+  match.players.forEach((player, index) => {
+    const item = players.children[index];
+    const side = COLORS[player.color];
+    const participant = room?.players[index];
+    const name = participant ? participant.name + (room.seat === index ? ' (você)' : '') : side.name;
+    const progress = player.pieces.filter(pos => pos === FINISH).length + '/4 na chegada';
+    setText(item.querySelector('.player-name'), name);
+    setText(item.querySelector('.player-score'), participant?.left ? 'Saiu da partida'
+      : participant && !participant.online ? 'Ausente' : progress);
+    if (!finished && index === match.turn) item.setAttribute('aria-current', 'true');
+    else item.removeAttribute('aria-current');
+    item.toggleAttribute('data-winner', index === match.winner);
+    if (index === match.winner) item.setAttribute('aria-label', name + ' venceu. ' + progress);
+    else item.removeAttribute('aria-label');
+  });
+}
+
+function stopEffect() {
+  if (!effect) return;
+  clearTimeout(effect.timer);
+  clearInterval(effect.faces);
+  for (const animation of effect.animations) animation.cancel();
+  effect = null;
+}
+
+function focusAfterEffect() {
+  if (screen === 'game' && (!onlineState || onlineState.seat === match.turn)
+      && document.activeElement === document.body && !document.querySelector('dialog[open]')) focusAction();
+}
+
+function playRoll(current, result) {
+  const faces = [2, 5, 3, 6, 1, 4].filter(value => value !== result);
+  let index = 0;
+  paintFace(die, faces[index++]);
+  current.faces = setInterval(() => paintFace(die, faces[index++ % faces.length]), 68);
+  const motion = die.animate?.([
+    {transform:'translateY(0) rotate(0)'},
+    {transform:'translateY(-8px) rotate(-17deg)',offset:.25},
+    {transform:'translateY(1px) rotate(12deg)',offset:.54},
+    {transform:'translateY(-3px) rotate(-6deg)',offset:.74},
+    {transform:'translateY(0) rotate(0)'},
+  ], {duration:ROLL_MS, easing:'ease-out'});
+  if (motion) current.animations.push(motion);
+  return ROLL_MS;
+}
+
+function present(feedback = '') {
+  lastFeedback = feedback;
+  const round = onlineState?.matchId ?? null;
+  const change = paintedRound === round ? compareMoves(paintedMatch, match) : null;
+  const newRound = paintedRound !== round;
+  paintedMatch = match;
+  paintedRound = round;
+  if (change || newRound) stopEffect();
+  const animated = canAnimate() && change && ['roll','move'].includes(change.kind);
+  const from = animated && change.kind === 'move' ? readTokenCenters(board) : null;
+  if (animated) effect = {kind:change.kind, animations:[]};
+  render();
+  if (!change) return;
+  if (change.kind === 'turn') {
+    sound.play('turn');
+    return;
+  }
+  const current = effect;
+  let duration = 0;
+  if (current?.kind === 'roll') {
+    duration = playRoll(current, change.value);
+  } else if (current) {
+    const motion = moveAnimations(board, from, change);
+    current.animations = motion.animations;
+    duration = motion.duration;
+  }
+  if (change.kind === 'roll') sound.play('roll');
+  else {
+    const steps = animated ? Math.max(1, change.forward.to - change.forward.from) : 1;
+    const interval = Math.min(.09, duration / (1000 * steps));
+    for (let index = 0; index < steps; index++) sound.play('step', index * interval);
+    const cue = change.finished ? 'win' : change.arrived ? 'arrival' : change.captures.length ? 'capture' : null;
+    if (cue) sound.play(cue, Math.max(0, duration - 190) / 1000);
+  }
+  if (current) current.timer = setTimeout(() => {
+    if (effect !== current) return;
+    stopEffect();
+    render();
+    focusAfterEffect();
+  }, duration);
 }
 
 function renderOnlineActions(room) {
@@ -211,6 +345,7 @@ function renderOnlineActions(room) {
 }
 
 function focusAction() {
+  if (effect) return;
   const piece = pieces.hidden ? null : pieces.querySelector('button:enabled');
   const rematch = get('rematch');
   const fallback = !onlineState ? get('restart') : !rematch.hidden && !rematch.disabled ? rematch : get('leave-game');
@@ -218,29 +353,41 @@ function focusAction() {
 }
 
 get('local-menu').addEventListener('click', () => show('local'));
+main.addEventListener('click', event => {
+  if (event.target.closest('#game,#setup,#create-form,#join-form,#lobby')) sound.unlock();
+}, true);
+function updateMotionPreference() {
+  if (!effect || canAnimate()) return;
+  stopEffect();
+  render();
+}
+reducedMotion.addEventListener('change', updateMotionPreference);
+document.addEventListener('visibilitychange', updateMotionPreference);
 setup.addEventListener('submit', event => {
   event.preventDefault();
   match = createGame(Number(new FormData(setup).get('seats')));
   onlineState = null;
   show('game');
-  render();
+  present();
   turn.focus();
 });
 
 action.addEventListener('click', () => {
+  if (effect) return;
   if (onlineState) {
     online.send(match.phase === 'pass' ? 'pass' : 'roll');
     return;
   }
   match = match.phase === 'pass' ? pass(match) : roll(match, Math.floor(Math.random() * 6) + 1);
-  render();
+  present();
   focusAction();
 });
+die.addEventListener('click', () => {
+  if (die.hasAttribute('data-interactive')) action.click();
+});
 
-pieces.addEventListener('click', event => {
-  const button = event.target.closest('button[data-piece]');
-  if (!button) return;
-  const index = Number(button.dataset.piece);
+function choosePiece(index) {
+  if (effect || !match || !legalMoves(match).some(option => option.piece === index)) return;
   if (onlineState) {
     online.send('move', {piece: index});
     return;
@@ -248,8 +395,17 @@ pieces.addEventListener('click', event => {
   const result = move(match, index);
   if (!result) return;
   match = result.game;
-  render(describeMove(result));
+  present(describeMove(result));
   focusAction();
+}
+
+pieces.addEventListener('click', event => {
+  const button = event.target.closest('button[data-piece]:enabled');
+  if (button) choosePiece(Number(button.dataset.piece));
+});
+board.addEventListener('click', event => {
+  const token = event.target.closest('.token.available');
+  if (token) choosePiece(Number(token.dataset.piece));
 });
 
 for (const button of document.querySelectorAll('[data-rules]')) {
@@ -274,6 +430,7 @@ function reset() {
 const online = mountOnline({show, focusAction, renderMatch(state) {
   onlineState = state;
   match = state.match;
-  render(state.outcome === 'abandoned' ? '' : describeMove(state.lastMove));
+  if (effect && state.pause?.active) stopEffect();
+  present(state.outcome === 'abandoned' ? '' : describeMove(state.lastMove));
 }});
 for (const id of menuActions) get(id).disabled = false;
