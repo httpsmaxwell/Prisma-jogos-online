@@ -485,6 +485,7 @@ import {connectionStatusText} from '../prisma-connection.mjs';
 import {connectCloudTable,readCloudSession} from "../blackjack/cloud-client.mjs";
 let rematchPlayers=null;
 let cloud=null,cloudPeer=true,cloudPhase='',cloudLastShot='';
+let fleetSubmitting = false, impactHold = null;
 const $ = id => document.getElementById(id);
 const ROWS = ['A','B','C','D','E','F','G','H','I','J'];
 const N = 10;
@@ -645,9 +646,10 @@ function triggerSunkShake() {
   card.classList.add('shake-sunk');
 }
 
-function spawnImpactFx(kind, r, c, sunkCells = null) {
+function spawnImpactFx(kind, r, c, sunkCells = null, view) {
   if (document.documentElement.classList.contains('prisma-reduce-motion') || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   requestAnimationFrame(() => {
+    if (view && (activeBoardView !== view || $('screen-game').classList.contains('hide'))) return;
     const pt = cellScreenCenter(r, c);
     if (!pt) return;
 
@@ -1130,7 +1132,8 @@ function openPlacement(playerIdx) {
   renderPlacement();
 }
 
-function renderPlacement() {
+function renderPlacement(error = '') {
+  const locked = mode === 'on' && Boolean(cloud) && (fleetSubmitting || fleetReady[me]);
   if(cloud&&mode==='on'&&!fleetReady[me])try{localStorage.setItem('prisma_naval_draft_'+code+':'+battleKey,JSON.stringify({grid:ownGrid[me],ships:ownShips[me]}));}catch{}
 
   if (mode === 'local' && !localPrivacy.protect({key:'place:'+setupPlayer,player:names[setupPlayer],action:'posicionar minha frota',focus:'#rotate-btn'})) return;
@@ -1140,11 +1143,16 @@ function renderPlacement() {
   $('place-sub').textContent = isLocalTwo
     ? 'Toque em um navio e depois no mapa. Use Orientação para girar ou Aleatório para posicionar todos.'
     : 'Escolha um navio e toque onde ele deve ficar. Use Orientação para girar ou Aleatório para posicionar todos.';
+  if (locked) $('place-sub').textContent = fleetReady[me]
+    ? 'Frota confirmada! Aguardando o outro jogador…'
+    : 'Confirmando sua frota…';
+  else if (error) $('place-sub').textContent = error;
+  $('rotate-btn').disabled = $('auto-place-btn').disabled = locked;
   $('place-badge').textContent = `${ownShips[p].length}/${FLEET.length} navios`;
 
   const spec = FLEET.find(f => f.id === selectedShip) || FLEET[0];
   let previewSet = new Map();
-  if (hoverCell && spec && !ownShips[p].some(s => s.id === spec.id)) {
+  if (!locked && hoverCell && spec && !ownShips[p].some(s => s.id === spec.id)) {
     const cells = getShipCells(hoverCell.r, hoverCell.c, spec.size, vertical);
     const ok = canPlaceCells(p, cells);
     if (cells) {
@@ -1159,10 +1167,11 @@ function renderPlacement() {
     for (let c = 0; c < N; c++) {
       const btn = document.createElement('button');
       btn.type = 'button';
+      btn.disabled = locked;
       btn.className = 'cell';
       btn.setAttribute('aria-describedby','place-sub');
       const shipId = ownGrid[p][r][c];
-      btn.setAttribute('aria-label', `${ROWS[r]}${c + 1}${shipId >= 0 ? ', navio posicionado; ativar para remover' : ', posicionar navio'}`);
+      btn.setAttribute('aria-label', `${ROWS[r]}${c + 1}${shipId >= 0 ? ', navio posicionado' + (locked ? '' : '; ativar para remover') : locked ? ', água' : ', posicionar navio'}`);
       if (shipId >= 0) btn.classList.add('ship');
       const prevCls = previewSet.get(`${r},${c}`);
       if (prevCls) btn.classList.add(prevCls);
@@ -1204,8 +1213,11 @@ function renderPlacement() {
     const isPlaced = ownShips[p].some(x => x.id === s.id);
     const item = document.createElement('button');
     item.type = 'button';
+    item.disabled = locked;
     item.id = 'ship-choice-'+s.id;
-    item.setAttribute('aria-label', `${s.name}, ${s.size} casas, ${isPlaced ? 'posicionado; selecionar para reposicionar' : 'não posicionado; selecionar navio'}`);
+    const placementLabel = isPlaced ? 'posicionado' : 'não posicionado';
+    const actionLabel = isPlaced ? 'selecionar para reposicionar' : 'selecionar navio';
+    item.setAttribute('aria-label', `${s.name}, ${s.size} casas, ${placementLabel}${locked ? '' : ', ' + actionLabel}`);
     item.setAttribute('aria-pressed', String(s.id === selectedShip && !isPlaced));
     item.className = 'ship-item' + (s.id === selectedShip && !isPlaced ? ' active' : '') + (isPlaced ? ' placed' : '');
     item.innerHTML = `
@@ -1226,7 +1238,7 @@ function renderPlacement() {
     listEl.appendChild(item);
   }
 
-  $('confirm-fleet-btn').disabled = ownShips[p].length !== FLEET.length;
+  $('confirm-fleet-btn').disabled = locked || ownShips[p].length !== FLEET.length;
   updatePlacementPreview();
   if (focusedCell >= 0) gridEl.children[focusedCell]?.focus({preventScroll:true});
 }
@@ -1269,7 +1281,7 @@ $('place-back').onclick = () => {
 };
 
 $('confirm-fleet-btn').onclick = () => {
-  if (ownShips[setupPlayer].length !== FLEET.length) return;
+  if ($('confirm-fleet-btn').disabled || ownShips[setupPlayer].length !== FLEET.length) return;
   beep(640, 0.08);
 
   if (mode === 'local') {
@@ -1290,7 +1302,12 @@ $('confirm-fleet-btn').onclick = () => {
   }
 
   if (mode === 'on') {
-    if(cloud){if(cloud.send({type:'fleet',round:battleKey,ships:ownShips[me].map(x=>({id:x.id,cells:x.cells})),confirm:true})){$('confirm-fleet-btn').disabled=true;$('place-sub').textContent='Confirmando sua frota…';}return;}
+    if (cloud) {
+      fleetSubmitting = cloud.send({type:'fleet',round:battleKey,
+        ships:ownShips[me].map(({id,cells})=>({id,cells})),confirm:true});
+      renderPlacement(fleetSubmitting ? '' : 'Aguarde a conexão para confirmar sua frota.');
+      return;
+    }
     fleetReady[me] = true;
     $('confirm-fleet-btn').disabled = true;
     $('place-sub').textContent = 'Frota confirmada! Aguardando o outro jogador...';
@@ -1742,6 +1759,13 @@ function renderGame() {
 }
 
 $('peek-btn').onclick = () => {
+  if (cloud) {
+    clearImpactHold();
+    activeBoardView = activeBoardView === 'enemy' ? 'own' : 'enemy';
+    manualPeek = activeBoardView === 'own';
+    renderGame();
+    return;
+  }
   if (over) {
     activeBoardView = activeBoardView === 'enemy' ? 'own' : 'enemy';
     renderGame();
@@ -1758,7 +1782,18 @@ $('peek-btn').onclick = () => {
 };
 
 /* ---------- Multiplayer P2P (PeerJS) ---------- */
+function clearImpactHold() {
+  if (impactHold === null) return;
+  clearTimeout(impactHold);
+  impactHold = null;
+  particles = [];
+  shockwaves = [];
+  fctx.clearRect(0,0,innerWidth,innerHeight);
+}
+
 function cleanupNetwork(preserveReturn = false) {
+  clearImpactHold();
+  fleetSubmitting = false;
   cloud?.close();cloud=null;cloudPhase='';cloudLastShot='';
   clearGuestEntry(); guestEntryExpired = false;
   if (!preserveReturn) roomReturn.clear();
@@ -2377,29 +2412,51 @@ function startCloudNaval(host,restore=null,target='',guestName=''){
     onError(text){
       awaitingFire=false;status(text,'error');$('join-btn').disabled=false;
       if(cloudPhase==='placement'&&!fleetReady[me]){
-        $('confirm-fleet-btn').disabled=ownShips[me].length!==FLEET.length;
-        $('place-sub').textContent=text;
+        fleetSubmitting = false;
+        renderPlacement(text);
       }
     },onRecovered(){status('');},
     onConnection(ok){peerConnected=ok;window.PrismaParty?.connection(ok?'connected':'reconnecting');if(host)status(ok?'':'Reconectando…');if(cloudPhase==='game')renderGame();},
     onState(v){rematchPlayers=(v.players||[]).map((player,index)=>({...player,self:index===v.seat,accepted:(v.ready||[]).includes(player.id)}));if(v.removed){goHome();return;}roomConfirmed=true;cloudPeer=!v.players[1-v.seat]||(!v.players[1-v.seat].left&&v.players[1-v.seat].online);me=v.seat;activeRoom={code,name,guest:me!==0};conn={get open(){return Boolean(cloud?.connected)&&cloudPeer;},send:packet=>cloud?.send({type:'message',message:packet}),close:()=>{}};
-      const changedRound=battleKey!==v.battleKey,wasPhase=cloudPhase,wasReady=fleetReady[me];
+      const changedRound=battleKey!==v.battleKey,wasPhase=cloudPhase,wasReady=fleetReady[me],previousTurn=turn;
+      if (changedRound || v.phase !== 'placement' || v.fleetReady[me]) fleetSubmitting = false;
       names=v.names;fleetReady=v.fleetReady;turnLimit=v.turnLimit;turnDeadline=v.turnDeadline;turn=v.turn;winner=v.winner;over=v.over;battleKey=v.battleKey;awaitingFire=false;timerPaused=false;navalWins=v.navalWins;navalRounds=v.navalRounds;navalCounted=over?battleKey:'';lastShotText=v.lastShotText;enemySunk=v.enemySunk;
       if(v.phase==='lobby'){cloudPhase='lobby';return;}
       if(v.phase==='placement'){
-        if(wasPhase!=='placement'||changedRound){window.PrismaMatch?.reset();ownGrid=v.ownGrid;ownShips=v.ownShips;incomingShots=v.incomingShots;enemyViewShots=v.enemyViewShots;setupPlayer=me;selectedShip=0;vertical=false;hoverCell=null;manualPeek=false;clearFx();
+        if(wasPhase!=='placement'||changedRound){clearImpactHold();window.PrismaMatch?.reset();ownGrid=v.ownGrid;ownShips=v.ownShips;incomingShots=v.incomingShots;enemyViewShots=v.enemyViewShots;setupPlayer=me;selectedShip=0;vertical=false;hoverCell=null;manualPeek=false;clearFx();
           if(!fleetReady[me])try{const draft=JSON.parse(localStorage.getItem('prisma_naval_draft_'+code+':'+battleKey)||'null');if(draft?.grid&&draft?.ships){ownGrid[me]=draft.grid;ownShips[me]=draft.ships;}}catch{}
           showScreen('place');renderPlacement();
+        } else if (wasReady !== fleetReady[me]) {
+          ownGrid = v.ownGrid;
+          ownShips = v.ownShips;
+          hoverCell = null;
+          renderPlacement();
         }
-        if(fleetReady[me]){$('confirm-fleet-btn').disabled=true;$('place-sub').textContent='Frota confirmada! Aguardando o outro jogador…';}else if(wasReady!==fleetReady[me])renderPlacement();
         cloudPhase='placement';return;
       }
       ownGrid=v.ownGrid;ownShips=v.ownShips;incomingShots=v.incomingShots;enemyViewShots=v.enemyViewShots;
       if(wasPhase!=='game'||changedRound){window.PrismaMatch?.reset(false);clearFx();manualPeek=false;activeBoardView='enemy';cloudLastShot='';shotFeedback=[];}
       cloudPhase='game';const shotKey=battleKey+':'+(v.last?.seq||0),newShot=v.last&&cloudLastShot!==shotKey;
       if(newShot){lastHighlight={view:v.last.shooter===me?'enemy':'own',r:v.last.r,c:v.last.c};setShotFeedback(names[v.last.shooter],{...v.last,coord:ROWS[v.last.r]+(v.last.c+1)});feedbackShot(v.last.result);cloudLastShot=shotKey;}
-      updateAutoFocus();showScreen('game');$('rematch-btn').disabled=false;renderGame();
-      if(newShot)spawnImpactFx(v.last.result,v.last.r,v.last.c,v.last.sunkShip?.cells);
+      if (newShot) {
+        clearImpactHold();
+        manualPeek = false;
+        activeBoardView = lastHighlight.view;
+      } else if (impactHold === null && (wasPhase !== 'game' || changedRound || previousTurn !== turn)) {
+        updateAutoFocus();
+      }
+      showScreen('game');
+      renderGame();
+      if (newShot) {
+        spawnImpactFx(v.last.result,v.last.r,v.last.c,v.last.sunkShip?.cells,lastHighlight.view);
+        if (!over) {
+          impactHold = setTimeout(()=>{
+            clearImpactHold();
+            updateAutoFocus();
+            renderGame();
+          },650);
+        }
+      }
     },
     onMessage(packet){if(window.PrismaEmoji?.handleMessage(packet))return;if(window.PrismaParty?.receive(packet))return;window.PrismaMatch?.receive(packet);}
   });
