@@ -53,7 +53,7 @@ export function connectCloudHangman(options={}){
     send(command){if(closed||!connected||queue.length>=40)return false;const signature=JSON.stringify(command);if(queue.some(item=>item.signature===signature))return true;queue.push({signature,command:structuredClone(command),id:crypto.randomUUID()});void pump();return true;},
     resume(){if(closed)return;if(!started)void boot();else void sync();},reconnect(){if(closed)return;if(!started)void boot();else void sync();},
     leave(){if(closed)return;const id=crypto.randomUUID();if(client&&identity)void request('leave',null,id,{keepalive:true}).catch(()=>{});api.close();clearCloudSession(code);},
-    close(){if(closed)return;closed=true;feedback.disposeFeedback();queue.length=0;clearInterval(timer);timer=null;if(channel&&client)void client.removeChannel(channel);channel=null;realtime=false;connected=false;},
+    close({leave=false}={}){if(closed)return;if(leave){api.leave();return;}closed=true;feedback.disposeFeedback();queue.length=0;clearInterval(timer);timer=null;if(channel&&client)void client.removeChannel(channel);channel=null;realtime=false;connected=false;},
   };
   void boot();return api;
 }
