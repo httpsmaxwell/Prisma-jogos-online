@@ -122,16 +122,15 @@ function build(state, random) {
     }
     return false;
   }
-  function nextTurn(after) {
-    const eligible = guessers();
-    if (!eligible.length) return null;
+  function nextOnline(after, excluded = null) {
     const start = state.players.findIndex((p) => p.id === after);
     for (let offset = 1; offset <= state.players.length; offset++) {
       const next = state.players[(start + offset + state.players.length) % state.players.length];
-      if (next.online && next.id !== state.authorId) return next.id;
+      if (next.online && next.id !== excluded) return next.id;
     }
-    return eligible[0].id;
+    return null;
   }
+  const nextTurn = (after) => nextOnline(after, state.authorId);
   function resetPrivateRound() {
     for (const p of state.players) if (Number.isFinite(state.roundBaseScores?.[p.id])) p.score = state.roundBaseScores[p.id];
     state.roundId = uuid();
@@ -168,8 +167,7 @@ function build(state, random) {
     state.outcome = null;
     state.turnId = null;
     state.roundBaseScores = Object.fromEntries(state.players.map((p) => [p.id, p.score]));
-    const active = online();
-    state.authorId = active.length ? active[(state.round - 1) % active.length].id : null;
+    state.authorId = nextOnline(state.authorId);
     if (state.config.mode === "solo") chooseSolo();
   }
   function repairPresence(now) {
@@ -179,8 +177,8 @@ function build(state, random) {
       state.turnId = online()[0]?.id || null;
       return;
     }
-    if (state.authorId && !player(state.authorId)?.online) {
-      const next = online()[0];
+    if (!player(state.authorId)?.online) {
+      const next = player(nextOnline(state.authorId));
       if (next) {
         state.authorId = next.id;
         resetPrivateRound();

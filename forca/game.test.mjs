@@ -65,6 +65,45 @@ test('one letter per alternating guesser, shared errors, scoring and author rota
   assert(cmd(g,'a','rematch').ok);v=g.view('a');assert.equal(v.phase,'lobby');assert.notEqual(v.matchId,match);assert(v.players.every(p=>p.score===0));
 });
 
+test('author rotation skips departures without repeating the last author',()=>{
+  const game=fixture({rounds:4});
+  function completeRound(){
+    assert(choose(game,'AB').ok);
+    assert(guess(game,'A').ok);
+    assert(guess(game,'B').ok);
+  }
+  assert.equal(game.view('a').authorId,'a');
+  completeRound();
+  assert(cmd(game,'a','next').ok);
+  assert.equal(game.view('b').authorId,'b');
+  completeRound();
+  assert(game.dispatch('a',{type:'leave'}).ok);
+  const resumed=restoreHangman(game.checkpoint());
+  assert(cmd(resumed,'b','next').ok);
+  assert.equal(resumed.view('b').authorId,'c');
+  assert.equal(cmd(resumed,'b','set-word',{word:'ANTIGA'}).ok,false);
+  assert(resumed.dispatch('a',{type:'join'}).ok);
+  assert.equal(resumed.view('a').authorId,'c');
+  assert(choose(resumed,'AB').ok);
+  assert(guess(resumed,'A').ok);
+  assert(guess(resumed,'B').ok);
+  assert(cmd(resumed,'b','next').ok);
+  assert.equal(resumed.view('a').authorId,'a');
+});
+
+test('departing author is replaced by the next online seat, even after the order wraps',()=>{
+  const game=fixture({rounds:3});
+  assert(choose(game,'AB').ok);
+  assert(guess(game,'A').ok);
+  assert(guess(game,'B').ok);
+  assert(cmd(game,'a','next').ok);
+  assert(choose(game,'AB').ok);
+  assert(game.dispatch('b',{type:'leave'}).ok);
+  assert.equal(game.view('c').authorId,'c');
+  assert.equal(game.view('a').phase,'choosing');
+  assert.equal(game.view('a').word,'');
+});
+
 test('stale rounds cannot set words or pick letters and repeated actions do not score twice',()=>{
   const g=fixture();const before=g.view('a');
   assert.equal(cmd(g,'a','set-word',{word:'GATO',roundId:'old'}).ok,false);
