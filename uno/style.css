@@ -50,9 +50,8 @@ main{max-width:540px}h1,h2{text-align:center}h3{font-size:.95rem}label{display:b
 /* ---- Mão ---- */
 .hand-heading{display:flex;justify-content:space-between;align-items:center;margin:10px 0 4px}
 .hand-hint{min-height:1.4em;margin:2px 0 0;text-align:center;color:var(--muted);font-size:.84rem}
-.hand{display:flex;gap:8px;overflow-x:auto;padding:26px 8px 16px;min-height:150px;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch}
-.hand.dense .uno-card+.uno-card{margin-left:-32px}
-.hand.dense{gap:0}
+.hand{display:flex;justify-content:safe center;gap:8px;overflow-x:auto;padding:25px 4px 8px;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch}
+.hand:focus-visible{outline:2px solid var(--p1);outline-offset:2px}
 .hand .uno-card{scroll-snap-align:center}
 .hand .uno-card:disabled{opacity:1;filter:saturate(.35) brightness(.82)}
 .hand .uno-card.playable{transform:translateY(-8px);outline:2px solid var(--fg);outline-offset:2px;box-shadow:0 5px 12px #0004}
@@ -70,7 +69,7 @@ main{max-width:540px}h1,h2{text-align:center}h3{font-size:.95rem}label{display:b
 @keyframes uno-glow{50%{box-shadow:0 0 0 5px color-mix(in srgb,var(--p2) 28%,transparent)}}
 
 dialog{background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:20px;padding:24px;margin:auto;width:calc(100% - 32px);max-width:420px}dialog::backdrop{background:#0009}.colors{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:22px 0}.result-mark{text-align:center;font-size:3rem;color:var(--p1)}button:focus-visible{outline:2px solid var(--p1);outline-offset:3px}#notice.error{color:var(--p2)}
-@media(max-width:360px){body{padding-left:12px;padding-right:12px}.opponent{min-width:80px;padding:7px}.piles{gap:20px}.uno-card{width:68px;flex-basis:68px;height:101px}.uno-card .face{font-size:1.4rem}#discard{min-width:68px;min-height:101px}.hand.dense .uno-card+.uno-card{margin-left:-30px}}
+@media(max-width:360px){body{padding-left:12px;padding-right:12px}.opponent{min-width:80px;padding:7px}.piles{gap:20px}.uno-card{width:68px;flex-basis:68px;height:101px}.uno-card .face{font-size:1.4rem}#discard{min-width:68px;min-height:101px}}
 @media(max-height:620px){.piles{margin:8px 0}.table{padding-top:8px}}
 .colors button{min-height:56px;border:3px solid #fbfaf6;font-weight:800;box-shadow:0 2px 6px #0003}
 .colors [data-color=red]{background:#e12b33;color:#fff}.colors [data-color=blue]{background:#2475df;color:#fff}.colors [data-color=green]{background:#088847;color:#fff}.colors [data-color=yellow]{background:#ffda16;color:#211d12}
@@ -90,9 +89,42 @@ dialog{background:var(--card);color:var(--fg);border:1px solid var(--line);borde
 .uno-flight{z-index:1600;pointer-events:none;transform-origin:center}.uno-flight>.uno-card{width:100%;height:100%;margin:0!important;transform:none!important;filter:none!important;box-shadow:0 14px 28px #0004}.uno-confetti{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:1450}.uno-confetti i{position:absolute;top:-20px;left:var(--x);width:8px;height:13px;border-radius:2px;animation:uno-confetti-fall 1.8s ease-out var(--delay) both}
 @keyframes uno-confetti-fall{to{transform:translate(var(--drift),105vh) rotate(var(--spin));opacity:0}}@keyframes uno-call{50%{box-shadow:0 0 0 6px #e12b3320;transform:scale(1.03)}}
 #exit-dialog .full{min-height:48px}
-@media(min-width:850px){.uno-playing main{padding:18px 24px}.opponents{justify-content:center}.table{min-height:300px;padding-block:24px}.piles{gap:52px;margin:22px 0}.piles .uno-card{width:96px;height:142px;flex-basis:96px}.piles .uno-card .face{font-size:2.2rem}#discard{width:96px;min-height:142px}.hand{justify-content:safe center;gap:12px;padding-top:30px}.hand.dense .uno-card+.uno-card{margin-left:0}.hand.dense{gap:12px}.hand .uno-card{width:86px;height:126px;flex-basis:86px}.play-history{max-width:800px;margin-inline:auto}.hand-heading,.hand-hint{padding-inline:8px}}
+@media(min-width:850px){.uno-playing main{padding-inline:24px}.opponents{justify-content:safe center}.piles{gap:36px}.hand .uno-card{width:76px;height:112px;flex-basis:76px}.play-history{max-width:800px;margin-inline:auto}.hand-heading,.hand-hint{padding-inline:8px}}
 @media(max-width:360px){.uno-playing .nav-row{gap:6px}.uno-playing #mode-label{font-size:.73rem}.table{padding:18px 8px}.hand-heading{gap:8px}#uno{min-width:92px}#draw{min-width:158px}}
 @media(prefers-reduced-motion:reduce){.uno-confetti i{animation:none;opacity:.65}.uno-flight{display:none}}
 .hand .uno-card:disabled{filter:none;box-shadow:0 2px 5px #0003}
+
+.uno-playing #game > .nav-row{margin-bottom:6px}
+.table{margin:4px 0 6px;padding:8px}
+.piles{margin:6px 0}
+.table-info{margin:4px 0}
+#message:empty{display:none}
+.hand-heading{margin-top:4px}
+.actions{margin-top:2px;gap:6px}
+.actions button{min-height:44px}
+#draw{min-height:44px}
+.play-history{margin-top:10px;padding-block:6px}
+.uno-playing footer{margin-top:8px}
+.hand-panel{min-width:0}
+@media(max-width:540px){
+  .hand{gap:3px;padding-inline:4px}
+  .hand .uno-card{width:44px;height:69px;flex-basis:44px;border-width:2px;border-radius:8px}
+  .hand .uno-card .oval{gap:0}
+  .hand .uno-card .face{font-size:1.1rem}
+  .hand .uno-card .shape{font-size:.65rem}
+  .hand .uno-card .corner{font-size:.6rem}
+  .hand .uno-card .tl{left:3px}
+  .hand .uno-card .br{right:3px}
+}
+@media(orientation:landscape) and (max-height:540px) and (min-width:600px){
+  #game:not(.hide){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.55fr);gap:4px 10px;align-items:start}
+  #game > :is(.nav-row,.opponents,.absences,.play-history,#show-result){grid-column:1/-1}
+  #game > .nav-row{margin-bottom:0}
+  .opponent .mini{display:none}
+  .table{margin:0}
+  .piles .uno-card,#discard{width:54px;min-width:54px;height:80px;min-height:80px;flex-basis:54px}
+  .hand .uno-card{width:54px;height:80px;flex-basis:54px}
+  #uno{min-height:44px}
+}
 
 /* Confirmação de prontidão no lobby online. */
