@@ -34,11 +34,39 @@ function fixture() {
   const code=fs.readFileSync(new URL('./ui.mjs',import.meta.url),'utf8').replace(/^import .*;\r?\n/gm,'').split("document.querySelectorAll('.theme-toggle')")[0];
   const context={connectionStatusText,trackNavigation(){},clearStopSession(){},history:{replaceState(){},state:null},location:{pathname:'/stop/',search:''},playerPresenceLabel,createLobbyPlayerColors,lobbyParticipantSummary,document,window:{},crypto:globalThis.crypto,createStopVisibility,Date:class extends Date {static now(){return clock;}},sessionStorage:{getItem:k=>saved.get(k)||null,setItem:(k,v)=>saved.set(k,v),removeItem:k=>saved.delete(k)},setTimeout:(fn,ms)=>{const id=++nextTimer;timers.set(id,{fn,at:clock+ms});return id;},clearTimeout:id=>timers.delete(id)};
   const binding=fs.readFileSync(new URL('./ui.mjs',import.meta.url),'utf8').match(/document\.querySelectorAll\('\.leave-room'\)[\s\S]*?\n\}\);/)[0];
-  vm.runInNewContext(code+'\n'+binding+`\nglobalThis.ui={seed(v,c=true){model=v;identity={id:'me'};code='stop-abc1234';connected=c;room={send:command=>{globalThis.sent.push(structuredClone(command));return true;},close(){globalThis.sent.push({type:'closed'});}};},connectionRecovered,notice,failConnection(message){connectionNotice=message;notice(message,true);},renderDraw,updateDrawControls,get drawTimer(){return drawTimer;},leaveSession,reconcileOwn,renderFields,updateClock,renderButtons,renderFinal,flush,recordOuting,returned,get draft(){return draft;},get audits(){return pendingAudits;}};`,Object.assign(context,{sent,structuredClone}));
+  const finishBindings = fs.readFileSync(new URL('./ui.mjs',import.meta.url),'utf8')
+    .match(/\$\('finish-review'\)\.onclick=[\s\S]*?(?=\$\('next-round'\)\.onclick)/)[0];
+  vm.runInNewContext(code+'\n'+binding+'\n'+finishBindings+`\nglobalThis.ui={seed(v,c=true){model=v;identity={id:'me'};code='stop-abc1234';connected=c;room={send:command=>{globalThis.sent.push(structuredClone(command));return true;},close(){globalThis.sent.push({type:'closed'});}};},connectionRecovered,notice,failConnection(message){connectionNotice=message;notice(message,true);},renderDraw,updateDrawControls,get drawTimer(){return drawTimer;},leaveSession,reconcileOwn,renderFields,updateClock,renderButtons,renderFinal,flush,recordOuting,returned,get draft(){return draft;},get audits(){return pendingAudits;}};`,Object.assign(context,{sent,structuredClone}));
   function tick(ms){const end=clock+ms;for(;;){const item=[...timers].filter(([,t])=>t.at<=end).sort((a,b)=>a[1].at-b[1].at)[0];if(!item)break;clock=item[1].at;timers.delete(item[0]);item[1].fn();}clock=end;}
   const view={phase:'writing',matchId:'match',roundId:'round',round:1,letter:'B',categories:Array.from({length:8},(_,i)=>({id:'cat'+i,label:'Categoria '+i})),config:{rounds:1},ownAnswers:{},ownSalt:'private-salt-123456',ownRevision:0,ownOutingIds:[],deadline:121000,stopUnlockAt:31000,leaderId:'me',players:[{id:'me',name:'Ana',online:true},{id:'other',name:'Beto',online:true}]};
   return {ui:context.ui,nodes,view,tick,saved,sent,document,leaveButton};
 }
+
+test('leader sees the updated count of disputes without votes before closing review',()=>{
+  const f=fixture();
+  const answer={basicValid:true,disputed:true,votes:{valid:0,invalid:0}};
+  const view={...f.view,phase:'review',answers:[answer,{...answer}]};
+  const dialog=f.nodes.get('review-confirm-dialog');
+  const finish=f.nodes.get('finish-review');
+  f.ui.seed(view);f.ui.renderButtons();
+  finish.onclick();
+  assert.equal(dialog.open,true);
+  assert.match(f.nodes.get('review-confirm-count').textContent,/2 respostas/);
+  assert.equal(f.sent.length,0);
+  f.nodes.get('cancel-review-finish').onclick();
+  assert.equal(dialog.open,false);
+  finish.onclick();
+  answer.votes={valid:0,invalid:1};
+  f.ui.renderButtons();
+  assert.match(f.nodes.get('review-confirm-count').textContent,/1 resposta/);
+  f.nodes.get('confirm-review-finish').onclick();
+  assert.equal(dialog.open,false);
+  assert.equal(f.sent.at(-1).type,'finish-review');
+  assert.equal(f.sent.at(-1).roundId,view.roundId);
+  finish.onclick();
+  f.ui.seed({...view,leaderId:'other'});f.ui.renderButtons();
+  assert.equal(dialog.open,false);
+});
 
 test('typing creates 8 manual fields once, keeps caret/node and private draft through pending recovery',()=>{
   const f=fixture();f.ui.seed(f.view);f.ui.reconcileOwn();f.ui.renderFields();

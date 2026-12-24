@@ -536,6 +536,16 @@ function cancelFinal(reset=false){
   clearTimeout(endingTimer);clearTimeout(popupTimer);endingTimer=popupTimer=null;celebration?.remove();celebration=null;
   if(reset){finalKey='';finalShown=false;}
 }
+function unvotedReviewCount(answers = []) {
+  return answers.filter(({basicValid,disputed,votes})=>basicValid && disputed && !votes?.valid && !votes?.invalid).length;
+}
+
+function reviewFinishWarning(count) {
+  return count === 1 ? '1 resposta contestada ainda está sem votos.'
+    : count > 1 ? count+' respostas contestadas ainda estão sem votos.'
+    : 'Todas as respostas contestadas já receberam votos.';
+}
+
 function renderButtons() {
   const online=model?.players?.filter(player=>player.online).length || 0;
   const configuring=Boolean(creationConfig||savingConfig);
@@ -543,8 +553,20 @@ function renderButtons() {
   text('start-hint',!model?'Preparando a sala…':!connected?'Reconectando à sala…':configuring?'Salvando as regras da partida…':online<2?'Falta pelo menos 1 jogador para iniciar.':leader()?'Todos chegaram. Toque em Iniciar partida.':'Aguardando o líder iniciar.');
   $('review-finish').hidden=model?.phase!=='review';
   $('finish-review').classList.toggle('hide',!leader());
-  $('finish-review').disabled=!connected || !leader() || model?.phase!=='review';
-  text('finish-review-hint',!connected?'Reconectando à sala. A revisão não tem limite de tempo.':leader()?'Confirme quando a turma terminar de conferir.':'Aguarde o líder confirmar os pontos. Sem limite de tempo.');
+  const canFinish = connected && leader() && model?.phase === 'review';
+  $('finish-review').disabled = !canFinish;
+  const unvoted = unvotedReviewCount(model?.answers);
+  text('finish-review-hint',!connected?'Reconectando à sala. A revisão não tem limite de tempo.':leader()
+    ? unvoted ? reviewFinishWarning(unvoted) : 'Confirme quando a turma terminar de conferir.'
+    : 'Aguarde o líder confirmar os pontos. Sem limite de tempo.');
+  const confirmation = $('review-confirm-dialog');
+  if (confirmation.open) {
+    if (!canFinish) confirmation.close();
+    else {
+      text('review-confirm-count',reviewFinishWarning(unvoted));
+      $('review-confirm-rule').hidden = unvoted === 0;
+    }
+  }
   $('next-round').disabled=!connected || !leader() || model?.phase!=='results';
   $('rematch').disabled=!connected || !leader() || online<2 || model?.phase!=='finished';
   updateDrawControls();
@@ -613,7 +635,7 @@ function leaveSession(leave=true) {
   penaltyDetails={key:'',expired:0};text('penalty-status','');$('penalty-status').hidden=true;$('draft-status').hidden=true;$('writing-status').hidden=true;
   ownKey='';code='';draft=null;fieldMap=new Map();fieldKey='';pendingAudits=[];visibility.restore(false);unseenOutings=expiredOutings=0;
   $('answer-fields').replaceChildren();$('review-categories').replaceChildren();
-  for(const id of ['exit-dialog','result-dialog'])if($(id).open)$(id).close();
+  for(const id of ['exit-dialog','result-dialog','review-confirm-dialog'])if($(id).open)$(id).close();
   $('reopen-result').classList.add('hide');$('retry').classList.add('hide');text('connection-status','');notice('');
   try{history.replaceState(history.state,'',location.pathname+location.search);}catch{}
 }
@@ -739,7 +761,19 @@ $('join-form').onsubmit=event=>{
 };
 
 $('start').onclick=()=>{if(leader())command('start');};
-$('finish-review').onclick=()=>{if(leader() && model?.phase==='review')command('finish-review');};
+$('finish-review').onclick=()=>{
+  if ($('finish-review').disabled) return;
+  const unvoted = unvotedReviewCount(model.answers);
+  if (!unvoted) { command('finish-review'); return; }
+  text('review-confirm-count',reviewFinishWarning(unvoted));
+  $('review-confirm-rule').hidden = false;
+  $('review-confirm-dialog').showModal();
+};
+$('cancel-review-finish').onclick=()=>$('review-confirm-dialog').close();
+$('confirm-review-finish').onclick=()=>{
+  $('review-confirm-dialog').close();
+  if (!$('finish-review').disabled) command('finish-review');
+};
 $('next-round').onclick=()=>{if(leader())command('next');};
 $('spin-again').onclick=()=>{if(leader() && connected && model?.phase==='drawing' && now()>=model.draw?.endsAt)command('spin',{drawId:model.draw.id});};
 $('begin-round').onclick=()=>{if(leader() && connected && model?.phase==='drawing' && now()>=model.draw?.endsAt)command('begin',{drawId:model.draw.id});};
