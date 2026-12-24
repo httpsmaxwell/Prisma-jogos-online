@@ -17,7 +17,10 @@ function fixture(){
   if(url.pathname==='/rest/v1/rpc/prisma_heartbeat_room'){
    if(!row)return json('not-found');if(Date.parse(row.expires_at)<=time)return json('expired');
    const p=row.state.players.find(p=>p.id===body.p_actor);if(!p||p.left)return json('forbidden');
-   return json('refresh');
+   const leader=row.state.players.find(p=>p.id===row.state.leaderId&&!p.left);
+   const stalePeer=row.state.players.some(peer=>peer.id!==p.id&&peer.online&&!peer.left&&time-row.last_seen[peer.id]>45000);
+   if(!p.online||leader?.online===false||stalePeer)return json('refresh');
+   row.last_seen[p.id]=time;row.version++;return json('touched');
   }
   if(url.pathname==='/rest/v1/rpc/prisma_commit_room'){
    if(receipts.has(body.p_request))return json('duplicate');
@@ -70,6 +73,27 @@ test('existing participants rejoin without resetting strokes but explicit depart
  const f=fixture();await ready(f);await f.command(ids[0],'choose',{index:0});await f.command(ids[0],'draw',{strokes:[{id:'s1',color:'#111111',width:5,points:[[.1,.2]]}]});
  const round=f.view(ids[1]).roundId;assert.equal((await f.call(ids[1],'join')).status,200);assert.equal(f.view(ids[1]).roundId,round);assert.equal(f.view(ids[1]).strokes.length,1);
  assert.equal((await f.call(ids[1],'leave')).status,200);assert.equal(f.view(ids[1]).removed,true);assert.equal((await f.call(ids[1],'join')).status,409);assert.equal((await f.call(ids[1],'sync')).status,403);
+});
+
+test('first returning guest takes leadership after everyone loses presence',async()=>{
+ for(const reconnect of ['sync','join']){
+  const f=fixture();await ready(f);
+  assert.equal((await f.command(ids[0],'choose',{index:0})).status,200);
+  const strokes=[{id:'saved',color:'#111111',width:5,points:[[.1,.2]]}];
+  assert.equal((await f.command(ids[0],'draw',{strokes})).status,200);
+  const {matchId,roundId,artistId,deadline}=f.view(ids[0]);
+  f.advance(46000);
+  const first=(await f.call(ids[2],reconnect)).body.view;
+  assert.equal(first.leaderId,ids[2]);
+  assert.deepEqual(first.players.filter(p=>p.online).map(p=>p.id),[ids[2]]);
+  assert.deepEqual({matchId:first.matchId,roundId:first.roundId,artistId:first.artistId,deadline:first.deadline},{matchId,roundId,artistId,deadline});
+  assert.deepEqual(first.strokes,strokes);
+  for(const id of ids.slice(0,2))assert.equal((await f.call(id,reconnect)).body.view.leaderId,ids[2]);
+  f.advance(45000);
+  assert.equal((await f.call(ids[2],'sync')).body.view.phase,'result');
+  assert.equal((await f.command(ids[0],'next')).status,409);
+  assert.equal((await f.command(ids[2],'next')).status,200);
+ }
 });
 
 test('handler fails clearly for missing rooms, expired rooms and oversized payloads',async()=>{
