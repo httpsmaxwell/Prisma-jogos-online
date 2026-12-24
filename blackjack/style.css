@@ -16,7 +16,7 @@ html.invite-link #code-field{display:none}
 .total{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 .hand-result{margin:.45rem 0 0;color:var(--muted);font-size:.8rem}
 .playing-cards{display:flex;flex-wrap:wrap;gap:.4rem;list-style:none;margin-top:.55rem}
-.playing-card{width:2.5rem;aspect-ratio:5/7;display:grid;justify-items:center;align-content:center;gap:.1rem;border:1px solid #d9cdb2;border-radius:6px;background:#fff9ec;color:#252822;font-weight:750;font-size:.9rem}
+.playing-card{width:2.5rem;flex-shrink:0;aspect-ratio:5/7;display:grid;justify-items:center;align-content:center;gap:.1rem;border:1px solid #d9cdb2;border-radius:6px;background:#fff9ec;color:#252822;font-weight:750;font-size:.9rem}
 .playing-card.red{color:#972930}
 .playing-card.back-face{border:2px solid #fff9ec;color:#fff9ec;background:repeating-linear-gradient(135deg,#23548b 0 4px,#153e6a 4px 8px)}
 .suit{line-height:1;font-size:1.06rem}
@@ -68,4 +68,26 @@ main>section:not(.hide){animation:in .18s ease}
   .playing-card{width:3.5rem;font-size:1.125rem;border-radius:8px;flex-shrink:0}
   .playing-card .suit{font-size:1.4rem}
   .playing-cards{gap:.55rem}
+}
+
+@media(orientation:landscape) and (max-height:540px) and (min-width:550px){
+  body:has(#game:not(.hide)){padding-block:max(6px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-bottom))}
+  main:has(#game:not(.hide)){max-width:900px;margin-block:0}
+  #game .top,#game .score{margin-bottom:4px}
+  #game .pl{padding:3px 8px}
+  #game .score .pl b{font-size:1.125rem}
+  #table-status{min-height:0;margin:4px 0 6px;font-size:.92rem}
+  .felt{grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);align-items:start}
+  .hand{padding:.5rem}
+  .playing-cards{gap:.25rem;margin-top:.35rem}
+  .playing-card{width:2rem;font-size:.8rem}
+  .playing-card .suit{font-size:1rem}
+  .table-actions,.end{margin-top:6px}
+  .table-actions button,.end button{min-height:44px}
+  main:has(#game:not(.hide))>footer{margin:8px 0 0}
+}
+
+@media(prefers-reduced-motion:reduce){
+  #game :is(.playing-card,.hand,.pl b),#banner{animation:none}
+  #game .hand{transition:none}
 }
