@@ -41,7 +41,14 @@ function launchConfetti(){const layer=document.createElement('div');layer.classN
 
 function connectionRecovered(){if(connectionError&&$('notice').textContent===connectionError)notice();connectionError='';if(connected)$('retry').classList.add('hide');}
 function notice(msg='',error=false){$('notice').textContent=msg;$('notice').classList.toggle('error',error);}
-function show(id,remember=true){if(screen!==id&&remember){history.pushState({unoScreen:id},'',location.pathname+location.search+(code?'#'+code:''));}screen=id;document.body.classList.toggle('uno-playing',id==='game');for(const name of ['menu','setup','join','lobby','game'])$(name).classList.toggle('hide',name!==id);}
+function show(id,remember=true){
+  const changed = screen !== id;
+  if (changed && remember) history.pushState({unoScreen:id},'',location.pathname+location.search+(code?'#'+code:''));
+  screen = id;
+  document.body.classList.toggle('uno-playing',id==='game');
+  for (const name of ['menu','setup','join','lobby','game']) $(name).classList.toggle('hide',name!==id);
+  if (changed && id === 'game' && document.scrollingElement) document.scrollingElement.scrollTop = 0;
+}
 function setName(value){try{localStorage.setItem('prisma_name',value);}catch{}}
 function name(input){const value=$(input).value.trim().slice(0,20)||'Jogador';setName(value);return value;}
 function leader(){return model?.leaderId===identity?.id;}

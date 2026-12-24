@@ -117,13 +117,17 @@ dialog{background:var(--card);color:var(--fg);border:1px solid var(--line);borde
   .hand .uno-card .br{right:3px}
 }
 @media(orientation:landscape) and (max-height:540px) and (min-width:600px){
+  body.uno-playing{padding-block:max(4px,env(safe-area-inset-top)) max(4px,env(safe-area-inset-bottom))}
+  .uno-playing main{margin-block:0}
   #game:not(.hide){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.55fr);gap:4px 10px;align-items:start}
   #game > :is(.nav-row,.opponents,.absences,.play-history,#show-result){grid-column:1/-1}
   #game > .nav-row{margin-bottom:0}
   .opponent .mini{display:none}
   .table{margin:0}
   .piles .uno-card,#discard{width:54px;min-width:54px;height:80px;min-height:80px;flex-basis:54px}
-  .hand .uno-card{width:54px;height:80px;flex-basis:54px}
+  .hand{padding-top:19px}
+  .hand .uno-card{width:54px;height:74px;flex-basis:54px}
+  .hand .uno-card.selected{transform:translateY(-14px)}
   #uno{min-height:44px}
 }
 
