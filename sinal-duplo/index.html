@@ -104,21 +104,21 @@
         <span id="clock" class="signal-clock" role="timer" aria-label="Tempo restante" aria-live="off" hidden>10 s</span>
       </div>
       <ul id="scores" class="signal-scores" aria-label="Placar"></ul>
-      <div class="signal-panels" id="panels">
-        <section class="signal-panel" aria-labelledby="reference-title">
+      <div class="signal-stage" id="panels">
+        <section class="signal-reference" aria-labelledby="reference-title">
           <h2 id="reference-title">Referência</h2>
-          <ul id="reference" class="symbol-grid"></ul>
+          <ul id="reference" class="symbol-grid reference-grid"></ul>
         </section>
-        <section class="signal-panel signal-panel--answer" aria-labelledby="response-title">
-          <h2 id="response-title">Marque aqui</h2>
-          <div id="response" class="symbol-grid" role="group" aria-label="Símbolos para selecionar"></div>
+        <section class="signal-options" aria-labelledby="response-title">
+          <h2 id="response-title">Opções</h2>
+          <div id="response" class="symbol-grid options-grid" role="group" aria-labelledby="response-title"></div>
+          <div class="signal-actions">
+            <p id="round-status" class="signal-status" role="status"></p>
+            <button id="submit" type="button" aria-describedby="round-status" disabled>Confirmar</button>
+            <button id="next" type="button" hidden>Próxima rodada</button>
+            <button id="show-result" type="button" hidden>Ver resultado</button>
+          </div>
         </section>
-      </div>
-      <div class="signal-actions">
-        <p id="round-status" class="signal-status" role="status"></p>
-        <button id="submit" type="button" aria-describedby="round-status" disabled>Confirmar</button>
-        <button id="next" type="button" hidden>Próxima rodada</button>
-        <button id="show-result" type="button" hidden>Ver resultado</button>
       </div>
     </section>
     <p id="connection-status" class="hint" role="status" hidden></p>
@@ -128,12 +128,18 @@
   </main>
   <dialog id="help-dialog" class="prisma-dialog" aria-labelledby="help-title">
     <h2 id="help-title">Como jogar Sinal Duplo</h2>
-    <p>Compare os painéis e marque os dois símbolos que aparecem em ambos. Dá para ajustar a seleção até confirmar. Cada acerto vale um ponto.</p>
+    <p>Observe a referência em cima e marque, na barra de opções, os dois símbolos que também aparecem nela. Dá para ajustar a seleção até confirmar. Cada acerto vale um ponto.</p>
     <p>Todos podem pontuar na mesma rodada. Ao final de oito rodadas, vence quem somar mais pontos.</p>
-    <p id="demo-instruction">Experimente. Quais figuras estão nos dois painéis?</p>
-    <div class="signal-panels signal-demo">
-      <section aria-label="Referência do exemplo"><ul id="demo-reference" class="symbol-grid"></ul></section>
-      <section aria-label="Resposta do exemplo"><div id="demo-response" class="symbol-grid" role="group" aria-describedby="demo-instruction"></div></section>
+    <p id="demo-instruction">Experimente com os símbolos abaixo.</p>
+    <div class="signal-stage signal-demo">
+      <section class="signal-reference" aria-labelledby="demo-reference-title">
+        <h3 id="demo-reference-title">Referência</h3>
+        <ul id="demo-reference" class="symbol-grid reference-grid"></ul>
+      </section>
+      <section class="signal-options" aria-labelledby="demo-options-title">
+        <h3 id="demo-options-title">Opções</h3>
+        <div id="demo-response" class="symbol-grid options-grid" role="group" aria-labelledby="demo-options-title" aria-describedby="demo-instruction"></div>
+      </section>
     </div>
     <p id="demo-status" role="status"></p>
     <div class="prisma-dialog-actions"><button id="close-help" class="sec" type="button">Fechar tutorial</button></div>
