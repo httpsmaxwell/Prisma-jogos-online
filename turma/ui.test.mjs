@@ -6,7 +6,7 @@ import vm from 'node:vm';
 import {createLobbyPlayerColors,lobbyParticipantSummary} from '../prisma-lobby-players.mjs';
 import {mountTablePicker} from '../sinuca/table-picker.mjs';
 
-const games=[{id:'xadrez',name:'Xadrez',path:'xadrez/index.html',min:2,max:2},{id:'uno',name:'Uno',path:'uno/index.html',min:2,max:6},{id:'traco',name:'Traço',path:'traco/index.html',min:2,max:8},{id:'ludo',name:'Ludo',path:'ludo/index.html',min:2,max:4}];
+const games=[{id:'xadrez',name:'Xadrez',path:'xadrez/index.html',min:2,max:2},{id:'uno',name:'Uno',path:'uno/index.html',min:2,max:6},{id:'traco',name:'Traço',path:'traco/index.html',min:2,max:8},{id:'ludo',name:'Ludo',path:'ludo/index.html',min:2,max:4},{id:'sinal-duplo',name:'Sinal Duplo',path:'sinal-duplo/index.html',min:2,max:4}];
 const view=(extra={})=>({phase:'lobby',leaderId:'a',players:[{id:'a',name:'Ana',online:true},{id:'b',name:'Beto',online:true}],current:null,...extra});
 function fixture(){
   const nodes=new Map(),sent=[],mounts=[],callbacks=[];let loads=0,disposed=0;
@@ -58,6 +58,18 @@ test('the Ludo mode is available in the party picker and reaches the launch comm
   assert.equal(f.nodes.get('game-name').textContent,'Ludo · Rápido');
   assert.equal(f.mounts[0].code,'turma-abc1234');
   assert.equal(f.nodes.get('ludo-mode').disabled,true);
+});
+test('the party picker forwards the Sinal Duplo settings and disables it above four players',()=>{
+  const f=fixture(),choice=f.nodes.get('game-choice'),settings=f.nodes.get('sinal-settings');
+  f.ui.set(view());assert.equal(settings.hidden,true);
+  choice.value='sinal-duplo';choice.onchange();assert.equal(settings.hidden,false);
+  f.nodes.get('sinal-density').value='4';f.nodes.get('sinal-seconds').value='20';
+  f.nodes.get('launch').onclick();
+  assert.equal(f.sent.at(-1).game,'sinal-duplo');
+  assert.equal(f.sent.at(-1).config.density,4);assert.equal(f.sent.at(-1).config.seconds,20);
+  f.ui.set(view({players:[...view().players,...['c','d','e'].map(id=>({id,name:id,online:true}))]}));
+  assert.equal(choice.children.find(node=>node.value==='sinal-duplo').disabled,true);
+  assert.equal(settings.hidden,true);
 });
 test('late arrivals wait for the next game and an old connection cannot replace a newer room',()=>{
   const f=fixture();f.ui.set(view({current:{game:'uno',code:'uno-abc1234',participants:['a'],revision:'one'}}),'b');assert.equal(f.loads,0);assert.match(f.nodes.get('lobby-hint').textContent,/próximo jogo/);

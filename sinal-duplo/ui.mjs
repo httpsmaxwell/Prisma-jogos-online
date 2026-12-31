@@ -1,0 +1,445 @@
+import {clearCloudSession, connectCloudTable, readCloudSession} from '../blackjack/cloud-client.mjs';
+import {connectionStatusText, playerPresenceLabel} from '../prisma-connection.mjs';
+import {createLobbyPlayerColors, lobbyParticipantSummary} from '../prisma-lobby-players.mjs';
+import {createSignal} from './game.mjs';
+import {drawSymbol, symbolName} from './symbols.mjs';
+
+const prefix = 'sinal';
+const player = {id: 'local', name: 'Você'};
+const screens = ['menu', 'setup', 'practice', 'join', 'lobby', 'game'];
+const $ = id => document.getElementById(id);
+const validCode = code => /^sinal-[a-z0-9]{7}$/.test(code);
+const invite = code => location.origin + location.pathname + '#' + code;
+const colorPlayer = createLobbyPlayerColors();
+const main = document.querySelector('main');
+
+let room, solo, view, identity, attempt, pending, code = '';
+let screen = '', connected = false, generation = 0;
+let selected = [], demoSelected = [], seenRound, shownResult, syncedDeadline, shownRoster;
+
+function text(id, value) {
+  const target = $(id);
+  if (target.textContent !== value) target.textContent = value;
+}
+
+function message(id, value = '') {
+  text(id, value);
+  $(id).hidden = !value;
+}
+
+function element(tag, value = '', className = '') {
+  const node = document.createElement(tag);
+  node.className = className;
+  node.textContent = value;
+  return node;
+}
+
+function show(target) {
+  if (target === screen) return;
+  screen = target;
+  for (const id of screens) $(id).hidden = id !== target;
+  main.classList.toggle('playing', target === 'game');
+}
+
+function setHash(value = '') {
+  history.replaceState(null, '', location.pathname + location.search + (value ? '#' + value : ''));
+}
+
+function closeSession({leave = false} = {}) {
+  generation++;
+  if (leave) room?.leave();
+  else room?.close();
+  room = solo = view = identity = pending = null;
+  connected = false;
+  code = '';
+  selected = [];
+  seenRound = shownResult = syncedDeadline = shownRoster = null;
+  for (const id of ['exit-dialog', 'result-dialog']) if ($(id).open) $(id).close();
+}
+
+function goTo(target) {
+  message('notice');
+  show(target);
+}
+
+function leave() {
+  closeSession({leave: true});
+  attempt = null;
+  setHash();
+  message('connection-status');
+  $('retry').hidden = true;
+  goTo('menu');
+}
+
+function settings(density, time) {
+  return {density: Number($(density).value), seconds: Number($(time).value)};
+}
+
+function namesake(p) {
+  return p.id === identity?.id ? (solo ? 'Você' : p.name + ' (você)') : p.name;
+}
+
+function renderLobby() {
+  show('lobby');
+  const ready = connected && Boolean(view && code);
+  text('room-status', ready ? 'Sala pronta' : view ? 'Reconectando…' : 'Conectando à sala…');
+  $('room-status').dataset.state = ready ? 'ready' : 'pending';
+  text('room-code', code || '—');
+  const players = view?.players?.filter(p => !p.left) ?? [];
+  const rosterKey = JSON.stringify([code, identity?.id, view?.leaderId, players]);
+  if (rosterKey !== shownRoster) {
+    shownRoster = rosterKey;
+    text('roster-title', players.length ? lobbyParticipantSummary(players) : 'Quem já chegou');
+    $('roster').replaceChildren(...players.map((p, index) => {
+      const row = element('li', '', 'lobby-player');
+      colorPlayer(row, p.id, code);
+      const avatar = element('span', String(index + 1), 'player-avatar');
+      avatar.setAttribute('aria-hidden', 'true');
+      const info = element('span', '', 'player-info');
+      info.append(element('strong', namesake(p), 'player-name'), element('small',
+        (p.id === view.leaderId ? 'Líder · ' : '') + playerPresenceLabel(p), 'player-presence'));
+      row.append(avatar, info);
+      return row;
+    }));
+  }
+  const leader = Boolean(identity && view?.leaderId === identity.id);
+  const enough = players.length >= 2;
+  const allOnline = players.every(p => p.online);
+  $('start').hidden = Boolean(view) && !leader;
+  $('start').disabled = !ready || !leader || !enough || !allOnline || Boolean(pending);
+  text('start-hint', !ready ? '' : !leader ? 'Aguarde o líder iniciar.' : !enough ? 'Convide mais uma pessoa.'
+    : !allOnline ? 'Aguardando todos se conectarem.' : pending ? 'Iniciando…' : '');
+  text('lobby-settings', view?.config ? `${view.config.density} símbolos por painel · ${view.config.seconds} s por rodada` : '');
+  for (const id of ['copy-code', 'copy-link', 'share-link']) $(id).disabled = !ready;
+}
+
+function drawGrid(target, ids, interactive) {
+  const key = ids.join(',');
+  if (target.dataset.symbols === key) return;
+  const previous = Array.from(target.children);
+  const focused = previous.indexOf(document.activeElement);
+  target.dataset.symbols = key;
+  target.dataset.density = String(ids.length);
+  target.replaceChildren(...ids.map(id => {
+    const node = element(interactive ? 'button' : 'li', '', 'signal-symbol');
+    if (interactive) node.type = 'button';
+    node.dataset.symbol = String(id);
+    node.setAttribute('aria-label', symbolName(id));
+    if (!interactive) {
+      node.setAttribute('role', 'img');
+    }
+    drawSymbol(id, node);
+    return node;
+  }));
+  if (focused >= 0) target.children[Math.min(focused, ids.length - 1)]?.focus({preventScroll: true});
+}
+
+function markGrid(target, {selection = [], solution = [], locked = false, interactive}) {
+  for (const node of target.children) {
+    const id = Number(node.dataset.symbol);
+    const chosen = selection.includes(id);
+    const correct = solution.includes(id);
+    const missed = solution.length > 0 && chosen && !correct;
+    const state = correct ? 'correct' : missed ? 'miss' : chosen ? 'chosen' : '';
+    if (state) node.dataset.state = state;
+    else delete node.dataset.state;
+    node.setAttribute('aria-label', symbolName(id) + (correct ? ', coincidência' : missed ? ', sem coincidência' : ''));
+    if (interactive) {
+      node.setAttribute('aria-pressed', String(chosen));
+      node.setAttribute('aria-disabled', String(locked));
+    }
+  }
+}
+
+function remaining() {
+  return view?.deadline == null ? null : Math.max(0, view.deadline - (room?.serverNow ?? Date.now()));
+}
+
+function canChoose() {
+  return connected && view?.phase === 'search' && view.canSubmit && !pending && remaining() !== 0;
+}
+
+function renderGame() {
+  show('game');
+  const {phase, round, totalRounds, scores, roundScores, solution} = view;
+  const choose = canChoose();
+  const answer = view.selection ?? selected;
+  const ranked = view.players.flatMap((p, index) => p.left ? [] : [{player: p, score: scores[index], earned: roundScores?.[index]}]);
+  text('round-number', `${solo ? 'Treino · ' : ''}Rodada ${round} de ${totalRounds}`);
+  drawGrid($('reference'), view.reference, false);
+  drawGrid($('response'), view.response, true);
+  markGrid($('reference'), {solution: solution ?? []});
+  markGrid($('response'), {selection: answer, solution: solution ?? [], locked: !choose, interactive: true});
+  const scoresKey = JSON.stringify([ranked, identity?.id]);
+  if ($('scores').dataset.entries !== scoresKey) {
+    $('scores').dataset.entries = scoresKey;
+    $('scores').replaceChildren(...ranked.map(entry => {
+      const item = element('li');
+      item.append(element('span', namesake(entry.player)), element('strong', String(entry.score)));
+      if (!entry.player.online) item.append(element('small', 'Ausente'));
+      return item;
+    }));
+  }
+  $('submit').hidden = !['search', 'reveal'].includes(phase) || (phase === 'reveal' && !view.config.seconds);
+  $('submit').disabled = !choose || !selected.length;
+  $('next').hidden = phase !== 'reveal' || Boolean(view.config.seconds);
+  $('show-result').hidden = phase !== 'finished';
+  text('next', round === totalRounds ? 'Ver resultado' : 'Próxima rodada');
+  const earned = roundScores?.[view.seat] ?? 0;
+  const pointMessage = `Você fez ${earned} ${earned === 1 ? 'ponto' : 'pontos'}.`;
+  const status = !connected ? 'Reconectando à partida.' : phase === 'finished' ? 'Partida encerrada.'
+    : phase === 'reveal' ? pointMessage : pending ? 'Confirmando sua resposta…'
+    : view.selection ? 'Resposta enviada. Aguarde a revelação.' : !choose ? 'Aguardando a próxima etapa.'
+    : selected.length ? `${selected.length} de 2 selecionados` : 'Marque os dois símbolos em comum.';
+  text('round-status', status);
+  paintClock();
+  if (phase === 'finished') renderResult(ranked);
+  else if ($('result-dialog').open) $('result-dialog').close();
+}
+
+function renderResult(entries) {
+  const winners = entries.filter(entry => view.winners.includes(entry.player.id));
+  text('result-title', solo ? 'Treino concluído' : winners.length > 1 ? 'Empate' : 'Fim da partida');
+  text('result-text', solo ? `Você fez ${entries[0]?.score ?? 0} de ${view.totalRounds * 2} pontos.`
+    : winners.length === 1 ? `${winners[0].player.name} venceu a partida.` : winners.map(entry => entry.player.name).join(' e '));
+  $('ranking').hidden = Boolean(solo);
+  const ranked = [...entries].sort((a, b) => b.score - a.score);
+  const rankKey = JSON.stringify([ranked, identity?.id]);
+  if ($('ranking').dataset.entries !== rankKey) {
+    $('ranking').dataset.entries = rankKey;
+    $('ranking').replaceChildren(...ranked.map(entry => element('li', `${namesake(entry.player)} · ${entry.score} pontos`)));
+  }
+  const ready = view.ready ?? [];
+  const allReady = entries.every(entry => ready.includes(entry.player.id));
+  const leader = view.leaderId === identity?.id;
+  const accepted = ready.includes(identity?.id);
+  const available = solo || (connected && entries.length >= 2 && entries.every(entry => entry.player.online));
+  text('rematch', !solo && allReady ? 'Começar revanche' : 'Jogar novamente');
+  $('rematch').disabled = !available || Boolean(pending) || (!solo && accepted && !(allReady && leader));
+  message('rematch-status', solo ? '' : entries.length < 2 ? 'São necessárias duas pessoas para a revanche.'
+    : !available ? 'Aguarde todos voltarem.' : allReady && !leader ? 'Aguarde o líder começar a revanche.'
+    : accepted && !allReady ? 'Aguardando os outros jogadores.' : '');
+  if (shownResult !== view.matchId && !$('help-dialog').open && !$('exit-dialog').open) {
+    shownResult = view.matchId;
+    if (!$('result-dialog').open) $('result-dialog').showModal();
+  }
+}
+
+function paintClock() {
+  const ms = remaining();
+  const active = ms !== null && view.phase === 'search';
+  $('clock').hidden = !active;
+  if (active) text('clock', `${Math.ceil(ms / 1000)} s`);
+}
+
+function render() {
+  if (view && view.phase !== 'lobby') renderGame();
+  else renderLobby();
+}
+
+function apply(value) {
+  if (value.removed || value.phase === 'closed') {
+    if (code) clearCloudSession(prefix, code);
+    leave();
+    message('notice', 'A sala foi encerrada.');
+    return;
+  }
+  if (seenRound !== value.roundId || value.solution) selected = [];
+  seenRound = value.roundId;
+  if (pending && (pending.matchId !== value.matchId || pending.roundId !== value.roundId
+      || pending.phase !== value.phase || (pending.type === 'submit' && value.selection)
+      || (pending.type === 'message' && value.ready?.includes(identity?.id)))) pending = null;
+  view = value;
+  render();
+}
+
+function send(type, extra = {}) {
+  if (!connected || !view || pending) return;
+  const {phase, revision, matchId, roundId} = view;
+  const command = {type, revision, matchId, roundId, ...extra};
+  if (solo) {
+    const result = solo.dispatch(player.id, command, Date.now());
+    message('notice', result.ok ? '' : result.error);
+    apply(solo.view(player.id));
+  } else if (room.send(command)) {
+    pending = {type, phase, matchId, roundId};
+    message('notice');
+    render();
+  }
+}
+
+function openTable(options) {
+  closeSession();
+  attempt = options;
+  code = options.roomCode || '';
+  const run = generation;
+  message('notice');
+  $('retry').hidden = true;
+  renderLobby();
+  room = connectCloudTable({...options, prefix, endpoint: 'sinal-duplo',
+    onRoom(value) {
+      if (run !== generation) return;
+      code = value;
+      setHash(value);
+      renderLobby();
+    },
+    onIdentity(value) { if (run === generation) identity = value; },
+    onState(value) { if (run === generation) apply(value); },
+    onConnection(value) {
+      if (run !== generation) return;
+      connected = value;
+      if (!value) pending = null;
+      render();
+    },
+    onStatus(value) {
+      if (run === generation) message('connection-status', value ? connectionStatusText(value, {confirmed: Boolean(view)}) : '');
+    },
+    onError(value) {
+      if (run !== generation) return;
+      pending = null;
+      if (/sala.*(?:expirou|não encontrada|encerrada)|participa desta partida|identificação anterior/i.test(value) && options.roomCode) {
+        clearCloudSession(prefix, options.roomCode);
+        closeSession();
+        attempt = null;
+        setHash();
+        $('join-code').value = options.roomCode;
+        $('guest-name').value = options.name;
+        $('retry').hidden = true;
+        message('connection-status');
+        show('join');
+      } else {
+        $('retry').hidden = false;
+        render();
+      }
+      message('notice', value);
+    },
+    onRecovered() {
+      if (run !== generation) return;
+      message('notice');
+      $('retry').hidden = true;
+    },
+  });
+}
+
+function startPractice(config) {
+  closeSession();
+  attempt = null;
+  setHash();
+  solo = createSignal({leader: player, config});
+  identity = player;
+  connected = true;
+  view = solo.view(player.id);
+  send('start');
+}
+
+function enter(event, create) {
+  event.preventDefault();
+  const field = $(create ? 'name' : 'guest-name');
+  const name = field.value.trim();
+  const roomCode = create ? '' : $('join-code').value.trim().toLowerCase();
+  if (!name || !create && !validCode(roomCode)) {
+    message('notice', !name ? 'Digite seu nome.' : 'Confira o código da sala. Ele começa com sinal-.');
+    (name ? $('join-code') : field).focus();
+    return;
+  }
+  try { localStorage.setItem('prisma_player_name', name); } catch {}
+  openTable({name, roomCode, create, config: create ? settings('online-density', 'online-time') : undefined,
+    saved: create ? null : readCloudSession(prefix, roomCode)});
+}
+
+function changeSelection(list, id) {
+  if (list.includes(id)) return list.filter(symbol => symbol !== id);
+  if (list.length < 2) return [...list, id];
+  return list;
+}
+
+function renderDemo() {
+  drawGrid($('demo-reference'), [0, 1, 5, 6], false);
+  drawGrid($('demo-response'), [2, 6, 0, 9], true);
+  const solution = [0, 6];
+  const solved = demoSelected.length === 2 && demoSelected.every(id => solution.includes(id));
+  markGrid($('demo-reference'), {solution: solved ? solution : []});
+  markGrid($('demo-response'), {selection: demoSelected, solution: solved ? solution : [], interactive: true});
+  text('demo-status', solved ? 'Isso! Pipa e concha aparecem nos dois painéis.' : demoSelected.length === 2
+    ? 'Algum símbolo ficou de fora. Toque de novo para desmarcar.' : '');
+}
+
+$('create-menu').onclick = () => goTo('setup');
+$('practice-menu').onclick = () => goTo('practice');
+$('join-menu').onclick = () => goTo('join');
+$('create-form').onsubmit = event => enter(event, true);
+$('join-form').onsubmit = event => enter(event, false);
+$('practice-form').onsubmit = event => { event.preventDefault(); startPractice(settings('practice-density', 'practice-time')); };
+for (const button of document.querySelectorAll('.back-menu')) button.onclick = () => { setHash(); goTo('menu'); };
+$('copy-link').onclick = () => { if (code) void window.PrismaCopy(invite(code)); };
+$('copy-code').onclick = () => { if (code) void window.PrismaCopy(code, {success: 'Código copiado!'}); };
+$('share-link').onclick = () => {
+  if (!code) return;
+  const url = invite(code);
+  void window.PrismaInvite.share({url, title: 'Sinal Duplo · Prisma', text: 'Encontre as coincidências comigo!', copy: () => window.PrismaCopy(url)});
+};
+for (const button of document.querySelectorAll('.how-to')) button.onclick = () => {
+  demoSelected = [];
+  renderDemo();
+  $('help-dialog').showModal();
+};
+$('demo-response').onclick = event => {
+  const symbol = event.target.closest('[data-symbol]');
+  if (!symbol) return;
+  demoSelected = changeSelection(demoSelected, Number(symbol.dataset.symbol));
+  renderDemo();
+};
+$('close-help').onclick = () => $('help-dialog').close();
+$('help-dialog').addEventListener('close', () => { if (view?.phase === 'finished') render(); });
+$('start').onclick = () => send('start');
+$('response').onclick = event => {
+  const symbol = event.target.closest('[data-symbol]');
+  if (!symbol || !canChoose()) return;
+  selected = changeSelection(selected, Number(symbol.dataset.symbol));
+  renderGame();
+};
+$('submit').onclick = () => { if (canChoose() && selected.length) send('submit', {selection: selected}); };
+$('next').onclick = () => send('next');
+$('show-result').onclick = () => $('result-dialog').showModal();
+$('rematch').onclick = () => {
+  if (solo || view.players.filter(p => !p.left).every(p => view.ready?.includes(p.id))) send('rematch');
+  else send('message', {message: {type: 'prisma-rematch-ready', round: view.matchId}});
+};
+$('retry').onclick = () => { if (view && room) room.reconnect(); else if (attempt) openTable(attempt); };
+for (const id of ['leave-lobby', 'leave-game']) $(id).onclick = () => {
+  if (view) $('exit-dialog').showModal();
+  else leave();
+};
+$('exit-cancel').onclick = () => $('exit-dialog').close();
+$('exit-dialog').addEventListener('close', () => { if (view?.phase === 'finished') render(); });
+$('exit-confirm').onclick = leave;
+$('leave-result').onclick = leave;
+$('result-home').onclick = event => { if (!event.ctrlKey && !event.shiftKey && !event.altKey && !event.metaKey) leave(); };
+
+setInterval(() => {
+  if (!view || screen !== 'game') return;
+  if (solo?.tick(Date.now())) { apply(solo.view(player.id)); return; }
+  if (room && remaining() === 0 && connected && !document.hidden) {
+    const deadline = `${view.roundId}:${view.phase}:${view.deadline}`;
+    if (syncedDeadline !== deadline) {
+      syncedDeadline = deadline;
+      room.resume();
+      renderGame();
+    }
+  }
+  paintClock();
+}, 120);
+
+try {
+  const name = localStorage.getItem('prisma_player_name') || '';
+  $('name').value = $('guest-name').value = name;
+  const theme = localStorage.getItem('prisma_theme');
+  if (theme) document.documentElement.dataset.theme = theme;
+} catch {}
+
+const requested = location.hash.slice(1).toLowerCase();
+if (validCode(requested)) {
+  const saved = readCloudSession(prefix, requested);
+  if (saved) openTable({name: saved.name, roomCode: requested, create: false, saved});
+  else { $('join-code').value = requested; goTo('join'); }
+} else show('menu');

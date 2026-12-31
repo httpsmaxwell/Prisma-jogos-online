@@ -4,6 +4,7 @@ import {handlePartyRequest} from '../supabase/functions/turma/handler.mjs';
 import {handleMindRequest} from '../supabase/functions/the-mind/handler.mjs';
 import {handleLudoRequest} from '../supabase/functions/ludo/handler.mjs';
 import {handleSinucaRequest} from '../supabase/functions/sinuca/handler.mjs';
+import {handleSignalRequest} from '../supabase/functions/sinal-duplo/handler.mjs';
 import {handleNavalRequest} from '../supabase/functions/batalha-naval/handler.mjs';
 import {handleUnoRequest} from '../supabase/functions/uno/handler.mjs';
 import {createUno,restoreUno} from '../uno/game.mjs';
@@ -66,6 +67,50 @@ test('party service authenticates, launches a private child once, swaps games an
   assert.equal((await f.call(ids[0],'command',{type:'return'})).status,200);assert(Date.parse(f.rows.get(child).expires_at)<1000);
   assert.equal((await f.call(ids[0],'command',{type:'launch',game:'xadrez'})).status,409,'three members cannot be silently split into a duel');
   f.conflict();const second=await f.call(ids[0],'command',{type:'launch',game:'traco'});assert.equal(second.status,200);assert.notEqual(second.body.view.current.code,child);assert.equal(f.rows.size,3,'conflict does not leave an orphan child');
+});
+
+test('the same invitation reaches Sinal Duplo and adds a late arrival on the next launch',async()=>{
+  const f=fixture();await ready(f);
+  assert.equal((await f.call(ids[2],'join')).status,200);
+  const launched=await f.call(ids[0],'command',{type:'launch',game:'sinal-duplo',config:{density:4,seconds:20}});
+  assert.equal(launched.status,200);
+  const child=launched.body.view.current.code;
+  assert.equal(launched.body.view.code,code);
+  assert.match(child,/^sinal-[a-z0-9]{7}$/);
+  assert.deepEqual(f.bindings.get(child),ids.slice(0,3));
+  const childView=f.views.get(child+':'+ids[1]).view;
+  assert.equal(childView.phase,'lobby');assert.equal(childView.config.density,4);assert.equal(childView.config.seconds,20);
+  const late=await f.call(ids[3],'join');
+  assert.equal(late.body.view.code,code);assert(!late.body.view.current.participants.includes(ids[3]));
+  assert(!f.views.has(child+':'+ids[3]));
+  async function signal(actor,action,command=null){
+    const request=new Request('https://local/functions/v1/sinal-duplo',{method:'POST',headers:{Authorization:'Bearer '+actor},body:JSON.stringify({action,code:child,name:'Pessoa '+ids.indexOf(actor),command,requestId:crypto.randomUUID()})});
+    const response=await handleSignalRequest(request,{url:'https://mock.local',serviceKey:'sb_secret_test',fetch:f.fetcher,now:()=>1000});
+    return {status:response.status,body:await response.json()};
+  }
+  assert.equal((await signal(ids[3],'join')).status,409,'the child invite cannot bypass the party membership');
+  const started=await signal(ids[0],'command',{type:'start',revision:childView.revision});
+  assert.equal(started.status,200);
+  const {revision,matchId,roundId,reference,response}=started.body.view;
+  const selection=response.filter(symbol=>reference.includes(symbol));
+  const submitted=await Promise.all(ids.slice(0,3).map(id=>signal(id,'command',{type:'submit',revision,matchId,roundId,selection})));
+  assert(submitted.every(result=>result.status===200));
+  assert(f.roomConflicts>0,'overlapping valid responses are retried after a version conflict');
+  const revealed=f.views.get(child+':'+ids[1]).view;
+  assert.equal(revealed.phase,'reveal');assert.deepEqual(revealed.scores,[2,2,2]);
+  assert.equal((await f.call(ids[0],'command',{type:'return'})).status,200);
+  assert(Date.parse(f.rows.get(child).expires_at)<1000);
+  const next=await f.call(ids[0],'command',{type:'launch',game:'sinal-duplo',config:{density:6,seconds:10}});
+  assert.equal(next.status,200);assert.equal(next.body.view.code,code);
+  assert.notEqual(next.body.view.current.code,child);
+  assert.deepEqual(f.bindings.get(next.body.view.current.code),ids);
+});
+
+test('Sinal Duplo migration only broadens the current atomic party allowlist',()=>{
+  const previous=readMigration('202612200002_sinuca_party.sql');
+  const sql=readMigration('202612290001_sinal_duplo_party.sql');
+  assert.match(sql,/'sinal-duplo'/);
+  assert.equal(sql.replace(/^--.*\n/,'').replace("'sinuca','sinal-duplo'","'sinuca'"),previous.replace(/^--.*\n/,''));
 });
 
 test('the same party switches into Ludo Quick and Classic using the existing Ludo service',async()=>{

@@ -21,14 +21,29 @@ test('stable party restores selection, transfers leadership and only removes abs
   restored.dispatch(ids[0],{type:'leave'});assert.equal(restored.view(ids[1]).leaderId,ids[1]);assert(restored.dispatch(ids[1],{type:'return'}).ok);
   assert.equal(restored.dispatch(ids[1],{type:'remove',playerId:ids[2]}).ok,false);restored.dispatch(ids[2],{type:'presence',online:false});assert(restored.dispatch(ids[1],{type:'remove',playerId:ids[2]}).ok);assert.equal(restored.view(ids[2]).removed,true);
 });
-test('all fifteen child factories preserve real identities, player-specific views and game capacity',()=>{
-  assert.equal(PARTY_GAMES.length,15);assert.equal(new Set(PARTY_GAMES.map(g=>g.id)).size,15);
+test('all sixteen child factories preserve real identities, player-specific views and game capacity',()=>{
+  assert.equal(PARTY_GAMES.length,16);assert.equal(new Set(PARTY_GAMES.map(g=>g.id)).size,16);
   for(const game of PARTY_GAMES){
     const party=group(2);assert(launch(party,game.id).ok);const state=party.checkpoint(),child=createPartyChild({current:state.current,players:state.players,now:1000});
     assert.equal(child.game,game.id);assert.deepEqual(child.state.players.map(p=>p.id),ids.slice(0,2));assert.equal(child.state.leaderId,ids[0]);assert.equal(child.views.length,2);assert(child.views.every(v=>v.view));
     assert.equal(child.code.split('-').at(-1).length,7);assert.equal(game.path,game.id+'/index.html');assert(getPartyGame(game.id));
-    assert.equal(['uno','stop','forca','traco','the-mind'].includes(game.id),child.state.phase==='lobby');
+    assert.equal(['uno','stop','forca','traco','the-mind','sinal-duplo'].includes(game.id),child.state.phase==='lobby');
     const coordinator=JSON.stringify(party.view(ids[0]));for(const forbidden of ['"hands"','"deck"','"word"','"drafts"','"data"'])assert(!coordinator.includes(forbidden));
+  }
+});
+
+test('Sinal Duplo prepares the chosen density and clock for groups of two to four',()=>{
+  const larger=group(5);
+  assert.match(launch(larger,'sinal-duplo').error,/até 4 pessoas/);
+  assert.equal(larger.checkpoint().current,null);
+  for(const count of [2,3,4]){
+    const party=group(count);
+    assert(launch(party,'sinal-duplo').ok);
+    const {current,players}=party.checkpoint(),density=count===2?4:6,seconds=count===2?20:10;
+    const child=createPartyChild({current,players,config:{density,seconds},now:1000});
+    assert.match(child.code,/^sinal-[a-z0-9]{7}$/);
+    assert.deepEqual(child.state.players.map(player=>player.id),ids.slice(0,count));
+    assert(child.views.every(({view})=>view.phase==='lobby'&&view.config.density===density&&view.config.seconds===seconds));
   }
 });
 

@@ -54,3 +54,6 @@ verify_jwt = false
 
 [functions.ludo]
 verify_jwt = false
+
+[functions.sinal-duplo]
+verify_jwt = false

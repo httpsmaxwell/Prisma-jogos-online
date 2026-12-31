@@ -50,6 +50,8 @@ Para habilitar o Ludo depois da implantação inicial da Turma, aplicar `2026122
 
 Para habilitar a Sinuca, aplicar `202612200002_sinuca_party.sql` e publicar a função `turma` antes de disponibilizar a opção no Netlify. A partida usa a função `sinuca` do jogo.
 
+Para habilitar Sinal Duplo, aplicar `202612290001_sinal_duplo_party.sql` e publicar as funções `sinal-duplo` e `turma` antes de disponibilizar a opção no catálogo. O líder escolhe a densidade dos painéis e o tempo na Turma e inicia a busca quando o jogo abrir para o grupo.
+
 ## Validação
 
 ```sh

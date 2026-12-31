@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+  <meta name="description" content="Ache os dois símbolos em comum. Jogue online com amigos ou treine sozinho no Prisma.">
+  <meta property="og:title" content="Sinal Duplo · Prisma">
+  <meta property="og:description" content="Ache os dois símbolos em comum. Jogue online com amigos ou treine sozinho no Prisma.">
+  <meta property="og:image" content="https://prisma-io.netlify.app/img/capas/sinal-duplo.webp">
+  <title>Sinal Duplo · Prisma</title>
+  <link rel="icon" type="image/png" href="../img/favicon-32.png?v=4">
+  <link rel="stylesheet" href="../tabuleiro/prisma.css">
+  <link rel="stylesheet" href="../prisma-qr.css">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="../prisma-pregame.css">
+  <script src="../prisma-controls.js"></script>
+  <script src="../prisma-dialogs.js"></script>
+  <script src="../prisma-copy.js"></script>
+  <script src="../prisma-invite.js" data-room-prefix="sinal"></script>
+  <script src="../prisma-qr.js" defer></script>
+  <script type="module" src="ui.mjs"></script>
+</head>
+<body>
+  <main data-game="sinal-duplo">
+    <section id="menu" class="card prisma-pregame prisma-menu" aria-labelledby="title">
+      <div class="nav-row"><a class="back" href="../index.html">← Página inicial</a></div>
+      <div class="brand">
+        <svg viewBox="0 0 36 36" aria-hidden="true" width="36" height="36" fill="none"><rect x="5" y="6" width="18" height="18" rx="5" stroke="currentColor" stroke-width="2"/><rect x="13" y="14" width="18" height="18" rx="5" stroke="currentColor" stroke-width="2"/><path d="M18 19h1m3 3h1" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
+        <h1 id="title">Sinal Duplo</h1>
+      </div>
+      <p class="sub">Encontre os dois símbolos em comum.</p>
+      <div class="prisma-mode-menu">
+        <button id="create-menu" class="mc" type="button"><span class="mc-txt"><strong>Online</strong><span class="d">De 2 a 4 pessoas por convite</span></span><span class="chev" aria-hidden="true">›</span></button>
+        <button id="practice-menu" class="mc" type="button"><span class="mc-txt"><strong>Treinar sozinho</strong><span class="d">Com ou sem cronômetro</span></span><span class="chev" aria-hidden="true">›</span></button>
+      </div>
+      <button id="join-menu" class="lk" type="button">Entrar com código</button>
+      <button class="pt-trigger how-to" type="button">ⓘ Tutorial · Como jogar</button>
+    </section>
+    <section id="setup" class="card prisma-pregame prisma-step" aria-labelledby="setup-title" hidden>
+      <div class="nav-row"><button class="ghost back-menu" type="button">← Voltar</button></div>
+      <h1 id="setup-title" class="setup-title">Partida online</h1>
+      <form id="create-form">
+        <label class="fld" for="name">Seu nome</label>
+        <input id="name" maxlength="20" autocomplete="nickname" inputmode="text" autocorrect="off" spellcheck="false" required>
+        <label class="fld" for="online-density">Símbolos por painel</label>
+        <select id="online-density"><option value="4">4 símbolos</option><option value="6">6 símbolos</option></select>
+        <details class="prisma-settings-details">
+          <summary><span class="prisma-settings-label">Personalizar partida<small>Tempo por rodada</small></span><span class="prisma-settings-chevron" aria-hidden="true">⌄</span></summary>
+          <label class="fld" for="online-time">Tempo por rodada</label>
+          <select id="online-time"><option value="10">10 segundos</option><option value="20">20 segundos</option></select>
+        </details>
+        <button id="create-button" class="full" type="submit">Criar sala</button>
+      </form>
+      <button class="pt-trigger how-to" type="button">ⓘ Tutorial · Como jogar</button>
+    </section>
+    <section id="practice" class="card prisma-pregame prisma-step" aria-labelledby="practice-title" hidden>
+      <div class="nav-row"><button class="ghost back-menu" type="button">← Voltar</button></div>
+      <h1 id="practice-title" class="setup-title">Treinar sozinho</h1>
+      <form id="practice-form">
+        <label class="fld" for="practice-density">Símbolos por painel</label>
+        <select id="practice-density"><option value="4">4 símbolos</option><option value="6">6 símbolos</option></select>
+        <label class="fld" for="practice-time">Tempo por rodada</label>
+        <select id="practice-time"><option value="0">Sem cronômetro</option><option value="10">10 segundos</option><option value="20">20 segundos</option></select>
+        <button id="practice-start" class="full" type="submit">Jogar</button>
+      </form>
+      <button class="pt-trigger how-to" type="button">ⓘ Tutorial · Como jogar</button>
+    </section>
+    <section id="join" class="card prisma-pregame prisma-step" aria-labelledby="join-title" hidden>
+      <div class="nav-row"><button class="ghost back-menu" type="button">← Voltar</button></div>
+      <h1 id="join-title" class="setup-title">Entrar na sala</h1>
+      <form id="join-form">
+        <label class="fld" for="join-code">Código da sala</label>
+        <input id="join-code" maxlength="13" placeholder="sinal-xxxxxxx" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" required>
+        <label class="fld" for="guest-name">Seu nome</label>
+        <input id="guest-name" maxlength="20" autocomplete="nickname" inputmode="text" autocorrect="off" spellcheck="false" required>
+        <button id="join-button" class="full" type="submit">Entrar na sala</button>
+      </form>
+    </section>
+    <section id="lobby" class="card prisma-pregame prisma-lobby prisma-step" aria-labelledby="lobby-title" hidden>
+      <div class="nav-row"><button id="leave-lobby" class="ghost" type="button">← Sair da sala</button><span id="room-status" class="prisma-room-status" role="status"></span></div>
+      <h1 id="lobby-title">Aguardando a turma</h1>
+      <div class="prisma-invite-actions">
+        <button id="share-link" class="wa" type="button" disabled>Compartilhar convite</button>
+        <button id="copy-link" class="sec" type="button" disabled>Copiar link</button>
+      </div>
+      <button id="copy-code" class="room" type="button" disabled><strong id="room-code">—</strong><small>Copiar código da sala</small></button>
+      <p class="prisma-invite-feedback" role="status"></p>
+      <p id="roster-title" class="prisma-lobby-heading" aria-live="polite">Quem já chegou</p>
+      <ul id="roster" class="prisma-lobby-roster"></ul>
+      <p id="lobby-settings" class="hint"></p>
+      <button id="start" class="full" type="button" disabled>Iniciar partida</button>
+      <p id="start-hint" class="hint" role="status"></p>
+    </section>
+    <section id="game" class="signal-board" aria-labelledby="game-title" hidden>
+      <header class="game-top signal-top">
+        <button id="leave-game" class="ghost" type="button">← Sair</button>
+        <h1 id="game-title">Sinal Duplo</h1>
+        <button class="sec help-icon how-to" type="button" aria-label="Como jogar">?</button>
+      </header>
+      <div class="signal-tracker">
+        <p id="round-number">Rodada 1 de 8</p>
+        <span id="clock" class="signal-clock" role="timer" aria-label="Tempo restante" aria-live="off" hidden>10 s</span>
+      </div>
+      <ul id="scores" class="signal-scores" aria-label="Placar"></ul>
+      <div class="signal-panels" id="panels">
+        <section class="signal-panel" aria-labelledby="reference-title">
+          <h2 id="reference-title">Referência</h2>
+          <ul id="reference" class="symbol-grid"></ul>
+        </section>
+        <section class="signal-panel signal-panel--answer" aria-labelledby="response-title">
+          <h2 id="response-title">Marque aqui</h2>
+          <div id="response" class="symbol-grid" role="group" aria-label="Símbolos para selecionar"></div>
+        </section>
+      </div>
+      <div class="signal-actions">
+        <p id="round-status" class="signal-status" role="status"></p>
+        <button id="submit" type="button" aria-describedby="round-status" disabled>Confirmar</button>
+        <button id="next" type="button" hidden>Próxima rodada</button>
+        <button id="show-result" type="button" hidden>Ver resultado</button>
+      </div>
+    </section>
+    <p id="connection-status" class="hint" role="status" hidden></p>
+    <p id="notice" role="alert" hidden></p>
+    <button id="retry" class="sec full" type="button" hidden>Tentar reconectar</button>
+    <footer>Developed by Max</footer>
+  </main>
+  <dialog id="help-dialog" class="prisma-dialog" aria-labelledby="help-title">
+    <h2 id="help-title">Como jogar Sinal Duplo</h2>
+    <p>Compare os painéis e marque os dois símbolos que aparecem em ambos. Dá para ajustar a seleção até confirmar. Cada acerto vale um ponto.</p>
+    <p>Todos podem pontuar na mesma rodada. Ao final de oito rodadas, vence quem somar mais pontos.</p>
+    <p id="demo-instruction">Experimente. Quais figuras estão nos dois painéis?</p>
+    <div class="signal-panels signal-demo">
+      <section aria-label="Referência do exemplo"><ul id="demo-reference" class="symbol-grid"></ul></section>
+      <section aria-label="Resposta do exemplo"><div id="demo-response" class="symbol-grid" role="group" aria-describedby="demo-instruction"></div></section>
+    </div>
+    <p id="demo-status" role="status"></p>
+    <div class="prisma-dialog-actions"><button id="close-help" class="sec" type="button">Fechar tutorial</button></div>
+  </dialog>
+  <dialog id="result-dialog" class="prisma-dialog" aria-labelledby="result-title">
+    <h2 id="result-title">Fim da partida</h2>
+    <p id="result-text"></p>
+    <ol id="ranking" class="signal-ranking" aria-label="Classificação"></ol>
+    <div class="prisma-dialog-actions">
+      <button id="rematch" type="button">Jogar novamente</button>
+      <p id="rematch-status" class="hint" role="status" hidden></p>
+      <a id="result-home" href="../index.html">Escolher outro jogo</a>
+      <button id="leave-result" class="sec" type="button">Sair da partida</button>
+    </div>
+  </dialog>
+  <dialog id="exit-dialog" class="prisma-dialog" aria-labelledby="exit-title">
+    <h2 id="exit-title">Sair da partida?</h2>
+    <p>Online, os outros jogadores podem continuar enquanto houver participantes.</p>
+    <div class="prisma-dialog-actions"><button id="exit-cancel" type="button">Continuar jogando</button><button id="exit-confirm" class="sec" type="button">Sair da partida</button></div>
+  </dialog>
+</body>
+</html>

@@ -11,6 +11,7 @@ import {memoryAdapter} from '../jogo-da-memoria/cloud-game.mjs';
 import {mindAdapter} from '../the-mind/cloud-game.mjs';
 import {ludoAdapter} from '../ludo/cloud-game.mjs';
 import {sinucaAdapter} from '../sinuca/cloud-game.mjs';
+import {signalAdapter} from '../sinal-duplo/cloud-game.mjs';
 import {getPartyGame} from './catalog.mjs';
 export function createPartyChild({current,players,config,now=Date.now()}){
   const game=getPartyGame(current?.game),chosen=(current?.players||[]).map(id=>players.find(p=>p.id===id));
@@ -26,6 +27,7 @@ export function createPartyChild({current,players,config,now=Date.now()}){
   else if(['damas','xadrez'].includes(game.id))engine=createBoardRoom({...options,game:game.id});
   else if(['entre-pontos','connect-four','jogo-da-velha'].includes(game.id))engine=createDuel(game.id,options);
   else if(startAdapter)engine=persistentEngine(startAdapter).create({...options,config:{capacity:chosen.length,mode:current.mode}});
+  else if(game.id==='sinal-duplo')engine=persistentEngine(signalAdapter).create({...options,config:{density:config?.density,seconds:config?.seconds,capacity:chosen.length}});
   else engine=persistentEngine({'blackjack':blackjackAdapter,'batalha-naval':navalAdapter,'jogo-da-memoria':memoryAdapter,'the-mind':mindAdapter}[game.id]).create(options);
   for(const player of chosen){if(player.id===leader.id)continue;const result=engine.dispatch(player.id,{type:'join',name:player.name},now);if(!result.ok)throw Error(result.error);}
   if(startAdapter){

@@ -1,0 +1,65 @@
+main.playing { max-width: 940px; }
+
+.signal-board {
+  display: grid;
+  gap: 12px;
+  --signal-ink: #204e66;
+  --signal-paper: #f6eedf;
+  --signal-edge: #ddcfb6;
+  --signal-good: #176045;
+  --signal-err: #9f382d;
+}
+
+.signal-board[hidden], .signal-board [hidden], main [hidden] { display: none !important; }
+.signal-top, .signal-tracker, .signal-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.signal-top h1 { font-size: clamp(1.05rem, 3vw, 1.45rem); }
+.signal-top .ghost { min-height: 44px; }
+.signal-top .help-icon { min-width: 44px; }
+.signal-tracker, .signal-actions { font-size: .92rem; color: var(--muted); }
+.signal-tracker { min-height: 32px; padding-inline: 2px; font-weight: 650; }
+.signal-clock { font-variant-numeric: tabular-nums; min-width: 48px; color: var(--fg); text-align: center; padding: 5px 6px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+.signal-scores { display: flex; gap: 6px; flex-wrap: wrap; list-style: none; }
+.signal-scores li { background: var(--card); border: 1px solid var(--line); border-radius: 999px; display: flex; gap: 6px; align-items: baseline; padding: 3px 8px; font-size: .82rem; min-width: 0; overflow-wrap: anywhere; }
+.signal-scores strong { font-variant-numeric: tabular-nums; }
+.signal-scores small { color: var(--muted); }
+.signal-panels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.signal-panel { display: grid; gap: 8px; border: 1px solid var(--signal-edge); border-radius: 17px; background: var(--signal-paper); padding: 12px; color: var(--signal-ink); }
+.signal-panel--answer { background: #ecdcc2; border-color: #d8c29b; }
+.signal-panel h2 { font-size: .95rem; margin: 0; }
+.symbol-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; padding: 0; margin: 0; list-style: none; }
+.symbol-grid[data-density="4"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.signal-symbol { display: grid; place-items: center; position: relative; min-width: 0; min-height: 44px; height: clamp(55px, 13dvh, 125px); padding: 4px; background: #fff9ec; color: var(--signal-ink, #204e66); border: 2px solid #e8d9bd; border-radius: 11px; }
+button.signal-symbol { width: 100%; touch-action: manipulation; }
+.signal-symbol svg { pointer-events: none; width: min(100%, 66px); height: 100%; max-height: 66px; }
+.signal-symbol[data-state="chosen"], .signal-symbol[data-state="correct"], .signal-symbol[data-state="miss"] { border-color: currentColor; }
+.signal-symbol[data-state="chosen"] { background: #d8eaf2; }
+.signal-symbol[data-state="correct"] { color: var(--signal-good, #176045); background: #e1f0dc; }
+.signal-symbol[data-state="miss"] { color: var(--signal-err, #9f382d); background: #f7ddd5; }
+.signal-symbol[data-state]::after { position: absolute; bottom: 2px; right: 4px; border-radius: 50%; width: 17px; height: 17px; display: grid; place-items: center; color: white; background: var(--mark); font: 700 12px/1 system-ui; }
+.signal-symbol[data-state="chosen"]::after { content: '+'; --mark: #204e66; }
+.signal-symbol[data-state="correct"]::after { content: '✓'; --mark: #176045; }
+.signal-symbol[data-state="miss"]::after { content: '×'; --mark: #9f382d; }
+.signal-symbol:focus-visible { outline: 2px solid #183f55; outline-offset: 2px; }
+.signal-actions { align-items: center; }
+.signal-status { margin: 0; overflow-wrap: anywhere; }
+.signal-actions button { flex: none; }
+.signal-demo { margin-block: 10px; }
+.signal-demo .symbol-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.signal-demo .signal-symbol { height: 49px; }
+.signal-ranking { display: grid; gap: 4px; margin-block: 10px; padding-inline-start: 24px; }
+.signal-ranking li { padding-block: 4px; overflow-wrap: anywhere; }
+#notice { margin: 10px 0; color: var(--fg); border-inline-start: 3px solid #b74a38; padding-inline-start: 8px; font-size: .9rem; }
+#demo-status { min-height: 1.4em; }
+
+@media (max-width: 580px) and (orientation: portrait) {
+  .signal-board .signal-panels { grid-template-columns: minmax(0, 1fr); }
+  .signal-symbol { height: clamp(48px, 8dvh, 68px); }
+}
+
+@media (max-height: 465px) and (orientation: landscape) {
+  body:has(main.playing) { padding-block: max(5px, env(safe-area-inset-top)) max(5px, env(safe-area-inset-bottom)); }
+  main.playing > footer { display: none; }
+  .signal-board { gap: 4px; }
+  .signal-panel { padding: 6px 8px; gap: 4px; }
+  .signal-symbol { height: clamp(44px, 15dvh, 65px); }
+}

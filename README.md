@@ -1,6 +1,6 @@
 # Prisma · Jogos online
 
-Portal com 16 jogos de navegador. Jogue em salas online, no mesmo aparelho ou contra o computador, conforme o jogo. Não é preciso criar uma conta. No Android, há também um APK opcional.
+Portal com 17 jogos de navegador. Jogue em salas online, no mesmo aparelho ou contra o computador, conforme o jogo. Não é preciso criar uma conta. No Android, há também um APK opcional.
 
 🌐 **Site:** https://prisma-io.netlify.app/
 
@@ -24,6 +24,7 @@ Portal com 16 jogos de navegador. Jogue em salas online, no mesmo aparelho ou co
 | **Arco** | Ajuste a mira, considere o vento e use o terreno. | Online, contra o computador, 2 jogadores locais e Treino |
 | **Ludo** | Leve os peões até a chegada no modo Clássico ou Rápido. | Online e local, 2 a 4 pessoas. Contra 1 a 3 computadores |
 | **Sinuca** | Mire, puxe o taco e jogue pela bola 8. | Online e local, 2 a 4 pessoas. Contra 1 a 3 computadores |
+| **Sinal Duplo** | Encontre os dois símbolos em comum em rodadas simultâneas. | Treino e online, 2 a 4 pessoas |
 
 No Blackjack online, cada pessoa joga uma mão e enfrenta diretamente a outra: vence quem chegar mais perto de 21 sem estourar; o dealer não participa. No 2 jogadores locais, as duas mãos enfrentam o dealer e também são comparadas entre si. Contra o computador, você joga contra o dealer. Nos modos com dealer, ele compra até chegar a 17 e para com qualquer 17, inclusive com ás valendo 11.
 
@@ -65,7 +66,7 @@ O APK atual é a versão **1.0.2**, compatível com Android 7 ou superior. O apl
 2. Crie uma sala e compartilhe o código com seu amigo.
 3. Seu amigo entra com o código, abre o link ou escaneia o QR Code da sala, e a partida começa.
 
-A Sala da Turma reúne de 2 a 8 pessoas, com 15 jogos disponíveis conforme o tamanho do grupo. O líder usa **Escolher outro jogo** para voltar à seleção mantendo o mesmo convite. [Guia da Sala da Turma](turma/README.md)
+A Sala da Turma reúne de 2 a 8 pessoas, com 16 jogos disponíveis conforme o tamanho do grupo. O líder usa **Escolher outro jogo** para voltar à seleção mantendo o mesmo convite. [Guia da Sala da Turma](turma/README.md)
 
 Se a página recarregar durante a partida, reabra o convite no mesmo perfil do navegador ou use **Retomar sala** na página inicial. O código continua válido enquanto a sala estiver ativa.
 
@@ -106,6 +107,7 @@ prisma/
 ├── arco/                  # Arena, treino e partidas online
 ├── ludo/                  # Modos Clássico e Rápido
 ├── sinuca/                # Bola 8 e escolha de mesa
+├── sinal-duplo/           # Treino e rodadas simultâneas por símbolos
 ├── turma/                 # Sala com convite compartilhado entre jogos
 ├── supabase/              # Regras de servidor, funções e migrações
 ├── prisma-accessibility.css # Ajustes comuns de acessibilidade e toque
