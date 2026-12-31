@@ -228,7 +228,7 @@ function renderResult(entries) {
 function paintClock() {
   const ms = remaining();
   const active = ms !== null && view.phase === 'search';
-  $('clock').hidden = !active;
+  if ($('clock').hidden === active) $('clock').hidden = !active;
   if (active) text('clock', `${Math.ceil(ms / 1000)} s`);
 }
 
@@ -240,7 +240,12 @@ function render() {
 function apply(value) {
   if (value.removed || value.phase === 'closed') {
     if (code) clearCloudSession(prefix, code);
-    leave();
+    closeSession();
+    attempt = null;
+    setHash();
+    message('connection-status');
+    $('retry').hidden = true;
+    show('menu');
     message('notice', 'A sala foi encerrada.');
     return;
   }

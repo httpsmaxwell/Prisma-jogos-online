@@ -12,7 +12,7 @@ main.playing { max-width: 940px; }
 
 .signal-board[hidden], .signal-board [hidden], main [hidden] { display: none !important; }
 .signal-top, .signal-tracker, .signal-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.signal-top h1 { font-size: clamp(1.05rem, 3vw, 1.45rem); }
+.signal-top h1 { flex: 1; text-align: center; font-size: clamp(1.05rem, 3vw, 1.45rem); }
 .signal-top .ghost { min-height: 44px; }
 .signal-top .help-icon { min-width: 44px; }
 .signal-tracker, .signal-actions { font-size: .92rem; color: var(--muted); }
