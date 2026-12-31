@@ -352,9 +352,22 @@ function createSignalPair(density, previous = [], random = Math.random, mode = "
     response: shuffled([...solution, ...deck.slice(density, 2 * density - 2)], random)
   };
 }
+function createTripleChallenge(density, previous, random) {
+  const deck = shuffled(SYMBOL_IDS, random);
+  if (deck[0] === previous?.[0]) [deck[0], deck[1]] = [deck[1], deck[0]];
+  const [common, ab, ac, bc, ...extras] = deck;
+  const perRow = density - 3;
+  const references = [[ab, ac], [ab, bc], [ac, bc]].map((pair, index) => shuffled([common, ...pair, ...extras.slice(index * perRow, (index + 1) * perRow)], random));
+  return {
+    reference: references[0],
+    extraReferences: references.slice(1),
+    solution: [common],
+    response: shuffled([common, ab, ac, bc, ...extras.slice(0, density - 4)], random)
+  };
+}
 function createSignalRules({ solo = false, random = Math.random } = {}) {
   const allowedSeconds = solo ? [0, 10, 20] : [10, 20];
-  const modes = ["classic", "chain", "flow"];
+  const modes = ["classic", "chain", "flow", "triple"];
   const minimum = solo ? 1 : 2;
   function configFor(source) {
     const density = source?.density ?? 6;
@@ -397,7 +410,7 @@ function createSignalRules({ solo = false, random = Math.random } = {}) {
     state.phase = "search";
     data.round++;
     data.roundId = crypto.randomUUID();
-    data.pair = createSignalPair(data.config.density, data.pair?.solution, random, data.config.mode);
+    data.pair = data.config.mode === "triple" ? createTripleChallenge(data.config.density, data.pair?.solution, random) : createSignalPair(data.config.density, data.pair?.solution, random, data.config.mode);
     data.selections = state.players.map(() => null);
     data.roundScores = null;
     data.deadline = data.config.seconds ? time + data.config.seconds * 1e3 : null;
@@ -500,7 +513,9 @@ function createSignalRules({ solo = false, random = Math.random } = {}) {
     const progress = data.flow?.players[seat];
     const pair = progress ? data.flow.pairs[progress.index] : data.pair;
     const selection = input.selection;
-    if (!Array.isArray(selection) || selection.length < (progress ? 2 : 1) || selection.length > 2 || new Set(selection).size !== selection.length || !selection.every((symbol) => pair.response.includes(symbol))) {
+    const triple = data.config.mode === "triple";
+    if (!Array.isArray(selection) || selection.length < (progress ? 2 : 1) || selection.length > (triple ? 1 : 2) || new Set(selection).size !== selection.length || !selection.every((symbol) => pair.response.includes(symbol))) {
+      if (triple) throw new Error("Escolha um símbolo da barra de opções.");
       if (progress) throw new Error("Escolha dois símbolos da barra de opções.");
       throw new Error("Escolha um ou dois símbolos do painel de resposta.");
     }
@@ -530,6 +545,7 @@ function createSignalRules({ solo = false, random = Math.random } = {}) {
       now: time,
       reference: [...pair?.reference ?? []],
       response: [...pair?.response ?? []],
+      ...pair?.extraReferences && { extraReferences: pair.extraReferences.map((symbols) => [...symbols]) },
       carry: pair?.carry ?? null,
       earned: progress?.earned ?? null,
       unlockAt: progress?.unlockAt ?? 0,

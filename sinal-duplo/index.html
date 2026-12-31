@@ -44,7 +44,7 @@
         <label class="fld" for="name">Seu nome</label>
         <input id="name" maxlength="20" autocomplete="nickname" inputmode="text" autocorrect="off" spellcheck="false" required>
         <label class="fld" for="online-mode">Modo de jogo</label>
-        <select id="online-mode"><option value="classic">Clássico</option><option value="chain">Em cadeia</option><option value="flow">Fluxo · 60 segundos</option></select>
+        <select id="online-mode"><option value="classic">Clássico</option><option value="chain">Em cadeia</option><option value="flow">Fluxo · 60 segundos</option><option value="triple">Três Sinais</option></select>
         <label class="fld" for="online-density">Símbolos por painel</label>
         <select id="online-density"><option value="4">4 símbolos</option><option value="6">6 símbolos</option></select>
         <details id="online-clock-settings" class="prisma-settings-details">
@@ -61,7 +61,7 @@
       <h1 id="practice-title" class="setup-title">Treinar sozinho</h1>
       <form id="practice-form">
         <label class="fld" for="practice-mode">Modo de jogo</label>
-        <select id="practice-mode"><option value="classic">Clássico</option><option value="chain">Em cadeia</option><option value="flow">Fluxo · 60 segundos</option></select>
+        <select id="practice-mode"><option value="classic">Clássico</option><option value="chain">Em cadeia</option><option value="flow">Fluxo · 60 segundos</option><option value="triple">Três Sinais</option></select>
         <label class="fld" for="practice-density">Símbolos por painel</label>
         <select id="practice-density"><option value="4">4 símbolos</option><option value="6">6 símbolos</option></select>
         <div id="practice-clock-settings"><label class="fld" for="practice-time">Tempo por rodada</label>
@@ -104,15 +104,30 @@
         <button class="sec help-icon how-to" type="button" aria-label="Como jogar">?</button>
         <button class="sec theme-toggle" type="button" aria-label="Alternar tema">◐</button>
       </header>
-      <div class="signal-tracker">
-        <p id="round-number">Rodada 1 de 8</p>
-        <span id="clock" class="signal-clock" role="timer" aria-label="Tempo restante" aria-live="off" hidden>10 s</span>
+      <div class="signal-meta">
+        <div class="signal-tracker">
+          <p id="round-number">Rodada 1 de 8</p>
+          <span id="clock" class="signal-clock" role="timer" aria-label="Tempo restante" aria-live="off" hidden>10 s</span>
+        </div>
+        <ul id="scores" class="signal-scores" aria-label="Placar"></ul>
       </div>
-      <ul id="scores" class="signal-scores" aria-label="Placar"></ul>
       <div class="signal-stage" id="panels">
         <section class="signal-reference" aria-labelledby="reference-title">
           <h2 id="reference-title">Referência</h2>
-          <ul id="reference" class="symbol-grid reference-grid"></ul>
+          <div id="reference-cards" class="reference-cards">
+            <div class="reference-card">
+              <span id="reference-a" class="reference-letter" hidden>A</span>
+              <ul id="reference" class="symbol-grid reference-grid" aria-label="Referência A"></ul>
+            </div>
+            <div id="card-b" class="reference-card" hidden>
+              <span class="reference-letter">B</span>
+              <ul id="reference-b" class="symbol-grid reference-grid" aria-label="Referência B"></ul>
+            </div>
+            <div id="card-c" class="reference-card" hidden>
+              <span class="reference-letter">C</span>
+              <ul id="reference-c" class="symbol-grid reference-grid" aria-label="Referência C"></ul>
+            </div>
+          </div>
         </section>
         <section class="signal-options" aria-labelledby="response-title">
           <h2 id="response-title">Opções</h2>
@@ -137,6 +152,7 @@
     <p>Todos podem pontuar. No Clássico e em Em cadeia, vence quem somar mais pontos em oito rodadas.</p>
     <p>No modo Em cadeia, um dos acertos da rodada anterior reaparece marcado na referência. Encontre esse símbolo na barra e descubra o outro.</p>
     <p>No Fluxo, marque duas opções e confirme. Você vê quantos pontos ganhou e já recebe o próximo desafio. Some o máximo em 60 segundos.</p>
+    <p>No Três Sinais, marque uma figura que aparece nas três referências. Figuras que aparecem em duas só não valem.</p>
     <p id="demo-instruction">Experimente com os símbolos abaixo.</p>
     <div class="signal-stage signal-demo">
       <section class="signal-reference" aria-labelledby="demo-reference-title">

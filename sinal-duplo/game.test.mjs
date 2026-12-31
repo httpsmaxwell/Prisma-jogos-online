@@ -87,3 +87,31 @@ test('chain carries exactly one match forward and resets the chain on rematch', 
     assert.equal(engine.view(leader.id, 0).config.mode, 'chain');
   }
 });
+
+test('three references share one solution and each pair offers a plausible distractor', () => {
+  for (const density of [4, 6]) {
+    const engine = createSignal({leader, config: {density, mode: 'triple'}, random: () => 0.37});
+    assert.ok(engine.dispatch(leader.id, {type: 'start'}, 0).ok);
+    let previous;
+    for (let round = 1; round <= 8; round++) {
+      const view = engine.view(leader.id, 0);
+      const references = [view.reference, ...view.extraReferences];
+      assert(references.every(row => row.length === density && new Set(row).size === density));
+      const matches = view.response.filter(symbol => references.every(row => row.includes(symbol)));
+      assert.equal(matches.length, 1);
+      assert.notEqual(matches[0], previous);
+      for (const [a, b] of [[0, 1], [0, 2], [1, 2]]) {
+        assert.equal(view.response.filter(symbol => references[a].includes(symbol) && references[b].includes(symbol)).length, 2);
+      }
+      const distractor = view.response.find(symbol => symbol !== matches[0]);
+      assert.equal(submit(engine, [...matches, distractor]).ok, false);
+      assert.ok(submit(engine, round === 1 ? [distractor] : matches).ok);
+      const reveal = engine.view(leader.id, 0);
+      assert.deepEqual(reveal.solution, matches);
+      assert.deepEqual(reveal.scores, [round - 1]);
+      previous = matches[0];
+      assert.ok(engine.dispatch(leader.id, {type: 'next', matchId: view.matchId, roundId: view.roundId}, 0).ok);
+    }
+    assert.equal(engine.view(leader.id, 0).phase, 'finished');
+  }
+});

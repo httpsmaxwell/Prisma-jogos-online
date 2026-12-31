@@ -111,7 +111,7 @@ function renderLobby() {
   text('start-hint', !ready ? '' : !leader ? 'Aguarde o líder iniciar.' : !enough ? 'Convide mais uma pessoa.'
     : !allOnline ? 'Aguardando todos se conectarem.' : pending ? 'Iniciando…' : '');
   const config = view?.config;
-  const mode = {chain: 'Em cadeia', flow: 'Fluxo'}[config?.mode] ?? 'Clássico';
+  const mode = {chain: 'Em cadeia', flow: 'Fluxo', triple: 'Três Sinais'}[config?.mode] ?? 'Clássico';
   const duration = config?.mode === 'flow' ? '60 s de partida' : `${config?.seconds} s por rodada`;
   text('lobby-settings', config ? `${mode} · ${config.density} símbolos por painel · ${duration}` : '');
   for (const id of ['copy-code', 'copy-link', 'share-link']) $(id).disabled = !ready;
@@ -162,6 +162,7 @@ function remaining() {
 
 const gameNow = () => room?.serverNow ?? Date.now();
 const isFlow = () => view?.config.mode === 'flow';
+const isTriple = () => view?.config.mode === 'triple';
 const hasEnoughSelected = () => selected.length >= (isFlow() ? 2 : 1);
 
 function canChoose() {
@@ -175,8 +176,19 @@ function renderGame() {
   const choose = canChoose();
   const answer = view.selection ?? selected;
   const ranked = view.players.flatMap((p, index) => p.left ? [] : [{player: p, score: scores[index], earned: roundScores?.[index]}]);
-  text('round-number', isFlow() ? `Fluxo · Desafio ${round}` : `${solo ? 'Treino · ' : ''}Rodada ${round} de ${totalRounds}`);
+  const triple = isTriple();
+  $('game').classList.toggle('signal-board--triple', triple);
+  text('round-number', isFlow() ? `Fluxo · Desafio ${round}` : `${triple ? 'Três Sinais · ' : solo ? 'Treino · ' : ''}Rodada ${round} de ${totalRounds}`);
+  $('reference-cards').classList.toggle('reference-cards--triple', triple);
+  $('reference-a').hidden = $('card-b').hidden = $('card-c').hidden = !triple;
+  text('reference-title', triple ? 'Referências' : 'Referência');
   drawGrid($('reference'), view.reference, false);
+  if (triple) {
+    for (const [index, id] of ['reference-b', 'reference-c'].entries()) {
+      drawGrid($(id), view.extraReferences[index], false);
+      markGrid($(id), {solution: solution ?? []});
+    }
+  }
   drawGrid($('response'), view.response, true);
   markGrid($('reference'), {solution: solution ?? [], carry: view.carry});
   markGrid($('response'), {selection: answer, solution: solution ?? [], locked: !choose, interactive: true});
@@ -202,6 +214,7 @@ function renderGame() {
     : view.selection ? 'Resposta enviada. Aguarde a revelação.'
     : isFlow() && !selected.length && view.earned != null ? `Última resposta: +${view.earned}. Procure o próximo par.`
     : !choose ? 'Aguardando a próxima etapa.'
+    : triple ? selected.length ? `${symbolName(selected[0])} selecionado.` : 'Qual símbolo aparece nas três referências?'
     : selected.length ? `${selected.length} de 2 selecionados`
     : view.carry != null ? `${symbolName(view.carry)} voltou. Encontre esse símbolo e o novo.` : 'Marque os dois símbolos em comum.';
   text('round-status', status);
@@ -214,7 +227,7 @@ function renderResult(entries) {
   const winners = entries.filter(entry => view.winners.includes(entry.player.id));
   text('result-title', solo ? 'Treino concluído' : winners.length > 1 ? 'Empate' : 'Fim da partida');
   text('result-text', solo ? isFlow() ? `Pontuação em 60 segundos: ${entries[0]?.score ?? 0}.`
-    : `Você fez ${entries[0]?.score ?? 0} de ${view.totalRounds * 2} pontos.`
+    : `Você fez ${entries[0]?.score ?? 0} de ${view.totalRounds * (isTriple() ? 1 : 2)} pontos.`
     : winners.length === 1 ? `${winners[0].player.name} venceu a partida.` : winners.map(entry => entry.player.name).join(' e '));
   $('ranking').hidden = Boolean(solo);
   const ranked = [...entries].sort((a, b) => b.score - a.score);
@@ -420,7 +433,8 @@ $('start').onclick = () => send('start');
 $('response').onclick = event => {
   const symbol = event.target.closest('[data-symbol]');
   if (!symbol || !canChoose()) return;
-  selected = changeSelection(selected, Number(symbol.dataset.symbol));
+  const id = Number(symbol.dataset.symbol);
+  selected = isTriple() ? (selected.includes(id) ? [] : [id]) : changeSelection(selected, id);
   renderGame();
 };
 $('submit').onclick = event => {

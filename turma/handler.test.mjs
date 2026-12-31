@@ -72,7 +72,7 @@ test('party service authenticates, launches a private child once, swaps games an
 test('the same invitation reaches Sinal Duplo and adds a late arrival on the next launch',async()=>{
   const f=fixture();await ready(f);
   assert.equal((await f.call(ids[2],'join')).status,200);
-  const launched=await f.call(ids[0],'command',{type:'launch',game:'sinal-duplo',config:{mode:'chain',density:4,seconds:20}});
+  const launched=await f.call(ids[0],'command',{type:'launch',game:'sinal-duplo',config:{mode:'triple',density:4,seconds:20}});
   assert.equal(launched.status,200);
   const child=launched.body.view.current.code;
   assert.equal(launched.body.view.code,code);
@@ -80,7 +80,7 @@ test('the same invitation reaches Sinal Duplo and adds a late arrival on the nex
   assert.deepEqual(f.bindings.get(child),ids.slice(0,3));
   const childView=f.views.get(child+':'+ids[1]).view;
   assert.equal(childView.phase,'lobby');assert.equal(childView.config.density,4);assert.equal(childView.config.seconds,20);
-  assert.equal(childView.config.mode,'chain');
+  assert.equal(childView.config.mode,'triple');
   const late=await f.call(ids[3],'join');
   assert.equal(late.body.view.code,code);assert(!late.body.view.current.participants.includes(ids[3]));
   assert(!f.views.has(child+':'+ids[3]));
@@ -92,13 +92,14 @@ test('the same invitation reaches Sinal Duplo and adds a late arrival on the nex
   assert.equal((await signal(ids[3],'join')).status,409,'the child invite cannot bypass the party membership');
   const started=await signal(ids[0],'command',{type:'start',revision:childView.revision});
   assert.equal(started.status,200);
-  const {revision,matchId,roundId,reference,response}=started.body.view;
-  const selection=response.filter(symbol=>reference.includes(symbol));
+  const {revision,matchId,roundId,reference,extraReferences,response}=started.body.view;
+  const selection=response.filter(symbol=>[reference,...extraReferences].every(row=>row.includes(symbol)));
+  assert.equal(selection.length,1);
   const submitted=await Promise.all(ids.slice(0,3).map(id=>signal(id,'command',{type:'submit',revision,matchId,roundId,selection})));
   assert(submitted.every(result=>result.status===200));
   assert(f.roomConflicts>0,'overlapping valid responses are retried after a version conflict');
   const revealed=f.views.get(child+':'+ids[1]).view;
-  assert.equal(revealed.phase,'reveal');assert.deepEqual(revealed.scores,[2,2,2]);
+  assert.equal(revealed.phase,'reveal');assert.deepEqual(revealed.scores,[1,1,1]);
   assert.equal((await f.call(ids[0],'command',{type:'return'})).status,200);
   assert(Date.parse(f.rows.get(child).expires_at)<1000);
   const next=await f.call(ids[0],'command',{type:'launch',game:'sinal-duplo',config:{mode:'flow',density:6,seconds:10}});

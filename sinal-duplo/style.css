@@ -17,6 +17,7 @@ main.playing { max-width: 940px; }
 .signal-top .help-icon { min-width: 44px; }
 .signal-tracker, .signal-actions { font-size: .92rem; color: var(--muted); }
 .signal-tracker { min-height: 32px; padding-inline: 2px; font-weight: 650; }
+.signal-meta { display: grid; gap: 12px; }
 .signal-clock { font-variant-numeric: tabular-nums; min-width: 48px; color: var(--fg); text-align: center; padding: 5px 6px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
 .signal-scores { display: flex; gap: 6px; flex-wrap: wrap; list-style: none; }
 .signal-scores li { background: var(--card); border: 1px solid var(--line); border-radius: 999px; display: flex; gap: 6px; align-items: baseline; padding: 3px 8px; font-size: .82rem; min-width: 0; overflow-wrap: anywhere; }
@@ -30,6 +31,11 @@ main.playing { max-width: 940px; }
 .symbol-grid { display: grid; gap: 4px; padding: 0; margin: 0; list-style: none; }
 .reference-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); width: min(100%, 580px); margin-inline: auto; }
 .reference-grid[data-density="4"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.reference-cards--triple { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(4px, 1.3vw, 12px); }
+.reference-cards--triple .reference-card { min-width: 0; padding: 3px; border: 1px solid #c9bca3; border-radius: 10px; background: #fff9ec; }
+.reference-letter { display: block; margin: 2px 0 0 5px; font-size: .8rem; font-weight: 750; }
+.signal-board .reference-cards--triple .reference-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; }
+.signal-board .reference-cards--triple .signal-symbol { height: clamp(38px, 7dvh, 66px); padding: 2px; }
 .options-grid { grid-template-columns: repeat(6, minmax(44px, 1fr)); }
 .options-grid[data-density="4"] { grid-template-columns: repeat(4, minmax(44px, 1fr)); }
 .signal-symbol { display: grid; place-items: center; position: relative; min-width: 0; padding: 4px; color: var(--signal-ink, #204e66); border: 2px solid transparent; border-radius: 10px; }
@@ -66,9 +72,15 @@ button.signal-symbol { width: 100%; height: clamp(44px, 8dvh, 60px); min-height:
   body:has(main.playing) { padding-block: max(5px, env(safe-area-inset-top)) max(5px, env(safe-area-inset-bottom)); }
   main.playing > footer { display: none; }
   .signal-board { gap: 4px; }
+  .signal-meta { gap: 4px; }
+  .signal-board--triple .signal-meta { grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 10px; }
+  .signal-board--triple .signal-options { grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 8px; }
+  .signal-board--triple .signal-actions { grid-column: 1 / -1; }
   .signal-stage { gap: 6px; }
   .signal-reference, .signal-options { padding: 6px 8px; gap: 4px; }
   .signal-board .reference-grid[data-density="6"] { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .signal-board .reference-grid[data-density="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .signal-board .reference-grid .signal-symbol { height: clamp(48px, 17dvh, 64px); }
+  .signal-board .reference-cards--triple .reference-grid[data-density="6"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .signal-board .reference-cards--triple .signal-symbol { height: clamp(36px, 11dvh, 42px); }
 }

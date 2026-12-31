@@ -85,3 +85,9 @@ Em 60 segundos, encontre duas coincidências por desafio. Ao confirmar duas esco
 No online, os participantes recebem a mesma sequência, com um relógio comum. Cada pessoa tem progresso próprio. O servidor valida duas escolhas distintas, o identificador do desafio daquele jogador e o prazo da partida. Uma tentativa repetida não soma pontos novamente. Em caso de reconexão, o perfil volta ao próprio desafio com os pontos já confirmados. Na Sala da Turma, o líder escolhe Fluxo no seletor e mantém o convite da sala.
 
 O treino foi verificado com quatro e seis símbolos em Chrome de 360 × 800, 800 × 360 e 1366 × 768. As seis combinações mantiveram Confirmar visível e alvos de pelo menos 44 px. Também foram verificados o relógio de 60 segundos, a pontuação, a revanche e o uso por teclado.
+
+## Modo Três Sinais
+
+As três referências A, B e C trazem exatamente um símbolo em comum. A barra inferior inclui a solução e distrações que aparecem em dois painéis. Cada jogador escolhe um único símbolo por rodada. Um acerto vale um ponto e, após oito rodadas, vence quem somar mais pontos. O modo usa quatro ou seis figuras por referência, treino sem relógio ou cronometrado e partidas online de 2 a 4 pessoas.
+
+O treino foi verificado com toque e teclado em 320 × 720, 360 × 800, 800 × 360 e 1366 × 768. Em todas as combinações, os três conjuntos ficaram lado a lado, e o botão Confirmar apareceu sem rolar. Os alvos da barra mantiveram pelo menos 44 px. A revelação marcou o símbolo correto nas três referências. Com seis símbolos, o treino no notebook chegou a 8 de 8 pontos.
