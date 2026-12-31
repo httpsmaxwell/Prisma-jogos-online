@@ -71,8 +71,9 @@ function leave() {
   goTo('menu');
 }
 
-function settings(density, time) {
-  return {density: Number($(density).value), seconds: Number($(time).value)};
+function settings(scope) {
+  return {mode: $(`${scope}-mode`).value, density: Number($(`${scope}-density`).value),
+    seconds: Number($(`${scope}-time`).value)};
 }
 
 function namesake(p) {
@@ -109,7 +110,10 @@ function renderLobby() {
   $('start').disabled = !ready || !leader || !enough || !allOnline || Boolean(pending);
   text('start-hint', !ready ? '' : !leader ? 'Aguarde o líder iniciar.' : !enough ? 'Convide mais uma pessoa.'
     : !allOnline ? 'Aguardando todos se conectarem.' : pending ? 'Iniciando…' : '');
-  text('lobby-settings', view?.config ? `${view.config.density} símbolos por painel · ${view.config.seconds} s por rodada` : '');
+  const config = view?.config;
+  const mode = {chain: 'Em cadeia', flow: 'Fluxo'}[config?.mode] ?? 'Clássico';
+  const duration = config?.mode === 'flow' ? '60 s de partida' : `${config?.seconds} s por rodada`;
+  text('lobby-settings', config ? `${mode} · ${config.density} símbolos por painel · ${duration}` : '');
   for (const id of ['copy-code', 'copy-link', 'share-link']) $(id).disabled = !ready;
 }
 
@@ -134,16 +138,17 @@ function drawGrid(target, ids, interactive) {
   if (focused >= 0) target.children[Math.min(focused, ids.length - 1)]?.focus({preventScroll: true});
 }
 
-function markGrid(target, {selection = [], solution = [], locked = false, interactive}) {
+function markGrid(target, {selection = [], solution = [], carry = null, locked = false, interactive}) {
   for (const node of target.children) {
     const id = Number(node.dataset.symbol);
     const chosen = selection.includes(id);
     const correct = solution.includes(id);
     const missed = solution.length > 0 && chosen && !correct;
-    const state = correct ? 'correct' : missed ? 'miss' : chosen ? 'chosen' : '';
+    const state = correct ? 'correct' : missed ? 'miss' : chosen ? 'chosen' : id === carry ? 'carry' : '';
     if (state) node.dataset.state = state;
     else delete node.dataset.state;
-    node.setAttribute('aria-label', symbolName(id) + (correct ? ', coincidência' : missed ? ', sem coincidência' : ''));
+    node.setAttribute('aria-label', symbolName(id) + (correct ? ', coincidência' : missed ? ', sem coincidência'
+      : id === carry ? ', símbolo que voltou da rodada anterior' : ''));
     if (interactive) {
       node.setAttribute('aria-pressed', String(chosen));
       node.setAttribute('aria-disabled', String(locked));
@@ -152,11 +157,16 @@ function markGrid(target, {selection = [], solution = [], locked = false, intera
 }
 
 function remaining() {
-  return view?.deadline == null ? null : Math.max(0, view.deadline - (room?.serverNow ?? Date.now()));
+  return view?.deadline == null ? null : Math.max(0, view.deadline - gameNow());
 }
 
+const gameNow = () => room?.serverNow ?? Date.now();
+const isFlow = () => view?.config.mode === 'flow';
+const hasEnoughSelected = () => selected.length >= (isFlow() ? 2 : 1);
+
 function canChoose() {
-  return connected && view?.phase === 'search' && view.canSubmit && !pending && remaining() !== 0;
+  return connected && view?.phase === 'search' && view.canSubmit && !pending && remaining() !== 0
+    && (view.unlockAt ?? 0) <= gameNow();
 }
 
 function renderGame() {
@@ -165,10 +175,10 @@ function renderGame() {
   const choose = canChoose();
   const answer = view.selection ?? selected;
   const ranked = view.players.flatMap((p, index) => p.left ? [] : [{player: p, score: scores[index], earned: roundScores?.[index]}]);
-  text('round-number', `${solo ? 'Treino · ' : ''}Rodada ${round} de ${totalRounds}`);
+  text('round-number', isFlow() ? `Fluxo · Desafio ${round}` : `${solo ? 'Treino · ' : ''}Rodada ${round} de ${totalRounds}`);
   drawGrid($('reference'), view.reference, false);
   drawGrid($('response'), view.response, true);
-  markGrid($('reference'), {solution: solution ?? []});
+  markGrid($('reference'), {solution: solution ?? [], carry: view.carry});
   markGrid($('response'), {selection: answer, solution: solution ?? [], locked: !choose, interactive: true});
   const scoresKey = JSON.stringify([ranked, identity?.id]);
   if ($('scores').dataset.entries !== scoresKey) {
@@ -181,7 +191,7 @@ function renderGame() {
     }));
   }
   $('submit').hidden = !['search', 'reveal'].includes(phase) || (phase === 'reveal' && !view.config.seconds);
-  $('submit').disabled = !choose || !selected.length;
+  $('submit').disabled = !choose || !hasEnoughSelected();
   $('next').hidden = phase !== 'reveal' || Boolean(view.config.seconds);
   $('show-result').hidden = phase !== 'finished';
   text('next', round === totalRounds ? 'Ver resultado' : 'Próxima rodada');
@@ -189,8 +199,11 @@ function renderGame() {
   const pointMessage = `Você fez ${earned} ${earned === 1 ? 'ponto' : 'pontos'}.`;
   const status = !connected ? 'Reconectando à partida.' : phase === 'finished' ? 'Partida encerrada.'
     : phase === 'reveal' ? pointMessage : pending ? 'Confirmando sua resposta…'
-    : view.selection ? 'Resposta enviada. Aguarde a revelação.' : !choose ? 'Aguardando a próxima etapa.'
-    : selected.length ? `${selected.length} de 2 selecionados` : 'Marque os dois símbolos em comum.';
+    : view.selection ? 'Resposta enviada. Aguarde a revelação.'
+    : isFlow() && !selected.length && view.earned != null ? `Última resposta: +${view.earned}. Procure o próximo par.`
+    : !choose ? 'Aguardando a próxima etapa.'
+    : selected.length ? `${selected.length} de 2 selecionados`
+    : view.carry != null ? `${symbolName(view.carry)} voltou. Encontre esse símbolo e o novo.` : 'Marque os dois símbolos em comum.';
   text('round-status', status);
   paintClock();
   if (phase === 'finished') renderResult(ranked);
@@ -200,7 +213,8 @@ function renderGame() {
 function renderResult(entries) {
   const winners = entries.filter(entry => view.winners.includes(entry.player.id));
   text('result-title', solo ? 'Treino concluído' : winners.length > 1 ? 'Empate' : 'Fim da partida');
-  text('result-text', solo ? `Você fez ${entries[0]?.score ?? 0} de ${view.totalRounds * 2} pontos.`
+  text('result-text', solo ? isFlow() ? `Pontuação em 60 segundos: ${entries[0]?.score ?? 0}.`
+    : `Você fez ${entries[0]?.score ?? 0} de ${view.totalRounds * 2} pontos.`
     : winners.length === 1 ? `${winners[0].player.name} venceu a partida.` : winners.map(entry => entry.player.name).join(' e '));
   $('ranking').hidden = Boolean(solo);
   const ranked = [...entries].sort((a, b) => b.score - a.score);
@@ -348,7 +362,7 @@ function enter(event, create) {
     return;
   }
   try { localStorage.setItem('prisma_player_name', name); } catch {}
-  openTable({name, roomCode, create, config: create ? settings('online-density', 'online-time') : undefined,
+  openTable({name, roomCode, create, config: create ? settings('online') : undefined,
     saved: create ? null : readCloudSession(prefix, roomCode)});
 }
 
@@ -374,7 +388,13 @@ $('practice-menu').onclick = () => goTo('practice');
 $('join-menu').onclick = () => goTo('join');
 $('create-form').onsubmit = event => enter(event, true);
 $('join-form').onsubmit = event => enter(event, false);
-$('practice-form').onsubmit = event => { event.preventDefault(); startPractice(settings('practice-density', 'practice-time')); };
+$('practice-form').onsubmit = event => { event.preventDefault(); startPractice(settings('practice')); };
+for (const scope of ['online', 'practice']) {
+  const mode = $(`${scope}-mode`);
+  const toggleClockSettings = () => { $(`${scope}-clock-settings`).hidden = mode.value === 'flow'; };
+  mode.addEventListener('change', toggleClockSettings);
+  toggleClockSettings();
+}
 for (const button of document.querySelectorAll('.back-menu')) button.onclick = () => { setHash(); goTo('menu'); };
 $('copy-link').onclick = () => { if (code) void window.PrismaCopy(invite(code)); };
 $('copy-code').onclick = () => { if (code) void window.PrismaCopy(code, {success: 'Código copiado!'}); };
@@ -403,7 +423,11 @@ $('response').onclick = event => {
   selected = changeSelection(selected, Number(symbol.dataset.symbol));
   renderGame();
 };
-$('submit').onclick = () => { if (canChoose() && selected.length) send('submit', {selection: selected}); };
+$('submit').onclick = event => {
+  if (!canChoose() || !hasEnoughSelected()) return;
+  if (isFlow() && event.detail === 0) $('response').firstElementChild?.focus({preventScroll: true});
+  send('submit', {selection: selected});
+};
 $('next').onclick = () => send('next');
 $('show-result').onclick = () => $('result-dialog').showModal();
 $('rematch').onclick = () => {
@@ -424,6 +448,7 @@ $('result-home').onclick = event => { if (!event.ctrlKey && !event.shiftKey && !
 setInterval(() => {
   if (!view || screen !== 'game') return;
   if (solo?.tick(Date.now())) { apply(solo.view(player.id)); return; }
+  if (isFlow() && view.phase === 'search' && $('response').firstElementChild?.getAttribute('aria-disabled') !== String(!canChoose())) renderGame();
   if (room && remaining() === 0 && connected && !document.hidden) {
     const deadline = `${view.roundId}:${view.phase}:${view.deadline}`;
     if (syncedDeadline !== deadline) {

@@ -47,7 +47,8 @@ function renderPicker(){
   $('sinuca-settings').hidden=select.value!=='sinuca';
   $('sinuca-table-theme').disabled=select.disabled;
   $('sinal-settings').hidden=select.value!=='sinal-duplo';
-  $('sinal-density').disabled=$('sinal-seconds').disabled=select.disabled;
+  $('sinal-clock-settings').hidden=$('sinal-mode').value==='flow';
+  $('sinal-mode').disabled=$('sinal-density').disabled=$('sinal-seconds').disabled=select.disabled;
   $('launch').disabled=select.disabled||online()!==players().length||!getPartyGame(select.value)||!capacity(getPartyGame(select.value));
   $('game-picker').classList.toggle('hide',!isLeader()||Boolean(model?.current));
 }
@@ -107,13 +108,13 @@ mountTablePicker($('sinuca-table-theme'),$('sinuca-table-preview'));
 $('create-menu').onclick=()=>{notice();show('setup');};$('join-menu').onclick=()=>openJoin();document.querySelectorAll('.back-menu').forEach(button=>button.onclick=()=>{notice();show('menu');});
 $('setup-form').onsubmit=event=>{event.preventDefault();const name=$('name').value.trim();if(name)openRoom(name);};
 $('join-form').onsubmit=event=>{event.preventDefault();const value=$('join-code').value.trim().toLowerCase();if(!validCode(value)){joinError('Confira o código: turma- seguido de sete letras ou números.');return;}const name=$('join-name').value.trim();if(name)openRoom(name,value,readPartySession(value));};
-$('game-choice').onchange=renderPicker;$('launch').onclick=()=>{
+$('game-choice').onchange=renderPicker;$('sinal-mode').onchange=renderPicker;$('launch').onclick=()=>{
   if($('launch').disabled)return;
   const game=$('game-choice').value;
   const selection={game};
   if(game==='ludo')selection.config={mode:$('ludo-mode').value};
   if(game==='sinuca')selection.config={tableTheme:$('sinuca-table-theme').value};
-  if(game==='sinal-duplo')selection.config={density:Number($('sinal-density').value),seconds:Number($('sinal-seconds').value)};
+  if(game==='sinal-duplo')selection.config={mode:$('sinal-mode').value,density:Number($('sinal-density').value),seconds:$('sinal-mode').value==='flow'?60:Number($('sinal-seconds').value)};
   launching=command('launch',selection);render();
 };
 $('return').onclick=()=>{if(!$('return').disabled)requestReturn();};$('cancel-return').onclick=()=>$('return-dialog').close();$('confirm-return').onclick=()=>{if($('confirm-return').disabled||!isLeader()||!connected||!model?.current)return;returning=command('return');$('return-dialog').close();render();};

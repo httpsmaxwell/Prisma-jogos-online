@@ -72,7 +72,7 @@ test('party service authenticates, launches a private child once, swaps games an
 test('the same invitation reaches Sinal Duplo and adds a late arrival on the next launch',async()=>{
   const f=fixture();await ready(f);
   assert.equal((await f.call(ids[2],'join')).status,200);
-  const launched=await f.call(ids[0],'command',{type:'launch',game:'sinal-duplo',config:{density:4,seconds:20}});
+  const launched=await f.call(ids[0],'command',{type:'launch',game:'sinal-duplo',config:{mode:'chain',density:4,seconds:20}});
   assert.equal(launched.status,200);
   const child=launched.body.view.current.code;
   assert.equal(launched.body.view.code,code);
@@ -80,6 +80,7 @@ test('the same invitation reaches Sinal Duplo and adds a late arrival on the nex
   assert.deepEqual(f.bindings.get(child),ids.slice(0,3));
   const childView=f.views.get(child+':'+ids[1]).view;
   assert.equal(childView.phase,'lobby');assert.equal(childView.config.density,4);assert.equal(childView.config.seconds,20);
+  assert.equal(childView.config.mode,'chain');
   const late=await f.call(ids[3],'join');
   assert.equal(late.body.view.code,code);assert(!late.body.view.current.participants.includes(ids[3]));
   assert(!f.views.has(child+':'+ids[3]));
@@ -100,10 +101,12 @@ test('the same invitation reaches Sinal Duplo and adds a late arrival on the nex
   assert.equal(revealed.phase,'reveal');assert.deepEqual(revealed.scores,[2,2,2]);
   assert.equal((await f.call(ids[0],'command',{type:'return'})).status,200);
   assert(Date.parse(f.rows.get(child).expires_at)<1000);
-  const next=await f.call(ids[0],'command',{type:'launch',game:'sinal-duplo',config:{density:6,seconds:10}});
+  const next=await f.call(ids[0],'command',{type:'launch',game:'sinal-duplo',config:{mode:'flow',density:6,seconds:10}});
   assert.equal(next.status,200);assert.equal(next.body.view.code,code);
   assert.notEqual(next.body.view.current.code,child);
   assert.deepEqual(f.bindings.get(next.body.view.current.code),ids);
+  assert.equal(f.views.get(next.body.view.current.code+':'+ids[3]).view.config.seconds,60);
+  assert.equal(f.views.get(next.body.view.current.code+':'+ids[3]).view.config.mode,'flow');
 });
 
 test('Sinal Duplo migration only broadens the current atomic party allowlist',()=>{

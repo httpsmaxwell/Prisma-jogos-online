@@ -28,10 +28,13 @@
     <img id="sinuca-table-preview" class="sinuca-table-preview" alt="" hidden>
   </div>
   <div id="sinal-settings" hidden>
+    <label class="fld" for="sinal-mode">Modo de jogo</label>
+    <select id="sinal-mode"><option value="classic">Clássico</option><option value="chain">Em cadeia</option><option value="flow">Fluxo · 60 segundos</option></select>
     <label class="fld" for="sinal-density">Símbolos por painel</label>
     <select id="sinal-density"><option value="4">4 símbolos</option><option value="6" selected>6 símbolos</option></select>
-    <label class="fld" for="sinal-seconds">Tempo por rodada</label>
+    <div id="sinal-clock-settings"><label class="fld" for="sinal-seconds">Tempo por rodada</label>
     <select id="sinal-seconds"><option value="10">10 segundos</option><option value="20">20 segundos</option></select>
+    </div>
   </div>
   <button id="launch" class="full" type="button" disabled>Jogar juntos</button></div><p id="lobby-hint" class="hint" role="status"></p></section>
 <section id="table" class="hide" aria-label="Jogo da turma"><header class="party-bar"><div class="party-title"><strong id="game-name"></strong><span>Sala da turma</span></div><details id="table-menu" class="party-menu"><summary aria-label="Opções da sala">Opções <span aria-hidden="true">⋯</span></summary><div class="party-actions"><button id="table-invite" class="sec" type="button">Copiar link</button><button id="return" class="sec" type="button">Escolher outro jogo</button><button class="sec theme-toggle" aria-label="Alternar tema" type="button">🌓 Tema</button><button id="table-leave" class="sec leave" type="button">Sair da turma</button></div></details></header><p id="table-hint" class="table-hint" role="status"></p><p id="frame-loading" class="table-hint" role="status">Carregando jogo…</p><iframe id="game-frame" title="Jogo da turma" allow="clipboard-write; web-share; fullscreen" allowfullscreen referrerpolicy="same-origin"></iframe></section>

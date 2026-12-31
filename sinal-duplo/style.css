@@ -37,14 +37,16 @@ main.playing { max-width: 940px; }
 button.signal-symbol { width: 100%; height: clamp(44px, 8dvh, 60px); min-height: 44px; background: #fff9ec; border-color: #e8d9bd; box-shadow: inset 0 -2px #dfceb1; touch-action: manipulation; }
 .signal-symbol svg { pointer-events: none; width: min(100%, 72px); height: 100%; max-height: 72px; }
 .options-grid .signal-symbol svg { width: min(100%, 38px); max-height: 38px; }
-.signal-symbol[data-state="chosen"], .signal-symbol[data-state="correct"], .signal-symbol[data-state="miss"] { border-color: currentColor; }
+.signal-symbol[data-state="chosen"], .signal-symbol[data-state="correct"], .signal-symbol[data-state="miss"], .signal-symbol[data-state="carry"] { border-color: currentColor; }
 .signal-symbol[data-state="chosen"] { background: #d8eaf2; }
 .signal-symbol[data-state="correct"] { color: var(--signal-good, #176045); background: #e1f0dc; }
 .signal-symbol[data-state="miss"] { color: var(--signal-err, #9f382d); background: #f7ddd5; }
+.signal-symbol[data-state="carry"] { background: #d8eaf2; border-style: dashed; }
 .signal-symbol[data-state]::after { position: absolute; bottom: 2px; right: 4px; border-radius: 50%; width: 17px; height: 17px; display: grid; place-items: center; color: white; background: var(--mark); font: 700 12px/1 system-ui; }
 .signal-symbol[data-state="chosen"]::after { content: '+'; --mark: #204e66; }
 .signal-symbol[data-state="correct"]::after { content: '✓'; --mark: #176045; }
 .signal-symbol[data-state="miss"]::after { content: '×'; --mark: #9f382d; }
+.signal-symbol[data-state="carry"]::after { content: '↪'; --mark: #204e66; }
 .signal-symbol:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; z-index: 1; }
 .signal-actions { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 .signal-status { margin: 0; overflow-wrap: anywhere; }

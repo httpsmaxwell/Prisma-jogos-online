@@ -1,7 +1,7 @@
 import {createSignalRules} from './game.mjs';
 
 const rules = createSignalRules();
-const settings = ['density', 'seconds'];
+const settings = ['density', 'seconds', 'mode'];
 
 export const signalAdapter = {
   game: 'sinal-duplo',
@@ -20,9 +20,9 @@ export const signalAdapter = {
   rematchPlayers: state => state.players.filter(player => !player.left),
   // A queda individual não congela o relógio de uma disputa por precisão.
   pauseParticipants: () => [],
-  acceptPreviousRevision(state, _seat, command) {
+  acceptPreviousRevision(state, seat, command) {
     return command.type === 'submit' && state.phase === 'search'
       && Number.isInteger(command.revision) && command.revision >= 0 && command.revision < state.revision
-      && rules.isCurrentRound(state.data, command);
+      && rules.isCurrentRound(state.data, command, seat);
   },
 };

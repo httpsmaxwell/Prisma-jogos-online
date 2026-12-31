@@ -17,6 +17,37 @@ const answer = (view, selection = match(view)) => ({
   matchId: view.matchId, roundId: view.roundId, revision: view.revision, selection,
 });
 
+test('flow gives players one ordered sequence and independent progress with a shared deadline', () => {
+  let engine = setup({size: 4, config: {mode: 'flow', density: 6}});
+  const first = engine.view('ana', 0);
+  assert.equal(first.deadline, 60000);
+  assert.equal(first.config.seconds, 60);
+  assert.equal(first.solution, null);
+  assert.equal(action(engine, 'ana', 'submit', answer(first, match(first).slice(0, 1)), 500).ok, false);
+  assert.ok(action(engine, 'ana', 'submit', answer(first), 800).ok);
+  const second = engine.view('ana', 800);
+  assert.equal(second.round, 2);
+  assert.equal(second.earned, 2);
+  assert.notEqual(second.roundId, first.roundId);
+  assert.equal(action(engine, 'ana', 'submit', answer(first), 900).ok, false);
+  assert.equal(action(engine, 'ana', 'submit', answer(second), 1149).ok, false);
+  assert.equal(action(engine, 'beto', 'submit', answer(second), 1100).ok, false);
+  assert.deepEqual(engine.view('beto', 1100).response, first.response);
+  assert.ok(action(engine, 'beto', 'submit', answer(first), 1300).ok);
+  const beto = engine.view('beto', 1300);
+  assert.equal(beto.roundId, second.roundId);
+  assert.deepEqual(beto.reference, second.reference);
+  assert.deepEqual(beto.response, second.response);
+  const wrong = second.response.filter(symbol => !match(second).includes(symbol));
+  assert.ok(action(engine, 'ana', 'submit', answer(second, [wrong[0], match(second)[0]]), 1450).ok);
+  engine = restore(engine.checkpoint());
+  assert.deepEqual(engine.view('ana', 1600).scores, [3, 2, 0, 0]);
+  assert.equal(engine.view('ana', 1600).round, 3);
+  assert.equal(engine.view('beto', 1600).round, 2);
+  assert.equal(action(engine, 'beto', 'submit', answer(beto), 60000).ok, false);
+  assert.deepEqual(engine.view('beto', 60000).winners, ['ana']);
+});
+
 test('simultaneous valid submissions from the same revision all score exactly once', () => {
   const engine = setup({size: 4});
   const view = engine.view('ana', 0);

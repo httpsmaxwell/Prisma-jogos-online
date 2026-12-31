@@ -63,3 +63,27 @@ test('timed practice rejects a selection at the deadline after restoration', () 
   assert.equal(restored.view(leader.id, 12_500).round, 2);
   assert.equal(engine.view(leader.id, 600).phase, 'search');
 });
+
+test('chain carries exactly one match forward and resets the chain on rematch', () => {
+  for (const density of [4, 6]) {
+    let engine = createSignal({leader, config: {density, mode: 'chain'}, random: () => 0.37});
+    assert.ok(engine.dispatch(leader.id, {type: 'start'}, 0).ok);
+    const first = engine.view(leader.id, 0);
+    assert.equal(first.carry, null);
+    let previous;
+    for (let round = 1; round <= 8; round++) {
+      const view = engine.view(leader.id, 0);
+      const found = common(view);
+      assert.equal(found.length, 2);
+      if (previous) assert.deepEqual(found.filter(symbol => previous.includes(symbol)), [view.carry]);
+      assert.ok(submit(engine, found).ok);
+      previous = engine.view(leader.id, 0).solution;
+      engine = restoreSignal(engine.checkpoint(), {random: () => 0.37});
+      assert.ok(engine.dispatch(leader.id, {type: 'next', matchId: view.matchId, roundId: view.roundId}, 0).ok);
+    }
+    assert.deepEqual(engine.view(leader.id, 0).scores, [16]);
+    assert.ok(engine.dispatch(leader.id, {type: 'rematch'}, 0).ok);
+    assert.equal(engine.view(leader.id, 0).carry, null);
+    assert.equal(engine.view(leader.id, 0).config.mode, 'chain');
+  }
+});

@@ -6728,6 +6728,8 @@ var sinucaAdapter = {
 var SYMBOL_IDS = Object.freeze(Array.from({ length: 18 }, (_, index2) => index2));
 var TOTAL_ROUNDS2 = 8;
 var REVEAL_MS = 2e3;
+var FLOW_SECONDS = 60;
+var FLOW_INPUT_DELAY = 350;
 function shuffled(values, random) {
   const result2 = [...values];
   for (let index2 = result2.length - 1; index2 > 0; index2--) {
@@ -6736,36 +6738,47 @@ function shuffled(values, random) {
   }
   return result2;
 }
-function createSignalPair(density, previous = [], random = Math.random) {
+function createSignalPair(density, previous = [], random = Math.random, mode = "classic") {
   if (density !== 4 && density !== 6) throw new Error("Escolha quatro ou seis símbolos.");
   const deck2 = shuffled(SYMBOL_IDS, random);
-  if (previous.includes(deck2[0]) && previous.includes(deck2[1])) {
+  const carry = mode === "chain" ? previous.at(-1) ?? null : null;
+  if (carry !== null) {
+    deck2.splice(deck2.indexOf(carry), 1);
+    const fresh = deck2.findIndex((symbol) => !previous.includes(symbol));
+    const [next] = deck2.splice(fresh, 1);
+    deck2.unshift(carry, next);
+  } else if (previous.includes(deck2[0]) && previous.includes(deck2[1])) {
     [deck2[1], deck2[2]] = [deck2[2], deck2[1]];
   }
   const solution = deck2.slice(0, 2);
   return {
     solution,
+    carry,
     reference: shuffled(deck2.slice(0, density), random),
     response: shuffled([...solution, ...deck2.slice(density, 2 * density - 2)], random)
   };
 }
 function createSignalRules({ solo = false, random = Math.random } = {}) {
   const allowedSeconds = solo ? [0, 10, 20] : [10, 20];
+  const modes = ["classic", "chain", "flow"];
   const minimum = solo ? 1 : 2;
   function configFor(source) {
     const density = source?.density ?? 6;
-    const seconds = source?.seconds ?? (solo ? 0 : 10);
-    if (![4, 6].includes(density) || !allowedSeconds.includes(seconds)) {
+    const mode = source?.mode ?? "classic";
+    const seconds = mode === "flow" ? FLOW_SECONDS : source?.seconds ?? (solo ? 0 : 10);
+    if (![4, 6].includes(density) || mode !== "flow" && !allowedSeconds.includes(seconds)) {
       throw new Error("Escolha a quantidade de símbolos e um tempo válido.");
     }
-    return { density, seconds };
+    if (!modes.includes(mode)) throw new Error("Escolha um modo de jogo válido.");
+    return { density, seconds, mode };
   }
   function create(config) {
     return {
-      config: {
+      config: configFor({
         density: [4, 6].includes(config?.density) ? config.density : 6,
-        seconds: allowedSeconds.includes(config?.seconds) ? config.seconds : solo ? 0 : 10
-      },
+        seconds: allowedSeconds.includes(config?.seconds) ? config.seconds : solo ? 0 : 10,
+        mode: modes.includes(config?.mode) ? config.mode : "classic"
+      }),
       capacity: solo ? 1 : [2, 3, 4].includes(config?.capacity) ? config.capacity : 4,
       matchId: null,
       roundId: null,
@@ -6778,12 +6791,19 @@ function createSignalRules({ solo = false, random = Math.random } = {}) {
       winners: []
     };
   }
+  function flowPair(data, index2) {
+    if (!data.flow.pairs[index2]) {
+      const previous = data.flow.pairs.at(-1)?.solution;
+      data.flow.pairs.push({ id: crypto.randomUUID(), ...createSignalPair(data.config.density, previous, random) });
+    }
+    return data.flow.pairs[index2];
+  }
   function openRound(state, time) {
     const data = state.data;
     state.phase = "search";
     data.round++;
     data.roundId = crypto.randomUUID();
-    data.pair = createSignalPair(data.config.density, data.pair?.solution, random);
+    data.pair = createSignalPair(data.config.density, data.pair?.solution, random, data.config.mode);
     data.selections = state.players.map(() => null);
     data.roundScores = null;
     data.deadline = data.config.seconds ? time + data.config.seconds * 1e3 : null;
@@ -6800,7 +6820,15 @@ function createSignalRules({ solo = false, random = Math.random } = {}) {
     data.pair = null;
     data.scores = players.map(() => 0);
     data.winners = [];
-    openRound(state, time);
+    delete data.flow;
+    if (config.mode === "flow") {
+      data.flow = { pairs: [], players: players.map(() => ({ index: 0, earned: null, unlockAt: 0 })) };
+      flowPair(data, 0);
+      data.deadline = time + FLOW_SECONDS * 1e3;
+      state.phase = "search";
+    } else {
+      openRound(state, time);
+    }
   }
   function reveal(state, time) {
     const data = state.data;
@@ -6814,6 +6842,9 @@ function createSignalRules({ solo = false, random = Math.random } = {}) {
       openRound(state, time);
       return;
     }
+    finish(state);
+  }
+  function finish(state) {
     state.phase = "finished";
     const ranking = state.players.flatMap((player, seat) => player.left ? [] : [{ id: player.id, score: state.data.scores[seat] }]);
     const best = Math.max(...ranking.map((entry) => entry.score));
@@ -6823,7 +6854,8 @@ function createSignalRules({ solo = false, random = Math.random } = {}) {
   function tick(state, time) {
     const { deadline } = state.data;
     if (deadline === null || time < deadline || !state.players.some((player) => player.online && !player.left)) return false;
-    if (state.phase === "search") reveal(state, time);
+    if (state.phase === "search" && state.data.flow) finish(state);
+    else if (state.phase === "search") reveal(state, time);
     else if (state.phase === "reveal") advance(state, time);
     else return false;
     return true;
@@ -6831,17 +6863,19 @@ function createSignalRules({ solo = false, random = Math.random } = {}) {
   function canSubmit(state, seat, time) {
     const player = state.players[seat];
     const data = state.data;
-    return state.phase === "search" && player.online && !player.left && data.selections[seat] === null && (data.deadline === null || time < data.deadline);
+    return state.phase === "search" && player.online && !player.left && (data.flow ? time >= data.flow.players[seat].unlockAt : data.selections[seat] === null) && (data.deadline === null || time < data.deadline);
   }
   function revealWhenReady(state, time) {
+    if (state.data.flow) return false;
     if (state.phase === "search" && state.players.some((player) => player.online && !player.left) && state.players.every((player, seat) => player.left || state.data.selections[seat] !== null)) {
       reveal(state, time);
       return true;
     }
     return false;
   }
-  function isCurrentRound(data, command2) {
-    return command2.matchId === data.matchId && command2.roundId === data.roundId;
+  function isCurrentRound(data, command2, seat) {
+    const roundId = data.flow ? data.flow.pairs[data.flow.players[seat]?.index]?.id : data.roundId;
+    return command2.matchId === data.matchId && command2.roundId === roundId;
   }
   function command(state, seat, input, time) {
     const data = state.data;
@@ -6854,44 +6888,64 @@ function createSignalRules({ solo = false, random = Math.random } = {}) {
         return;
       }
       if (state.phase !== "lobby") throw new Error("A partida já começou.");
-      const config = configFor({ density: input.density ?? data.config.density, seconds: input.seconds ?? data.config.seconds });
+      const config = configFor({
+        density: input.density ?? data.config.density,
+        seconds: input.seconds ?? data.config.seconds,
+        mode: input.mode ?? data.config.mode
+      });
       if (type === "start") start(state, time, config);
       else data.config = config;
       return;
     }
-    if (!isCurrentRound(data, input)) throw new Error("A rodada mudou. Aguarde a atualização.");
+    if (!isCurrentRound(data, input, seat)) throw new Error("A rodada mudou. Aguarde a atualização.");
     if (type === "next" && solo && state.phase === "reveal" && data.config.seconds === 0) {
       advance(state, time);
       return;
     }
     if (type !== "submit" || !canSubmit(state, seat, time)) throw new Error("O desafio já encerrou ou sua resposta já foi confirmada.");
+    const progress = data.flow?.players[seat];
+    const pair = progress ? data.flow.pairs[progress.index] : data.pair;
     const selection = input.selection;
-    if (!Array.isArray(selection) || selection.length < 1 || selection.length > 2 || new Set(selection).size !== selection.length || !selection.every((symbol) => data.pair.response.includes(symbol))) {
+    if (!Array.isArray(selection) || selection.length < (progress ? 2 : 1) || selection.length > 2 || new Set(selection).size !== selection.length || !selection.every((symbol) => pair.response.includes(symbol))) {
+      if (progress) throw new Error("Escolha dois símbolos da barra de opções.");
       throw new Error("Escolha um ou dois símbolos do painel de resposta.");
+    }
+    if (progress) {
+      progress.earned = selection.filter((symbol) => pair.solution.includes(symbol)).length;
+      data.scores[seat] += progress.earned;
+      progress.index++;
+      progress.unlockAt = time + FLOW_INPUT_DELAY;
+      flowPair(data, progress.index);
+      return;
     }
     data.selections[seat] = [...selection];
     revealWhenReady(state, time);
   }
   function view(state, seat, time) {
     const data = state.data;
-    const revealed = state.phase === "reveal" || state.phase === "finished";
+    const progress = data.flow?.players[seat];
+    const pair = progress ? data.flow.pairs[progress.index] : data.pair;
+    const revealed = !progress && (state.phase === "reveal" || state.phase === "finished");
     return {
       config: { ...data.config },
       matchId: data.matchId,
-      roundId: data.roundId,
-      round: data.round,
+      roundId: progress ? pair.id : data.roundId,
+      round: progress ? progress.index + 1 : data.round,
       totalRounds: TOTAL_ROUNDS2,
       deadline: data.deadline,
       now: time,
-      reference: [...data.pair?.reference ?? []],
-      response: [...data.pair?.response ?? []],
+      reference: [...pair?.reference ?? []],
+      response: [...pair?.response ?? []],
+      carry: pair?.carry ?? null,
+      earned: progress?.earned ?? null,
+      unlockAt: progress?.unlockAt ?? 0,
       selection: data.selections[seat] ? [...data.selections[seat]] : null,
       solution: revealed ? [...data.pair.solution] : null,
       scores: [...data.scores],
       roundScores: revealed ? [...data.roundScores] : null,
       winners: [...data.winners],
       submissions: data.selections.filter(Boolean).length,
-      canSubmit: canSubmit(state, seat, time)
+      canSubmit: progress ? canSubmit(state, seat, Math.max(time, progress.unlockAt)) : canSubmit(state, seat, time)
     };
   }
   return { create, view, command, tick, revealWhenReady, isCurrentRound };
@@ -6899,7 +6953,7 @@ function createSignalRules({ solo = false, random = Math.random } = {}) {
 
 // sinal-duplo/cloud-game.mjs
 var rules = createSignalRules();
-var settings = ["density", "seconds"];
+var settings = ["density", "seconds", "mode"];
 var signalAdapter = {
   game: "sinal-duplo",
   prefix: "sinal",
@@ -6918,8 +6972,8 @@ var signalAdapter = {
   rematchPlayers: (state) => state.players.filter((player) => !player.left),
   // A queda individual não congela o relógio de uma disputa por precisão.
   pauseParticipants: () => [],
-  acceptPreviousRevision(state, _seat, command) {
-    return command.type === "submit" && state.phase === "search" && Number.isInteger(command.revision) && command.revision >= 0 && command.revision < state.revision && rules.isCurrentRound(state.data, command);
+  acceptPreviousRevision(state, seat, command) {
+    return command.type === "submit" && state.phase === "search" && Number.isInteger(command.revision) && command.revision >= 0 && command.revision < state.revision && rules.isCurrentRound(state.data, command, seat);
   }
 };
 
@@ -6939,7 +6993,7 @@ function createPartyChild({ current, players, config, now = Date.now() }) {
   else if (["damas", "xadrez"].includes(game.id)) engine = createBoardRoom({ ...options, game: game.id });
   else if (["entre-pontos", "connect-four", "jogo-da-velha"].includes(game.id)) engine = createDuel(game.id, options);
   else if (startAdapter) engine = persistentEngine(startAdapter).create({ ...options, config: { capacity: chosen.length, mode: current.mode } });
-  else if (game.id === "sinal-duplo") engine = persistentEngine(signalAdapter).create({ ...options, config: { density: config?.density, seconds: config?.seconds, capacity: chosen.length } });
+  else if (game.id === "sinal-duplo") engine = persistentEngine(signalAdapter).create({ ...options, config: { ...config, capacity: chosen.length } });
   else engine = persistentEngine({ "blackjack": blackjackAdapter, "batalha-naval": navalAdapter, "jogo-da-memoria": memoryAdapter, "the-mind": mindAdapter }[game.id]).create(options);
   for (const player of chosen) {
     if (player.id === leader.id) continue;

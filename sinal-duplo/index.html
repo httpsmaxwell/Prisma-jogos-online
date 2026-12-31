@@ -43,9 +43,11 @@
       <form id="create-form">
         <label class="fld" for="name">Seu nome</label>
         <input id="name" maxlength="20" autocomplete="nickname" inputmode="text" autocorrect="off" spellcheck="false" required>
+        <label class="fld" for="online-mode">Modo de jogo</label>
+        <select id="online-mode"><option value="classic">Clássico</option><option value="chain">Em cadeia</option><option value="flow">Fluxo · 60 segundos</option></select>
         <label class="fld" for="online-density">Símbolos por painel</label>
         <select id="online-density"><option value="4">4 símbolos</option><option value="6">6 símbolos</option></select>
-        <details class="prisma-settings-details">
+        <details id="online-clock-settings" class="prisma-settings-details">
           <summary><span class="prisma-settings-label">Personalizar partida<small>Tempo por rodada</small></span><span class="prisma-settings-chevron" aria-hidden="true">⌄</span></summary>
           <label class="fld" for="online-time">Tempo por rodada</label>
           <select id="online-time"><option value="10">10 segundos</option><option value="20">20 segundos</option></select>
@@ -58,10 +60,13 @@
       <div class="nav-row"><button class="ghost back-menu" type="button">← Voltar</button></div>
       <h1 id="practice-title" class="setup-title">Treinar sozinho</h1>
       <form id="practice-form">
+        <label class="fld" for="practice-mode">Modo de jogo</label>
+        <select id="practice-mode"><option value="classic">Clássico</option><option value="chain">Em cadeia</option><option value="flow">Fluxo · 60 segundos</option></select>
         <label class="fld" for="practice-density">Símbolos por painel</label>
         <select id="practice-density"><option value="4">4 símbolos</option><option value="6">6 símbolos</option></select>
-        <label class="fld" for="practice-time">Tempo por rodada</label>
+        <div id="practice-clock-settings"><label class="fld" for="practice-time">Tempo por rodada</label>
         <select id="practice-time"><option value="0">Sem cronômetro</option><option value="10">10 segundos</option><option value="20">20 segundos</option></select>
+        </div>
         <button id="practice-start" class="full" type="submit">Jogar</button>
       </form>
       <button class="pt-trigger how-to" type="button">ⓘ Tutorial · Como jogar</button>
@@ -129,7 +134,9 @@
   <dialog id="help-dialog" class="prisma-dialog" aria-labelledby="help-title">
     <h2 id="help-title">Como jogar Sinal Duplo</h2>
     <p>Observe a referência em cima e marque, na barra de opções, os dois símbolos que também aparecem nela. Dá para ajustar a seleção até confirmar. Cada acerto vale um ponto.</p>
-    <p>Todos podem pontuar na mesma rodada. Ao final de oito rodadas, vence quem somar mais pontos.</p>
+    <p>Todos podem pontuar. No Clássico e em Em cadeia, vence quem somar mais pontos em oito rodadas.</p>
+    <p>No modo Em cadeia, um dos acertos da rodada anterior reaparece marcado na referência. Encontre esse símbolo na barra e descubra o outro.</p>
+    <p>No Fluxo, marque duas opções e confirme. Você vê quantos pontos ganhou e já recebe o próximo desafio. Some o máximo em 60 segundos.</p>
     <p id="demo-instruction">Experimente com os símbolos abaixo.</p>
     <div class="signal-stage signal-demo">
       <section class="signal-reference" aria-labelledby="demo-reference-title">

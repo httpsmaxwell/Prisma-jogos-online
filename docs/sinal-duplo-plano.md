@@ -63,3 +63,25 @@ Com texto a 200% e os símbolos em escala de cinza, a seleção e a confirmaçã
 - Quatro perfis no Netlify entraram por link e por código, responderam em paralelo e empataram em 16 pontos após oito rodadas. Os quatro confirmaram a revanche. O cronômetro avançou com o anfitrião offline, e ele retomou pelo mesmo perfil.
 - Na Sala da Turma, os quatro abriram Sinal Duplo com quatro símbolos, pontuaram e voltaram ao seletor. A próxima partida foi Ludo, com o mesmo convite.
 - Após interromper a conexão dos quatro no início de outra partida, o primeiro retorno resolveu o prazo vencido e abriu só a rodada 2. O grupo voltou e pontuou junto. Um celular emulado usou apenas HTTP, com 240 ms de atraso simulado na função do jogo.
+
+## Comparativo com o vídeo e modo Em cadeia
+
+O vídeo anexado tem 5 min 54 s. No início, a demonstração mostra que a posição do símbolo pode mudar de uma carta para a outra. Depois, as cinco montagens dão funções diferentes à mesma busca visual. Os marcadores abaixo acompanham a narração do vídeo. [Vídeo de referência](https://www.youtube.com/watch?v=s7sQWvLS7dE) · [Manual clássico](https://www.tabuleirocriativo.com.br/Manuals/manual_dobble.pdf)
+
+| Trecho | O que muda na mesa |
+| --- | --- |
+| 0:26 · Torre do Caos | O jogador captura a carta do centro e a usa como nova carta pessoal. Quem acumula mais cartas vence. |
+| 1:14 · O Poço | O jogador descarta no centro e muda a referência de todos. Quem esvazia a própria pilha primeiro vence. |
+| 1:58 · Batata Quente | O jogador compara o topo de seu monte com a carta de outra pessoa e passa o monte inteiro. Quem está com todas as cartas guarda a penalidade da rodada. Vence quem acumula menos cartas. |
+| 3:10 · Presente de Grego | O jogador compara a carta central com a carta de um adversário e entrega a carta central para ele. Vence quem recebe menos cartas. |
+| 4:07 · Melhor de Três | Cada jogador recebe nove cartas próprias, procura três com o mesmo símbolo, separa a trinca e repõe as cartas enquanto houver pilha de compra. Quando a pilha acaba, todos continuam formando as trincas que ainda conseguirem. Vence quem separou mais trincas. |
+
+O Sinal Duplo aproveita a passagem de informação de uma rodada para a próxima no modo **Em cadeia**. A primeira rodada funciona como a clássica. Depois, um dos dois acertos anteriores retorna marcado na referência, e a outra coincidência muda. Os dois ainda precisam ser encontrados na barra de opções. Cada jogador pontua pelos próprios acertos, sem bônus por ordem de chegada. O modo pode ser escolhido no treino, na criação de sala direta e no seletor da Sala da Turma. O Clássico segue como opção padrão e as partidas antigas continuam válidas.
+
+## Modo Fluxo
+
+Em 60 segundos, encontre duas coincidências por desafio. Ao confirmar duas escolhas, cada acerto dá um ponto e surge o próximo par de painéis com o saldo da última resposta. Uma trava de 350 ms impede que um toque em sequência selecione por acidente a primeira opção do desafio novo. O Clássico e o Em cadeia continuam com oito rodadas.
+
+No online, os participantes recebem a mesma sequência, com um relógio comum. Cada pessoa tem progresso próprio. O servidor valida duas escolhas distintas, o identificador do desafio daquele jogador e o prazo da partida. Uma tentativa repetida não soma pontos novamente. Em caso de reconexão, o perfil volta ao próprio desafio com os pontos já confirmados. Na Sala da Turma, o líder escolhe Fluxo no seletor e mantém o convite da sala.
+
+O treino foi verificado com quatro e seis símbolos em Chrome de 360 × 800, 800 × 360 e 1366 × 768. As seis combinações mantiveram Confirmar visível e alvos de pelo menos 44 px. Também foram verificados o relógio de 60 segundos, a pontuação, a revanche e o uso por teclado.
