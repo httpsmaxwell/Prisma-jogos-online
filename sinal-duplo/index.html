@@ -44,7 +44,7 @@
         <label class="fld" for="name">Seu nome</label>
         <input id="name" maxlength="20" autocomplete="nickname" inputmode="text" autocorrect="off" spellcheck="false" required>
         <label class="fld" for="online-mode">Modo de jogo</label>
-        <select id="online-mode"><option value="classic">Clássico</option><option value="chain">Em cadeia</option><option value="flow">Fluxo · 60 segundos</option><option value="triple">Três Sinais</option></select>
+        <select id="online-mode"><option value="classic">Clássico</option><option value="chain">Em cadeia</option><option value="flow">Fluxo · 60 segundos</option><option value="triple">Três Sinais</option><option value="relay">Revezamento · 20 s por rodada</option></select>
         <label class="fld" for="online-density">Símbolos por painel</label>
         <select id="online-density"><option value="4">4 símbolos</option><option value="6">6 símbolos</option></select>
         <details id="online-clock-settings" class="prisma-settings-details">
@@ -134,6 +134,10 @@
           <div id="response" class="symbol-grid options-grid" role="group" aria-labelledby="response-title"></div>
           <div class="signal-actions">
             <p id="round-status" class="signal-status" role="status"></p>
+            <div id="relay-target" class="relay-target" hidden>
+              <label for="relay-player">Passar para</label>
+              <select id="relay-player"></select>
+            </div>
             <button id="submit" type="button" aria-describedby="round-status" disabled>Confirmar</button>
             <button id="next" type="button" hidden>Próxima rodada</button>
             <button id="show-result" type="button" hidden>Ver resultado</button>
@@ -153,6 +157,7 @@
     <p>No modo Em cadeia, um dos acertos da rodada anterior reaparece marcado na referência. Encontre esse símbolo na barra e descubra o outro.</p>
     <p>No Fluxo, marque duas opções e confirme. Você vê quantos pontos ganhou e já recebe o próximo desafio. Some o máximo em 60 segundos.</p>
     <p>No Três Sinais, marque uma figura que aparece nas três referências. Figuras que aparecem em duas só não valem.</p>
+    <p>No Revezamento online, quem tem o desafio marca duas figuras e escolhe para quem passar. Acertar as duas vale um ponto e envia um desafio novo. Quem estiver com ele quando o relógio zerar perde um ponto.</p>
     <p id="demo-instruction">Experimente com os símbolos abaixo.</p>
     <div class="signal-stage signal-demo">
       <section class="signal-reference" aria-labelledby="demo-reference-title">

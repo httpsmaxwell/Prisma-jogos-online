@@ -17,6 +17,49 @@ const answer = (view, selection = match(view)) => ({
   matchId: view.matchId, roundId: view.roundId, revision: view.revision, selection,
 });
 
+test('Revezamento validates the holder and recipient, and a pass keeps the original timer', () => {
+  const engine = setup({size: 4, config: {mode: 'relay'}});
+  const first = engine.view('ana', 0);
+  const pass = {...answer(first), targetId: 'caio'};
+  assert.equal(first.relay.holderId, 'ana');
+  assert.equal(action(engine, 'beto', 'submit', pass, 50).ok, false);
+  assert.equal(action(engine, 'ana', 'submit', {...pass, targetId: 'ana'}, 50).ok, false);
+  assert.equal(action(engine, 'ana', 'submit', {...pass, targetId: 'missing'}, 50).ok, false);
+  const wrong = first.response.find(symbol => !match(first).includes(symbol));
+  assert.ok(action(engine, 'ana', 'submit', {...pass, selection: [wrong, match(first)[0]]}, 100).ok);
+  const retry = engine.view('ana', 100);
+  assert.equal(retry.relay.holderId, 'ana');
+  assert.equal(retry.relay.event.type, 'miss');
+  assert.deepEqual(retry.scores, [0, 0, 0, 0]);
+  assert.equal(action(engine, 'ana', 'submit', {...answer(retry), targetId: 'caio'}, 699).ok, false);
+  assert.ok(action(engine, 'ana', 'submit', {...answer(retry), targetId: 'caio'}, 700).ok);
+  const received = engine.view('caio', 700);
+  assert.equal(received.relay.holderId, 'caio');
+  assert.equal(received.relay.event.fromId, 'ana');
+  assert.equal(received.deadline, first.deadline);
+  assert.notEqual(received.roundId, retry.roundId);
+  assert.deepEqual(received.scores, [1, 0, 0, 0]);
+  assert.equal(action(engine, 'caio', 'submit', {...answer(received), targetId: 'duda'}, 20000).ok, false);
+  assert.deepEqual(engine.view('beto', 20000).scores, [1, 0, -1, 0]);
+  engine.tick(22000);
+  assert.equal(engine.view('beto', 22000).relay.holderId, 'beto');
+});
+
+test('Revezamento recovers the holder after an absence and finishes when only one remains', () => {
+  const engine = setup({size: 3, config: {mode: 'relay', density: 4}});
+  assert.ok(action(engine, 'ana', 'presence', {online: false}, 50).ok);
+  const saved = restore(engine.checkpoint());
+  saved.tick(100);
+  assert.equal(saved.view('beto', 100).relay.holderId, 'beto');
+  assert.equal(saved.view('beto', 100).reference.length, 4);
+  assert.ok(action(saved, 'beto', 'leave', {}, 150).ok);
+  assert.equal(saved.view('caio', 150).relay.holderId, 'caio');
+  assert.ok(action(saved, 'ana', 'leave', {}, 200).ok);
+  const result = saved.view('caio', 200);
+  assert.equal(result.phase, 'finished');
+  assert.deepEqual(result.winners, ['caio']);
+});
+
 test('flow gives players one ordered sequence and independent progress with a shared deadline', () => {
   let engine = setup({size: 4, config: {mode: 'flow', density: 6}});
   const first = engine.view('ana', 0);

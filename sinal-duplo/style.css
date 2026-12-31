@@ -56,6 +56,9 @@ button.signal-symbol { width: 100%; height: clamp(44px, 8dvh, 60px); min-height:
 .signal-symbol:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; z-index: 1; }
 .signal-actions { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 .signal-status { margin: 0; overflow-wrap: anywhere; }
+.signal-board--relay .signal-status { grid-column: 1 / -1; }
+.relay-target { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 6px; }
+.relay-target select { min-width: 0; width: 100%; padding-inline: 6px; }
 .signal-demo { margin-block: 10px; }
 .signal-demo .reference-grid .signal-symbol { height: 50px; }
 .signal-demo .options-grid .signal-symbol { height: 44px; }
@@ -67,15 +70,18 @@ button.signal-symbol { width: 100%; height: clamp(44px, 8dvh, 60px); min-height:
 @container (width < 284px) {
   .options-grid[data-density="6"] { grid-template-columns: repeat(3, minmax(44px, 1fr)); }
 }
+@container (width < 340px) {
+  .relay-target { grid-template-columns: minmax(0, 1fr); }
+}
 
 @media (max-height: 465px) and (orientation: landscape) {
   body:has(main.playing) { padding-block: max(5px, env(safe-area-inset-top)) max(5px, env(safe-area-inset-bottom)); }
   main.playing > footer { display: none; }
   .signal-board { gap: 4px; }
   .signal-meta { gap: 4px; }
-  .signal-board--triple .signal-meta { grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 10px; }
-  .signal-board--triple .signal-options { grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 8px; }
-  .signal-board--triple .signal-actions { grid-column: 1 / -1; }
+  :is(.signal-board--triple, .signal-board--relay) .signal-meta { grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 10px; }
+  :is(.signal-board--triple, .signal-board--relay) .signal-options { grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 8px; }
+  :is(.signal-board--triple, .signal-board--relay) .signal-actions { grid-column: 1 / -1; }
   .signal-stage { gap: 6px; }
   .signal-reference, .signal-options { padding: 6px 8px; gap: 4px; }
   .signal-board .reference-grid[data-density="6"] { grid-template-columns: repeat(6, minmax(0, 1fr)); }

@@ -3,6 +3,8 @@ const TOTAL_ROUNDS = 8;
 const REVEAL_MS = 2000;
 const FLOW_SECONDS = 60;
 const FLOW_INPUT_DELAY = 350;
+const RELAY_SECONDS = 20;
+const RELAY_RETRY_DELAY = 600;
 
 function shuffled(values, random) {
   const result = [...values];
@@ -49,13 +51,13 @@ function createTripleChallenge(density, previous, random) {
 
 export function createSignalRules({solo = false, random = Math.random} = {}) {
   const allowedSeconds = solo ? [0, 10, 20] : [10, 20];
-  const modes = ['classic', 'chain', 'flow', 'triple'];
+  const modes = ['classic', 'chain', 'flow', 'triple', ...(solo ? [] : ['relay'])];
   const minimum = solo ? 1 : 2;
 
   function configFor(source) {
     const density = source?.density ?? 6;
     const mode = source?.mode ?? 'classic';
-    const seconds = mode === 'flow' ? FLOW_SECONDS : source?.seconds ?? (solo ? 0 : 10);
+    const seconds = mode === 'flow' ? FLOW_SECONDS : mode === 'relay' ? RELAY_SECONDS : source?.seconds ?? (solo ? 0 : 10);
     if (![4, 6].includes(density) || mode !== 'flow' && !allowedSeconds.includes(seconds)) {
       throw new Error('Escolha a quantidade de símbolos e um tempo válido.');
     }
@@ -95,6 +97,12 @@ export function createSignalRules({solo = false, random = Math.random} = {}) {
     data.selections = state.players.map(() => null);
     data.roundScores = null;
     data.deadline = data.config.seconds ? time + data.config.seconds * 1000 : null;
+    if (data.config.mode === 'relay') {
+      const offset = (data.round - 1) % state.players.length;
+      const candidates = [...state.players.slice(offset), ...state.players.slice(0, offset)];
+      const holder = candidates.find(player => player.online && !player.left);
+      data.relay = {holderId: holder?.id ?? null, unlockAt: 0, event: null};
+    }
   }
 
   function start(state, time, config = state.data.config) {
@@ -110,6 +118,7 @@ export function createSignalRules({solo = false, random = Math.random} = {}) {
     data.scores = players.map(() => 0);
     data.winners = [];
     delete data.flow;
+    delete data.relay;
     if (config.mode === 'flow') {
       data.flow = {pairs: [], players: players.map(() => ({index: 0, earned: null, unlockAt: 0}))};
       flowPair(data, 0);
@@ -122,7 +131,8 @@ export function createSignalRules({solo = false, random = Math.random} = {}) {
 
   function reveal(state, time) {
     const data = state.data;
-    data.roundScores = data.selections.map(selection =>
+    data.roundScores = data.relay ? state.players.map(player => player.id === data.relay.holderId ? -1 : 0)
+      : data.selections.map(selection =>
       selection?.filter(symbol => data.pair.solution.includes(symbol)).length ?? 0);
     data.scores = data.scores.map((score, seat) => score + data.roundScores[seat]);
     state.phase = 'reveal';
@@ -147,7 +157,8 @@ export function createSignalRules({solo = false, random = Math.random} = {}) {
 
   function tick(state, time) {
     const {deadline} = state.data;
-    if (deadline === null || time < deadline || !state.players.some(player => player.online && !player.left)) return false;
+    if (deadline === null || !state.players.some(player => player.online && !player.left)) return false;
+    if (time < deadline) return replaceMissingHolder(state);
     if (state.phase === 'search' && state.data.flow) finish(state);
     else if (state.phase === 'search') reveal(state, time);
     else if (state.phase === 'reveal') advance(state, time);
@@ -159,18 +170,63 @@ export function createSignalRules({solo = false, random = Math.random} = {}) {
     const player = state.players[seat];
     const data = state.data;
     return state.phase === 'search' && player.online && !player.left
+      && (!data.relay || (data.relay.holderId === player.id && time >= data.relay.unlockAt
+        && state.players.some(other => other.id !== player.id && other.online && !other.left)))
       && (data.flow ? time >= data.flow.players[seat].unlockAt : data.selections[seat] === null)
       && (data.deadline === null || time < data.deadline);
   }
 
   function revealWhenReady(state, time) {
-    if (state.data.flow) return false;
+    if (state.data.flow || state.data.relay) return false;
     if (state.phase === 'search' && state.players.some(player => player.online && !player.left)
       && state.players.every((player, seat) => player.left || state.data.selections[seat] !== null)) {
       reveal(state, time);
       return true;
     }
     return false;
+  }
+
+  function renewRelayChallenge(data) {
+    data.roundId = crypto.randomUUID();
+    data.pair = createSignalPair(data.config.density, data.pair.solution, random);
+  }
+
+  function replaceMissingHolder(state) {
+    const {data} = state;
+    if (!data.relay || state.phase !== 'search') return false;
+    const holder = state.players.find(player => player.id === data.relay.holderId);
+    if (holder?.online && !holder.left) return false;
+    const next = state.players.find(player => player.online && !player.left);
+    if (!next) return false;
+    data.relay = {holderId: next.id, unlockAt: 0, event: {type: 'absence'}};
+    renewRelayChallenge(data);
+    return true;
+  }
+
+  function onLeave(state, time) {
+    if (state.data.relay && ['search', 'reveal'].includes(state.phase)
+      && state.players.filter(player => !player.left).length === 1) {
+      state.data.roundScores ??= state.players.map(() => 0);
+      finish(state);
+      return true;
+    }
+    return replaceMissingHolder(state) || revealWhenReady(state, time);
+  }
+
+  function submitRelay(state, seat, targetId, selection, time) {
+    const {data} = state;
+    const fromId = state.players[seat].id;
+    const target = state.players.find(player => player.id === targetId && player.id !== fromId && player.online && !player.left);
+    if (!target) throw new Error('Escolha outro jogador conectado para receber o desafio.');
+    const correct = selection.every(symbol => data.pair.solution.includes(symbol));
+    if (correct) {
+      data.scores[seat]++;
+      data.relay = {holderId: target.id, unlockAt: 0, event: {type: 'pass', fromId}};
+    } else {
+      data.relay.unlockAt = time + RELAY_RETRY_DELAY;
+      data.relay.event = {type: 'miss'};
+    }
+    renewRelayChallenge(data);
   }
 
   function isCurrentRound(data, command, seat) {
@@ -205,11 +261,15 @@ export function createSignalRules({solo = false, random = Math.random} = {}) {
     const pair = progress ? data.flow.pairs[progress.index] : data.pair;
     const selection = input.selection;
     const triple = data.config.mode === 'triple';
-    if (!Array.isArray(selection) || selection.length < (progress ? 2 : 1) || selection.length > (triple ? 1 : 2)
+    if (!Array.isArray(selection) || selection.length < (progress || data.relay ? 2 : 1) || selection.length > (triple ? 1 : 2)
       || new Set(selection).size !== selection.length || !selection.every(symbol => pair.response.includes(symbol))) {
       if (triple) throw new Error('Escolha um símbolo da barra de opções.');
-      if (progress) throw new Error('Escolha dois símbolos da barra de opções.');
+      if (progress || data.relay) throw new Error('Escolha dois símbolos da barra de opções.');
       throw new Error('Escolha um ou dois símbolos do painel de resposta.');
+    }
+    if (data.relay) {
+      submitRelay(state, seat, input.targetId, selection, time);
+      return;
     }
     if (progress) {
       progress.earned = selection.filter(symbol => pair.solution.includes(symbol)).length;
@@ -233,16 +293,17 @@ export function createSignalRules({solo = false, random = Math.random} = {}) {
       totalRounds: TOTAL_ROUNDS, deadline: data.deadline, now: time,
       reference: [...(pair?.reference ?? [])], response: [...(pair?.response ?? [])],
       ...(pair?.extraReferences && {extraReferences: pair.extraReferences.map(symbols => [...symbols])}),
-      carry: pair?.carry ?? null, earned: progress?.earned ?? null, unlockAt: progress?.unlockAt ?? 0,
+      carry: pair?.carry ?? null, earned: progress?.earned ?? null, unlockAt: progress?.unlockAt ?? data.relay?.unlockAt ?? 0,
+      ...(data.relay && {relay: {holderId: data.relay.holderId, event: data.relay.event}}),
       selection: data.selections[seat] ? [...data.selections[seat]] : null,
       solution: revealed ? [...data.pair.solution] : null,
       scores: [...data.scores], roundScores: revealed ? [...data.roundScores] : null,
       winners: [...data.winners], submissions: data.selections.filter(Boolean).length,
-      canSubmit: progress ? canSubmit(state, seat, Math.max(time, progress.unlockAt)) : canSubmit(state, seat, time),
+      canSubmit: canSubmit(state, seat, Math.max(time, progress?.unlockAt ?? data.relay?.unlockAt ?? 0)),
     };
   }
 
-  return {create, view, command, tick, revealWhenReady, isCurrentRound};
+  return {create, view, command, tick, onLeave, isCurrentRound};
 }
 
 function buildSolo(state, random) {

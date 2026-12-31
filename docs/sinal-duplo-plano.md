@@ -91,3 +91,11 @@ O treino foi verificado com quatro e seis símbolos em Chrome de 360 × 800, 800
 As três referências A, B e C trazem exatamente um símbolo em comum. A barra inferior inclui a solução e distrações que aparecem em dois painéis. Cada jogador escolhe um único símbolo por rodada. Um acerto vale um ponto e, após oito rodadas, vence quem somar mais pontos. O modo usa quatro ou seis figuras por referência, treino sem relógio ou cronometrado e partidas online de 2 a 4 pessoas.
 
 O treino foi verificado com toque e teclado em 320 × 720, 360 × 800, 800 × 360 e 1366 × 768. Em todas as combinações, os três conjuntos ficaram lado a lado, e o botão Confirmar apareceu sem rolar. Os alvos da barra mantiveram pelo menos 44 px. A revelação marcou o símbolo correto nas três referências. Com seis símbolos, o treino no notebook chegou a 8 de 8 pontos.
+
+## Modo Revezamento
+
+Para 2 a 4 pessoas no online e na Sala da Turma. Em cada rodada, o relógio é compartilhado e dura 20 segundos. Quem está com o desafio marca as duas coincidências e escolhe outro participante conectado. Acertar as duas rende um ponto e entrega um novo desafio à pessoa escolhida. Errar troca o par de símbolos, mantém o desafio com a mesma pessoa e libera nova tentativa após uma breve pausa. O repasse mantém o tempo restante. Quem estiver com o desafio ao zerar o relógio perde um ponto. Oito rodadas, com rotação de quem começa, definem o placar.
+
+O servidor valida portador, destinatário, símbolos e identificador do desafio. Um comando atrasado de outro desafio não pode transferir a vez. Se a ausência do portador for detectada antes do fim do prazo, o servidor redireciona o desafio a quem estiver conectado. Se só uma pessoa permanecer após saídas confirmadas, ela vence.
+
+O repasse foi validado localmente com quatro perfis em Chrome, janelas 360 × 800, 800 × 360 e 1366 × 768. Nas duas densidades, a lista de destinatários e o botão de confirmar ficaram visíveis sem rolagem, com alvos de toque de pelo menos 44 px. A suíte local passou com 549 testes.

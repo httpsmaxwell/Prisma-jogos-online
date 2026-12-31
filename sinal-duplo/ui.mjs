@@ -111,7 +111,7 @@ function renderLobby() {
   text('start-hint', !ready ? '' : !leader ? 'Aguarde o líder iniciar.' : !enough ? 'Convide mais uma pessoa.'
     : !allOnline ? 'Aguardando todos se conectarem.' : pending ? 'Iniciando…' : '');
   const config = view?.config;
-  const mode = {chain: 'Em cadeia', flow: 'Fluxo', triple: 'Três Sinais'}[config?.mode] ?? 'Clássico';
+  const mode = {chain: 'Em cadeia', flow: 'Fluxo', triple: 'Três Sinais', relay: 'Revezamento'}[config?.mode] ?? 'Clássico';
   const duration = config?.mode === 'flow' ? '60 s de partida' : `${config?.seconds} s por rodada`;
   text('lobby-settings', config ? `${mode} · ${config.density} símbolos por painel · ${duration}` : '');
   for (const id of ['copy-code', 'copy-link', 'share-link']) $(id).disabled = !ready;
@@ -163,11 +163,43 @@ function remaining() {
 const gameNow = () => room?.serverNow ?? Date.now();
 const isFlow = () => view?.config.mode === 'flow';
 const isTriple = () => view?.config.mode === 'triple';
-const hasEnoughSelected = () => selected.length >= (isFlow() ? 2 : 1);
+const isRelay = () => view?.config.mode === 'relay';
+const hasEnoughSelected = () => selected.length >= (isFlow() || isRelay() ? 2 : 1);
 
 function canChoose() {
   return connected && view?.phase === 'search' && view.canSubmit && !pending && remaining() !== 0
     && (view.unlockAt ?? 0) <= gameNow();
+}
+
+function renderRelayTarget(holding, choose) {
+  $('relay-target').hidden = !holding;
+  if (!holding) return;
+  const select = $('relay-player');
+  const previous = select.value;
+  const eligible = view.players.filter(p => p.id !== identity?.id && p.online && !p.left);
+  const key = JSON.stringify(eligible.map(p => [p.id, p.name]));
+  if (key !== select.dataset.eligible) {
+    select.dataset.eligible = key;
+    select.replaceChildren(...eligible.map(p => {
+      const option = element('option', p.name);
+      option.value = p.id;
+      return option;
+    }));
+    if (eligible.some(p => p.id === previous)) select.value = previous;
+  }
+  select.disabled = !choose;
+}
+
+function relayStatus(holding, earned) {
+  const {holderId, event} = view.relay;
+  const name = id => view.players.find(p => p.id === id)?.name ?? 'Outro jogador';
+  if (view.phase === 'reveal') return earned < 0 ? 'Você ficou com o desafio. −1 ponto.' : `${name(holderId)} ficou com o desafio.`;
+  if (pending) return 'Conferindo sua resposta…';
+  if (!holding) return event?.fromId === identity?.id ? `Você passou para ${name(holderId)}. +1 ponto.` : `${name(holderId)} está com o desafio.`;
+  if (!view.players.some(p => p.id !== identity?.id && p.online && !p.left)) return 'Aguardando alguém para receber o desafio.';
+  if (selected.length) return `${selected.length} de 2 selecionados`;
+  if (event?.type === 'miss') return 'Não foi dessa vez. Tente o novo par.';
+  return event?.type === 'pass' ? `Você recebeu de ${name(event.fromId)}. Encontre os dois símbolos.` : 'Você está com o desafio. Encontre os dois símbolos.';
 }
 
 function renderGame() {
@@ -177,8 +209,11 @@ function renderGame() {
   const answer = view.selection ?? selected;
   const ranked = view.players.flatMap((p, index) => p.left ? [] : [{player: p, score: scores[index], earned: roundScores?.[index]}]);
   const triple = isTriple();
+  const relay = Boolean(view.relay);
+  const holding = relay && phase === 'search' && view.relay.holderId === identity?.id;
   $('game').classList.toggle('signal-board--triple', triple);
-  text('round-number', isFlow() ? `Fluxo · Desafio ${round}` : `${triple ? 'Três Sinais · ' : solo ? 'Treino · ' : ''}Rodada ${round} de ${totalRounds}`);
+  $('game').classList.toggle('signal-board--relay', relay);
+  text('round-number', isFlow() ? `Fluxo · Desafio ${round}` : `${relay ? 'Revezamento · ' : triple ? 'Três Sinais · ' : solo ? 'Treino · ' : ''}Rodada ${round} de ${totalRounds}`);
   $('reference-cards').classList.toggle('reference-cards--triple', triple);
   $('reference-a').hidden = $('card-b').hidden = $('card-c').hidden = !triple;
   text('reference-title', triple ? 'Referências' : 'Referência');
@@ -202,7 +237,9 @@ function renderGame() {
       return item;
     }));
   }
-  $('submit').hidden = !['search', 'reveal'].includes(phase) || (phase === 'reveal' && !view.config.seconds);
+  renderRelayTarget(holding, choose);
+  text('submit', relay ? 'Confirmar e passar' : 'Confirmar');
+  $('submit').hidden = relay ? !holding : !['search', 'reveal'].includes(phase) || (phase === 'reveal' && !view.config.seconds);
   $('submit').disabled = !choose || !hasEnoughSelected();
   $('next').hidden = phase !== 'reveal' || Boolean(view.config.seconds);
   $('show-result').hidden = phase !== 'finished';
@@ -210,6 +247,7 @@ function renderGame() {
   const earned = roundScores?.[view.seat] ?? 0;
   const pointMessage = `Você fez ${earned} ${earned === 1 ? 'ponto' : 'pontos'}.`;
   const status = !connected ? 'Reconectando à partida.' : phase === 'finished' ? 'Partida encerrada.'
+    : relay ? relayStatus(holding, earned)
     : phase === 'reveal' ? pointMessage : pending ? 'Confirmando sua resposta…'
     : view.selection ? 'Resposta enviada. Aguarde a revelação.'
     : isFlow() && !selected.length && view.earned != null ? `Última resposta: +${view.earned}. Procure o próximo par.`
@@ -404,7 +442,7 @@ $('join-form').onsubmit = event => enter(event, false);
 $('practice-form').onsubmit = event => { event.preventDefault(); startPractice(settings('practice')); };
 for (const scope of ['online', 'practice']) {
   const mode = $(`${scope}-mode`);
-  const toggleClockSettings = () => { $(`${scope}-clock-settings`).hidden = mode.value === 'flow'; };
+  const toggleClockSettings = () => { $(`${scope}-clock-settings`).hidden = ['flow', 'relay'].includes(mode.value); };
   mode.addEventListener('change', toggleClockSettings);
   toggleClockSettings();
 }
@@ -440,7 +478,7 @@ $('response').onclick = event => {
 $('submit').onclick = event => {
   if (!canChoose() || !hasEnoughSelected()) return;
   if (isFlow() && event.detail === 0) $('response').firstElementChild?.focus({preventScroll: true});
-  send('submit', {selection: selected});
+  send('submit', {selection: selected, ...(isRelay() && {targetId: $('relay-player').value})});
 };
 $('next').onclick = () => send('next');
 $('show-result').onclick = () => $('result-dialog').showModal();
@@ -462,7 +500,7 @@ $('result-home').onclick = event => { if (!event.ctrlKey && !event.shiftKey && !
 setInterval(() => {
   if (!view || screen !== 'game') return;
   if (solo?.tick(Date.now())) { apply(solo.view(player.id)); return; }
-  if (isFlow() && view.phase === 'search' && $('response').firstElementChild?.getAttribute('aria-disabled') !== String(!canChoose())) renderGame();
+  if ((isFlow() || isRelay()) && view.phase === 'search' && $('response').firstElementChild?.getAttribute('aria-disabled') !== String(!canChoose())) renderGame();
   if (room && remaining() === 0 && connected && !document.hidden) {
     const deadline = `${view.roundId}:${view.phase}:${view.deadline}`;
     if (syncedDeadline !== deadline) {

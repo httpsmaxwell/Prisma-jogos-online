@@ -47,7 +47,7 @@ function renderPicker(){
   $('sinuca-settings').hidden=select.value!=='sinuca';
   $('sinuca-table-theme').disabled=select.disabled;
   $('sinal-settings').hidden=select.value!=='sinal-duplo';
-  $('sinal-clock-settings').hidden=$('sinal-mode').value==='flow';
+  $('sinal-clock-settings').hidden=['flow','relay'].includes($('sinal-mode').value);
   $('sinal-mode').disabled=$('sinal-density').disabled=$('sinal-seconds').disabled=select.disabled;
   $('launch').disabled=select.disabled||online()!==players().length||!getPartyGame(select.value)||!capacity(getPartyGame(select.value));
   $('game-picker').classList.toggle('hide',!isLeader()||Boolean(model?.current));
@@ -114,7 +114,10 @@ $('game-choice').onchange=renderPicker;$('sinal-mode').onchange=renderPicker;$('
   const selection={game};
   if(game==='ludo')selection.config={mode:$('ludo-mode').value};
   if(game==='sinuca')selection.config={tableTheme:$('sinuca-table-theme').value};
-  if(game==='sinal-duplo')selection.config={mode:$('sinal-mode').value,density:Number($('sinal-density').value),seconds:$('sinal-mode').value==='flow'?60:Number($('sinal-seconds').value)};
+  if(game==='sinal-duplo'){
+    const mode=$('sinal-mode').value;
+    selection.config={mode,density:Number($('sinal-density').value),seconds:mode==='flow'?60:mode==='relay'?20:Number($('sinal-seconds').value)};
+  }
   launching=command('launch',selection);render();
 };
 $('return').onclick=()=>{if(!$('return').disabled)requestReturn();};$('cancel-return').onclick=()=>$('return-dialog').close();$('confirm-return').onclick=()=>{if($('confirm-return').disabled||!isLeader()||!connected||!model?.current)return;returning=command('return');$('return-dialog').close();render();};
