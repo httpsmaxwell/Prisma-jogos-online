@@ -1,6 +1,6 @@
 # Sinal Duplo · Pesquisa e plano para o Prisma
 
-**Proposta em desenho.** Jogo original de observação para 2 a 4 pessoas. Todos recebem os mesmos dois painéis e procuram os dois símbolos que aparecem em ambos. Cada jogador pode pontuar na mesma rodada. O nome, o número de rodadas e os tempos são provisórios.
+**Primeira versão publicada.** Jogo original de observação para 2 a 4 pessoas. Todos recebem os mesmos dois painéis e procuram os dois símbolos que aparecem em ambos. Cada jogador pode pontuar na mesma rodada.
 
 ## O que a referência ensina
 
@@ -54,3 +54,12 @@ O Chrome local confirmou os dois tamanhos de painel nos três formatos abaixo. O
 | 1366 × 768 | 4 e 6 | 100 px | 591 px |
 
 As seis combinações ficaram sem rolagem horizontal e com o botão inteiro visível na janela. A densidade de seis segue como opção padrão. A comparação mede o encaixe e a operação dos controles em navegador, com tempo de reconhecimento e esforço visual ainda a medir com jogadores.
+
+Com texto a 200% e os símbolos em escala de cinza, a seleção e a confirmação funcionaram em 360 × 800 e no notebook. Em 320 × 720 com texto a 200%, Confirmar exigiu cerca de 11 px de rolagem vertical.
+
+### Produção
+
+- A `main` recebeu o jogo em `0669b60` e o ajuste de tema e saída em `732d8b7`. O Supabase aplica a migração `202612290001_sinal_duplo_party.sql` e serve `sinal-duplo` v1 e `turma` v18. A suíte local passou com 543 testes e o GitHub Actions do ajuste passou.
+- Quatro perfis no Netlify entraram por link e por código, responderam em paralelo e empataram em 16 pontos após oito rodadas. Os quatro confirmaram a revanche. O cronômetro avançou com o anfitrião offline, e ele retomou pelo mesmo perfil.
+- Na Sala da Turma, os quatro abriram Sinal Duplo com quatro símbolos, pontuaram e voltaram ao seletor. A próxima partida foi Ludo, com o mesmo convite.
+- Após interromper a conexão dos quatro no início de outra partida, o primeiro retorno resolveu o prazo vencido e abriu só a rodada 2. O grupo voltou e pontuou junto. Um celular emulado usou apenas HTTP, com 240 ms de atraso simulado na função do jogo.
